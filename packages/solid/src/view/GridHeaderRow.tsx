@@ -67,6 +67,13 @@ type GridHeaderRowProps<T> = {
     | undefined;
   onColumnMenuButtonClick?: ((column: GridColumn<T>, event: MouseEvent & { currentTarget: HTMLButtonElement }) => void) | undefined;
   onColumnHeaderContextMenu?: ((column: GridColumn<T>, event: MouseEvent) => void) | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの段があるとき(React 版と同じ)。stickyTop は段の高さの合計(この行の sticky の
+  //   top)、ariaRowIndex はこの行の行番号(段の数 + 1)。getHeaderSpanRows は列の見出しを上へ何段ぶん伸ばすか(グループに
+  //   入らない列・浅いグループの列)、groupRowHeight は 1 段の高さ。
+  stickyTop?: number | undefined;
+  ariaRowIndex?: number | undefined;
+  getHeaderSpanRows?: ((columnKey: string) => number) | undefined;
+  groupRowHeight?: number | undefined;
 };
 
 // React 版の <svg focusable="false">(Solid の型には focusable が無いので属性として渡す)。
@@ -74,13 +81,19 @@ const SVG_NOT_FOCUSABLE = { focusable: 'false' } as Record<string, string>;
 
 export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
   const texts = useGridLocaleText();
+  const stickyTop = () => props.stickyTop ?? 0;
   return (
     <div
       data-pane={props.pane}
       role="row"
-      aria-rowindex={1}
-      class={['ssg-header-row', props.slots.headerRow?.className]}
-      style={{ ...props.slots.headerRow?.style, height: px(props.headerHeight) }}
+      aria-rowindex={props.ariaRowIndex ?? 1}
+      class={['ssg-header-row', { 'ssg-header-row--grouped': stickyTop() > 0 }, props.slots.headerRow?.className]}
+      style={{
+        ...props.slots.headerRow?.style,
+        height: px(props.headerHeight),
+        // 追加(1.6.0 / 列見出しの多段化): グループの段の下に留める。
+        ...(stickyTop() > 0 ? { top: px(stickyTop()) } : {}),
+      }}
     >
       <Show when={props.ownsRowHeader}>
         <div
@@ -105,7 +118,9 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
             ...props.slots.cornerCell?.style,
             width: px(props.rowHeaderWidth),
             'min-width': px(props.rowHeaderWidth),
-            height: px(props.headerHeight),
+            height: px(props.headerHeight + stickyTop()),
+            // 追加(1.6.0 / 列見出しの多段化): グループの段の高さぶん上へ伸ばし、中身は一番下の段に置く。
+            ...(stickyTop() > 0 ? { top: px(-stickyTop()), 'padding-top': px(stickyTop()) } : {}),
             cursor: props.filteredRowsLength > 0 && props.visibleColumnsLength > 0 ? 'pointer' : 'default',
           }}
         >
@@ -141,6 +156,8 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
           const isDetailToggleColumn = () =>
             column().key === DETAIL_TOGGLE_COLUMN_KEY || column().key === ROW_DRAG_HANDLE_COLUMN_KEY;
           const headerAlign = () => column().headerAlign ?? column().align;
+          // 追加(1.6.0 / 列見出しの多段化): グループに入らない列・浅いグループの列は上の段まで伸ばし、中身は一番下の段に置く。
+          const extend = () => (props.getHeaderSpanRows ? props.getHeaderSpanRows(column().key) * (props.groupRowHeight ?? 0) : 0);
           // renderHeader へ渡す文脈は読んだときに引く形にする(幅やフィルターが変わるたびに中身を作り直さないように。
           //   renderHeader の本体で読んだ値が変われば、そのときは作り直す)。
           const headerContext: HeaderRenderContext<T, SolidGridTypes> = {
@@ -207,7 +224,8 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
                 left: px(props.leadingWidth + entry().paneLocalStart),
                 width: px(size()),
                 'min-width': px(size()),
-                height: px(props.headerHeight),
+                height: px(props.headerHeight + extend()),
+                ...(extend() > 0 ? { top: px(-extend()), 'padding-top': px(extend()) } : {}),
               }}
             >
               <div
@@ -254,7 +272,7 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
                   </span>
                 </Show>
               </div>
-              <div class="ssg-header-actions">
+              <div class="ssg-header-actions" style={extend() > 0 ? { top: px(extend()), height: px(props.headerHeight) } : undefined}>
                 {/* 列の並べ替えの grip(合成列には出さない)。ホバーで出る(CSS)。 */}
                 <Show when={!isSynthetic() && props.onColumnDragHandlePointerDown}>
                   {(handler) => (

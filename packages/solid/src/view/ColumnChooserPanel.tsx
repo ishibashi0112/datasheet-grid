@@ -6,7 +6,8 @@
 //   - 表示中が 1 列だけのときは、その列を外せない(0 列にしない)。行のグループ化の最中のグループ元の列は切り替えられない。
 //   - 開いている間にこのタブへ切り替えたときだけ検索欄へフォーカスを移す(開いたときは選ばれているタブ。タッチが主の端末では
 //     動かさない = ソフトウェアキーボードが出るため)。
-import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js';
+import { For, Show, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js';
+import type { JSX } from '@solidjs/web';
 import type { ColumnPane } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { usePopupLocaleText } from '../context/localeText';
@@ -21,7 +22,11 @@ export type ColumnChooserItem = {
   pane: ColumnPane;
   // 行のグループ化の最中のグループ元の列(値は自動グループ列に出ていて、列としては出ていない)。
   grouped?: boolean | undefined;
+  // 列のグループ(1.6.0 / columnGroups)。上の段から順の祖先のグループ。グループに入らない列は無し。
+  groups?: readonly ColumnChooserGroupRef[] | undefined;
 };
+
+export type ColumnChooserGroupRef = { key: string; title: string };
 
 type ColumnChooserPanelProps = {
   items: ColumnChooserItem[];
@@ -32,7 +37,50 @@ type ColumnChooserPanelProps = {
   onHideAllColumns: () => void;
   onResetColumns: () => void;
   onReorderColumns: (orderedKeys: string[]) => void;
+  // グループの見出しのチェック(何列かをまとめて表示 / 非表示。1.6.0)。
+  onToggleColumnsVisibility?: ((columnKeys: string[], nextVisible: boolean) => void) | undefined;
+  // 引いた列を置ける位置へ寄せます(ペインの中の 0..件数。列はそのグループの中だけ動く = 列見出しのドラッグと同じ決まり。1.6.0)。
+  clampDropIndex?: ((columnKey: string, pane: ColumnPane, index: number) => number) | undefined;
 };
+
+// 区分の中を、続いて並ぶ同じグループの列ごとにまとめた木です(入れ子のグループは入れ子に。1.6.0。React 版と同じ)。定義の順で
+//   グループの列が離れて並ぶときは、見出しが 2 回出ます(列見出しの段と同じ)。
+type ChooserGroupNode = {
+  kind: 'group';
+  id: string;
+  key: string;
+  title: string;
+  children: ChooserNode[];
+  // 中の列(入れ子を含む。表示の順)。
+  items: ColumnChooserItem[];
+};
+type ChooserItemNode = { kind: 'item'; item: ColumnChooserItem; indexInPane: number };
+type ChooserNode = ChooserItemNode | ChooserGroupNode;
+
+function buildChooserNodes(items: readonly ColumnChooserItem[]): ChooserNode[] {
+  const root: ChooserNode[] = [];
+  const stack: ChooserGroupNode[] = [];
+  items.forEach((item, indexInPane) => {
+    const path = item.groups ?? [];
+    let common = 0;
+    while (common < stack.length && common < path.length && stack[common]?.key === path[common]?.key) {
+      common += 1;
+    }
+    stack.length = common;
+    for (let level = common; level < path.length; level += 1) {
+      const ref = path[level];
+      if (ref === undefined) break;
+      const node: ChooserGroupNode = { kind: 'group', id: `${ref.key}@${indexInPane}`, key: ref.key, title: ref.title, children: [], items: [] };
+      (stack[level - 1]?.children ?? root).push(node);
+      stack.push(node);
+    }
+    (stack[stack.length - 1]?.children ?? root).push({ kind: 'item', item, indexInPane });
+    for (const group of stack) {
+      group.items.push(item);
+    }
+  });
+  return root;
+}
 
 // ドラッグ中に一覧の上下の端(px)へ入ったら、1 フレームにこれだけスクロールする(React 版と同じ値)。
 const AUTO_SCROLL_EDGE = 28;
@@ -146,7 +194,14 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
 
   const filteredItems = createMemo(() => {
     const q = query().trim().toLowerCase();
-    return q ? props.items.filter((item) => item.title.toLowerCase().includes(q)) : props.items;
+    // グループの名前でも探せます(そのグループの列がすべて出る。1.6.0)。
+    return q
+      ? props.items.filter(
+          (item) =>
+            item.title.toLowerCase().includes(q) ||
+            (item.groups?.some((group) => group.title.toLowerCase().includes(q)) ?? false),
+        )
+      : props.items;
   });
   // 区分ごとに分けます(空の区分は出さない)。
   const sections = createMemo(() => {
@@ -154,7 +209,9 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
     for (const item of filteredItems()) {
       groups[item.pane].push(item);
     }
-    return PANE_ORDER.map((pane) => ({ pane, items: groups[pane] })).filter((section) => section.items.length > 0);
+    return PANE_ORDER.map((pane) => ({ pane, items: groups[pane], nodes: buildChooserNodes(groups[pane]) })).filter(
+      (section) => section.items.length > 0,
+    );
   });
   const showHeadings = () => sections().length >= 2;
 
@@ -165,6 +222,7 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
   // 押している間か / 掴んだ列の区分(signal の反映を待たずに続くポインタのイベントで見る)。
   let dragActive = false;
   let dragPane: ColumnPane | null = null;
+  let dragKey: string | null = null;
   // 差し込み先(掴んだ列の区分の中の 0..件数)。
   const [dropIndex, setDropIndex] = createSignal<number | null>(null);
   let pointerY = 0;
@@ -193,7 +251,8 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
         break;
       }
     }
-    setDropIndex(index);
+    // 列のグループがあれば、そのグループの中へ寄せます(1.6.0)。
+    setDropIndex(props.clampDropIndex && dragKey !== null ? props.clampDropIndex(dragKey, dragPane, index) : index);
   };
 
   // ドラッグ中に一覧の上下の端へ入ったら一覧をスクロールします。
@@ -228,6 +287,7 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
     const target = dropIndex();
     dragActive = false;
     dragPane = null;
+    dragKey = null;
     setDraggingKey(null);
     setDropIndex(null);
     if (commit && key !== null && target !== null) {
@@ -248,6 +308,7 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
     event.currentTarget.setPointerCapture(event.pointerId);
     dragActive = true;
     dragPane = pane;
+    dragKey = key;
     pointerY = event.clientY;
     setDraggingKey(key);
     updateDropFromPointer();
@@ -321,7 +382,9 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
               ? texts().columnsReorderUnavailable
               : query().trim() !== ''
                 ? texts().columnsReorderWhileSearching
-                : texts().columnsDragWithinSection
+                : (item().groups?.length ?? 0) > 0
+                  ? texts().columnsDragWithinGroup
+                  : texts().columnsDragWithinSection
           }
           onPointerDown={(event) => handlePointerDown(item().key, item().pane, event)}
           onPointerMove={handlePointerMove}
@@ -362,6 +425,66 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
       </div>
     );
   };
+
+  // グループの見出し(中の列をまとめて表示 / 非表示するチェック)と中の列です(1.6.0。React 版と同じ)。チェックは見えている中の列
+  //   (検索で絞ったときはその列だけ)が対象で、全部表示 = チェック / 一部 = mixed / 全部非表示 = 外れ。全部表示のときに押すと
+  //   隠し、表示の列が無くなるときは先頭の列を残します。
+  const renderGroup = (node: () => ChooserGroupNode): JSX.Element => {
+    const toggle = createMemo(() => {
+      const toggleable = node().items.filter((item) => item.grouped !== true);
+      const shown = toggleable.filter((item) => item.visible);
+      const allShown = toggleable.length > 0 && shown.length === toggleable.length;
+      const state: CheckState = allShown ? 'checked' : shown.length > 0 ? 'indeterminate' : 'unchecked';
+      let targetKeys: string[];
+      if (allShown) {
+        targetKeys = shown.map((item) => item.key);
+        if (visibleCount() - targetKeys.length <= 0) targetKeys = targetKeys.slice(1);
+      } else {
+        targetKeys = toggleable.filter((item) => !item.visible).map((item) => item.key);
+      }
+      return { allShown, state, targetKeys };
+    });
+    const disabled = () => !props.canToggle || props.onToggleColumnsVisibility === undefined || toggle().targetKeys.length === 0;
+    const label = () => formatLocaleText(texts().columnsToggleGroup, { group: node().title });
+    return (
+      <div role="group" aria-label={node().title} class="ssg-chooser-group" data-chooser-group={node().key}>
+        <div class="ssg-chooser-group-heading">
+          <span aria-hidden="true" class="ssg-chooser-group-spacer" />
+          <button
+            type="button"
+            disabled={disabled()}
+            aria-pressed={toggle().state === 'checked' ? 'true' : toggle().state === 'indeterminate' ? 'mixed' : 'false'}
+            data-ssg-tooltip={label()}
+            onClick={() => {
+              if (disabled()) {
+                return;
+              }
+              const { targetKeys, allShown } = toggle();
+              props.onToggleColumnsVisibility?.(targetKeys, !allShown);
+            }}
+            class="ssg-chooser-toggle"
+          >
+            <CheckBox state={toggle().state} disabled={disabled()} />
+            <span class="ssg-chooser-label ssg-chooser-group-label">{node().title}</span>
+          </button>
+        </div>
+        <div class="ssg-chooser-group-items">{renderNodes(() => node().children)}</div>
+      </div>
+    );
+  };
+  // 同じキーの項目はいつも同じ種類(列は列のキー、グループは「キー@最初の列の位置」)なので、種類は作るときに 1 回だけ読みます。
+  const renderNodes = (nodes: () => readonly ChooserNode[]): JSX.Element => (
+    <For each={nodes()} keyed={(node) => (node.kind === 'item' ? `c:${node.item.key}` : `g:${node.id}`)}>
+      {(node) =>
+        untrack(() => node().kind) === 'item'
+          ? renderRow(
+              () => (node() as ChooserItemNode).item,
+              () => (node() as ChooserItemNode).indexInPane,
+            )
+          : renderGroup(() => node() as ChooserGroupNode)
+      }
+    </For>
+  );
 
   return (
     <>
@@ -411,9 +534,7 @@ export function ColumnChooserPanel(props: ColumnChooserPanelProps) {
                 <Show when={showHeadings()}>
                   <div class="ssg-chooser-section-heading">{texts()[SECTION_LABELS[section().pane]]}</div>
                 </Show>
-                <For each={section().items} keyed={(item) => item.key}>
-                  {(item, indexInPane) => renderRow(item, indexInPane)}
-                </For>
+                {renderNodes(() => section().nodes)}
                 {/* 区分の末尾へ落とすときの印 */}
                 <Show
                   when={

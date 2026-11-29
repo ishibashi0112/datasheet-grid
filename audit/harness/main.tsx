@@ -6,7 +6,6 @@ import {
   SpreadsheetGrid,
   numberFormatter,
   type GridColumn,
-  type GridColumnGroup,
   type GridState,
   type RowSelectionModel,
   type SpreadsheetGridHandle,
@@ -16,7 +15,7 @@ import {
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
 
 // 追加(1.3.0 / RV5-4): `&hb=<列のキー>` でその列を狭く(46px)し、renderHeader の中にボタンを置く(押すと __events に hdr-btn)。
 const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
@@ -37,19 +36,6 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
           : column,
       );
 };
-
-// 追加(1.6.0 / 列見出しの多段化): ?s=groups の列のグループ(Solid 版のハーネスも同じ定義)。
-const HARNESS_COLUMN_GROUPS: GridColumnGroup[] = [
-  { key: 'item', title: '商品', children: ['id', 'name'] },
-  {
-    key: 'sales',
-    title: '売上',
-    collapsible: { keep: ['price'] },
-    children: [{ key: 'amount', title: '金額', children: ['qty', 'price'] }, 'category'],
-  },
-  { key: 'info', title: '情報', collapsible: true, headerAlign: 'center', children: ['date', 'active', 'note'] },
-  { key: 'st', title: '状態の列', headerAlign: 'right', children: ['status'] },
-];
 
 function baseColumns(): GridColumn<Row>[] {
   return withWideColumns(baseColumnsWithoutWide(), wide);

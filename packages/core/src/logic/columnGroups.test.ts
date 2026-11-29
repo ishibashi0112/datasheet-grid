@@ -198,6 +198,19 @@ describe('列とグループを引いて動かす', () => {
     expect(clampColumnGroupDropSlot(tree, item, keys, 8, 0, keys.length)).toBe(6);
   });
 
+  it('固定の境目で分かれたグループの片方を、もう片方のあるペインへ動かすと、もう片方の隣へ寄せる', () => {
+    const tree = treeOf();
+    // 上期(apr / may)のうち apr を左に固定していて、中央の may を左のペインへ引く(左: b1 b2 apr name)。
+    const columns = [col('b1', { pinned: 'left' }), col('b2', { pinned: 'left' }), col('apr', { pinned: 'left' }), col('name', { pinned: 'left' }), col('may')];
+    const item = resolveColumnGroupDragItem(tree, 'h1', columns, 'center');
+    expect(item?.keys).toEqual(new Set(['may']));
+    if (!item) return;
+    const leftKeys = ['b1', 'b2', 'apr', 'name'];
+    // 先頭(倉庫B の前)へは置けず、apr の隣(前 = 2 / 後 = 3)へ寄せる。
+    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 0, 0, leftKeys.length)).toBe(2);
+    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 4, 0, leftKeys.length)).toBe(3);
+  });
+
   it('置ける所が無ければ null', () => {
     const tree = treeOf();
     const item = resolveColumnDragItem(tree, 'apr');

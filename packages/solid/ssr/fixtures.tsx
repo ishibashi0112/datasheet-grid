@@ -115,9 +115,15 @@ export const fixtures: Record<string, () => JSX.Element> = {
       imeDirectInput
       highlightChanges
       autoSizeColumns="onMount"
+      // 列のグループ(1.6.0。段の見出しもサーバーで描く。閉じたグループは initialState から)。
+      columnGroups={[
+        { key: 'item', title: '品目', children: ['name', 'qty'] },
+        { key: 'info', title: '情報', collapsible: { keep: ['status'] }, children: ['day', 'status'] },
+      ]}
       initialState={{
         filters: { columnFilters: { name: { kind: 'text', value: 'a' } } },
         sort: [{ columnKey: 'qty', direction: 'desc' }],
+        closedColumnGroups: ['info'],
       }}
     />
   ),

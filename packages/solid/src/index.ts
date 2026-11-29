@@ -14,6 +14,7 @@ export { autoHeightFeature } from './features/autoHeight';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { totalRowFeature } from './features/totalRow';
 export { pinnedRowsFeature } from './features/pinnedRows';
+export { columnGroupsFeature } from './features/columnGroups';
 export { selectionAggregatesFeature } from './features/selectionAggregates';
 export { scrollHintFeature } from './features/scrollHint';
 export { motionExtrasFeature } from './features/motionExtras';

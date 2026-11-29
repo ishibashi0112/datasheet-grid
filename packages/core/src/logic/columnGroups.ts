@@ -193,11 +193,12 @@ export const resolveCollapsedColumnKeys = (
 
 // ── 列とグループを引いて動かす ─────────────────────────
 
-// 動かすもの: 列 1 つ(祖先 = その列のグループ)か、グループ 1 つの列(祖先 = そのグループより上のグループ)。
+// 動かすもの: 列 1 つ(祖先 = その列のグループ)か、グループ 1 つの列(祖先 = そのグループとそれより上のグループ)。
 export type ColumnGroupDragItem = {
   // 動かす列の key(グループならこのペインにあるそのグループの列。非表示の列を含む)。
   keys: ReadonlySet<string>;
-  // 動かすものが入っているグループ(上の段から)。列なら列の祖先、グループならそのグループの祖先。
+  // 動かすものが入っているグループ(上の段から)。列なら列の祖先、グループならそのグループの祖先とそのグループ自身(固定の
+  //   境目で分かれたグループの片方を、もう片方のあるペインへ動かすときに、もう片方の隣へ寄せるため)。
   ancestors: readonly ColumnGroupNode[];
 };
 
@@ -228,7 +229,7 @@ export const resolveColumnGroupDragItem = <T,>(
     return null;
   }
   const ancestors: ColumnGroupNode[] = [];
-  for (let node = group.parent; node !== null; node = node.parent) {
+  for (let node: ColumnGroupNode | null = group; node !== null; node = node.parent) {
     ancestors.unshift(node);
   }
   return { keys, ancestors };

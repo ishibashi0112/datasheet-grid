@@ -406,15 +406,25 @@ function GridShellBody<T extends object>(
   );
   const pinnedTopCount = () => pinnedTop()?.length ?? 0;
   const pinnedBottomCount = () => pinnedBottom()?.length ?? 0;
-  const headerHeight = createMemo(() => columnHeaderHeight() + pinnedTopCount() * rowHeight());
+  // ── 列のグループ(1.6.0 / 列見出しの多段化。機能 features/columnGroups。無ければ段は出ない = 今までどおり) ──
+  //   定義の木、閉じたグループで隠す列(下の「列」)、段の数と高さ。段の数は定義の深さで決まり、開閉・列の表示で変わりません。
+  //   本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行(React 版と同じ)。
+  const columnGroupsFeature = features.columnGroups;
+  const columnGroupTree = createMemo(() =>
+    columnGroupsFeature && props.columnGroups ? columnGroupsFeature.buildColumnGroupTree(props.columnGroups) : null,
+  );
+  const columnGroupDepth = () => columnGroupTree()?.depth ?? 0;
+  const columnGroupRowHeight = () => Math.max(0, props.columnGroupHeaderHeight ?? columnHeaderHeight());
+  const columnGroupHeight = () => columnGroupDepth() * columnGroupRowHeight();
+  const headerHeight = createMemo(() => columnGroupHeight() + columnHeaderHeight() + pinnedTopCount() * rowHeight());
   const footerHeight = createMemo(() => totalRowHeight() + pinnedBottomCount() * rowHeight());
   // 下の固定行を合計行の下に置く('belowTotal')。合計行が無ければいつもどおり。高さは同じで、並び(描く順・sticky の bottom・
   //   aria-rowindex・エクスポート)だけ変わる。
   const pinnedBelowTotal = createMemo(
     () => props.pinnedBottomRowsPlacement === 'belowTotal' && pinnedBottom() !== null && totalRowEnabled(),
   );
-  // ドラッグのヒットテストと上の自動スクロールの帯に渡す、上端に固定する高さ(上の固定行があるときだけ)。
-  const stickyTopHeight = () => (pinnedTopCount() > 0 ? headerHeight() : 0);
+  // ドラッグのヒットテストと上の自動スクロールの帯に渡す、上端に固定する高さ(上の固定行か列のグループの段があるときだけ)。
+  const stickyTopHeight = () => (pinnedTopCount() > 0 || columnGroupHeight() > 0 ? headerHeight() : 0);
 
   // ── エンジン(1 回だけ作る) ──
   const engine = createGridEngine<T>({
@@ -471,7 +481,16 @@ function GridShellBody<T extends object>(
   });
 
   // ── 列 ──
-  const columnResolution = createMemo(() => engine.resolveColumns(columnInputs()));
+  // 列のグループの閉じたグループで隠す列(表示から外す。フィルター / ソートの評価には残す)。
+  const collapsedColumnKeys = createMemo(() => {
+    const tree = columnGroupTree();
+    return columnGroupsFeature && tree
+      ? columnGroupsFeature.resolveCollapsedColumnKeys(tree, ui().closedColumnGroupKeys, columns())
+      : null;
+  });
+  const columnResolution = createMemo(() =>
+    engine.resolveColumns({ ...columnInputs(), collapsedColumnKeys: collapsedColumnKeys() }),
+  );
   const visibleColumns = () => columnResolution().visibleColumns;
   const orderedColumns = () => columnResolution().orderedColumns;
   // 行のグループ化(機能 features/grouping。無い構成では列の解決がいつも無効にする)。rowGroup の列(columns の順 = 階層の順)と
@@ -504,6 +523,17 @@ function GridShellBody<T extends object>(
     }),
     { name: 'reconcileColumnWidths' },
   );
+
+  // 列のグループに列定義に無い列があれば開発時に知らせる(React 版の useEffect と同じ。本番では core の関数が何もしない)。
+  if (columnGroupsFeature) {
+    createEffect(
+      () => [columnGroupTree(), columns()] as const,
+      ([tree, next]: readonly [ReturnType<typeof columnGroupTree>, UnboundGridColumn<T>[]]) => {
+        columnGroupsFeature.warnUnknownColumnGroupKeys(tree, next);
+      },
+      { name: 'warnUnknownColumnGroupKeys' },
+    );
+  }
 
   // ── ラベル行(機能 features/labelRow。無い構成では createSpreadsheetGrid が labelRow を外す) ──
   //   labelRow の各項目は値ごとの memo にする(labelRow のオブジェクトをインラインで渡しても各段が揺れない。React 版と同じ)。
@@ -2199,8 +2229,17 @@ function GridShellBody<T extends object>(
       pane: getColumnPane(column),
       // グループ化している間のグループ元の列は表示を切り替えられない印(React 版の DF-22)。
       grouped: rowGroupingActive() && column.rowGroup === true ? true : undefined,
+      // 列のグループ(1.6.0。パネルはグループごとにまとめて出す)。
+      groups: columnGroupTree()
+        ?.pathByColumn.get(column.key)
+        ?.map((group) => ({ key: group.key, title: group.title || group.key })),
     })),
   );
+  // 列のタブで引いた列も、列見出しのドラッグと同じく自分のグループの中だけ動きます(1.6.0)。
+  const clampColumnChooserDrop = createMemo(() => {
+    const tree = columnGroupTree();
+    return tree && columnGroupsFeature ? columnGroupsFeature.createColumnChooserDropClamp(tree, columns()) : undefined;
+  });
   // ツールパネルの「並び替え」タブへ渡す、並び替えに選べる列(見えている列 + グループ化している間のグループ元の列 = グループ元の
   //   列のソートでグループごと並び替わる。合成列は除く。React 版と同じ)。
   const sortManagerColumns = createMemo(() =>
@@ -2243,6 +2282,11 @@ function GridShellBody<T extends object>(
   //   onColumnsChange があるときだけ見出しに grip を出します(React 版と同じ)。ドラッグ中は状態を変えず、ドロップの縦線 /
   //   ゴースト / live 方式の追従はコントローラが DOM へ直接書きます。確定は columnCommands の applyColumnOrderAndPin。
   //   live 方式は motion が 'off' のときゴーストへ(React 版と同じ)。
+  // 列のグループがあるときの、列を置ける所の決まり(core logic/columnGroups)。
+  const columnGroupDragSupport = createMemo(() => {
+    const tree = columnGroupTree();
+    return columnGroupsFeature && tree ? { ...columnGroupsFeature, tree } : null;
+  });
   const columnReorder = features.columnReorder?.createColumnReorder<T>(() => ({
     enabled: Boolean(props.onColumnsChange),
     columns: columns(),
@@ -2257,9 +2301,14 @@ function GridShellBody<T extends object>(
     applyColumnOrderAndPin: columnCommands.applyColumnOrderAndPin,
     ghostSlot: slots().dragGhost,
     motion: resolvedMotion() === 'off' ? 'ghost' : (props.columnDragMotion ?? 'ghost'),
+    // 列のグループ(1.6.0): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
+    columnGroups: columnGroupDragSupport(),
   }));
   const columnDragHandler = createMemo(() =>
     columnReorder && props.onColumnsChange ? columnReorder.onColumnDragHandlePointerDown : undefined,
+  );
+  const columnGroupDragHandler = createMemo(() =>
+    columnReorder && props.onColumnsChange ? columnReorder.onColumnGroupDragHandlePointerDown : undefined,
   );
   // ドロップの縦線(各ペインに常設。表示と位置はコントローラが直接書く)。高さは見出しから合計行までを貫く(React 版と同じ)。
   const renderColumnDropIndicator = (pane: ColumnPane) =>
@@ -2471,6 +2520,8 @@ function GridShellBody<T extends object>(
     focusGrid: () => gridRootRef.current?.focus({ preventScroll: true }),
     beforeDetailRowsCollapse: detailRows.returnFocusFromCards,
     startEditCell: tryStartEditCell,
+    // 列のグループ(1.6.0): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
+    columnGroupTree: columnGroupTree(),
     headerHeight: headerHeight(),
     verticalScaleFactor: vertical().verticalScaleFactor,
     leftPaneTotalWidth: paneResolution().leftPaneTotalWidth,
@@ -2554,12 +2605,26 @@ function GridShellBody<T extends object>(
       columns: columns(),
       collapsedGroupKeys: ui().collapsedGroupKeys,
       includeGroupingInState: props.includeGroupingInState ?? false,
+      // 閉じている列のグループ(開閉できるグループがあるときだけ状態に入る)。
+      closedColumnGroupKeys: ui().closedColumnGroupKeys,
+      columnGroupTree: columnGroupTree(),
       onStateChange: inOwnTick(props.onStateChange),
       onFiltersChange: inOwnTick(props.onFiltersChange),
       onSortChange: inOwnTick(props.onSortChange),
     }),
     'effect',
     'stateChangeNotifier',
+  );
+  // 列のグループの開閉の通知(onColumnGroupOpenChange。最初の描画では呼ばない)。
+  connectController(
+    engine.columnGroupOpenNotifier,
+    () => ({
+      closedColumnGroupKeys: ui().closedColumnGroupKeys,
+      columnGroupTree: columnGroupTree(),
+      onColumnGroupOpenChange: inOwnTick(props.onColumnGroupOpenChange),
+    }),
+    'effect',
+    'columnGroupOpenNotifier',
   );
 
   // React 版の onPointerMoveCapture / onPointerDownCapture / onKeyDownCapture。Solid 2.0 は oncapture: を無くしたので、
@@ -3051,6 +3116,19 @@ function GridShellBody<T extends object>(
   });
 
   // 1 つのペインの中身(見出し + 本体の層)。左 / 中央 / 右で同じ。
+  // ── 列のグループの段(1.6.0 / 列見出しの多段化)──
+  //   ペインごとの段の見出し(中央は描いている列に重なるものだけ描く = 横の仮想化)。列見出しの行へは、段の高さ(sticky の top)・
+  //   行番号・列を上へ伸ばす段の数を渡します(段が無ければ何も渡さない = 今までどおり。React 版と同じ)。
+  const ColumnGroupHeader = columnGroupsFeature?.ColumnGroupHeader;
+  const columnGroupStickyInset = createMemo(() => ({
+    left: paneResolution().leftPaneTotalWidth + paneResolution().centerLeadingWidth,
+    right: paneResolution().rightPaneTotalWidth,
+  }));
+  const getColumnHeaderSpanRows = (columnKey: string) => {
+    const tree = columnGroupTree();
+    return tree && columnGroupsFeature ? columnGroupsFeature.columnHeaderSpanRows(tree, columnKey) : 0;
+  };
+
   const renderPane = (
     pane: ColumnPane,
     width: () => number,
@@ -3075,12 +3153,15 @@ function GridShellBody<T extends object>(
               rowHeaderWidth={rowHeaderWidth()}
               rows={pinnedRows() as readonly T[]}
               rowHeight={rowHeight()}
-              stickyOffset={position === 'top' ? columnHeaderHeight() : pinnedBelowTotal() ? 0 : totalRowHeight()}
+              stickyOffset={
+                position === 'top' ? columnGroupHeight() + columnHeaderHeight() : pinnedBelowTotal() ? 0 : totalRowHeight()
+              }
               bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
               entries={entries()}
               rowKeyGetter={resolvedRowKeyGetter()}
               ariaRowIndexStart={
-                position === 'top' ? 2 : viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)
+                (position === 'top' ? 2 : viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
+                columnGroupDepth()
               }
               getRowClassName={props.getRowClassName}
               showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
@@ -3109,7 +3190,9 @@ function GridShellBody<T extends object>(
             cells={totalRowCells()}
             label={totalRowLabel()}
             labelColumnKey={totalRowLabelColumnKey()}
-            ariaRowIndex={viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount())}
+            ariaRowIndex={
+              viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + columnGroupDepth()
+            }
             renderCell={totalRowOptions()?.renderCell}
             rowClassName={totalRowSlot().className}
             rowStyle={totalRowSlot().style}
@@ -3129,11 +3212,40 @@ function GridShellBody<T extends object>(
           height: px(bodyHeight() + footerHeight()),
         }}
       >
+        {/* 列のグループの段(1.6.0。列見出しの行の前の sticky の器)。 */}
+        {ColumnGroupHeader ? (
+          <Show when={columnGroupTree()}>
+            {(tree) => (
+              <ColumnGroupHeader
+                pane={pane}
+                tree={tree()}
+                groupRowHeight={columnGroupRowHeight()}
+                leadingWidth={leadingWidth()}
+                entries={paneLayout()[pane].entries}
+                renderEntries={pane === 'center' ? centerRenderEntries() : undefined}
+                closedKeys={ui().closedColumnGroupKeys}
+                selection={selectionSnapshot()}
+                isWholeGridSelected={isWholeGridSelected()}
+                stickyInset={pane === 'center' ? columnGroupStickyInset() : null}
+                enableColumnResize={enableColumnResize()}
+                slots={slots()}
+                dispatch={dispatch}
+                onGroupPointerDown={pointer.handleColumnGroupHeaderPointerDown}
+                onResizePointerDown={columnCommands.handleColumnGroupResizePointerDown}
+                onGripPointerDown={columnGroupDragHandler()}
+              />
+            )}
+          </Show>
+        ) : null}
         <GridHeaderRow<T>
           pane={pane}
           ownsRowHeader={ownsRowHeader()}
           leadingWidth={leadingWidth()}
           headerHeight={columnHeaderHeight()}
+          stickyTop={columnGroupTree() ? columnGroupHeight() : undefined}
+          ariaRowIndex={columnGroupTree() ? columnGroupDepth() + 1 : undefined}
+          groupRowHeight={columnGroupTree() ? columnGroupRowHeight() : undefined}
+          getHeaderSpanRows={columnGroupTree() ? getColumnHeaderSpanRows : undefined}
           rowHeaderWidth={rowHeaderWidth()}
           slots={slots()}
           isCornerHovered={view().isCornerHovered}
@@ -3292,7 +3404,7 @@ function GridShellBody<T extends object>(
             rows={bodyRows()}
             entries={entries()}
             rowModel={rowModel()}
-            ariaRowOffset={pinnedTopCount()}
+            ariaRowOffset={pinnedTopCount() + columnGroupDepth()}
             activeCell={ui().activeCell}
             editingCell={ui().editingCell}
             selection={selectionSnapshot()}
@@ -3479,7 +3591,9 @@ function GridShellBody<T extends object>(
             }}
             role="grid"
             aria-label={props.ariaLabel}
-            aria-rowcount={viewRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0)}
+            aria-rowcount={
+              viewRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + columnGroupDepth()
+            }
             aria-colcount={orderedColumns().length + 1}
             aria-multiselectable={enableRangeSelection() ? 'true' : undefined}
             aria-readonly={readOnly() ? 'true' : undefined}
@@ -3784,6 +3898,8 @@ function GridShellBody<T extends object>(
                                 items={columnChooserItems()}
                                 canToggle={props.onColumnsChange !== undefined}
                                 onToggleColumnVisibility={columnCommands.handleColumnChooserToggleVisibility}
+                                onToggleColumnsVisibility={columnCommands.handleColumnChooserToggleColumnsVisibility}
+                                clampDropIndex={clampColumnChooserDrop()}
                                 onShowAllColumns={columnCommands.handleColumnChooserShowAll}
                                 onHideAllColumns={columnCommands.handleColumnChooserHideAll}
                                 onResetColumns={columnCommands.handleColumnChooserReset}
