@@ -38,7 +38,7 @@
 | 3 | Solid 版 | 済み(`features/columnGroups` と `view/GridColumnGroupHeader`、シェルの配線、ツールパネルのグループ。React 版と同じ DOM。比較テスト `src/parity/columnGroups.parity.test.tsx` 7 本、SSR の features の表にもグループ。比較テストで core の不具合を 1 つ見つけて直した: 固定の境目で分かれたグループの片方を、もう片方のあるペインへ動かすと、グループが割れていた = `resolveColumnGroupDragItem` の祖先にグループ自身を入れて、もう片方の隣へ寄せる) |
 | 4 | ドキュメント・CHANGELOG・サイト | 済み(ガイド `guides/column-groups` とデモ、プレイグラウンドのトグル、export / state / column-drag / troubleshooting に一言、公開の CSS のクラスと属性、`/lite` の表と大きさの数字を 2026-11-29 の dist で測り直し、README・Skill(両版)、CHANGELOG の「未リリース」。サイトの本番ビルドと画面を確認) |
 | 5 | テスト・型テスト・ハーネス・レビュー | 型テスト(`type-tests/src/columnGroups.tsx` / `type-tests/solid/src/columnGroups.tsx`。types:check 21 通り ok)、ハーネス `audit/harness/t-header-groups.mjs`(25 項目。React 版・Solid 版とも Chromium / Firefox 161 / WebKitGTK 2.52 で 25 / 25)、examples:check ok。別視点のレビュー 2 系統(core と React 版 = QH-1〜12 / Solid 版 = QS-1〜2)を下の「レビューの所見」のとおり直した。直した後: ゲート全緑(test 2,985 / 294 ファイル、Solid 版 426、test:ssr 11、types:check 21 通り、examples:check、サイトのビルド)、ハーネス `t-header-groups.mjs` は押したまま動かす選択の 2 項目を足して 27 項目、React 版・Solid 版とも Chromium / Firefox 161 / WebKitGTK で 27 / 27、`audit:test` 全体は Chromium で React 版・Solid 版とも 1,051 / 1,051 |
-| 6 | PR | |
+| 6 | PR | PR #87(2026-11-29)。版上げと npm の公開は含まない(ユーザーの「公開する」を待つ) |
 
 ## レビューの所見(2026-11-29)
 
