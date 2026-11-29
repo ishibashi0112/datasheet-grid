@@ -956,7 +956,7 @@ export type ColumnGroupHeaderRenderContext<F extends GridFrameworkTypes = GridFr
 
 /**
  * 列見出しの上に重ねるグループ(`columnGroups` prop の要素)。各フィールドの説明は JSDoc と同梱の
- * `API_REFERENCE.md` の「列見出しのグループ」節。
+ * `API_REFERENCE.md` の「列のグループ(多段の列見出し)」節。
  */
 export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /**
