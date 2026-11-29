@@ -19,6 +19,7 @@ export { scrollHintFeature } from './features/scrollHint';
 export { columnAutosizeFeature } from './features/columnAutosize';
 export { totalRowFeature } from './features/totalRow';
 export { pinnedRowsFeature } from './features/pinnedRows';
+export { columnGroupsFeature } from './features/columnGroups';
 export { imeDirectInputFeature } from './features/imeDirectInput';
 export { contextMenuFeature } from './features/contextMenu';
 export { conditionalFormatFeature } from './features/conditionalFormat';

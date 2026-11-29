@@ -77,6 +77,33 @@ describe('createColumnCommands', () => {
     expect(second.actions).toEqual([]);
   });
 
+  // 追加(1.6.0 / 列見出しの多段化): 列のタブのグループの見出し。
+  it('何列かをまとめて表示 / 非表示にする。全部を隠すと表示の列が無くなるときは画面の並びで先頭を残す', () => {
+    const commands = createColumnCommands<Row>();
+    const { args, onColumnsChange } = makeArgs({ columnWidths: { a: 120 } });
+    commands.update(args);
+    commands.handleColumnChooserToggleColumnsVisibility(['b', 'c'], false);
+    expect(onColumnsChange).toHaveBeenCalledTimes(1);
+    const hidden = onColumnsChange.mock.calls[0][0];
+    expect(hidden.map((column) => column.visible)).toEqual([undefined, false, false]);
+    // 幅は今の幅を書き戻す。
+    expect(hidden[0].width).toBe(120);
+    // 変わらない列だけなら呼ばない。
+    commands.handleColumnChooserToggleColumnsVisibility(['a'], true);
+    expect(onColumnsChange).toHaveBeenCalledTimes(1);
+    // 全部を隠すときは、画面の並びで先頭(c を先に並べたとき c)を残す。
+    const ordered = [columns[2], columns[0], columns[1]];
+    commands.update({ ...args, orderedColumns: ordered });
+    commands.handleColumnChooserToggleColumnsVisibility(['a', 'b', 'c'], false);
+    expect(onColumnsChange.mock.calls[1][0].map((column) => column.visible)).toEqual([false, false, undefined]);
+    // onColumnsChange が無ければ何もしない。
+    const uncontrolled = createColumnCommands<Row>();
+    const second = makeArgs({ onColumnsChange: undefined });
+    uncontrolled.update(second.args);
+    uncontrolled.handleColumnChooserToggleColumnsVisibility(['a'], false);
+    expect(second.actions).toEqual([]);
+  });
+
   // 追加(audit B-02): 視覚順の先頭が合成列(展開トグル / 行ドラッグ / 自動グループ列)でも、
   //   全解除は consumer の列を 1 本残す。
   it('全解除: 視覚順先頭が合成列でも consumer の最初の表示列を残す', () => {

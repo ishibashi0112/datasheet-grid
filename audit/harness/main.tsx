@@ -6,6 +6,7 @@ import {
   SpreadsheetGrid,
   numberFormatter,
   type GridColumn,
+  type GridColumnGroup,
   type GridState,
   type RowSelectionModel,
   type SpreadsheetGridHandle,
@@ -36,6 +37,19 @@ const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
           : column,
       );
 };
+
+// 追加(1.6.0 / 列見出しの多段化): ?s=groups の列のグループ(Solid 版のハーネスも同じ定義)。
+const HARNESS_COLUMN_GROUPS: GridColumnGroup[] = [
+  { key: 'item', title: '商品', children: ['id', 'name'] },
+  {
+    key: 'sales',
+    title: '売上',
+    collapsible: { keep: ['price'] },
+    children: [{ key: 'amount', title: '金額', children: ['qty', 'price'] }, 'category'],
+  },
+  { key: 'info', title: '情報', collapsible: true, headerAlign: 'center', children: ['date', 'active', 'note'] },
+  { key: 'st', title: '状態の列', headerAlign: 'right', children: ['status'] },
+];
 
 function baseColumns(): GridColumn<Row>[] {
   return withWideColumns(baseColumnsWithoutWide(), wide);
@@ -144,6 +158,11 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   }
   if (scenario === 'height') {
     scenarioProps.height = '100%';
+  }
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ。固定の境目をまたぐグループ・入れ子・開閉(keep あり / なし)・中央 / 右寄せ。
+  if (scenario === 'groups') {
+    scenarioProps.columnGroups = HARNESS_COLUMN_GROUPS;
+    scenarioProps.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
   }
 
   const contextItems = useCallback(

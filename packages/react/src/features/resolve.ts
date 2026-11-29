@@ -29,6 +29,7 @@ const inertFillHandleFeature: GridShellFeatures['fillHandle'] = {
 const INERT_COLUMN_REORDER = {
   onColumnDragHandlePointerDown: undefined,
   renderDropIndicator: () => null,
+  onColumnGroupDragHandlePointerDown: undefined,
 };
 
 const inertColumnReorderFeature: GridShellFeatures['columnReorder'] = {

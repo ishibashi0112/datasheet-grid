@@ -85,6 +85,12 @@ export type {
   // セル / ヘッダーのカスタム描画コンテキスト(renderCell / renderHeader 引数)。
   CellRenderContext,
   HeaderRenderContext,
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups prop の要素 / renderHeader の文脈 / 開閉の通知 / エクスポートの段)。
+  GridColumnGroup,
+  GridColumnGroupCollapsible,
+  ColumnGroupHeaderRenderContext,
+  ColumnGroupOpenChangeParams,
+  GridExportColumnGroup,
   // 追加(proposals ①): 条件付きセル className(cellClassName 関数版)の引数型です。
   //   CellRenderContext から setValue を除いた読み取り専用版。
   CellStyleContext,

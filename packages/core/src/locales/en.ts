@@ -135,6 +135,8 @@ const GRID_LOCALE_TEXT_EN = {
   columnsReorderUnavailable: 'Columns can\'t be reordered in this grid.',
   columnsReorderWhileSearching: 'Columns can\'t be reordered while searching.',
   columnsGroupedHint: 'This column is grouped. Its values appear in the group column.',
+  columnsToggleGroup: 'Show or hide the columns in {group}',
+  columnsDragWithinGroup: 'Drag to reorder (within the same group)',
   groupedColumnTitle: '{column} (grouped)',
   columnsSearchPlaceholder: 'Search…',
   columnsNoMatches: 'No matching columns',

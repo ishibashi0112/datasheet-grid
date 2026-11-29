@@ -7,7 +7,7 @@
 //   段の数は定義の深さで決まり、開閉・列の表示・固定で変わりません。
 import type { GridColumn, GridColumnGroup } from '../model/gridTypes.unbound';
 import { getColumnPane, type ColumnPane } from './geometry';
-import type { ColumnGroupNode, ColumnGroupTree } from './columnGroupCells';
+import type { ColumnGroupNode, ColumnGroupResizeStart, ColumnGroupTree } from './columnGroupCells';
 
 export {
   buildColumnGroupExportRows,
@@ -18,16 +18,16 @@ export {
   type ColumnGroupExportCell,
   type ColumnGroupNode,
   type ColumnGroupPaneEntry,
+  type ColumnGroupResizeStart,
   type ColumnGroupTree,
 } from './columnGroupCells';
 
 // 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
 declare const process: { env: { NODE_ENV?: string } };
 
+// 呼び出す側も process.env.NODE_ENV で囲みます(文を本番のビルドに残さないため)。
 const warn = (ja: string, en: string): void => {
-  if (process.env.NODE_ENV !== 'production') {
-    console.warn(`[spreadsheet-grid] ${ja}\n[spreadsheet-grid] ${en}`);
-  }
+  console.warn(`[spreadsheet-grid] ${ja}\n[spreadsheet-grid] ${en}`);
 };
 
 // 定義から木を作ります。列が 1 つも無いグループは段に数えません(定義が空・列が無ければ null)。
@@ -45,10 +45,13 @@ export const buildColumnGroupTree = (
 
   const visit = (definition: GridColumnGroup, parent: ColumnGroupNode | null, path: ColumnGroupNode[]): string[] => {
     if (groups.has(definition.key)) {
-      warn(
-        `columnGroups: グループの key \`${definition.key}\` が 2 回あります。後のものを使いません。`,
-        `columnGroups: the group key \`${definition.key}\` appears twice. The later one is ignored.`,
-      );
+      // 警告の文は本番のビルドに残さない(呼び出しごと消す)。
+      if (process.env.NODE_ENV !== 'production') {
+        warn(
+          `columnGroups: グループの key \`${definition.key}\` が 2 回あります。後のものを使いません。`,
+          `columnGroups: the group key \`${definition.key}\` appears twice. The later one is ignored.`,
+        );
+      }
       return [];
     }
     const collapsible = definition.collapsible !== undefined && definition.collapsible !== false;
@@ -72,10 +75,12 @@ export const buildColumnGroupTree = (
     for (const child of definition.children) {
       if (typeof child === 'string') {
         if (pathByColumn.has(child)) {
-          warn(
-            `columnGroups: 列 \`${child}\` が 2 つのグループに入っています。先のグループだけに入れます。`,
-            `columnGroups: the column \`${child}\` is in two groups. It stays in the first one.`,
-          );
+          if (process.env.NODE_ENV !== 'production') {
+            warn(
+              `columnGroups: 列 \`${child}\` が 2 つのグループに入っています。先のグループだけに入れます。`,
+              `columnGroups: the column \`${child}\` is in two groups. It stays in the first one.`,
+            );
+          }
           continue;
         }
         pathByColumn.set(child, childPath);
@@ -333,3 +338,79 @@ export const computeColumnBlockReorderedKeys = <T,>(
   }
   return next;
 };
+
+// ── グループの幅(見出しの右端を引く)─────────────────────
+
+// グループの幅を変えるときの中の列 1 つ(今の幅と min / max)。
+export type ColumnResizeMember = {
+  key: string;
+  startWidth: number;
+  minWidth: number;
+  maxWidth: number;
+};
+
+const clampWidth = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max);
+
+// 追加(1.6.0 / 列見出しの多段化): グループの幅を total から nextTotal へ変えるときの中の列の幅(今の幅の比。各列の min / max の中、
+//   整数 px)。比で配った後の端数と min / max で押し返された分は、まだ動ける列へ順に配り直します(合計を nextTotal に近づける)。
+export const resolveColumnGroupMemberWidths = (
+  members: readonly ColumnResizeMember[],
+  total: number,
+  nextTotal: number,
+): Record<string, number> => {
+  const widths: Record<string, number> = {};
+  const ratio = total > 0 ? nextTotal / total : 1;
+  let sum = 0;
+  for (const member of members) {
+    const width = clampWidth(Math.round(member.startWidth * ratio), member.minWidth, member.maxWidth);
+    widths[member.key] = width;
+    sum += width;
+  }
+  let rest = Math.round(nextTotal) - sum;
+  // 端数と押し返された分は、後ろの列から動ける分だけ配ります(2 周で足りる)。
+  for (let pass = 0; pass < 2 && rest !== 0; pass += 1) {
+    for (let index = members.length - 1; index >= 0 && rest !== 0; index -= 1) {
+      const member = members[index];
+      if (!member) continue;
+      const current = widths[member.key] ?? 0;
+      const next = clampWidth(current + rest, member.minWidth, member.maxWidth);
+      rest -= next - current;
+      widths[member.key] = next;
+    }
+  }
+  return widths;
+};
+
+// グループの幅のドラッグを始める値(中の列の合計の幅と min / max、合計から中の列の幅を決める関数)。中の列が無ければ null。
+export const createColumnGroupResize = (members: readonly ColumnResizeMember[]): ColumnGroupResizeStart | null => {
+  const last = members[members.length - 1];
+  if (last === undefined) {
+    return null;
+  }
+  let startWidth = 0;
+  let minWidth = 0;
+  let maxWidth = 0;
+  for (const member of members) {
+    startWidth += member.startWidth;
+    minWidth += member.minWidth;
+    maxWidth += member.maxWidth;
+  }
+  return {
+    columnKey: last.key,
+    startWidth,
+    minWidth,
+    maxWidth,
+    resolveWidths: (nextTotal) => resolveColumnGroupMemberWidths(members, startWidth, nextTotal),
+  };
+};
+
+// ツールパネルの「列」タブで引いた列を、置ける位置(ペインの中の 0..件数)へ寄せる関数。列見出しのドラッグと同じ決まりです。
+export const createColumnChooserDropClamp =
+  <T,>(tree: ColumnGroupTree, columns: readonly GridColumn<T>[]) =>
+  (columnKey: string, pane: ColumnPane, index: number): number => {
+    const paneKeys = columns.filter((column) => getColumnPane(column) === pane).map((column) => column.key);
+    return (
+      clampColumnGroupDropSlot(tree, resolveColumnDragItem(tree, columnKey), paneKeys, index, 0, paneKeys.length) ??
+      paneKeys.indexOf(columnKey)
+    );
+  };

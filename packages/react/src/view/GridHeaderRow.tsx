@@ -129,6 +129,13 @@ type GridHeaderRowProps<T> = {
     column: GridColumn<T>,
     event: PointerEvent<HTMLSpanElement>,
   ) => void;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの段があるとき。stickyTop は段の高さの合計(この行の sticky の top)、
+  //   ariaRowIndex はこの行の行番号(段の数 + 1)。getHeaderSpanRows は列の見出しを上へ何段ぶん伸ばすか(グループに入らない
+  //   列・浅いグループの列)、groupRowHeight は 1 段の高さ。どれも親で安定した値を渡します(memo を保つ)。
+  stickyTop?: number | undefined;
+  ariaRowIndex?: number | undefined;
+  getHeaderSpanRows?: ((columnKey: string) => number) | undefined;
+  groupRowHeight?: number | undefined;
 };
 
 // 変更(10-C): sticky header 行を「1ペイン分」描画する汎用コンポーネントにしました。
@@ -227,6 +234,10 @@ function GridHeaderRowInner<T>({
   onColumnHeaderContextMenu,
   // 追加(13-B3-2): バッジ grip の pointerdown(列 D&D)。
   onColumnDragHandlePointerDown,
+  stickyTop = 0,
+  ariaRowIndex = 1,
+  getHeaderSpanRows,
+  groupRowHeight = 0,
 }: GridHeaderRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -235,11 +246,13 @@ function GridHeaderRowInner<T>({
       data-pane={pane}
       // 追加(audit V-05): ARIA の表構造(見出し行 = 1 行目。3 ペインの見出し行はいずれも同じ行番号)。
       role="row"
-      aria-rowindex={1}
-      className={cx('ssg-header-row', slots?.headerRow?.className)}
+      aria-rowindex={ariaRowIndex}
+      className={cx('ssg-header-row', stickyTop > 0 && 'ssg-header-row--grouped', slots?.headerRow?.className)}
       style={{
         ...slots?.headerRow?.style,
         height: headerHeight,
+        // 追加(1.6.0 / 列見出しの多段化): グループの段の下に留める。
+        ...(stickyTop > 0 ? { top: stickyTop } : null),
       }}
     >
       {ownsRowHeader && (
@@ -264,7 +277,9 @@ function GridHeaderRowInner<T>({
             ...slots?.rowHeaderCell?.style,
             ...slots?.cornerCell?.style,
             ...rowHeaderCellStyle,
-            height: headerHeight,
+            height: headerHeight + stickyTop,
+            // 追加(1.6.0 / 列見出しの多段化): グループの段の高さぶん上へ伸ばし、中身は一番下の段に置く。
+            ...(stickyTop > 0 ? { top: -stickyTop, paddingTop: stickyTop } : null),
             cursor:
               filteredRowsLength > 0 && visibleColumnsLength > 0
                 ? 'pointer'
@@ -346,6 +361,8 @@ function GridHeaderRowInner<T>({
         const showColumnMenuButton = enableColumnMenu && !isAutoGroupColumn;
         // 追加(DevBI の報告 2026-11-07): 見出しの寄せ。未指定は列の align と同じです(右寄せは CSS で並びを鏡写し)。
         const headerAlign = column.headerAlign ?? column.align;
+        // 追加(1.6.0 / 列見出しの多段化): グループに入らない列・浅いグループの列は上の段まで伸ばし、中身は一番下の段に置く。
+        const extend = getHeaderSpanRows ? getHeaderSpanRows(column.key) * groupRowHeight : 0;
 
         return (
           <div
@@ -405,7 +422,8 @@ function GridHeaderRowInner<T>({
               left,
               width: size,
               minWidth: size,
-              height: headerHeight,
+              height: headerHeight + extend,
+              ...(extend > 0 ? { top: -extend, paddingTop: extend } : null),
             }}
           >
             {/* 変更(②③): ラベルを header-cell の直接子にして全幅化します。grip / 漏斗 /
@@ -490,7 +508,7 @@ function GridHeaderRowInner<T>({
                 CSS で opacity:0 / absolute となり幅を取らないため、ラベルが全幅使えます。
                 タッチ端末(hover 不可)は CSS の @media で常時表示の通常フローへ戻ります。
                 grip は onColumnDragHandlePointerDown 未指定(reorder 不可)時は出しません。 */}
-            <div className="ssg-header-actions">
+            <div className="ssg-header-actions" style={extend > 0 ? { top: extend, height: headerHeight } : undefined}>
               {onColumnDragHandlePointerDown && !isAutoGroupColumn && (
                 <span
                   onPointerDown={(event) =>

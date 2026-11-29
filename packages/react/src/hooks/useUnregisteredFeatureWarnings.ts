@@ -35,6 +35,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },
     { prop: 'pinnedBottomRows', isUsed: (props) => (props.pinnedBottomRows?.length ?? 0) > 0 },
   ],
+  // 追加(1.6.0 / 列見出しの多段化)
+  columnGroups: [{ prop: 'columnGroups', isUsed: (props) => (props.columnGroups?.length ?? 0) > 0 }],
   columnAutosize: [
     {
       prop: 'autoSizeColumns',

@@ -6,14 +6,17 @@ import {
   clampColumnGroupDropSlot,
   columnHeaderSpanRows,
   computeColumnBlockReorderedKeys,
+  createColumnChooserDropClamp,
+  createColumnGroupResize,
   resolveCollapsedColumnKeys,
   resolveColumnDragItem,
   resolveColumnGroupCells,
   resolveColumnGroupDragItem,
+  resolveColumnGroupMemberWidths,
   warnUnknownColumnGroupKeys,
   type ColumnGroupTree,
 } from './columnGroups';
-import { resolveColumnGroupMemberWidths } from '../model/gridReducer';
+
 
 type Row = Record<string, unknown>;
 const col = (key: string, extra: Partial<GridColumn<Row>> = {}): GridColumn<Row> => ({ key, title: key, width: 100, ...extra });
@@ -263,5 +266,30 @@ describe('resolveColumnGroupMemberWidths', () => {
     const widths = resolveColumnGroupMemberWidths(members, 400, 200);
     expect(widths.a).toBe(60);
     expect((widths.a ?? 0) + (widths.b ?? 0)).toBe(200);
+  });
+});
+
+describe('createColumnGroupResize', () => {
+  it('中の列の合計と min / max、合計から中の列の幅を決める関数。中の列が無ければ null', () => {
+    const resize = createColumnGroupResize([
+      { key: 'a', startWidth: 100, minWidth: 60, maxWidth: 200 },
+      { key: 'b', startWidth: 300, minWidth: 60, maxWidth: Number.POSITIVE_INFINITY },
+    ]);
+    expect(resize).toMatchObject({ columnKey: 'b', startWidth: 400, minWidth: 120, maxWidth: Number.POSITIVE_INFINITY });
+    // a は上限 200 で止まり、残りは b が受ける。
+    expect(resize?.resolveWidths(1000)).toEqual({ a: 200, b: 800 });
+    expect(createColumnGroupResize([])).toBeNull();
+  });
+});
+
+describe('createColumnChooserDropClamp', () => {
+  it('ツールパネルで引いた列は自分のグループの中の位置へ寄せる', () => {
+    const tree = treeOf([{ key: 'g', title: 'G', children: ['b', 'c'] }]);
+    const columns = ['a', 'b', 'c', 'd'].map((key) => col(key));
+    const clamp = createColumnChooserDropClamp(tree, columns);
+    // c を先頭(a の前)へ引いても g の先頭(b の前 = 1)まで。
+    expect(clamp('c', 'center', 0)).toBe(1);
+    // グループに入らない a を g の中(b と c の間)へは置けない。近い方の端へ。
+    expect([1, 3]).toContain(clamp('a', 'center', 2));
   });
 });

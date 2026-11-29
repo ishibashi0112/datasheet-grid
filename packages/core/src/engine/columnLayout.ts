@@ -151,6 +151,18 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       ),
   );
   const memoOrdered = createMemo((visibleColumns: GridColumn<T>[]) => reorderColumnsByPane(visibleColumns));
+  // 追加(1.6.0 / 列見出しの多段化): 開閉で隠す列の集合は、中身が同じなら前の参照を使います(呼び出し側が毎回作り直しても
+  //   表示する列の配列を作り直さない。列のグループの定義をインラインで渡す利用側のため)。
+  let lastCollapsed: ReadonlySet<string> | null = null;
+  const stabilizeCollapsed = (next: ReadonlySet<string> | null | undefined): ReadonlySet<string> | null => {
+    const value = next && next.size > 0 ? next : null;
+    if (value === lastCollapsed) return value;
+    if (value !== null && lastCollapsed !== null && value.size === lastCollapsed.size && [...value].every((key) => lastCollapsed?.has(key))) {
+      return lastCollapsed;
+    }
+    lastCollapsed = value;
+    return value;
+  };
 
   return (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
     const { columns, isServerSide, enableRowDrag, hasRowsChange, detailToggleColumnActive, renderDetailToggleCell } =
@@ -172,7 +184,7 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       renderDetailToggleCell,
     );
     const filterSortColumns = memoFilterSort(rowGroupingActive, effectiveColumns, groupColumns);
-    const visibleColumns = memoVisible(effectiveColumns, inputs.collapsedColumnKeys);
+    const visibleColumns = memoVisible(effectiveColumns, stabilizeCollapsed(inputs.collapsedColumnKeys));
     const orderedColumns = memoOrdered(visibleColumns);
     return {
       groupColumns,

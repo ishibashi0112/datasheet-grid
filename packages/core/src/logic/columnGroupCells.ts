@@ -26,6 +26,16 @@ export type ColumnGroupTree = {
   hasCollapsible: boolean;
 };
 
+// グループの幅のドラッグを始めるときの値(列の幅のドラッグの状態と同じ形。columnKey はグループの最後の列、startWidth / minWidth /
+//   maxWidth は中の列の合計)。logic/columnGroups の createColumnGroupResize が作ります。
+export type ColumnGroupResizeStart = {
+  columnKey: string;
+  startWidth: number;
+  minWidth: number;
+  maxWidth: number;
+  resolveWidths: (nextTotal: number) => Record<string, number>;
+};
+
 // グループが開いているか(開閉できないグループはいつも開いている)。
 export const isColumnGroupOpen = (group: ColumnGroupNode, closedKeys: ReadonlySet<string> | null | undefined): boolean =>
   !group.collapsible || !(closedKeys?.has(group.key) ?? false);

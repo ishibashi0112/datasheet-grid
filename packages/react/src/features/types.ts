@@ -19,7 +19,17 @@ import type {
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import type { FillHandleControllerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/fillHandleController';
-import type { ColumnHeaderDragController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
+import type {
+  ColumnGroupDragSupport,
+  ColumnHeaderDragController,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
+import type {
+  buildColumnGroupTree,
+  columnHeaderSpanRows,
+  createColumnChooserDropClamp,
+  resolveCollapsedColumnKeys,
+  warnUnknownColumnGroupKeys,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
 import type { ColumnAutosizeRunnerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import type { DateRolloverStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateRolloverStore';
 import type { RowOrder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
@@ -48,6 +58,7 @@ import type { GridFindBar } from '../view/GridFindBar';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
+import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type { GridBodyLabelRow } from '../view/GridBodyLabelRow';
 import type { GridBodyGroupRow } from '../view/GridBodyGroupRow';
 import type { GridStickyLabelLayer } from '../view/GridStickyLabelLayer';
@@ -221,6 +232,8 @@ export type ColumnReorderFeatureResult<T> = {
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'] | undefined;
   // 各ペインのドロップの縦線(無い構成では描かない)。
   renderDropIndicator: (pane: ColumnPane, style: CSSProperties) => ReactNode;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出しの掴み手の pointerdown(無い構成では undefined = 掴み手を出さない)。
+  onColumnGroupDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnGroupDragHandlePointerDown'] | undefined;
 };
 
 // 行ドラッグによる並べ替え(rowDrag)の hook が受け取る値(コントローラの引数 + ラベル / ハンドルの描画に使う値)と
@@ -367,6 +380,15 @@ export type ReactGridFeatures = {
   // 固定行(1.1.0 / pinnedTopRows / pinnedBottomRows): 表示だけの行を各ペインに描く部品。
   pinnedRows?: FeatureLocaleDefaults & {
     PinnedRows: typeof GridPinnedRows;
+  } | undefined;
+  // 列のグループ(1.6.0 / columnGroups): 定義の木・開閉で隠す列・段の区切り・列を置ける所の判定(core)+ 段の見出しの部品。
+  columnGroups?: FeatureLocaleDefaults & Omit<ColumnGroupDragSupport, 'tree'> & {
+    buildColumnGroupTree: typeof buildColumnGroupTree;
+    warnUnknownColumnGroupKeys: typeof warnUnknownColumnGroupKeys;
+    resolveCollapsedColumnKeys: typeof resolveCollapsedColumnKeys;
+    columnHeaderSpanRows: typeof columnHeaderSpanRows;
+    createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
+    ColumnGroupHeader: typeof GridColumnGroupHeader;
   } | undefined;
   // 条件付き書式(F-3): min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セル内容)。
   conditionalFormat?: NonNullable<GridCoreFeatures['conditionalFormat']> & ConditionalFormatCellResolvers & {

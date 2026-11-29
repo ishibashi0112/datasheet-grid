@@ -39,6 +39,7 @@ export const useColumnHeaderDragController = <T,>(
   });
   return {
     onColumnDragHandlePointerDown: controller.onColumnDragHandlePointerDown,
+    onColumnGroupDragHandlePointerDown: controller.onColumnGroupDragHandlePointerDown,
     leftIndicatorRef,
     centerIndicatorRef,
     rightIndicatorRef,

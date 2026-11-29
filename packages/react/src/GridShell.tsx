@@ -466,6 +466,10 @@ export function useGridShell<T extends object>({
   pinnedBottomRows,
   // 追加(1.2.0 / RV3-要望): 下の固定行を合計行の上(既定)か下か。
   pinnedBottomRowsPlacement = 'aboveTotal',
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ(多段の列見出し)。
+  columnGroups: columnGroupsProp,
+  columnGroupHeaderHeight: columnGroupHeaderHeightProp,
+  onColumnGroupOpenChange,
   // 追加(フィルハンドル 1A): 選択範囲の右下の四角を引いて埋める。未指定 / false なら機能は完全に休眠します。
   fillHandle,
   // 追加(row-drag ③): 行ドラッグ並び替え(既定 OFF)。
@@ -614,38 +618,6 @@ export function useGridShell<T extends object>({
       },
     }),
   );
-  const { resolveColumns } = engine;
-  const {
-    groupColumns,
-    aggColumns,
-    rowGroupingActive,
-    rowDragAvailable,
-    filterSortColumns,
-    visibleColumns,
-    orderedColumns,
-  } = useMemo(
-    () =>
-      resolveColumns({
-        columns,
-        isServerSide: dataSource != null,
-        enableRowDrag,
-        hasRowsChange: onRowsChange != null,
-        detailToggleColumnActive,
-        renderDetailToggleCell: renderDetailToggleCell as NonNullable<
-          GridColumn<T>['renderCell']
-        >,
-      }),
-    // 注記: useMemo は React Compiler の lint(preserve-manual-memoization)向けの外皮で、細粒度の参照安定は
-    //   リゾルバ内の createMemo が担います。
-    [
-      resolveColumns,
-      columns,
-      dataSource,
-      enableRowDrag,
-      onRowsChange,
-      detailToggleColumnActive,
-    ],
-  );
 
   const resolvedRowKeyGetter = useMemo(
     () => rowKeyGetter ?? ((_row: T, index: number) => index),
@@ -678,6 +650,62 @@ export function useGridShell<T extends object>({
   //   1 回だけ生成します(useState 初期化子。初期 state は従来と同じく初回の visibleColumns)。
   const gridStore = engine.store;
   const [uiState, dispatch] = useGridStore(gridStore);
+  // ── 列のグループ(1.6.0 / 列見出しの多段化)──────────────────
+  // 定義の木(機能セットに columnGroups が無ければ無効。開発時に警告)、閉じたグループで隠す列、段の数と高さ。段の数は定義の
+  //   深さで決まり、開閉・列の表示で変わりません。本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行。
+  const columnGroupsFeature = features.columnGroups;
+  const columnGroupTree = useMemo(
+    () => (columnGroupsFeature && columnGroupsProp ? columnGroupsFeature.buildColumnGroupTree(columnGroupsProp) : null),
+    [columnGroupsFeature, columnGroupsProp],
+  );
+  const collapsedColumnKeys = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree
+        ? columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, uiState.closedColumnGroupKeys, columns)
+        : null,
+    [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys, columns],
+  );
+  useEffect(() => {
+    columnGroupsFeature?.warnUnknownColumnGroupKeys(columnGroupTree, columns);
+  }, [columnGroupsFeature, columnGroupTree, columns]);
+  const columnGroupDepth = columnGroupTree?.depth ?? 0;
+  const columnGroupRowHeight = Math.max(0, columnGroupHeaderHeightProp ?? columnHeaderHeight);
+  const columnGroupHeight = columnGroupDepth * columnGroupRowHeight;
+  const { resolveColumns } = engine;
+  const {
+    groupColumns,
+    aggColumns,
+    rowGroupingActive,
+    rowDragAvailable,
+    filterSortColumns,
+    visibleColumns,
+    orderedColumns,
+  } = useMemo(
+    () =>
+      resolveColumns({
+        columns,
+        // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列。
+        collapsedColumnKeys,
+        isServerSide: dataSource != null,
+        enableRowDrag,
+        hasRowsChange: onRowsChange != null,
+        detailToggleColumnActive,
+        renderDetailToggleCell: renderDetailToggleCell as NonNullable<
+          GridColumn<T>['renderCell']
+        >,
+      }),
+    // 注記: useMemo は React Compiler の lint(preserve-manual-memoization)向けの外皮で、細粒度の参照安定は
+    //   リゾルバ内の createMemo が担います。
+    [
+      resolveColumns,
+      columns,
+      collapsedColumnKeys,
+      dataSource,
+      enableRowDrag,
+      onRowsChange,
+      detailToggleColumnActive,
+    ],
+  );
   // 追加(非依存化 ④-2): view スライス(ビューポート計測 / ホバー)。旧 useState 6 個の置き換えで、
   //   setter の呼び出し形(値 or 関数)と参照安定性は従来どおりです。
   const [
@@ -795,14 +823,16 @@ export function useGridShell<T extends object>({
   const pinnedBottom = PinnedRows && pinnedBottomRows && pinnedBottomRows.length > 0 ? pinnedBottomRows : null;
   const pinnedTopCount = pinnedTop?.length ?? 0;
   const pinnedBottomCount = pinnedBottom?.length ?? 0;
-  const headerHeight = columnHeaderHeight + pinnedTopCount * rowHeight;
+  // 変更(1.6.0 / 列見出しの多段化): 列のグループの段の高さも足します(無ければ 0)。
+  const headerHeight = columnGroupHeight + columnHeaderHeight + pinnedTopCount * rowHeight;
   const footerHeight = totalRowHeight + pinnedBottomCount * rowHeight;
   // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-要望): 下の固定行を合計行の下に置く(小計 → 消費税 → 税込の順)。合計行が無ければ
   //   いつもどおり。下端に固定する高さ(footerHeight)は同じで、並び(描く順・sticky の bottom・aria-rowindex・エクスポート)だけ変わる。
   const pinnedBelowTotal = pinnedBottomRowsPlacement === 'belowTotal' && pinnedBottom !== null && totalRowEnabled;
   // ドラッグ(範囲選択 / フィルハンドル / 行ドラッグ)のヒットテストと上の自動スクロールの帯に渡す、上端に固定する高さ。
   //   上の固定行があるときだけ(無ければ 0 = 従来どおり、列見出しの上端から 24px の帯)。
-  const stickyTopHeight = pinnedTopCount > 0 ? headerHeight : 0;
+  // 変更(1.6.0 / 列見出しの多段化): 列のグループの段があるときも(段の上で範囲選択の自動スクロールが始まらないように)。
+  const stickyTopHeight = pinnedTopCount > 0 || columnGroupHeight > 0 ? headerHeight : 0;
 
 
 
@@ -2455,6 +2485,7 @@ export function useGridShell<T extends object>({
     handleRowHeaderPointerEnter,
     handleColumnHeaderPointerDown,
     handleColumnHeaderPointerEnter,
+    handleColumnGroupHeaderPointerDown,
   } = useGridPointerInteractions({
     gridRootRef,
     bodyScrollRef,
@@ -3227,6 +3258,7 @@ export function useGridShell<T extends object>({
     handleFilterManagerClearAll,
     handleFilterManagerClearGlobal,
     handleColumnChooserToggleVisibility,
+    handleColumnChooserToggleColumnsVisibility,
     handleColumnChooserShowAll,
     handleColumnChooserHideAll,
     handleColumnChooserReorder,
@@ -3239,6 +3271,7 @@ export function useGridShell<T extends object>({
     handleSortManagerClearAll,
     handleSortManagerMove,
     handleColumnResizePointerDown,
+    handleColumnGroupResizePointerDown,
   } = columnCommands;
 
   // ── column chooser actions(13-B2-1) ──────────────────
@@ -3259,8 +3292,17 @@ export function useGridShell<T extends object>({
         pane: getColumnPane(column),
         // 追加(dogfood DF-22): グルーピング中のグループ元列は表示の切り替えができない印。
         grouped: rowGroupingActive && column.rowGroup === true ? true : undefined,
+        // 追加(1.6.0 / 列見出しの多段化): 列のグループ(パネルはグループごとにまとめて出す)。
+        groups: columnGroupTree?.pathByColumn.get(column.key)?.map((group) => ({ key: group.key, title: group.title || group.key })),
       })),
-    [columns, rowGroupingActive],
+    [columns, rowGroupingActive, columnGroupTree],
+  );
+
+  // 追加(1.6.0 / 列見出しの多段化): 列のタブで引いた列も、列見出しのドラッグと同じく自分のグループの中だけ動きます。
+  const clampColumnChooserDrop = useMemo(
+    () =>
+      columnGroupTree && columnGroupsFeature ? columnGroupsFeature.createColumnChooserDropClamp(columnGroupTree, columns) : undefined,
+    [columnGroupTree, columnGroupsFeature, columns],
   );
 
   // 追加(MS-3-1): 並び替え管理パネルへ渡す「並び替え可能な列」一覧です。
@@ -3318,6 +3360,11 @@ export function useGridShell<T extends object>({
   //   enabled は controlled columns(onColumnsChange あり)のときだけ true。
   // 変更(差し込み式 段階 2): controller の接続と settle の effect は機能セットの hook(features/columnReorder.tsx)へ
   //   移し、この位置で呼びます(hook の順番は従来どおり)。機能セットに無ければ代役(grip も縦線も出さない)。
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループがあるときの、列を置ける所の決まり(core logic/columnGroups)。
+  const columnGroupDragSupport = useMemo(
+    () => (columnGroupsFeature && columnGroupTree ? { ...columnGroupsFeature, tree: columnGroupTree } : null),
+    [columnGroupsFeature, columnGroupTree],
+  );
   const columnReorder = features.columnReorder.useColumnReorder<T>({
     enabled: Boolean(onColumnsChange),
     columns,
@@ -3333,6 +3380,8 @@ export function useGridShell<T extends object>({
     ghostSlot: slots.dragGhost,
     // 追加(motion-9 / M-12): 'live' では同じペイン内で掴んだ列が追従し周りの列が退避する(motion='off' では ghost へ)。
     motion: resolvedMotion === 'off' ? 'ghost' : columnDragMotion,
+    // 追加(1.6.0 / 列見出しの多段化): 列はグループの中でだけ動かし、グループの見出しの掴み手でグループごと動かす。
+    columnGroups: columnGroupDragSupport,
   });
 
   // ── 追加(row-drag ③): 行ドラッグ並び替え ──────────────────
@@ -3854,7 +3903,7 @@ export function useGridShell<T extends object>({
         cells={totalRowCells}
         label={totalRowLabel}
         labelColumnKey={totalRowLabelColumnKey}
-        ariaRowIndex={viewRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount)}
+        ariaRowIndex={viewRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount) + columnGroupDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderCell={totalRowRenderCell}
         rowClassName={totalRowSlot.className}
@@ -3882,11 +3931,11 @@ export function useGridShell<T extends object>({
         leadingWidth={leadingWidth}
         rows={pinnedRows}
         rowHeight={rowHeight}
-        stickyOffset={position === 'top' ? columnHeaderHeight : pinnedBelowTotal ? 0 : totalRowHeight}
+        stickyOffset={position === 'top' ? columnGroupHeight + columnHeaderHeight : pinnedBelowTotal ? 0 : totalRowHeight}
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
         rowKeyGetter={resolvedRowKeyGetter}
-        ariaRowIndexStart={position === 'top' ? 2 : viewRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)}
+        ariaRowIndexStart={(position === 'top' ? 2 : viewRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)) + columnGroupDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         getRowClassName={getRowClassName}
         showCellOverflowTooltip={showCellOverflowTooltip}
@@ -3897,6 +3946,48 @@ export function useGridShell<T extends object>({
       />
     ) : null;
   };
+
+  // ── 列のグループの段(1.6.0 / 列見出しの多段化)──────────────────
+  // ペインごとの段の見出し(中央は描いている列に重なるものだけ描く = 横の仮想化)。列見出しの行へは、段の高さ(sticky の top)・
+  //   行番号・列を上へ伸ばす段の数を渡します(段が無ければ何も渡さない = 今までどおり)。
+  const ColumnGroupHeader = columnGroupsFeature?.ColumnGroupHeader;
+  const headerRowGroupProps = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree
+        ? {
+            stickyTop: columnGroupHeight,
+            ariaRowIndex: columnGroupDepth + 1,
+            groupRowHeight: columnGroupRowHeight,
+            getHeaderSpanRows: (columnKey: string) => columnGroupsFeature.columnHeaderSpanRows(columnGroupTree, columnKey),
+          }
+        : null,
+    [columnGroupsFeature, columnGroupTree, columnGroupHeight, columnGroupDepth, columnGroupRowHeight],
+  );
+  const columnGroupStickyInset = useMemo(
+    () => ({ left: leftPaneTotalWidth + centerLeadingWidth, right: rightPaneTotalWidth }),
+    [leftPaneTotalWidth, centerLeadingWidth, rightPaneTotalWidth],
+  );
+  const renderColumnGroupHeader = (pane: GridPaneKind, leadingWidth: number) =>
+    ColumnGroupHeader && columnGroupTree ? (
+      <ColumnGroupHeader
+        pane={pane}
+        tree={columnGroupTree}
+        groupRowHeight={columnGroupRowHeight}
+        leadingWidth={leadingWidth}
+        entries={paneLayout[pane].entries}
+        renderEntries={pane === 'center' ? centerRenderEntries : undefined}
+        closedKeys={uiState.closedColumnGroupKeys}
+        selectionSnapshot={selectionSnapshot}
+        isWholeGridSelected={isWholeGridSelected}
+        stickyInset={pane === 'center' ? columnGroupStickyInset : null}
+        enableColumnResize={enableColumnResize}
+        slots={slots}
+        dispatch={dispatch}
+        onGroupPointerDown={handleColumnGroupHeaderPointerDown}
+        onResizePointerDown={handleColumnGroupResizePointerDown}
+        onGripPointerDown={onColumnsChange ? columnReorder.onColumnGroupDragHandlePointerDown : undefined}
+      />
+    ) : null;
 
   // 追加(1.2.0 / RV3-要望): 各ペインの下端の行(下の固定行と合計行)。既定は固定行 → 合計行、'belowTotal' は合計行 → 固定行。
   const renderFooterRows = (
@@ -4057,6 +4148,8 @@ export function useGridShell<T extends object>({
         items={columnChooserItems}
         canToggle={Boolean(onColumnsChange)}
         onToggleColumnVisibility={handleColumnChooserToggleVisibility}
+        onToggleColumnsVisibility={handleColumnChooserToggleColumnsVisibility}
+        clampDropIndex={clampColumnChooserDrop}
         onShowAllColumns={handleColumnChooserShowAll}
         onHideAllColumns={handleColumnChooserHideAll}
         onResetColumns={handleColumnChooserReset}
@@ -4252,6 +4345,8 @@ export function useGridShell<T extends object>({
     focusGrid: focusGridRoot,
     beforeDetailRowsCollapse: detailRows.returnFocusFromCards,
     startEditCell: tryStartEditCell,
+    // 追加(1.6.0 / 列見出しの多段化): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
+    columnGroupTree,
     headerHeight,
     verticalScaleFactor,
     leftPaneTotalWidth,
@@ -4330,9 +4425,22 @@ export function useGridShell<T extends object>({
       // 追加(1.2.0 / H-04): 折りたたんだグループ(includeGroupingInState のときだけ状態に入る)。
       collapsedGroupKeys: uiState.collapsedGroupKeys,
       includeGroupingInState,
+      // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(開閉できるグループがあるときだけ状態に入る)。
+      closedColumnGroupKeys: uiState.closedColumnGroupKeys,
+      columnGroupTree,
       onStateChange,
       onFiltersChange,
       onSortChange,
+    },
+    'passive',
+  );
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(最初の描画では呼ばない)。
+  useControllerLifecycle(
+    engine.columnGroupOpenNotifier,
+    {
+      closedColumnGroupKeys: uiState.closedColumnGroupKeys,
+      columnGroupTree,
+      onColumnGroupOpenChange,
     },
     'passive',
   );
@@ -4460,7 +4568,7 @@ export function useGridShell<T extends object>({
           role="grid"
           aria-label={ariaLabel}
           // 変更(合計行 3A): 合計行を表示しているときは 1 行足します(見出し行 + 表示行 + 合計行)。
-          aria-rowcount={viewRowCount + 1 + pinnedTopCount + pinnedBottomCount + (totalRowEnabled ? 1 : 0)}
+          aria-rowcount={viewRowCount + 1 + pinnedTopCount + pinnedBottomCount + (totalRowEnabled ? 1 : 0) + columnGroupDepth}
           aria-colcount={orderedColumns.length + 1}
           aria-multiselectable={enableRangeSelection || undefined}
           aria-readonly={readOnly || undefined}
@@ -4513,7 +4621,10 @@ export function useGridShell<T extends object>({
                   height: headerHeight + physicalBodyHeight + footerHeight,
                 }}
               >
+                {/* 追加(1.6.0 / 列見出しの多段化): 列のグループの段(列見出しの行の前の sticky の器)。 */}
+                {renderColumnGroupHeader('left', leftLeadingWidth)}
                 <GridHeaderRow
+                  {...headerRowGroupProps}
                   pane="left"
                   ownsRowHeader
                   leadingWidth={leftLeadingWidth}
@@ -4668,7 +4779,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount}
+                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}
@@ -4742,7 +4853,10 @@ export function useGridShell<T extends object>({
                 height: headerHeight + physicalBodyHeight + footerHeight,
               }}
             >
+              {/* 追加(1.6.0 / 列見出しの多段化): 列のグループの段(列見出しの行の前の sticky の器)。 */}
+              {renderColumnGroupHeader('center', centerLeadingWidth)}
               <GridHeaderRow
+                {...headerRowGroupProps}
                 pane="center"
                 ownsRowHeader={centerOwnsRowHeader}
                 leadingWidth={centerLeadingWidth}
@@ -4896,7 +5010,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount}
+                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}
@@ -4974,7 +5088,10 @@ export function useGridShell<T extends object>({
                   height: headerHeight + physicalBodyHeight + footerHeight,
                 }}
               >
+                {/* 追加(1.6.0 / 列見出しの多段化): 列のグループの段(列見出しの行の前の sticky の器)。 */}
+                {renderColumnGroupHeader('right', rightLeadingWidth)}
                 <GridHeaderRow
+                  {...headerRowGroupProps}
                   pane="right"
                   ownsRowHeader={false}
                   leadingWidth={rightLeadingWidth}
@@ -5126,7 +5243,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount}
+                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}

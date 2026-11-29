@@ -1,5 +1,5 @@
 import type { GridUiAction } from './gridActions';
-import type { CellCoord, ColumnResizeMember, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
+import type { CellCoord, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
 // 追加(監査 RD-5 / M-03): columns 変化時の列幅 state 整合(参照変化だけではエントリを消さない)。
 import { reconcileColumnWidths } from '../logic/columnWidthState';
 // 追加(行選択): 初期状態と同値判定(同値 set は no-op 化して無駄な再レンダーを避ける)。
@@ -16,36 +16,6 @@ const DEFAULT_MIN_WIDTH = 60;
 // 追加: 値を min/max に収めるユーティリティです。
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
-
-// 追加(1.6.0 / 列見出しの多段化): グループの幅を total から nextTotal へ変えるときの中の列の幅(今の幅の比。各列の min / max の中、
-//   整数 px)。比で配った後の端数と min / max で押し返された分は、まだ動ける列へ順に配り直します(合計を nextTotal に近づける)。
-export const resolveColumnGroupMemberWidths = (
-  members: readonly ColumnResizeMember[],
-  total: number,
-  nextTotal: number,
-): Record<string, number> => {
-  const widths: Record<string, number> = {};
-  const ratio = total > 0 ? nextTotal / total : 1;
-  let sum = 0;
-  for (const member of members) {
-    const width = clamp(Math.round(member.startWidth * ratio), member.minWidth, member.maxWidth);
-    widths[member.key] = width;
-    sum += width;
-  }
-  let rest = Math.round(nextTotal) - sum;
-  // 端数と押し返された分は、後ろの列から動ける分だけ配ります(2 周で足りる)。
-  for (let pass = 0; pass < 2 && rest !== 0; pass += 1) {
-    for (let index = members.length - 1; index >= 0 && rest !== 0; index -= 1) {
-      const member = members[index];
-      if (!member) continue;
-      const current = widths[member.key] ?? 0;
-      const next = clamp(current + rest, member.minWidth, member.maxWidth);
-      rest -= next - current;
-      widths[member.key] = next;
-    }
-  }
-  return widths;
-};
 
 // 追加(監査 B-05 補足): 表示行数が減ったとき、はみ出した activeCell / selection(と選択ドラッグの起点)を
 //   範囲内へ詰めます。行は最終行へ寄せ、範囲は切り詰めます(はみ出していない部分の選択は保持)。
@@ -525,8 +495,8 @@ export const gridUiReducer = (
           // 変更(②-S4): 既定の上限(旧 DEFAULT_MAX_WIDTH=1000)を撤廃。列が maxWidth を明示した時だけ
           //   上限を課し、未指定なら上限なし(手動リサイズを既定で縛りません)。下限 minWidth は従来どおり。
           maxWidth: action.maxWidth ?? Number.POSITIVE_INFINITY,
-          // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列。
-          ...(action.members !== undefined ? { members: action.members } : {}),
+          // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列の幅の決め方。
+          ...(action.resolveWidths !== undefined ? { resolveWidths: action.resolveWidths } : {}),
         },
       };
 
@@ -535,41 +505,22 @@ export const gridUiReducer = (
         return state;
       }
 
-      // 追加(1.6.0 / 列見出しの多段化): グループの幅は中の列を今の幅の比で広げる / 狭めます(各列の min / max の中。
-      //   整数 px)。どの列も変わらなければ no-op です。
-      const members = state.dragState.members;
-      if (members !== undefined && members.length > 0) {
-        const total = state.dragState.startWidth;
-        const nextTotal = clamp(
-          total + (action.clientX - state.dragState.startX),
-          state.dragState.minWidth,
-          state.dragState.maxWidth,
-        );
-        const widths = resolveColumnGroupMemberWidths(members, total, nextTotal);
-        let changed = false;
-        for (const member of members) {
-          if (state.columnWidths[member.key] !== widths[member.key]) {
-            changed = true;
-            break;
-          }
-        }
-        if (!changed) {
-          return state;
-        }
-        return {
-          ...state,
-          columnWidths: {
-            ...state.columnWidths,
-            ...widths,
-          },
-        };
-      }
-
       const nextWidth = clamp(
         state.dragState.startWidth + (action.clientX - state.dragState.startX),
         state.dragState.minWidth,
         state.dragState.maxWidth,
       );
+
+      // 追加(1.6.0 / 列見出しの多段化): グループの幅(nextWidth は中の列の合計)は、中の列を決める関数に任せます。
+      //   どの列も変わらなければ no-op です。
+      const resolveWidths = state.dragState.resolveWidths;
+      if (resolveWidths !== undefined) {
+        const widths = resolveWidths(nextWidth);
+        const keys = Object.keys(widths);
+        return keys.every((key) => state.columnWidths[key] === widths[key])
+          ? state
+          : { ...state, columnWidths: { ...state.columnWidths, ...widths } };
+      }
 
       // 追加(11-B1): clamp 後の幅が現在値と同じなら no-op として state をそのまま返します。
       // 変更理由: min/max に張り付いている間や、縦方向のみのポインタ移動でも

@@ -301,6 +301,8 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `columnsReorderUnavailable` | `この表では列を並べ替えられません` | `Columns can't be reordered in this grid.` | `onColumnsChange` が無いときのつまみのツールチップ。 |
 | `columnsReorderWhileSearching` | `検索中は並べ替えできません` | `Columns can't be reordered while searching.` | 列のタブで検索している間のつまみのツールチップ。 |
 | `columnsGroupedHint` | `グループ化している列です(値は自動グループ列に出ます)` | `This column is grouped. Its values appear in the group column.` | グループ化している列のツールチップ。 |
+| `columnsToggleGroup` | `{group} の列をまとめて表示 / 非表示` | `Show or hide the columns in {group}` | 列のタブの列のグループ(`columnGroups`)の見出しのツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
+| `columnsDragWithinGroup` | `ドラッグして並べ替え(同じグループ内のみ)` | `Drag to reorder (within the same group)` | 列のタブのグループに入っている列のつまみのツールチップ(1.6.0 から)。 |
 | `groupedColumnTitle` | `{column}(グループ化中)` | `{column} (grouped)` | グループ化している列の名前(列のタブ、フィルターを足す列の一覧)。 |
 | `columnsSearchPlaceholder` | `検索...` | `Search…` | 列のタブの検索欄。 |
 | `columnsNoMatches` | `該当する列がありません` | `No matching columns` | 列のタブの検索で 0 件のとき。 |
@@ -889,7 +891,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 |
 | 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
-| 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)、掴み手は `aria-label`(`dragColumnGroup`)で、どちらも `tabindex="-1"`。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
+| 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
 | 上部バーの絞り込みの要約 / フィルターのチップ | 押せるボタン。読み上げの名前は見えている文字の後ろに操作の説明(`aria-labelledby`。例: `絞り込み: 1 列 フィルター管理パネルを開閉`、`単価 >= 1000 単価 のフィルターを編集`。1.0.2 から。1.0.1 までは操作の説明だけ)。`getByLabelText('単価 のフィルターを編集')` のように操作の説明だけでも見つかる。 |
 | ツールパネルの「列」タブ | 列の表示 / 非表示のボタンは `aria-pressed`(表示中なら `true`。押せないときも付く。1.0.2 から)。`onColumnsChange` が無い表では、スクロールする一覧に `tabindex="0"`(中の項目が押せないため。1.0.2 から)。 |
@@ -1644,9 +1646,9 @@ const columnGroups: GridColumnGroup[] = [
 - **列を動かす**(`onColumnsChange` 指定時): 列の見出しを掴んで動かせるのは同じグループの中だけです(グループの外へ出る位置では、一番近い置ける位置に縦線を出します)。グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします(置けるのは外のグループの中だけ。`columnDragMotion: 'live'` でもゴースト + 縦線)。固定のペインをまたいで移すと、列の固定も変わります。
 - **幅**: グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守る)。
 - **選ぶ**: グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(`Shift` を押しながらで今の選択から広げる)。
-- **開閉**: `collapsible` のグループは、見出しのボタンか `setColumnGroupOpen(key, open)` で開閉します。開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます。閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません(列の `hidden` は変えない)。閉じているグループは `getState()` の `closedColumnGroups` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` で戻せます。
+- **開閉**: `collapsible` のグループは、見出しのボタンか `setColumnGroupOpen(key, open)` で開閉します。開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます。閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません(列の `visible` は変えない)。閉じているグループは `getState()` の `closedColumnGroups` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` で戻せます。
 - **エクスポート**: 既定では入りません。`exportCsv` / `getExportData` の `includeColumnGroups: true` で、見出しの行の前にグループの段を出します(CSV はグループの最初の列にだけ名前を書く。`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。
-- **ツールパネル**: 「列」タブはグループごとにまとめて並べ、グループのボタンで中の列をまとめて表示 / 非表示にします。
+- **ツールパネル**: 「列」タブはグループごとにまとめて(入れ子のグループは一段ずつ右へ)並べます。グループのチェックは中の列が全部表示のときにチェック、一部のときに「−」で、押すと中の列をまとめて隠す(全部表示のとき。表示の列が無くなるときは先頭の列を残す)か、まとめて表示します(検索で絞っているときは見えている中の列だけ)。検索はグループの名前でも当たり、列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
 - **読み上げ**: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`(「アクセシビリティ」節)。
 
 ### 展開行(Master/Detail)(`detailRow`)

@@ -1718,17 +1718,10 @@ export type ColumnResizeDragState = {
   startWidth: number;
   minWidth: number;
   maxWidth: number;
-  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いたときの、中の列(今の幅の比で広げる / 狭める)。
-  //   columnKey / startWidth はグループの最後の列と、中の列の幅の合計です。
-  members?: readonly ColumnResizeMember[] | undefined;
-};
-
-// 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列 1 つ。
-export type ColumnResizeMember = {
-  key: string;
-  startWidth: number;
-  minWidth: number;
-  maxWidth: number;
+  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いたとき、合計の幅から中の列の幅を決める関数(今の幅の比)。
+  //   columnKey / startWidth はグループの最後の列と、中の列の幅の合計です。計算は列のグループの機能(core logic/columnGroups の
+  //   createColumnGroupResize)が持ち、機能の無い構成の reducer には入りません。
+  resolveWidths?: ((nextTotal: number) => Record<string, number>) | undefined;
 };
 
 // 追加: セル範囲選択用のドラッグ状態です。
@@ -2005,6 +1998,10 @@ export type GridLocaleText = {
   columnsReorderWhileSearching: string;
   /** グループ化している列のツールチップ。既定 `グループ化している列です(値は自動グループ列に出ます)`、英語 `This column is grouped. Its values appear in the group column.`。 */
   columnsGroupedHint: string;
+  /** 列のタブの列のグループ(`columnGroups`)の見出しのツールチップ。既定 `{group} の列をまとめて表示 / 非表示`、英語 `Show or hide the columns in {group}`。 */
+  columnsToggleGroup: GridLocaleTextTemplate<{ group: string }>;
+  /** 列のタブのグループに入っている列のつまみのツールチップ。既定 `ドラッグして並べ替え(同じグループ内のみ)`、英語 `Drag to reorder (within the same group)`。 */
+  columnsDragWithinGroup: string;
   /** グループ化している列の名前(列のタブ、フィルターを足す列の一覧)。既定 `{column}(グループ化中)`、英語 `{column} (grouped)`。 */
   groupedColumnTitle: GridLocaleTextTemplate<{ column: string }>;
   /** 列のタブの検索欄。既定 `検索...`、英語 `Search…`。 */

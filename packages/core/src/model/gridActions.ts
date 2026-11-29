@@ -1,7 +1,6 @@
 import type {
   CellCoord,
   ColumnFilterValue,
-  ColumnResizeMember,
   GridColumn,
   GridFilterState,
   GridRowKey,
@@ -47,8 +46,8 @@ export type GridUiAction =
       //   maxWidth 未指定列を autoSize(上限なし)後に手動リサイズすると 1000 へ
       //   スナップしていた不具合を解消します(autoSize と手動リサイズの上限規則を一致)。
       maxWidth?: number;
-      // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列(今の幅の比で広げる / 狭める)。
-      members?: readonly ColumnResizeMember[];
+      // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるとき、合計の幅から中の列の幅を決める関数。
+      resolveWidths?: (nextTotal: number) => Record<string, number>;
     }
   | { type: 'column/resizeUpdate'; clientX: number }
   | { type: 'column/resizeEnd' }
@@ -145,27 +144,6 @@ export const gridActions = {
     type: 'column/resizeUpdate',
     clientX,
   }),
-  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いて、中の列の幅を今の比のまま変えます。
-  //   columnKey はグループの最後の列(ドラッグの状態の目印)、startWidth は中の列の幅の合計です。
-  startColumnGroupResize: (members: readonly ColumnResizeMember[], startX: number): GridUiAction => {
-    let total = 0;
-    let minWidth = 0;
-    let maxWidth = 0;
-    for (const member of members) {
-      total += member.startWidth;
-      minWidth += member.minWidth;
-      maxWidth += member.maxWidth;
-    }
-    return {
-      type: 'column/resizeStart',
-      columnKey: members[members.length - 1]?.key ?? '',
-      startX,
-      startWidth: total,
-      minWidth,
-      maxWidth,
-      members,
-    };
-  },
   endColumnResize: (): GridUiAction => ({
     type: 'column/resizeEnd',
   }),

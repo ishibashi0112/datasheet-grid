@@ -20,10 +20,12 @@
 - 描画: 各ペインの列見出しの行の前に、グループの段の器(sticky top 0)を置き、列見出しの行は sticky top = グループの段の高さ。浅い列の見出しは上へ伸ばす(負の top)。本体の上端(シェルの headerHeight)= グループの段 + 列見出し + 上の固定行。
 - 名前を留める: 中央のペインのグループの名前を CSS の `position: sticky`(left = 左の固定ペインの幅、right = 右の固定ペインの幅)。
 - 列を置ける所: 列ドラッグのコントローラ(core `controllers/columnHeaderDragController`)に、機能が渡す `ColumnGroupDragSupport`(`resolveColumnDragItem` / `resolveColumnGroupDragItem` / `clampColumnGroupDropSlot` / `computeColumnBlockReorderedKeys`)を渡す。置ける所の決まり: (a) 落とし先の左右の列の共通の祖先のグループは、動かす物の祖先でなければならない(グループの中へ割り込まない)、(b) 動かす物の祖先のグループに同じペインの他の列があれば、落とし先はその列と隣り合う(グループの外へ出ない)。置けない位置では一番近い置ける位置(同じ距離なら左)。グループのドラッグはゴーストの方式だけ(live でも)で、そのペインのグループの列(隠した列も)をまとめて動かす。
-- 開閉で隠す列: 一番外の閉じたグループの `keep`(表示している列だけ)、無ければ表示している先頭の列。エンジンの列の解決に `collapsedColumnKeys` を渡す(列の `hidden` は変えない)。
+- 開閉で隠す列: 一番外の閉じたグループの `keep`(表示している列だけ)、無ければ表示している先頭の列。エンジンの列の解決に `collapsedColumnKeys` を渡す(列の `visible` は変えない。中身が同じなら前の Set を使い回し、表示の列の参照を変えない)。
 - 文言: core `logic/localeTextFeatures` の `DEFAULT_COLUMN_GROUPS_LOCALE_TEXT`(`expandColumnGroup` / `collapseColumnGroup` / `dragColumnGroup`)。
 - グループの幅: グループの右端を引くと中の列を今の幅の比で(reducer の列幅のドラッグに複数の列)。
 - `/lite`: 機能の部品 `columnGroupsFeature`。機能が無ければ `columnGroups` を切って開発時に警告。
+- React 版の描画: `view/GridColumnGroupHeader`(ペインごとの段の器。段ごとに `role="row"`、空の段は作らない)。グループの見出しは `.ssg-header-cell` + `.ssg-col-group-cell`(列見出しと同じ見た目・選択の印)。名前の箱 `.ssg-col-group-label` に sticky の left / right をインラインで。開閉のボタンはマウスで押してもフォーカスを移さない(`tabindex="-1"`、グリッドのキー操作を保つ)。掴み手は列見出しの掴み手と同じく `aria-hidden` + ツールチップ。
+- ツールパネルの「列」タブ: 項目に祖先のグループ(`groups`)を持たせ、セクション(固定の区分)の中で続いて並ぶ同じグループをまとめる(入れ子は入れ子に、`role="group"`)。グループのチェックは見えている中の列が対象(全部表示 = チェック / 一部 = mixed / 全部非表示 = 外れ)で、全部表示のときに押すと隠し(表示の列が無くなるときは先頭を残す)、ほかは全部を表示(core `handleColumnChooserToggleColumnsVisibility`)。列のつまみの並べ替えは `clampColumnGroupDropSlot` で列見出しのドラッグと同じ決まりに寄せる。検索はグループの名前でも当たる。文言 `columnsToggleGroup` / `columnsDragWithinGroup`(遅れて読む部品の表)。
 
 ## 進み具合
 
@@ -31,7 +33,8 @@
 | --- | --- | --- |
 | 0 | ベースライン(tsc 0 / eslint 0 / test 2,925 / 292 ファイル) | 済み |
 | 1 | core: 型・段の組み立て・開閉の状態・置ける所・幅・エクスポート | 済み(API リファレンスの表と JSDoc・サイトの API ページも) |
-| 2 | React 版: 描画・操作・ツールパネル・/lite | |
+| 2 | React 版: 描画・操作・ツールパネル・/lite | 済み(結合テスト 12 本 + 機能なし / その機能だけの構成 3 本。実ブラウザ(Chromium)で段・横スクロールで名前が留まる・開閉・選択・幅・列とグループのドラッグ(ghost / live)・ツールパネルを確認) |
+| 2b | 大きさ | React 版を入れた後の初期 JS(1.5.1 → 今): full 155.10 → 160.17KB(+5.07)、lite 91.18 → 92.68KB(+1.50)、standard 114.71 → 116.71KB(+2.00)。機能を使わない構成に入る分を減らした(グループの幅の計算を reducer から機能へ = 幅の決め方の関数をドラッグの状態に持たせる、段のセルの組み立て・開閉・幅の対象の列を部品へ、警告の文を本番に残さない)。lite に残るのは状態の保存(`closedColumnGroups`)・開閉の通知・`setColumnGroupOpen`・列見出しを伸ばす処理・シェルの配線。上限はユーザーの判断待ち |
 | 3 | Solid 版 | |
 | 4 | ドキュメント・CHANGELOG・サイト | |
 | 5 | テスト・型テスト・ハーネス・レビュー | |
