@@ -54,6 +54,9 @@ type UseGridBarContextArgs<T> = {
   // 追加(dogfood DF-20): フィルターが行に効くか(フィルターの機能が無い構成では false)。false のときは要約の
   //   「Filter: …」に状態のフィルターを数えません(slotContext の globalFilterText / columnFilterValues は状態のまま)。
   filtersApplied?: boolean;
+  // 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前(列の key → 名前。列のグループの機能が作る)。要約の並べ替えの
+  //   文だけに使います(slotContext.columns は columns のまま)。
+  columnTitles?: ReadonlyMap<string, string> | null;
 };
 
 const NO_COLUMN_FILTERS: Record<string, never> = {};
@@ -75,6 +78,7 @@ export const useGridBarContext = <T,>({
   globalFilterProgress,
   selectionAggregates = null,
   filtersApplied = true,
+  columnTitles = null,
 }: UseGridBarContextArgs<T>) => {
   // 変更(11-B3): slotContextBase の依存を uiState 丸ごとから、bar が実際に参照する
   //   5 フィールドへ分解します。
@@ -129,16 +133,26 @@ export const useGridBarContext = <T,>({
     // 変更(DS-3-7): 件数 viewRowCount を明示引数で渡します(filteredRows 配列は使いません)。
     // 変更(label-row ③): 分母 totalRowCount(未指定は rows.length)。
     // 変更(dogfood DF-20): フィルターが効かない構成では、要約をフィルターなしで作ります。
-    () =>
-      buildGridDerivedSummary(
-        filtersApplied ? slotContextBase : { ...slotContextBase, globalFilterText: '', columnFilterValues: NO_COLUMN_FILTERS },
+    () => {
+      const base = columnTitles
+        ? {
+            ...slotContextBase,
+            columns: slotContextBase.columns.map((column) => {
+              const title = columnTitles.get(column.key);
+              return title === undefined ? column : { ...column, title };
+            }),
+          }
+        : slotContextBase;
+      return buildGridDerivedSummary(
+        filtersApplied ? base : { ...base, globalFilterText: '', columnFilterValues: NO_COLUMN_FILTERS },
         viewRowCount,
         totalRowCount,
         columnNamer,
         rowNumberer,
         localeTexts,
-      ),
-    [slotContextBase, filtersApplied, viewRowCount, totalRowCount, columnNamer, rowNumberer, localeTexts],
+      );
+    },
+    [slotContextBase, filtersApplied, viewRowCount, totalRowCount, columnNamer, rowNumberer, localeTexts, columnTitles],
   );
 
   const slotContext = useMemo<SpreadsheetGridSlotContext<T>>(

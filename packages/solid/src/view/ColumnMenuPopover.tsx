@@ -76,6 +76,9 @@ type ColumnMenuPopoverProps = {
   // この列でグループ化 / グループ化を外す(出す条件はシェルが決める)。
   onGroupByColumn?: (() => void) | undefined;
   onUngroup?: (() => void) | undefined;
+  // この列が入っている列のグループの開閉(1.6.0 の実アプリの点検 G5-02。React 版と同じ)。
+  columnGroupToggles?: readonly { key: string; label: string; open: boolean }[] | undefined;
+  onToggleColumnGroup?: ((groupKey: string, open: boolean) => void) | undefined;
   onRequestClose: () => void;
 };
 
@@ -228,6 +231,26 @@ export function ColumnMenuPopover(props: ColumnMenuPopoverProps) {
             <div class="ssg-menu-title" aria-hidden="true">
               {props.title}
             </div>
+
+            {/* 列のグループの開閉(1.6.0 の実アプリの点検 G5-02)。 */}
+            <Show when={props.onToggleColumnGroup !== undefined && (props.columnGroupToggles?.length ?? 0) > 0}>
+              <For each={props.columnGroupToggles ?? []} keyed={(toggle) => toggle.key}>
+                {(toggle) => (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onPointerEnter={closeSubmenuOnHover}
+                    onClick={() => props.onToggleColumnGroup?.(toggle().key, !toggle().open)}
+                    class={itemClass()}
+                    style={itemStyle()}
+                  >
+                    <span class="ssg-menu-icon" />
+                    <span class="ssg-menu-label">{toggle().label}</span>
+                  </button>
+                )}
+              </For>
+              <div role="separator" class="ssg-menu-separator" />
+            </Show>
 
             <Show when={props.canFilter}>
               <button

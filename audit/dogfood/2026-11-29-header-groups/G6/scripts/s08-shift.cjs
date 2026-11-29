@@ -1,0 +1,40 @@
+const L = require('./lib.cjs')
+const mode = process.argv[2] || 'close'
+const url = process.argv[3] || 'http://localhost:5606/'
+;(async () => {
+  const { browser, page, logs, shot } = await L.open(url, { wait: 1500 })
+  const keyAt = (st) => page.evaluate(([r, c]) => { const cells = [...document.querySelectorAll(`.ssg-body-row[data-row-index="${r}"] [aria-colindex]`)]; return null }, [0, 0])
+  await L.scrollTo(page, 518, null)
+  await L.clickCell(page, 2, 'd20')
+  await page.keyboard.down('Shift'); await L.clickCell(page, 3, 'd21'); await page.keyboard.up('Shift')
+  await page.waitForTimeout(200)
+  let st = await L.state(page)
+  const colKeys = await page.evaluate(() => window.__g6.cols().filter((c) => c.visible !== false).map((c) => c.key))
+  console.log('before', JSON.stringify({ active: st.active, sel: st.sel?.range }))
+  if (mode === 'close') {
+    await page.evaluate(() => window.__g6.grid().setColumnGroupOpen('w2', false))
+  } else if (mode === 'menu') {
+    // 列メニュー「列を隠す」で d22 を隠す(選択の右の列)…ではなく選択より左の d18
+    const h = await L.rectOf(page, L.headSel('d18'))
+    await page.mouse.move(h.cx, h.cy)
+    await page.waitForTimeout(200)
+    const btn = await page.evaluate(() => { const c = document.querySelector('.ssg-header-row .ssg-header-cell[data-ssg-col-key="d18"]'); return [...c.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') + '|' + b.className) })
+    console.log('buttons', btn)
+    const mb = await L.rectOf(page, '.ssg-header-row .ssg-header-cell[data-ssg-col-key="d18"] button[aria-haspopup]')
+    await page.mouse.click(mb.cx, mb.cy)
+    await page.waitForTimeout(300)
+    const items = await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"],[role="menuitemradio"]')].map((e) => e.textContent.trim()))
+    console.log('menu', items)
+    const it = await page.evaluateHandle(() => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.includes('隠す')))
+    await it.asElement().click()
+  }
+  await page.waitForTimeout(400)
+  st = await L.state(page)
+  const colKeys2 = await page.evaluate(() => { const g = window.__g6; const closed = g.grid().getState().closedColumnGroups || []; return null })
+  const activeKey = await page.evaluate(() => document.querySelector('.ssg-body-cell.ssg-body-cell--active, .ssg-body-cell[data-ssg-active]')?.getAttribute('data-ssg-col-key'))
+  const selectedKeys = await page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-body-cell[aria-selected="true"]')].map((c) => c.getAttribute('data-ssg-col-key')))])
+  console.log(mode, 'after', JSON.stringify({ active: st.active, sel: st.sel?.range, activeKey, selectedKeys }))
+  await shot('08-' + mode, { clip: { x: 0, y: 40, width: 1400, height: 300 } })
+  console.log(logs.filter((l) => !l.includes('[debug]')).join('\n'))
+  await browser.close()
+})()

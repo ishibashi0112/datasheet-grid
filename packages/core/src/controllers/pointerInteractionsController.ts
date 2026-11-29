@@ -244,6 +244,9 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
   //   これまでは動かすとポインタの下の 1 列まで縮んでいた)。lo..hi = グループの列、fixedAnchor = Shift で広げたときの起点
   //   (null = グループだけを選んだ = 起点はグループの外へ出た側と反対の端)。マウスで押したときだけ。
   let columnGroupSpan: { lo: number; hi: number; anchor: number; fixedAnchor: number | null } | null = null;
+  // 追加(1.6.0 の実アプリの点検 G1-02): 最後に見出しを押して(Shift なしで)選んだグループの列。Shift で広げるとき、今の列の
+  //   選択がこのグループを含み起点がその中にあれば、起点をこのグループ丸ごとにします。
+  let columnGroupAnchorBlock: { lo: number; hi: number } | null = null;
 
   const updateColumnSelectionTo = (col: number) => {
     if (args === null) {
@@ -702,15 +705,41 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     if (!beginPointerDown(event, { kind: 'col', colIndex: firstCol, lastColIndex: lastCol }) || args === null) {
       return;
     }
-    // Shift+クリックは、今の列の選択の起点からこのグループの遠い方の端まで(列の選択が無ければグループだけ)。
-    const { selection } = readLiveUiState(args);
-    if (event.shiftKey && selection?.type === 'col') {
-      const anchor = selection.startCol;
-      columnGroupSpan = { lo: firstCol, hi: lastCol, anchor, fixedAnchor: anchor };
-      args.dispatch(gridActions.startColumnSelection(anchor, args.resolveFirstDataCell?.().row));
-      args.dispatch(gridActions.updateColumnSelection(Math.abs(lastCol - anchor) >= Math.abs(firstCol - anchor) ? lastCol : firstCol));
+    // Shift+クリックは、今の選択の起点からこのグループの遠い方の端まで(選択もアクティブセルも無ければグループだけ)。
+    //   変更(1.6.0 の実アプリの点検 G1-02): 起点がグループの見出しで選んだグループなら、そのグループを丸ごと残します(左へ
+    //   広げると起点のグループの残りの列が抜けていた)。セルの選択・アクティブセルからも、その列を起点に列の選択で広げます
+    //   (これまではグループだけを選び直していた)。
+    const { selection, activeCell } = readLiveUiState(args);
+    const cellAnchor = selection?.type === 'cell' ? selection.range.start.col : (activeCell?.col ?? null);
+    if (event.shiftKey && (selection?.type === 'col' || cellAnchor !== null)) {
+      let anchorLo: number;
+      let anchorHi: number;
+      const block = columnGroupAnchorBlock;
+      if (selection?.type === 'col') {
+        const selectedLo = Math.min(selection.startCol, selection.endCol);
+        const selectedHi = Math.max(selection.startCol, selection.endCol);
+        const keepsBlock =
+          block !== null &&
+          selectedLo <= block.lo &&
+          block.hi <= selectedHi &&
+          selection.startCol >= block.lo &&
+          selection.startCol <= block.hi;
+        anchorLo = keepsBlock ? block.lo : selection.startCol;
+        anchorHi = keepsBlock ? block.hi : selection.startCol;
+      } else {
+        columnGroupAnchorBlock = null;
+        anchorLo = cellAnchor ?? firstCol;
+        anchorHi = anchorLo;
+      }
+      const leftward = firstCol < anchorLo;
+      const start = leftward ? Math.max(anchorHi, lastCol) : Math.min(anchorLo, firstCol);
+      const end = leftward ? firstCol : Math.max(anchorHi, lastCol);
+      columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: start, fixedAnchor: start };
+      args.dispatch(gridActions.startColumnSelection(start, args.resolveFirstDataCell?.().row));
+      args.dispatch(gridActions.updateColumnSelection(end));
       return;
     }
+    columnGroupAnchorBlock = { lo: firstCol, hi: lastCol };
     columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: firstCol, fixedAnchor: null };
     args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row));
     args.dispatch(gridActions.updateColumnSelection(lastCol));

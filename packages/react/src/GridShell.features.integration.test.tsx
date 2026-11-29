@@ -576,6 +576,20 @@ describe('差し込み式: columnGroups', () => {
     expect(messages.some((message) => message.includes('columnGroups: columnGroupsFeature'))).toBe(true);
   });
 
+  it('機能セットに無いグリッドで setColumnGroupOpen を呼ぶと、部品が無いことを知らせる(G4-03)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<GroupRow>>();
+    render(<MinimalGrid ref={ref} rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={groups} />);
+    warn.mockClear();
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', false);
+    });
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('列のグループがありません');
+    expect(messages[0]).toContain('columnGroups: columnGroupsFeature');
+  });
+
   it('空の配列は警告しない', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     render(<MinimalGrid rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={[]} />);

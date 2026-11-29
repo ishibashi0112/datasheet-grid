@@ -1,0 +1,51 @@
+const { open } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs, shot } = await open();
+  const g = (fn) => page.evaluate((fn) => new Function('grid', fn)(window.__grid), fn);
+  const owner = page.locator('.ssg-header-row [role="columnheader"]', { hasText: 'Owner' });
+  const ob = await owner.boundingBox();
+  await page.mouse.move(ob.x + ob.width / 2, ob.y + ob.height / 2); await page.waitForTimeout(150);
+  await owner.locator('button').last().click(); await page.waitForTimeout(300);
+  await page.locator('.ssg-menu-panel').getByText('Choose columns').click(); await page.waitForTimeout(500);
+  const P = '[role="dialog"]';
+  const groupBtn = (k) => page.locator(`${P} [data-chooser-group="${k}"] > .ssg-chooser-group-heading button`);
+  const colBtn = (k, label) => page.locator(`${P} [data-chooser-group="${k}"] > .ssg-chooser-group-items > [data-chooser-row] button`, { hasText: label });
+  const state = async () => {
+    const s = await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] [data-chooser-group] > .ssg-chooser-group-heading button')].map((b) => `${b.closest('[data-chooser-group]').dataset.chooserGroup}=${b.getAttribute('aria-pressed')}${b.querySelector('.ssg-checkbox')?.className.replace('ssg-checkbox', '').trim() ? '(' + b.querySelector('.ssg-checkbox').className.replace('ssg-checkbox', '').trim() + ')' : ''}`).join(' '));
+    const cols = (await g('return grid.getState().columns')).filter((c) => c.visible === false).map((c) => c.key);
+    return `${s} | hidden: ${cols.join(',')}`;
+  };
+  console.log('0', await state());
+  await colBtn('q1', 'Budget').click(); await page.waitForTimeout(200);
+  console.log('1 hide q1Budget:', await state());
+  await groupBtn('q1').click(); await page.waitForTimeout(200);
+  console.log('2 click Q1 (partial):', await state());
+  await groupBtn('q1').click(); await page.waitForTimeout(200);
+  console.log('3 click Q1 (all):', await state());
+  await shot('12-q1-hidden-via-panel');
+  await groupBtn('h1').click(); await page.waitForTimeout(200);
+  console.log('4 click H1 (partial):', await state());
+  await groupBtn('h1').click(); await page.waitForTimeout(200);
+  console.log('5 click H1 (all):', await state());
+  await groupBtn('h1').click(); await page.waitForTimeout(200);
+  console.log('6 click H1 again:', await state());
+  // search
+  const search = page.locator(`${P} .ssg-chooser-search-input`);
+  await search.fill('Q2'); await page.waitForTimeout(300);
+  console.log('search Q2 → rows:', (await page.locator(`${P} .ssg-chooser-list`).textContent()));
+  await search.fill('Variance'); await page.waitForTimeout(300);
+  console.log('search Variance → rows:', (await page.locator(`${P} .ssg-chooser-list`).textContent()));
+  await groupBtn('h2').click(); await page.waitForTimeout(200);
+  console.log('7 click H2 while searching "Variance":', await state());
+  await shot('12-search-variance-h2');
+  await groupBtn('h2').click(); await page.waitForTimeout(200);
+  console.log('8 click H2 again:', await state());
+  await search.fill('Full'); await page.waitForTimeout(300);
+  console.log('search Full → rows:', (await page.locator(`${P} .ssg-chooser-list`).textContent()));
+  await search.fill(''); await page.waitForTimeout(300);
+  // master button (Hide all)
+  const master = page.locator(`${P} .ssg-chooser-master-btn`);
+  console.log('master label', await master.getAttribute('aria-label'));
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

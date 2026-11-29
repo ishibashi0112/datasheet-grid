@@ -65,6 +65,8 @@ export type ColumnFilterPopoverHostProps<T> = {
   popoverSlot?: GridResolvedSlot | undefined;
   themeClassName?: string | undefined;
   localeTexts: ResolvedGridLocaleText;
+  // 同じ名前の列を見分ける名前(見出しに使う。1.6.0 の実アプリの点検 G2-03。React 版と同じ)。
+  columnTitles?: ReadonlyMap<string, string> | null | undefined;
 };
 
 export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T>) {
@@ -253,7 +255,7 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
                       <ColumnFilterPopover
                         popoverSlot={props.popoverSlot}
                         themeClassName={props.themeClassName}
-                        title={column().title || columnKey}
+                        title={props.columnTitles?.get(columnKey) ?? (column().title || columnKey)}
                         filterType={openedType() ?? 'text'}
                         // serverSide は候補を表から集められないので、候補が空のときの文言を変えます(getFilterOptions の列は除く)。
                         isServerSide={props.isServerSide && !usesAsyncOptions()}

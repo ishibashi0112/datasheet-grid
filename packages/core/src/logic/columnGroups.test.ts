@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { GridColumn, GridColumnGroup } from '../model/gridTypes.unbound';
+import type { GridColumn, GridColumnGroup, GridUiState } from '../model/gridTypes.unbound';
+import { createInitialGridUiState } from '../model/gridReducer';
 import {
   buildColumnGroupExportRows,
   buildColumnGroupTree,
@@ -7,6 +8,10 @@ import {
   computeColumnBlockReorderedKeys,
   createColumnChooserDropClamp,
   createColumnGroupResize,
+  followColumnKeysAfterColumnGroupChange,
+  placeUnpinnedColumnInGroup,
+  resolveColumnGroupDistinctTitles,
+  resolveColumnMenuGroupToggles,
   resolveCollapsedColumnKeys,
   resolveColumnDragItem,
   resolveColumnGroupCells,
@@ -129,6 +134,21 @@ describe('buildColumnGroupTree', () => {
   });
 });
 
+describe('閉じても隠す列が無いグループ(G6-03)', () => {
+  it('列が 1 つ / keep がすべての列のグループは開閉できないものとして扱う', () => {
+    const tree = treeOf([
+      { key: 'one', title: '1 列', collapsible: true, children: ['a'] },
+      { key: 'all', title: 'すべて残す', collapsible: { keep: ['b', 'c'] }, children: ['b', 'c'] },
+      { key: 'two', title: '2 列', collapsible: true, children: ['d', 'e'] },
+    ]);
+    expect(tree.groups.get('one')?.collapsible).toBe(false);
+    expect(tree.groups.get('all')?.collapsible).toBe(false);
+    expect(tree.groups.get('two')?.collapsible).toBe(true);
+    expect(tree.hasCollapsible).toBe(true);
+    expect(treeOf([{ key: 'one', title: '1 列', collapsible: true, children: ['a'] }]).hasCollapsible).toBe(false);
+  });
+});
+
 describe('resolveCollapsedColumnKeys', () => {
   const columns = ['name', 'apr', 'may', 'oct', 'nov', 'aTotal', 'b1', 'b2'].map((key) => col(key));
 
@@ -174,6 +194,146 @@ describe('resolveCollapsedColumnKeys', () => {
       'nov',
       'oct',
     ]);
+  });
+});
+
+describe('followColumnKeysAfterColumnGroupChange', () => {
+  // 1.6.0 の実アプリの点検 G1-01 ほか: 開閉の前後でアクティブセルと選択を列の key に付けていく。
+  const open = ['name', 'apr', 'may', 'oct', 'nov', 'aTotal', 'b1', 'b2'];
+  const closedA = ['name', 'apr', 'b1', 'b2'];
+  const stateWith = (patch: Partial<GridUiState>, closed: string[] = ['whA']): GridUiState => ({
+    ...createInitialGridUiState(),
+    closedColumnGroupKeys: new Set(closed),
+    ...patch,
+  });
+  const follow = (state: GridUiState, prev: string[], next: string[]) =>
+    followColumnKeysAfterColumnGroupChange(treeOf(), state, prev, next);
+
+  it('残る列はその列の新しい位置へ、隠れた列はそのグループが残す列へ', () => {
+    // b1(6)は閉じると 2 へ。
+    expect(follow(stateWith({ activeCell: { row: 3, col: 6 } }), open, closedA).activeCell).toEqual({ row: 3, col: 2 });
+    // aTotal(5)は隠れる → 倉庫A が残す apr(1)へ。
+    expect(follow(stateWith({ activeCell: { row: 3, col: 5 } }), open, closedA).activeCell).toEqual({ row: 3, col: 1 });
+    // 開くとき: b1(2)は 6 へ。
+    expect(follow(stateWith({ activeCell: { row: 0, col: 2 } }, []), closedA, open).activeCell).toEqual({ row: 0, col: 6 });
+  });
+
+  it('選択は選んでいた列のうち残った列の両端までで、選んでいない列を入れない', () => {
+    // may(2)〜b1(6)を選んでいて倉庫A を閉じる: 残るのは b1 だけ(apr は選んでいない)。
+    const state = stateWith({
+      activeCell: { row: 0, col: 2 },
+      selection: { type: 'cell', range: { start: { row: 0, col: 2 }, end: { row: 4, col: 6 } } },
+    });
+    const next = follow(state, open, closedA);
+    expect(next.selection).toEqual({ type: 'cell', range: { start: { row: 0, col: 2 }, end: { row: 4, col: 2 } } });
+    expect(next.activeCell).toEqual({ row: 0, col: 2 });
+    // 開くと間の列が出るので広がる(向きはそのまま)。
+    const reversed = stateWith(
+      { selection: { type: 'col', startCol: 3, endCol: 1 }, activeCell: { row: 0, col: 3 } },
+      [],
+    );
+    expect(follow(reversed, ['name', 'apr', 'b1', 'b2'], open).selection).toEqual({ type: 'col', startCol: 7, endCol: 1 });
+  });
+
+  it('選んでいた列がすべて隠れたら、両端をそれぞれそのグループが残す列へ', () => {
+    const state = stateWith({ selection: { type: 'col', startCol: 3, endCol: 5 }, activeCell: { row: 0, col: 3 } });
+    const next = follow(state, open, closedA);
+    expect(next.selection).toEqual({ type: 'col', startCol: 1, endCol: 1 });
+    expect(next.activeCell).toEqual({ row: 0, col: 1 });
+  });
+
+  it('編集中のセルは列が残れば付いていき、隠れたらそのまま(編集の終わり方は editController が決める)', () => {
+    const editing = stateWith({ activeCell: { row: 1, col: 6 }, editingCell: { row: 1, col: 6 } });
+    expect(follow(editing, open, closedA).editingCell).toEqual({ row: 1, col: 2 });
+    const hidden = stateWith({ activeCell: { row: 1, col: 4 }, editingCell: { row: 1, col: 4 } });
+    expect(follow(hidden, open, closedA).editingCell).toEqual({ row: 1, col: 4 });
+  });
+
+  it('動かすものが無ければ同じ state を返す', () => {
+    const state = stateWith({ activeCell: { row: 0, col: 0 } });
+    expect(follow(state, open, closedA)).toBe(state);
+    const empty = stateWith({});
+    expect(follow(empty, open, closedA)).toBe(empty);
+  });
+});
+
+describe('placeUnpinnedColumnInGroup(G3-04)', () => {
+  const columnsOf = (spec: string) =>
+    spec.split(' ').map((token) => {
+      const [key, pinned] = token.split(':');
+      return { key: key!, pinned: pinned as 'left' | 'right' | undefined };
+    });
+  const keysOf = (columns: { key: string; pinned?: unknown }[]) =>
+    columns.map((column) => `${column.key}${column.pinned ? `:${column.pinned}` : ''}`).join(' ');
+
+  it('固定を外した列を、同じグループの中央の列の定義の順の位置へ', () => {
+    // may を左へ固定していた(配列の先頭)。外すと apr の後ろ(oct の前)へ。
+    const columns = columnsOf('may name apr oct nov aTotal b1 b2');
+    expect(keysOf(placeUnpinnedColumnInGroup(treeOf(), columns, 'may'))).toBe('name apr may oct nov aTotal b1 b2');
+    // 後ろの列がどれも固定なら、前の列の後ろへ。
+    const tail = columnsOf('b2 name apr may oct nov aTotal b1');
+    expect(keysOf(placeUnpinnedColumnInGroup(treeOf(), tail, 'b2'))).toBe('name apr may oct nov aTotal b1 b2');
+  });
+
+  it('同じグループの列が中央に無い / グループに入っていない / まだ固定なら columns のまま', () => {
+    const allPinned = columnsOf('b1 b2:left name');
+    expect(placeUnpinnedColumnInGroup(treeOf(), allPinned, 'b1')).toBe(allPinned);
+    const name = columnsOf('name apr may');
+    expect(placeUnpinnedColumnInGroup(treeOf(), name, 'name')).toBe(name);
+    const pinned = columnsOf('may:left apr');
+    expect(placeUnpinnedColumnInGroup(treeOf(), pinned, 'may')).toBe(pinned);
+    const already = columnsOf('apr may oct');
+    expect(placeUnpinnedColumnInGroup(treeOf(), already, 'may')).toBe(already);
+  });
+});
+
+describe('resolveColumnGroupDistinctTitles(G2-03)', () => {
+  const tree = treeOf([
+    {
+      key: 'tokyo',
+      title: '東京',
+      children: [
+        { key: 'tq1', title: 'Q1', children: ['tq1v', 'tq1b'] },
+        { key: 'tq2', title: 'Q2', children: ['tq2v'] },
+      ],
+    },
+    { key: 'osaka', title: '大阪', children: [{ key: 'oq1', title: 'Q1', children: ['oq1v'] }] },
+  ]);
+  const columns = [
+    { key: 'name', title: '差' },
+    { key: 'tq1v', title: '差' },
+    { key: 'tq1b', title: '予算' },
+    { key: 'tq2v', title: '差' },
+    { key: 'oq1v', title: '差' },
+    { key: 'other', title: '通期' },
+  ];
+
+  it('同じ名前の列だけ、見分けられるところまでグループの名前を前に付ける', () => {
+    const titles = resolveColumnGroupDistinctTitles(tree, columns);
+    expect(titles && Object.fromEntries(titles)).toEqual({
+      tq1v: '東京 › Q1 › 差',
+      tq2v: 'Q2 › 差',
+      oq1v: '大阪 › Q1 › 差',
+    });
+  });
+
+  it('同じ名前が無い / グループの段が無いときは null', () => {
+    expect(resolveColumnGroupDistinctTitles(tree, [{ key: 'tq1v', title: '差' }, { key: 'tq1b', title: '予算' }])).toBeNull();
+    expect(resolveColumnGroupDistinctTitles(null, columns)).toBeNull();
+  });
+});
+
+describe('resolveColumnMenuGroupToggles(G5-02)', () => {
+  it('開閉できるグループを外側から並べ、閉じているもので止める', () => {
+    expect(resolveColumnMenuGroupToggles(treeOf(), new Set(), 'oct')).toEqual([
+      { key: 'whA', title: '倉庫A', open: true },
+      { key: 'h2', title: '下期', open: true },
+    ]);
+    expect(resolveColumnMenuGroupToggles(treeOf(), new Set(['whA']), 'oct')).toEqual([
+      { key: 'whA', title: '倉庫A', open: false },
+    ]);
+    expect(resolveColumnMenuGroupToggles(treeOf(), new Set(), 'b1')).toEqual([]);
+    expect(resolveColumnMenuGroupToggles(treeOf(), new Set(), 'name')).toEqual([]);
   });
 });
 

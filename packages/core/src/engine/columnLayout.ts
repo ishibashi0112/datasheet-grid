@@ -8,7 +8,7 @@
 //     (paneLayout)と各種の幅派生値を返します。
 //   メモ化は createMemo(useMemo と同じ Object.is 比較)で、旧 useMemo の依存単位をそのまま保っています
 //   (ライブリサイズ中に幅が変わらないペインの geometry / entries 参照が不変になる 11-B4 の性質を含む)。
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridColumn, GridUiState } from '../model/gridTypes.unbound';
 import {
   buildPaneGeometryFromWidthsKey,
   buildPaneWidthsKey,
@@ -47,6 +47,18 @@ export type ColumnResolutionInputs<T> = {
   //   行のグループ化の間はグループ元の列を除いた列を受け取る)。隠した列は表示から外し、フィルター / ソートの評価には残します
   //   (visible: false の列と同じ)。参照は開閉の状態と定義が変わったときだけ変えること。無ければ省略 / null。
   collapseColumns?: ((displayColumns: GridColumn<T>[]) => ReadonlySet<string> | null) | null | undefined;
+  // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループを開閉したとき、アクティブセルと選択を列の key で付いていかせる部品
+  //   (列のグループの機能があり、開閉できるグループがあるときだけ)。エンジンの store が開閉の操作のときに、開閉の前と後の
+  //   列の並びをこの関数で求めて remap に渡します(どの経路の開閉でも同じ操作の中で付け替え、途中の位置を描かない・通知しない)。
+  columnGroupFollow?: ColumnGroupFollow<T> | null | undefined;
+};
+
+// 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品(上の columnGroupFollow)。
+export type ColumnGroupFollow<T> = {
+  // 閉じているグループの key から、collapseColumns と同じ関数を作ります。
+  collapseFor: (closedKeys: ReadonlySet<string> | undefined) => ColumnResolutionInputs<T>['collapseColumns'];
+  // 開閉の後の state を、前と後の画面の列の並び(orderedColumns の key)で付け替えます。
+  remap: (state: GridUiState, prevKeys: readonly string[], nextKeys: readonly string[]) => GridUiState;
 };
 
 export type ColumnResolution<T> = {

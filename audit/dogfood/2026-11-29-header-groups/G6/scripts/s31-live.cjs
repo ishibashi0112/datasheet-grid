@@ -1,0 +1,23 @@
+const L = require('./lib.cjs')
+const url = process.argv[2] || 'http://localhost:5606/?drag=live'
+;(async () => {
+  const { browser, page, logs, shot } = await L.open(url, { wait: 1500, viewport: { width: 1800, height: 800 } })
+  const order = () => page.evaluate(() => window.__g6.cols().map((c) => c.key + (c.pinned ? '@' + c.pinned[0] : '')).join(' '))
+  const clip = { x: 0, y: 40, width: 1800, height: 300 }
+  let hd = await L.hoverAndGrip(page, L.headSel('d10'))
+  const d13 = await L.rectOf(page, L.headSel('d13'))
+  await L.drag(page, { x: hd.cx, y: hd.cy }, { x: d13.cx + 10, y: d13.cy }, { steps: 12, beforeUp: () => shot('31-live-d10-mid', { clip }) })
+  console.log('live d10 -> d13', await order())
+  hd = await L.hoverAndGrip(page, L.headSel('d11'))
+  const d18 = await L.rectOf(page, L.headSel('d18'))
+  console.log('d18 cx', d18.cx)
+  await L.drag(page, { x: hd.cx, y: hd.cy }, { x: d18.cx, y: d18.cy }, { steps: 14, beforeUp: () => shot('31-live-out-mid', { clip }) })
+  console.log('live d11 -> d18 (outside)', await order())
+  const g = await L.hoverAndGrip(page, L.groupSel('w4'))
+  console.log('w4 grip', g && g.cx)
+  const w2 = await L.rectOf(page, L.groupSel('w2'))
+  await L.drag(page, { x: g.cx, y: g.cy }, { x: w2.x + 20, y: w2.cy }, { steps: 14, beforeUp: () => shot('31-live-group-mid', { clip }) })
+  console.log('live group w4 -> before w2', await order())
+  console.log(logs.filter((l) => !l.includes('[debug]') && !/what it means|agent repair|deeper evidence/.test(l)).join('\n'))
+  await browser.close()
+})()

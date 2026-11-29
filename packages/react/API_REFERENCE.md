@@ -891,7 +891,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 見出し行 / データ行 | `role="row"`。`aria-rowindex` は見出し行が 1、データ行は表示順 + 2(上の固定行があればその数も足す。列のグループの段があれば、見出し行もデータ行もその数だけ後ろ)。行選択のチェックボックスがあるときは `aria-selected`。未ロード行(SSRM のスケルトン)は `aria-busy`。 |
 | 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
-| 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
+| 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`(キーボードでは列メニュー(`Alt+↓`)の一番上の同じ名前の項目で開閉する)。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
 | 上部バーの絞り込みの要約 / フィルターのチップ | 押せるボタン。読み上げの名前は見えている文字の後ろに操作の説明(`aria-labelledby`。例: `絞り込み: 1 列 フィルター管理パネルを開閉`、`単価 >= 1000 単価 のフィルターを編集`。1.0.2 から。1.0.1 までは操作の説明だけ)。`getByLabelText('単価 のフィルターを編集')` のように操作の説明だけでも見つかる。 |
 | ツールパネルの「列」タブ | 列の表示 / 非表示のボタンは `aria-pressed`(表示中なら `true`。押せないときも付く。1.0.2 から)。`onColumnsChange` が無い表では、スクロールする一覧に `tabindex="0"`(中の項目が押せないため。1.0.2 から)。 |
@@ -1636,18 +1636,19 @@ const columnGroups: GridColumnGroup[] = [
 | `key` | `string` | (required) | グループのキー。グループどうしで重ならない文字列(列のキーと同じでもよい)。開閉の状態(`closedColumnGroups`)・`setColumnGroupOpen`・エクスポートの `columnGroups` で使う。 |
 | `title` | `string` | (required) | 見出しに出す名前。 |
 | `children` | `readonly (string \| GridColumnGroup)[]` | (required) | 中の列(`columns` の列の `key`)と入れ子のグループ。見出しの並びは `columns` の並びで、`children` の順は使わない。同じ列を 2 つのグループに入れたときと、同じ `key` のグループが 2 つあるときは先に書いた方を使う(開発時に警告)。`columns` に無いキーは無視する(開発時に警告)。中に列が 1 つも無いグループは出さない。 |
-| `collapsible` | `boolean \| { keep?: readonly string[] }` | `false` | 開閉できるグループにする。見出しに開閉のボタンを出し、閉じると `keep` に書いた列(書かない / どれも表示していないときは、画面の並びで表示している列の先頭。行のグループ化の間はグループ元の列を除く)だけを見せる。外のグループを閉じたときは、外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。 |
+| `collapsible` | `boolean \| { keep?: readonly string[] }` | `false` | 開閉できるグループにする。見出しに開閉のボタンを出し、閉じると `keep` に書いた列(書かない / どれも表示していないときは、画面の並びで表示している列の先頭。行のグループ化の間はグループ元の列を除く)だけを見せる。外のグループを閉じたときは、外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。閉じても隠す列が無いグループ(列が 1 つ / `keep` がすべての列)は、開閉できないグループと同じに扱う(ボタンを出さない)。 |
 | `headerAlign` | `'left' \| 'center' \| 'right'` | `'left'` | 名前の寄せ。`'left'` は横にスクロールしても名前を見えている所の左に留め、`'right'` は右に留める。`'center'` はグループの幅の真ん中(留めない)。 |
 | `className` | `string` | — | グループの見出しのセルに足す class。 |
-| `renderHeader` | `(ctx: ColumnGroupHeaderRenderContext) => ReactNode` | — | 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width` はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。中のボタンや入力欄を押しても列は選ばない(列の `renderHeader` と同じ)。 |
+| `renderHeader` | `(ctx: ColumnGroupHeaderRenderContext) => ReactNode` | — | 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width` はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。中身はセルの幅で切る(はみ出さない。文字の省略(…)は中身の側で)。中のボタンや入力欄を押しても列は選ばない(列の `renderHeader` と同じ)。横にスクロールしてグループが画面の外へ出たときと `columnGroups` を変えたときは描き直すので、中の部品の状態は外に持つ。 |
 
 - **段の数**: 一番深いグループで決まり、開閉や列を隠しても変わりません。グループに入らない列と浅いグループの列の見出しは上の段まで伸び、名前を一番下に出します。行番号・行ドラッグのハンドル・展開トグル・自動グループの列(グリッドが足す列)もグループに入らず、上まで伸びます。段の高さは `columnGroupHeaderHeight`(既定は列見出しの行と同じ)。
 - **固定列**: 左右の固定列の境目をまたぐグループは、ペインごとに分けて名前をそれぞれに出します。同じグループの列が離れて並んでいるとき(間に別の列がある)も、続いている所ごとに見出しを分けます。
-- **列を動かす**(`onColumnsChange` 指定時): 列の見出しを掴んで動かせるのは同じグループの中だけです(グループの外へ出る位置では、一番近い置ける位置に縦線を出します。隠した列(`visible: false`・閉じて隠した列)の前後も見て、ほかのグループの中へ入らない位置に入れます)。グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします(置けるのは外のグループの中だけ。`columnDragMotion: 'live'` でもゴースト + 縦線)。固定のペインをまたいで移すと、列の固定も変わります。
-- **幅**: グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守る)。
-- **選ぶ**: グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(`Shift` を押しながらで今の選択から広げる。押したまま横へ動かすと、グループの列を含めたまま広げる)。
-- **開閉**: `collapsible` のグループは、見出しのボタンか `setColumnGroupOpen(key, open)` で開閉します。開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます。閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません(列の `visible` は変えない)。閉じているグループは `getState()` の `closedColumnGroups` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` で戻せます。
-- **エクスポート**: 既定では入りません。`exportCsv` / `getExportData` の `includeColumnGroups: true` で、見出しの行の前にグループの段を出します(CSV はグループの最初の列にだけ名前を書く。`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。
+- **列を動かす**(`onColumnsChange` 指定時): 列の見出しを掴んで動かせるのは同じグループの中だけです(グループの外へ出る位置では、一番近い置ける位置に縦線を出します。隠した列(`visible: false`・閉じて隠した列)の前後も見て、ほかのグループの中へ入らない位置に入れます)。グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします(置けるのは外のグループの中だけ。`columnDragMotion: 'live'` でもゴースト + 縦線)。固定のペインをまたいで移すと、列の固定も変わります(グループの中の列を固定のペインへ運ぶと、グループはペインごとに分かれます)。列メニューで固定を外した列は、同じグループの中央の列の隣へ戻ります。
+- **幅**: グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守る)。グループの右端のダブルクリックでは何もしません(幅の自動調整は列見出しの右端か列メニューで)。
+- **選ぶ**: グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(`Shift` を押しながらで、今の選択(列の選択かアクティブセル。前に押したグループは丸ごと残す)から広げる。押したまま横へ動かすと、グループの列を含めたまま広げる)。
+- **開閉**: `collapsible` のグループは、見出しのボタンか `setColumnGroupOpen(key, open)` で開閉します。列メニュー(アクティブセルで `Alt+↓`、または見出しの ⋮)の一番上にも、その列が入っている開閉できるグループの「… を閉じる」/「… を開く」を出します(外側から。閉じているグループの中のグループは出さない)。キーボードだけで開閉するときはこれを使います。開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます。閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません(列の `visible` は変えない)。開閉してもアクティブセルと選択は列に付いていきます(隠れた列にあったものはそのグループが残す列へ。選択は選んでいた列のうち残った列まで)。横のスクロールの位置は変えません。閉じているグループは `getState()` の `closedColumnGroups` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` で戻せます。列のリセット(列メニュー / ツールパネル)は列定義だけを戻し、開閉は戻しません。
+- **同じ名前の列**: 並べ替えとフィルターのパネル、フィルターを足す選択、フィルターのチップ、バーの並べ替えの文、フィルターのポップオーバーの見出しでは、同じ名前(`title`)の列があるときだけ、見分けられるところまでグループの名前を前に付けます(「Q1 › 差」。倉庫ごとに同じなら「東京 › Q1 › 差」)。列見出しと、バーの `slotContext.columns` は変えません。
+- **エクスポート**: 既定では入りません。`exportCsv` / `getExportData` の `includeColumnGroups: true` で、見出しの行の前にグループの段を出します(CSV はグループの最初の列にだけ名前を書く。`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。段の数は画面と同じく変わらないので、深い段の列をすべて隠すと、その段は空の行(`getExportData` は空の配列)になります。
 - **ツールパネル**: 「列」タブはグループごとにまとめて(入れ子のグループは一段ずつ右へ)並べます。グループのチェックは中の列が全部表示のときにチェック、一部のときに「−」で、押すと中の列をまとめて隠す(全部表示のとき。表示の列が無くなるときは先頭の列を残す)か、まとめて表示します(検索で絞っているときは見えている中の列だけ)。検索はグループの名前でも当たり、列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
 - **読み上げ**: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`(「アクセシビリティ」節)。
 
@@ -2358,7 +2359,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.3KB |
 | `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.2KB |
 | `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.2KB |
-| `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある) | +3.4KB |
+| `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +3.1KB |
 | `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
 | `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +3.0KB |
@@ -2379,9 +2380,9 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 161KB |
-| `/lite` 機能なし | 約 93KB |
-| `/lite` + `standardFeatures` | 約 117KB |
+| 全部入り(`SpreadsheetGrid`) | 約 163KB |
+| `/lite` 機能なし | 約 94KB |
+| `/lite` + `standardFeatures` | 約 118KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | 約 122KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。

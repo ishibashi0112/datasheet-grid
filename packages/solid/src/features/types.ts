@@ -26,6 +26,10 @@ import type {
   columnHeaderSpanRows,
   createColumnChooserDropClamp,
   resolveCollapsedColumnKeys,
+  followColumnKeysAfterColumnGroupChange,
+  placeUnpinnedColumnInGroup,
+  resolveColumnMenuGroupToggles,
+  resolveColumnGroupDistinctTitles,
   warnUnknownColumnGroupKeys,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
 import type { ColumnGroupDragSupport } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
@@ -100,6 +104,10 @@ export type SolidGridFeatures = {
           buildColumnGroupTree: typeof buildColumnGroupTree;
           warnUnknownColumnGroupKeys: typeof warnUnknownColumnGroupKeys;
           resolveCollapsedColumnKeys: typeof resolveCollapsedColumnKeys;
+          followColumnKeysAfterColumnGroupChange: typeof followColumnKeysAfterColumnGroupChange;
+          placeUnpinnedColumnInGroup: typeof placeUnpinnedColumnInGroup;
+          resolveColumnMenuGroupToggles: typeof resolveColumnMenuGroupToggles;
+          resolveColumnGroupDistinctTitles: typeof resolveColumnGroupDistinctTitles;
           columnHeaderSpanRows: typeof columnHeaderSpanRows;
           createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
           ColumnGroupHeader: typeof GridColumnGroupHeader;

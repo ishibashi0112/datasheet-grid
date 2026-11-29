@@ -1,0 +1,11 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await L.open('http://localhost:5606/', { wait: 1500 })
+  const r = await L.rectOf(page, L.cellSel(0, 'd3'))
+  await page.mouse.dblclick(r.cx, r.cy); await page.waitForTimeout(400)
+  await shot('18-editor', { clip: { x: 200, y: 140, width: 500, height: 300 } })
+  console.log(await page.evaluate(() => { const a = document.activeElement; return a.tagName + '.' + a.className + ' ' + (a.outerHTML || '').slice(0, 300) }))
+  console.log(await page.evaluate(() => [...document.querySelectorAll('[role=listbox], [role=option]')].map((e) => e.getAttribute('role') + ':' + e.textContent.trim()).join(' | ')))
+  console.log(logs.filter((l) => !l.includes('[debug]')).join('\n'))
+  await browser.close()
+})()

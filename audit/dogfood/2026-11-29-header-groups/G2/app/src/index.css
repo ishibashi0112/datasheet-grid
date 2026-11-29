@@ -1,0 +1,25 @@
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.layer.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Highlight the Full Year group header */
+.ssg-col-group-cell[data-ssg-col-group='fy'] {
+  background-color: #eef6ff;
+}
+.dark .ssg-col-group-cell[data-ssg-col-group='fy'] {
+  background-color: #1e293b;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply rounded border border-slate-300 bg-white px-2 py-1 text-sm hover:bg-slate-100 dark:border-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700;
+  }
+}

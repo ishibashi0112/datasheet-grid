@@ -1,0 +1,40 @@
+const { open, gstate, visPart } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const pick = (id, ks) => page.evaluate(([id, ks]) => { const r = window.__rows.find((x) => x.id === id); return Object.fromEntries(ks.map(k => [k, r[k]])) }, [id, ks])
+  const KS = ['tokyo_m12', 'tokyo_m01', 'osaka_m04', 'osaka_m05', 'osaka_m06', 'fukuoka_m04']
+  const cellVis = (aria, key) => visPart(page, `[role="row"][aria-rowindex="${aria}"] [data-ssg-col-key="${key}"]`)
+  const editorInfo = () => page.evaluate(() => { const e = document.querySelector('.ssg-root input:not(.ssg-chooser-search-input):not([placeholder])') || document.querySelector('.ssg-root input'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), v: e.value, cls: e.className } })
+  const setup = async () => { await page.evaluate(() => window.__grid.setColumnGroupOpen('tokyo', true)); await page.waitForTimeout(200); await page.evaluate(() => window.__grid.setScrollPosition({ left: 700 })); await page.waitForTimeout(300) }
+  // Case 1: in-grid toggle button
+  await setup()
+  console.log('before r3', JSON.stringify(await pick(3, KS)))
+  let c = await cellVis(6, 'osaka_m05'); console.log('cell vis', c.visible)
+  await page.mouse.click(c.cx, c.cy); await page.keyboard.type('555'); await page.waitForTimeout(200)
+  console.log('editor', JSON.stringify(await editorInfo()))
+  await shot('26-editing')
+  let b = await visPart(page, '[data-ssg-col-group="tokyo"] .ssg-col-group-toggle')
+  console.log('toggle vis', b && b.visible)
+  if (b && b.visible > 4) { await page.mouse.click(b.cx, b.cy); await page.waitForTimeout(500) }
+  console.log('case1 after in-grid close r3', JSON.stringify(await pick(3, KS)), 'closed', JSON.stringify((await gstate(page)).closed), 'editor', JSON.stringify(await editorInfo()))
+  await shot('26-case1-after')
+  // Case 2: app button outside grid
+  await setup()
+  console.log('before r4', JSON.stringify(await pick(4, KS)))
+  c = await cellVis(7, 'osaka_m05'); await page.mouse.click(c.cx, c.cy); await page.keyboard.type('666'); await page.waitForTimeout(200)
+  console.log('editor', JSON.stringify(await editorInfo()))
+  await page.click('[data-testid=toggle-tokyo]'); await page.waitForTimeout(500)
+  console.log('case2 after app-button close r4', JSON.stringify(await pick(4, KS)), 'editor', JSON.stringify(await editorInfo()))
+  // Case 3: handle without blur
+  await setup()
+  console.log('before r5', JSON.stringify(await pick(5, KS)))
+  c = await cellVis(8, 'osaka_m05'); await page.mouse.click(c.cx, c.cy); await page.keyboard.type('777'); await page.waitForTimeout(200)
+  const e1 = await editorInfo()
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('tokyo', false)); await page.waitForTimeout(400)
+  console.log('editor before/after handle close', JSON.stringify(e1), JSON.stringify(await editorInfo()))
+  await shot('26-case3-after-close')
+  await page.keyboard.press('Enter'); await page.waitForTimeout(400)
+  console.log('case3 after Enter r5', JSON.stringify(await pick(5, KS)), 'active', JSON.stringify((await gstate(page)).active))
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

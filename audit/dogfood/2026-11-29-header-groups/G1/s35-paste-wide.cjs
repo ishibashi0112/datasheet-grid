@@ -1,0 +1,22 @@
+const { open, gstate, visPart } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const pick = (id, re) => page.evaluate(([id, re]) => { const r = window.__rows.find((x) => x.id === id); return Object.fromEntries(Object.entries(r).filter(([k]) => new RegExp(re).test(k))) }, [id, re])
+  await page.evaluate(() => { window.__grid.setColumnGroupOpen('fukuoka', false) }); await page.waitForTimeout(300)
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 1500 })); await page.waitForTimeout(300)
+  const re = '^(osaka_m0[1-3]|osaka_m12|fukuoka_m0[4-6]|sapporo_m0[4-6])$'
+  const before = await pick(1, re)
+  const c = await visPart(page, '[role="row"][aria-rowindex="4"] [data-ssg-col-key="osaka_m12"]')
+  console.log('cell vis', c.visible)
+  await page.mouse.click(c.cx, c.cy)
+  await page.evaluate(() => navigator.clipboard.writeText('1\t2\t3\t4\t5\t6\t7\t8\r\n'))
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(400)
+  console.log('before', JSON.stringify(before)); console.log('after ', JSON.stringify(await pick(1, re)))
+  console.log('sel after paste', JSON.stringify((await gstate(page)).sel))
+  // Ctrl+A + Ctrl+C with closed: header? count columns
+  await page.keyboard.press('Control+a'); await page.keyboard.press('Control+c'); await page.waitForTimeout(500)
+  const clip = await page.evaluate(() => navigator.clipboard.readText())
+  console.log('ctrl+a copy cols', clip.split(/\r?\n/)[0].split('\t').length, 'rows', clip.split(/\r?\n/).filter(Boolean).length)
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

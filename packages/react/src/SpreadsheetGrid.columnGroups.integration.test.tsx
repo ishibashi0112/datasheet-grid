@@ -193,6 +193,129 @@ describe('列のグループ: 開閉', () => {
     expect(headerCell(container, 'name')).toBeNull();
   });
 
+  // 1.6.0 の実アプリの点検 G5-01 / G3-01 / G1-01 / G6-01: 開閉の後もアクティブセルと選択は同じ列(key)に残る。
+  it('開閉してもアクティブセルと選択は列の key に付いていく(隠れた列にあればそのグループが残す列へ)', () => {
+    const onActiveCellChange = vi.fn();
+    const { container, ref } = setup({ onActiveCellChange });
+    const categoryCol = ref.current!.getColIndex('category');
+    const statusCol = ref.current!.getColIndex('status');
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: categoryCol }, end: { row: 1, col: statusCol } });
+    });
+    onActiveCellChange.mockClear();
+    // 「売上」を閉じると数量とカテゴリが隠れる: 選択は選んでいた列のうち残った状態だけ(選んでいない単価は入れない)、
+    //   カテゴリにあったアクティブセルは選択に残った状態へ。
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', false);
+    });
+    const closedStatusCol = ref.current!.getColIndex('status');
+    expect(ref.current?.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 0, col: closedStatusCol }, end: { row: 1, col: closedStatusCol } },
+    });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: closedStatusCol });
+    expect(onActiveCellChange).toHaveBeenCalledTimes(1);
+    expect(onActiveCellChange.mock.calls[0]?.[0]?.columnKey).toBe('status');
+
+    // 隠れる列だけを選んでいたときは、そのグループが残す列(単価)へ。
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', true);
+    });
+    act(() => {
+      ref.current?.selectCell(0, ref.current.getColIndex('category'));
+    });
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', false);
+    });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: ref.current!.getColIndex('price') });
+
+    // 状態のセルを選んでから開く: 状態のまま(位置の番号が変わるので、通知は colIndex だけが違う 1 回)。
+    act(() => {
+      ref.current?.selectCell(1, closedStatusCol);
+    });
+    onActiveCellChange.mockClear();
+    const [closed] = groupCells(container, 'sales');
+    fireEvent.click(within(closed!).getByRole('button', { name: '売上 を開く' }));
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: statusCol });
+    expect(ref.current?.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 1, col: statusCol }, end: { row: 1, col: statusCol } },
+    });
+    expect(onActiveCellChange).toHaveBeenCalledTimes(1);
+    expect(onActiveCellChange.mock.calls[0]?.[0]).toMatchObject({ columnKey: 'status', colIndex: statusCol, rowIndex: 1 });
+  });
+
+  it('列メニューで固定を外した列は、同じグループの中央の列の隣へ戻る(G3-04)', async () => {
+    // 数量を左へ固定して並びの先頭へ引いた後の形。
+    const onColumnsChange = vi.fn();
+    const pinnedQty: GridColumn<Row>[] = [
+      { key: 'qty', title: '数量', width: 80, pinned: 'left' },
+      ...baseColumns.filter((column) => column.key !== 'qty'),
+    ];
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(<Harness gridRef={ref} columns={pinnedQty} onColumnsChange={onColumnsChange} enableColumnMenu />);
+    const shell = document.querySelector<HTMLElement>('.ssg-shell')!;
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: ref.current.getColIndex('qty') });
+    });
+    await act(async () => {
+      fireEvent.keyDown(shell, { key: 'ArrowDown', altKey: true });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    act(() => {
+      fireEvent.click(within(document.body).getByRole('menuitem', { name: /列の固定/ }));
+    });
+    act(() => {
+      fireEvent.click(within(document.body).getByRole('menuitemradio', { name: '固定しない' }));
+    });
+    expect(onColumnsChange).toHaveBeenCalledTimes(1);
+    const next = onColumnsChange.mock.calls[0]?.[0] as GridColumn<Row>[];
+    expect(next.map((column) => `${column.key}${column.pinned ? `:${column.pinned}` : ''}`)).toEqual([
+      'id:left',
+      'name',
+      'qty',
+      'price',
+      'category',
+      'status:right',
+    ]);
+  });
+
+  it('列メニュー(Alt+↓)の一番上にその列のグループの開閉の項目がある(G5-02)', async () => {
+    const onColumnGroupOpenChange = vi.fn();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(<Harness gridRef={ref} enableColumnMenu onColumnGroupOpenChange={onColumnGroupOpenChange} />);
+    const shell = document.querySelector<HTMLElement>('.ssg-shell')!;
+    const openMenu = async (key: string) => {
+      act(() => {
+        ref.current?.setActiveCell({ row: 0, col: ref.current.getColIndex(key) });
+      });
+      await act(async () => {
+        fireEvent.keyDown(shell, { key: 'ArrowDown', altKey: true });
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+      return within(document.body).getByRole('menu');
+    };
+    const items = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((item) => item.textContent);
+    // 数量: 売上(開閉できる)の中。金額は開閉できないので出さない。
+    const qtyMenu = await openMenu('qty');
+    expect(items(qtyMenu)[0]).toBe('売上 を閉じる');
+    expect(items(qtyMenu)).not.toContain('金額 を閉じる');
+    act(() => {
+      fireEvent.click(within(qtyMenu).getByRole('menuitem', { name: '売上 を閉じる' }));
+    });
+    expect(onColumnGroupOpenChange).toHaveBeenCalledWith(expect.objectContaining({ groupKey: 'sales', open: false }));
+    expect(headerCell(document.body, 'qty')).toBeNull();
+    // 閉じて残った単価のメニューでは「開く」。
+    const priceMenu = await openMenu('price');
+    expect(items(priceMenu)[0]).toBe('売上 を開く');
+    // グループに入っていない列・開閉できないグループだけの列には出さない。
+    act(() => {
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+    });
+    const nameMenu = await openMenu('name');
+    expect(items(nameMenu).some((text) => text?.includes('を閉じる') || text?.includes('を開く'))).toBe(false);
+  });
+
   it('initialState の closedColumnGroups で閉じて始められ、最初の描画では通知しない', () => {
     const onColumnGroupOpenChange = vi.fn();
     const { container } = setup({ onColumnGroupOpenChange, initialState: { closedColumnGroups: ['sales'] } });
@@ -201,8 +324,51 @@ describe('列のグループ: 開閉', () => {
   });
 });
 
+describe('列のグループ: 同じ名前の列の見分け(G2-03)', () => {
+  it('並べ替えの文・フィルターの一覧とポップオーバーの見出しで、同じ名前の列にグループの名前を前に付ける', async () => {
+    const sameTitleColumns: GridColumn<Row>[] = baseColumns.map((column) =>
+      column.key === 'category' ? { ...column, title: '単価', filterType: 'text' } : column.key === 'price' ? { ...column, filterType: 'number' } : column,
+    );
+    const summaries: string[] = [];
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <Harness
+        gridRef={ref}
+        columns={sameTitleColumns}
+        enableColumnFilter
+        renderTopBar={(context) => {
+          summaries.push(context.derivedSummary.sortSummaryText);
+          // 公開の columns は列定義のまま。
+          expect(context.columns.find((column) => column.key === 'category')?.title).toBe('単価');
+          return null;
+        }}
+      />,
+    );
+    act(() => {
+      ref.current?.applyState({
+        sort: [
+          { columnKey: 'price', direction: 'asc' },
+          { columnKey: 'category', direction: 'desc' },
+          { columnKey: 'name', direction: 'asc' },
+        ],
+        filters: { columnFilters: { category: { kind: 'text', value: 'A' } } },
+      });
+    });
+    const last = summaries[summaries.length - 1] ?? '';
+    expect(last).toContain('金額 › 単価');
+    expect(last).toContain('売上 › 単価');
+    expect(last).toContain('名前');
+    expect(last).not.toContain('› 名前');
+    await act(async () => {
+      ref.current?.openFilterManager();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(within(document.body).getByText('売上 › 単価')).toBeTruthy();
+  });
+});
+
 describe('列のグループ: 選択と幅', () => {
-  it('グループの見出しを押すと中の列をまとめて選び、Shift で今の列の選択から広げる', () => {
+  it('グループの見出しを押すと中の列をまとめて選び、Shift で今の選択から広げる(起点のグループは丸ごと残す)', () => {
     const { container, ref } = setup();
     const qtyCol = ref.current!.getColIndex('qty');
     const priceCol = ref.current!.getColIndex('price');
@@ -219,11 +385,20 @@ describe('列のグループ: 選択と幅', () => {
     const selection = ref.current?.getSelection();
     expect(selection?.type).toBe('col');
     if (selection?.type === 'col') {
+      // 1.6.0 の実アプリの点検 G1-02: 左へ広げても、起点の「金額」(数量・単価)は丸ごと残す。
       expect([Math.min(selection.startCol, selection.endCol), Math.max(selection.startCol, selection.endCol)]).toEqual([
         nameCol,
-        qtyCol,
+        priceCol,
       ]);
     }
+
+    // セルを押してから Shift+グループの見出し: そのセルの列からグループの遠い方の端までの列の選択。
+    act(() => {
+      ref.current?.selectCell(1, nameCol);
+    });
+    fireEvent.pointerDown(amount!, { button: 0, pointerType: 'mouse', pointerId: 1, shiftKey: true });
+    fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: nameCol, endCol: priceCol });
   });
 
   it('グループの見出しを押したまま動かしても中の列は選んだまま。外へ出ればグループを含めて広げる', () => {

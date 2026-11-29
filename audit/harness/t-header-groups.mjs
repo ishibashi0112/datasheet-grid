@@ -7,7 +7,7 @@
 //   - 見出しを押すと中の列を選び(Shift で広げる。押したまま動かしてもグループの列は選んだまま)、開閉のボタンで閉じる / 開く(通知)、右端を引くと中の列の幅を比のまま変える。
 //   - 列見出しのドラッグはグループの中だけ、グループの掴み手でグループごと動く。ツールパネルの「列」タブ。エクスポートの段。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/header-groups-<版>-<ブラウザ>.png。
-import { open, check, summary, waitIdle, unexpectedPageErrors, header, events, clearEvents, scrollTo, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
+import { open, check, summary, waitIdle, unexpectedPageErrors, header, cell, events, clearEvents, scrollTo, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
 const { page, close, pageErrors } = await open('groups', { viewport: { width: 1300, height: 640 } });
 await waitIdle(page, 400);
@@ -222,6 +222,91 @@ const hiddenKeys = () => page.evaluate(() => window.__columns().filter((column) 
   check('keep の無いグループは先頭の 1 列を残す(setColumnGroupOpen)', JSON.stringify(infoShown) === '["date"]', infoShown);
   await page.evaluate(() => window.__grid.setColumnGroupOpen('info', true));
   await waitIdle(page, 300);
+}
+
+// ── 開閉の後の選択とアクティブセル・Shift の起点・列メニューの開閉の項目(1.6.0 の実アプリの点検 G1-01 / G1-02 / G5-02) ──
+{
+  const colOf = (key) => page.evaluate((k) => window.__grid.getColIndex(k), key);
+  // 見た目のアクティブセル(シェルの aria-activedescendant が指すセル)の列。
+  const activeColumnKey = () =>
+    page.evaluate(() => {
+      const id = document.querySelector('[aria-activedescendant]')?.getAttribute('aria-activedescendant');
+      return (id ? document.getElementById(id) : null)?.getAttribute('data-ssg-col-key') ?? null;
+    });
+  // 開閉した後もアクティブセルは同じ列(閉じたグループの右の列は index が変わる)。
+  await cell(page, 2, 'note').click();
+  await waitIdle(page, 150);
+  const noteBefore = await colOf('note');
+  await page.locator('[data-ssg-col-group="sales"] .ssg-col-group-toggle').first().click();
+  await waitIdle(page, 300);
+  const afterClose = { active: await page.evaluate(() => window.__grid.getActiveCell()), note: await colOf('note'), dom: await activeColumnKey() };
+  check(
+    '閉じた後もアクティブセルは同じ列(メモ)に付いていく',
+    afterClose.active?.col === afterClose.note && afterClose.note !== noteBefore && afterClose.dom === 'note',
+    { noteBefore, afterClose },
+  );
+  await page.locator('[data-ssg-col-group="sales"] .ssg-col-group-toggle').first().click();
+  await waitIdle(page, 300);
+  const afterOpen = { active: await page.evaluate(() => window.__grid.getActiveCell()), note: await colOf('note') };
+  check('開き直してもメモの列のまま', afterOpen.active?.col === afterOpen.note && afterOpen.note === noteBefore, afterOpen);
+  // 隠れる列(数量)にいたら、残る列(単価)へ移る。
+  await cell(page, 2, 'qty').click();
+  await waitIdle(page, 150);
+  await page.locator('[data-ssg-col-group="sales"] .ssg-col-group-toggle').first().click();
+  await waitIdle(page, 300);
+  const hiddenActive = { active: await page.evaluate(() => window.__grid.getActiveCell()), price: await colOf('price') };
+  check('隠れる列にいたアクティブセルは同じグループの残る列(単価)へ', hiddenActive.active?.col === hiddenActive.price, hiddenActive);
+  await page.locator('[data-ssg-col-group="sales"] .ssg-col-group-toggle').first().click();
+  await waitIdle(page, 300);
+
+  // Shift で左へ広げても、起点のグループ(情報)を丸ごと残す。
+  await page.locator('[data-ssg-col-group="info"] .ssg-col-group-title').first().click();
+  await waitIdle(page, 150);
+  await page.keyboard.down('Shift');
+  await page.locator('[data-ssg-col-group="amount"] .ssg-col-group-title').first().click();
+  await page.keyboard.up('Shift');
+  await waitIdle(page, 150);
+  const leftward = await page.evaluate(() => window.__grid.getSelection());
+  const [qtyCol, noteCol] = [await colOf('qty'), await colOf('note')];
+  check(
+    'Shift で左のグループへ広げても起点のグループ(情報)を丸ごと残す(数量〜メモ)',
+    leftward?.type === 'col' && Math.min(leftward.startCol, leftward.endCol) === qtyCol && Math.max(leftward.startCol, leftward.endCol) === noteCol,
+    { leftward, qtyCol, noteCol },
+  );
+  // セルを選んだ状態から Shift でグループの見出しを押すと、その列から列の選択で広げる。
+  await cell(page, 3, 'date').click();
+  await waitIdle(page, 150);
+  await page.keyboard.down('Shift');
+  await page.locator('[data-ssg-col-group="amount"] .ssg-col-group-title').first().click();
+  await page.keyboard.up('Shift');
+  await waitIdle(page, 150);
+  const fromCell = await page.evaluate(() => window.__grid.getSelection());
+  const dateCol = await colOf('date');
+  check(
+    'セルの選択から Shift でグループの見出しを押すと、その列から列の選択で広げる(数量〜日付)',
+    fromCell?.type === 'col' && Math.min(fromCell.startCol, fromCell.endCol) === qtyCol && Math.max(fromCell.startCol, fromCell.endCol) === dateCol,
+    { fromCell, qtyCol, dateCol },
+  );
+  await page.keyboard.press('Escape');
+
+  // 列メニュー(Alt+↓)の一番上にグループの開閉の項目。
+  await cell(page, 2, 'qty').click();
+  await waitIdle(page, 150);
+  await page.keyboard.press('Alt+ArrowDown');
+  await waitIdle(page, 300);
+  const menuItems = await page.evaluate(() => [...document.querySelectorAll('.ssg-column-menu [role="menuitem"], [role="menu"] [role="menuitem"]')].map((element) => element.textContent?.trim() ?? ''));
+  check('列メニューの一番上に「売上 を閉じる」', menuItems[0]?.includes('売上 を閉じる') === true, menuItems.slice(0, 4));
+  const closeItem = page.locator('[role="menu"] [role="menuitem"]', { hasText: '売上 を閉じる' }).first();
+  if ((await closeItem.count()) > 0) {
+    await closeItem.click();
+    await waitIdle(page, 300);
+  }
+  const closedByMenu = await page.evaluate(() => window.__grid.getState().closedColumnGroups);
+  const menuOpen = await page.evaluate(() => document.querySelector('[role="menu"]') !== null);
+  check('項目を押すとグループを閉じ、メニューも閉じる', JSON.stringify(closedByMenu) === '["sales"]' && !menuOpen, { closedByMenu, menuOpen });
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('sales', true));
+  await waitIdle(page, 300);
+  await page.keyboard.press('Escape');
 }
 
 // ── 幅 ──

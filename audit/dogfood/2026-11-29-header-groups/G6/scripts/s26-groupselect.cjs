@@ -1,0 +1,51 @@
+const L = require('./lib.cjs')
+const url = process.argv[2] || 'http://localhost:5606/'
+;(async () => {
+  const { browser, page, logs, shot } = await L.open(url, { wait: 1500, clipboard: true, viewport: { width: 1800, height: 800 } })
+  const selKeys = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-body-row[data-row-index="0"] .ssg-body-cell[aria-selected="true"]')].map((c) => c.getAttribute('data-ssg-col-key')))].join(','))
+  const g3 = await L.rectOf(page, L.groupSel('w3'))
+  // タイトル部分ではない所(空き)を押す
+  await page.mouse.click(g3.x + g3.w - 40, g3.cy); await page.waitForTimeout(200)
+  let st = await L.state(page)
+  console.log('click w3', JSON.stringify(st.sel), 'active', JSON.stringify(st.active), 'row0 selected', await selKeys())
+  await shot('26-click-w3', { clip: { x: 0, y: 40, width: 1800, height: 250 } })
+  // Shift+クリックで w4 まで
+  const g4 = await L.rectOf(page, L.groupSel('w4'))
+  await page.keyboard.down('Shift'); await page.mouse.click(g4.x + g4.w - 40, g4.cy); await page.keyboard.up('Shift'); await page.waitForTimeout(200)
+  st = await L.state(page)
+  console.log('shift+click w4', JSON.stringify(st.sel), 'row0 selected', await selKeys())
+  // month グループ(外)を押す
+  const gm = await L.rectOf(page, L.groupSel('month'))
+  await page.mouse.click(gm.x + 400, gm.cy); await page.waitForTimeout(200)
+  st = await L.state(page)
+  console.log('click month', JSON.stringify(st.sel))
+  // 押したまま横へ引く: w2 から w4 へ
+  const g2 = await L.rectOf(page, L.groupSel('w2'))
+  await L.drag(page, { x: g2.x + g2.w - 60, y: g2.cy }, { x: g4.x + 60, y: g4.cy }, { steps: 10 })
+  st = await L.state(page)
+  console.log('drag w2->w4', JSON.stringify(st.sel))
+  // Delete で中身を消す → 元に戻す
+  const before = await page.evaluate(() => window.__g6.rows()[0].d10)
+  await page.keyboard.press('Delete'); await page.waitForTimeout(300)
+  const after = await page.evaluate(() => window.__g6.rows()[0].d10)
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300)
+  console.log('delete d10', before, '->', JSON.stringify(after), 'undo ->', await page.evaluate(() => window.__g6.rows()[0].d10))
+  // 閉じたグループを押す(w2 closed)
+  await page.evaluate(() => window.__g6.grid().setColumnGroupOpen('w2', false)); await page.waitForTimeout(300)
+  const g2c = await L.rectOf(page, L.groupSel('w2'))
+  await page.mouse.click(g2c.x + 4, g2c.cy + 10); await page.waitForTimeout(200)
+  st = await L.state(page)
+  console.log('click closed w2', JSON.stringify(st.sel), 'row0 selected', await selKeys())
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200)
+  console.log('copy of closed group col selection (first 30 chars)', JSON.stringify((await page.evaluate(() => navigator.clipboard.readText())).slice(0, 30)))
+  // ボタン(夜N)を押しても選択しない
+  await L.clickCell(page, 5, 'd20')
+  const nb = await L.rectOf(page, L.groupSel('w3') + ' .need-btn'); await page.mouse.click(nb.cx, nb.cy); await page.waitForTimeout(200)
+  st = await L.state(page)
+  console.log('after need-btn', JSON.stringify(st.sel), JSON.stringify(st.active))
+  // ホバー cross
+  const c = await L.rectOf(page, L.cellSel(4, 'd17')); await page.mouse.move(c.cx, c.cy); await page.waitForTimeout(300)
+  await shot('26-hover-cross', { clip: { x: 0, y: 40, width: 1800, height: 330 } })
+  console.log(logs.filter((l) => !l.includes('[debug]') && !/what it means|agent repair|deeper evidence/.test(l)).join('\n'))
+  await browser.close()
+})()

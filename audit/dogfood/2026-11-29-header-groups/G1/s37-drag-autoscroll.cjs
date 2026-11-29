@@ -1,0 +1,28 @@
+const { open, gstate, visPart } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const desc = async (label) => {
+    const s = await gstate(page)
+    const map = await page.evaluate(() => { const g = window.__grid; const ks = Object.keys(window.__rows[0]).concat(['tokyo_total','osaka_total','fukuoka_total','sapporo_total','allTotal','allAvg']); const out = {}; for (const k of ks) { const i = g.getColIndex(k); if (i >= 0) out[i] = k } return out })
+    console.log(label, '| sel', s.sel?.type === 'col' ? `${map[s.sel.startCol]}..${map[s.sel.endCol]}` : JSON.stringify(s.sel), '| scroll', s.scroll.left)
+  }
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('fukuoka', false)); await page.waitForTimeout(300)
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 950 })); await page.waitForTimeout(300)
+  const a = await visPart(page, '[data-ssg-col-group="osaka_q1"]')
+  await page.mouse.move(a.cx, a.cy); await page.mouse.down()
+  for (let i = 1; i <= 10; i++) await page.mouse.move(a.cx + (1195 - a.cx) * i / 10, a.cy)
+  await page.waitForTimeout(1500)
+  await shot('37-autoscroll-mid')
+  await desc('while holding near right edge')
+  await page.mouse.up(); await page.waitForTimeout(300)
+  await desc('after release')
+  // drag from group header down into body rows
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 950 })); await page.waitForTimeout(300)
+  const b = await visPart(page, '[data-ssg-col-group="osaka_q2"]')
+  await page.mouse.move(b.cx, b.cy); await page.mouse.down()
+  for (let i = 1; i <= 10; i++) await page.mouse.move(b.cx + 150 * i / 10, b.cy + 300 * i / 10)
+  await page.mouse.up(); await page.waitForTimeout(300)
+  await desc('drag from group header down into body')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

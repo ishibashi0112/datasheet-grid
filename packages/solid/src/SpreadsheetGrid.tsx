@@ -25,7 +25,7 @@ import type {
   SpreadsheetGridDerivedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
-import type { GridColumn as UnboundGridColumn } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
+import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridTypes.unbound';
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
@@ -57,7 +57,8 @@ import { resolveGridThemeClassName } from '@ishibashi0112/spreadsheet-grid-core/
 import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/motion';
 import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/systemColorSchemeStore';
 import { reducedMotionStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/reducedMotionStore';
-import { createLocaleTextResolver, formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { EMPTY_TOTAL_ROW_CELLS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import {
   resolveSlotFromSignature,
@@ -497,8 +498,40 @@ function GridShellBody<T extends object>(
       ? { resolve: (displayColumns: UnboundGridColumn<T>[]) => columnGroupsFeature.resolveCollapsedColumnKeys(tree, closed, displayColumns) }
       : null;
   });
+  // 追加(1.6.0 の実アプリの点検 G5-01): 開閉したとき、アクティブセルと選択を列の key で付いていかせる部品(エンジンの store が
+  //   開閉の操作の中で使う)。
+  const columnGroupFollow = createMemo(() => {
+    const tree = columnGroupTree();
+    return columnGroupsFeature && tree && tree.hasCollapsible
+      ? {
+          collapseFor:
+            (closedKeys: ReadonlySet<string> | undefined) =>
+            (displayColumns: UnboundGridColumn<T>[]) =>
+              columnGroupsFeature.resolveCollapsedColumnKeys(tree, closedKeys, displayColumns),
+          remap: (state: GridUiState, prevKeys: readonly string[], nextKeys: readonly string[]) =>
+            columnGroupsFeature.followColumnKeysAfterColumnGroupChange(tree, state, prevKeys, nextKeys),
+        }
+      : null;
+  });
+  // 同じ名前の列を見分ける名前(並べ替えとフィルターのパネル・チップ・バーの並べ替えの文・フィルターの見出し。1.6.0 の実アプリの
+  //   点検 G2-03。React 版と同じ)。同じ名前の列が無ければ null。
+  const columnTitles = createMemo(() => {
+    const tree = columnGroupTree();
+    return columnGroupsFeature && tree ? columnGroupsFeature.resolveColumnGroupDistinctTitles(tree, columns()) : null;
+  });
+  const placeUnpinnedColumn = createMemo(() => {
+    const tree = columnGroupTree();
+    return columnGroupsFeature && tree
+      ? (nextColumns: UnboundGridColumn<T>[], columnKey: string) =>
+          columnGroupsFeature.placeUnpinnedColumnInGroup(tree, nextColumns, columnKey)
+      : null;
+  });
   const columnResolution = createMemo(() =>
-    engine.resolveColumns({ ...columnInputs(), collapseColumns: collapseColumns()?.resolve ?? null }),
+    engine.resolveColumns({
+      ...columnInputs(),
+      collapseColumns: collapseColumns()?.resolve ?? null,
+      columnGroupFollow: columnGroupFollow(),
+    }),
   );
   const visibleColumns = () => columnResolution().visibleColumns;
   const orderedColumns = () => columnResolution().orderedColumns;
@@ -2210,6 +2243,8 @@ function GridShellBody<T extends object>(
     openToolPanel,
     openColumnFilterPopover: filterPopover?.open ?? noop,
     runAutosize: columnAutosize?.runAutosize,
+    // 列メニューで固定を外した列を同じグループの中央の列の隣へ置く(1.6.0 の実アプリの点検 G3-04。React 版と同じ)。
+    placeUnpinnedColumn: placeUnpinnedColumn(),
   }), 'render', 'columnCommands');
 
   // ── 適用中のフィルターの一覧と、列へ移ってフィルターを開く処理(機能 features/filtering。ツールパネルのフィルターのタブと
@@ -2228,6 +2263,7 @@ function GridShellBody<T extends object>(
     openColumnFilterPopover: filterPopover?.open ?? noop,
     groupColumns: activeGroupColumns,
     localeTexts,
+    columnTitles,
   });
   // ツールパネルの「列」タブへ渡す全列(見えていない列も。所属のペインは固定の指定から)。
   const columnChooserItems = createMemo(() =>
@@ -2254,7 +2290,7 @@ function GridShellBody<T extends object>(
   const sortManagerColumns = createMemo(() =>
     [...visibleColumns(), ...activeGroupColumns()]
       .filter((column) => !isSyntheticColumnKey(column.key))
-      .map((column) => ({ key: column.key, title: column.title || column.key })),
+      .map((column) => ({ key: column.key, title: columnTitles()?.get(column.key) ?? (column.title || column.key) })),
   );
   // タブのバッジ: フィルター = 適用中の列フィルターの数 + グローバル(文字があれば 1)/ 並び替え = 基準の数。
   const showGlobalFilterRow = () => globalFilterEnabled() && globalFilterText().trim().length > 0;
@@ -2683,10 +2719,19 @@ function GridShellBody<T extends object>(
   // フィルターの機能が無い構成ではフィルターが行に効かないので、状態にあっても「絞り込み: …」に数えない(React 版の
   //   filtersApplied)。
   const derivedSummary = createMemo((): SpreadsheetGridDerivedSummary => {
+    // 並べ替えの文は同じ名前の列を見分ける名前で(1.6.0 の実アプリの点検 G2-03。slotContext.columns は列定義のまま。React 版と同じ)。
+    const titles = columnTitles();
+    const base = titles
+      ? {
+          ...slotContextBase(),
+          columns: slotContextBase().columns.map((column) => {
+            const title = titles.get(column.key);
+            return title === undefined ? column : { ...column, title };
+          }),
+        }
+      : slotContextBase();
     const summary = buildGridDerivedSummary(
-      filteringAvailable
-        ? slotContextBase()
-        : { ...slotContextBase(), globalFilterText: '', columnFilterValues: NO_COLUMN_FILTERS },
+      filteringAvailable ? base : { ...base, globalFilterText: '', columnFilterValues: NO_COLUMN_FILTERS },
       // 件数はグループ行 / ラベル行を除くデータ行の数(slotContext.filteredRows と同じ)。分母(総データ行数)はラベル行を除く
       //   (ラベル行が無ければ rows の数)。サーバーサイドは rows が空なので、サーバーが返した今の条件での件数(React 版と同じ)。
       leafRowCount(),
@@ -3839,6 +3884,28 @@ function GridShellBody<T extends object>(
                         ? columnCommands.handleColumnMenuUngroup
                         : undefined
                     }
+                    columnGroupToggles={(() => {
+                      // この列が入っている開閉できるグループ(1.6.0 の実アプリの点検 G5-02。React 版と同じ)。
+                      const tree = columnGroupTree();
+                      return columnGroupsFeature && tree
+                        ? columnGroupsFeature
+                            .resolveColumnMenuGroupToggles(tree, ui().closedColumnGroupKeys, column().key)
+                            .map((toggle) => ({
+                              key: toggle.key,
+                              open: toggle.open,
+                              label: formatLocaleText(
+                                toggle.open
+                                  ? (localeTexts() as FeatureLocaleText<typeof DEFAULT_COLUMN_GROUPS_LOCALE_TEXT>).collapseColumnGroup
+                                  : (localeTexts() as FeatureLocaleText<typeof DEFAULT_COLUMN_GROUPS_LOCALE_TEXT>).expandColumnGroup,
+                                { group: toggle.title },
+                              ),
+                            }))
+                        : undefined;
+                    })()}
+                    onToggleColumnGroup={(groupKey, open) => {
+                      columnMenu.close();
+                      dispatch(gridActions.setColumnGroupOpen(groupKey, open));
+                    }}
                     onRequestClose={columnMenu.close}
                   />
                 )}
@@ -3861,6 +3928,7 @@ function GridShellBody<T extends object>(
             popoverSlot={slots().popover}
             themeClassName={portalClassName()}
             localeTexts={localeTexts()}
+            columnTitles={columnTitles()}
           />
         ) : null}
         {/* ツールパネル(グリッドの外のポップアップ。開いている間だけ描く)。タブを切り替えると中身を作り直す(タブの中の検索の

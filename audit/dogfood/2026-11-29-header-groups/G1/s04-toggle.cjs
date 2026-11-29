@@ -1,0 +1,33 @@
+const { open, cellCenter, gstate } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  // row aria-rowindex: groups 2 rows + header 1 → data row 1 = aria 4
+  const c = await cellCenter(page, 8, 'tokyo_m06')
+  console.log('cell', c)
+  await page.mouse.click(c.x, c.y)
+  await page.waitForTimeout(200)
+  console.log('click', JSON.stringify(await gstate(page)))
+  // shift+click osaka_m05 (needs scroll) -> instead use shift+arrow right x10
+  await page.keyboard.down('Shift')
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight')
+  await page.keyboard.up('Shift')
+  await page.waitForTimeout(300)
+  console.log('range', JSON.stringify(await gstate(page)))
+  await shot('04-before-close')
+  // click the tokyo close button
+  const btn = await page.$('[data-ssg-col-group="tokyo"] .ssg-col-group-toggle')
+  const bb = await btn.boundingBox()
+  await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2)
+  await page.waitForTimeout(400)
+  console.log('after close', JSON.stringify(await gstate(page)))
+  await shot('04-after-close')
+  // reopen
+  const btn2 = await page.$('[data-ssg-col-group="tokyo"] .ssg-col-group-toggle')
+  const bb2 = await btn2.boundingBox()
+  await page.mouse.click(bb2.x + bb2.width / 2, bb2.y + bb2.height / 2)
+  await page.waitForTimeout(400)
+  console.log('after open', JSON.stringify(await gstate(page)))
+  await shot('04-after-open')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

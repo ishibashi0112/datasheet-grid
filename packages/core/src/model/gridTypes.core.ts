@@ -978,6 +978,8 @@ export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> =
    * どれも表示していないときは、画面の並びで表示している列の先頭。
    * 行のグループ化の間はグループ元の列を除く)だけを見せる。外のグループを閉じたときは、
    * 外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。
+   * 閉じても隠す列が無いグループ(列が 1 つ / `keep` がすべての列)は、
+   * 開閉できないグループと同じに扱う(ボタンを出さない)。
    *
    * @defaultValue `false`
    */
@@ -994,7 +996,10 @@ export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> =
   /**
    * 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width`
    * はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。
+   * 中身はセルの幅で切る(はみ出さない。文字の省略(…)は中身の側で)。
    * 中のボタンや入力欄を押しても列は選ばない(列の `renderHeader` と同じ)。
+   * 横にスクロールしてグループが画面の外へ出たときと `columnGroups` を変えたときは描き直すので、
+   * 中の部品の状態は外に持つ。
    */
   renderHeader?: ((ctx: ColumnGroupHeaderRenderContext<F>) => F['node']) | undefined;
 };

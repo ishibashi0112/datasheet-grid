@@ -16,7 +16,8 @@
 ### 追加
 
 - 列のグループ(多段の列見出し)`columnGroups`。列見出しの上に、いくつかの列をまとめた見出しの段を足します。グループは列の `key` で書き、`columns` はそのまま使えます。段の数は一番深いグループで決まり、グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)の見出しは上の段まで伸びます。左右の固定列の境目をまたぐグループはペインごとに分けて名前を出し、横にスクロールしても名前は見えている所に留まります(グループの `headerAlign` で中央 / 右にも寄せられます)。グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、右端を引くと中の列の幅を今の比のまま変えます。列を動かせるのは同じグループの中だけになり、グループの見出しの掴み手でグループごと動かせます(`onColumnsChange` を渡したとき)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/column-groups))。
-  - 開閉できるグループ `collapsible`(`true` か、閉じても見せる列を書く `{ keep: [...] }`)、ハンドルの `setColumnGroupOpen(groupKey, open)`、開閉の通知 `onColumnGroupOpenChange`、状態の `closedColumnGroups`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。
+  - 開閉できるグループ `collapsible`(`true` か、閉じても見せる列を書く `{ keep: [...] }`)、ハンドルの `setColumnGroupOpen(groupKey, open)`、開閉の通知 `onColumnGroupOpenChange`、状態の `closedColumnGroups`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。列メニュー(`Alt+↓`)の一番上にもその列のグループの「… を閉じる」/「… を開く」を出すので、キーボードだけでも開閉できます。開閉してもアクティブセルと選択は列に付いていきます。
+  - 同じ名前の列が並ぶ表では、並べ替えとフィルターのパネル・フィルターのチップ・上部バーの並べ替えの文・フィルターのポップオーバーの見出しで、見分けられるところまでグループの名前を前に付けます(「Q1 › 差」)。
   - 段 1 つの高さ `columnGroupHeaderHeight`(既定は `headerHeight`)、グループの `className` / `renderHeader`。
   - ツールパネルの「列」タブはグループごとにまとめて並べ、グループごとにまとめて表示 / 非表示にできます(列のつまみで動かせるのは同じグループの中だけ)。
   - エクスポートの `includeColumnGroups`(`exportCsv` は見出しの行の前に段ごとに 1 行、`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。

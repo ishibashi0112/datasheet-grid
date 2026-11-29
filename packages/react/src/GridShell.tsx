@@ -85,7 +85,8 @@ import CellEditorLayer from './CellEditorLayer';
 // 追加(13-A): 列メニュー(「⋮」+ 右クリック)の popover controller です。
 import { useGridClipboardController } from './hooks/useGridClipboardController';
 import { useGridBarContext } from './hooks/useGridBarContext';
-import { createLocaleTextResolver, formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 // 追加(選択範囲の集計)
 import { useGridEditController } from './hooks/useGridEditController';
 import { createEditController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
@@ -206,6 +207,8 @@ import type {
   // 追加(proposals ⑧): onScroll 通知パラメータの型です。
   SpreadsheetGridProps,
   // 追加(state #2): onStateChange の lastEmitted 保持 / snapshot 型に使います。
+  // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品の型。
+  GridUiState,
 } from './model/gridTypes';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
@@ -672,6 +675,38 @@ export function useGridShell<T extends object>({
         : null,
     [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys],
   );
+  // 追加(1.6.0 の実アプリの点検 G5-01): 開閉したとき、アクティブセルと選択を列の key で付いていかせる部品(エンジンの store が
+  //   開閉の操作の中で使う)。
+  const columnGroupFollow = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree && columnGroupTree.hasCollapsible
+        ? {
+            collapseFor:
+              (closedKeys: ReadonlySet<string> | undefined) =>
+              (displayColumns: GridColumn<T>[]) =>
+                columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, closedKeys, displayColumns),
+            remap: (state: GridUiState, prevKeys: readonly string[], nextKeys: readonly string[]) =>
+              columnGroupsFeature.followColumnKeysAfterColumnGroupChange(columnGroupTree, state, prevKeys, nextKeys),
+          }
+        : null,
+    [columnGroupsFeature, columnGroupTree],
+  );
+  // 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前(並べ替えとフィルターのパネル・チップ・バーの並べ替えの文・
+  //   フィルターの見出し)。同じ名前の列が無ければ null。
+  const columnTitles = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree ? columnGroupsFeature.resolveColumnGroupDistinctTitles(columnGroupTree, columns) : null,
+    [columnGroupsFeature, columnGroupTree, columns],
+  );
+  // 追加(1.6.0 の実アプリの点検 G3-04): 列メニューで固定を外した列を同じグループの中央の列の隣へ置く。
+  const placeUnpinnedColumn = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree
+        ? (nextColumns: GridColumn<T>[], columnKey: string) =>
+            columnGroupsFeature.placeUnpinnedColumnInGroup(columnGroupTree, nextColumns, columnKey)
+        : null,
+    [columnGroupsFeature, columnGroupTree],
+  );
   useEffect(() => {
     columnGroupsFeature?.warnUnknownColumnGroupKeys(columnGroupsProp, columns);
   }, [columnGroupsFeature, columnGroupsProp, columns]);
@@ -693,6 +728,7 @@ export function useGridShell<T extends object>({
         columns,
         // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列を決める関数。
         collapseColumns,
+        columnGroupFollow,
         isServerSide: dataSource != null,
         enableRowDrag,
         hasRowsChange: onRowsChange != null,
@@ -707,6 +743,7 @@ export function useGridShell<T extends object>({
       resolveColumns,
       columns,
       collapseColumns,
+      columnGroupFollow,
       dataSource,
       enableRowDrag,
       onRowsChange,
@@ -3248,6 +3285,7 @@ export function useGridShell<T extends object>({
     openToolPanel,
     openColumnFilterPopover,
     runAutosize: columnAutosize.available ? runAutosize : undefined,
+    placeUnpinnedColumn,
   });
   const {
     handleColumnMenuPinnedChange,
@@ -3324,9 +3362,9 @@ export function useGridShell<T extends object>({
         .filter((column) => !isSyntheticColumnKey(column.key))
         .map((column) => ({
           key: column.key,
-          title: column.title || column.key,
+          title: columnTitles?.get(column.key) ?? (column.title || column.key),
         })),
-    [visibleColumns, rowGroupingActive, groupColumns],
+    [visibleColumns, rowGroupingActive, groupColumns, columnTitles],
   );
 
   // ── filter management panel actions(FM-1) ────────────
@@ -3348,6 +3386,7 @@ export function useGridShell<T extends object>({
       openColumnFilterPopover,
       groupColumns: activeGroupColumns,
       localeTexts,
+      columnTitles,
     });
 
   // 追加(FM-3): 既定トップバーの Filters chip クリックでパネルをトグルします。
@@ -3593,6 +3632,7 @@ export function useGridShell<T extends object>({
     popoverSlot: slots.popover,
     portalClassName,
     localeTexts,
+    columnTitles,
   });
 
   // 変更(UI CSS移行): getHeaderActionButtonStyle(インライン)を撤去しました。
@@ -3800,6 +3840,7 @@ export function useGridShell<T extends object>({
   const { slotContext } = useGridBarContext({
     rows,
     localeTexts,
+    columnTitles,
     // 変更(DS-3-7): filteredRows(配列)→ viewRowCount(件数)+ getFilteredRows(遅延 factory)。
     //   bar summary は件数のみ、公開 slotContext.filteredRows は外部スロットが読んだ時だけ生成。
     // 変更(grouping ④): summary の件数はグループ行を除く leafRowCount です(slotContext.filteredRows
@@ -4105,6 +4146,27 @@ export function useGridShell<T extends object>({
           : undefined
       }
       onUngroup={columnMenuGroupingAvailable && rowGroupingActive ? handleColumnMenuUngroup : undefined}
+      columnGroupToggles={
+        // 追加(1.6.0 の実アプリの点検 G5-02): この列が入っている開閉できるグループ(外側から。閉じているもので止める)。
+        columnGroupsFeature && columnGroupTree
+          ? columnGroupsFeature
+              .resolveColumnMenuGroupToggles(columnGroupTree, uiState.closedColumnGroupKeys, openedMenuColumn.key)
+              .map((toggle) => ({
+                key: toggle.key,
+                open: toggle.open,
+                label: formatLocaleText(
+                  toggle.open
+                    ? (localeTexts as FeatureLocaleText<typeof DEFAULT_COLUMN_GROUPS_LOCALE_TEXT>).collapseColumnGroup
+                    : (localeTexts as FeatureLocaleText<typeof DEFAULT_COLUMN_GROUPS_LOCALE_TEXT>).expandColumnGroup,
+                  { group: toggle.title },
+                ),
+              }))
+          : undefined
+      }
+      onToggleColumnGroup={(groupKey, open) => {
+        closeColumnMenu();
+        dispatch(gridActions.setColumnGroupOpen(groupKey, open));
+      }}
       onRequestClose={closeColumnMenu}
     />
   ) : null;

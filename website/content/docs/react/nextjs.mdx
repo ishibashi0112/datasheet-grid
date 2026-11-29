@@ -44,6 +44,7 @@ export default async function Page() {
 | 関数を含むもの | 置き場所 |
 | --- | --- |
 | 列定義(`valueFormatter` / `renderCell` / `validate` / `getValue` などを書いた列) | `'use client'` のファイル |
+| 列のグループ(`columnGroups`)で `renderHeader` を書いたもの | `'use client'` のファイル(`renderHeader` の無い定義はサーバーから渡せる) |
 | 英語の文言 `localeTextEn` / `gridAskLocaleTextEn` | `'use client'` のファイルで import し、サーバーからは言語(`'ja'` / `'en'`)だけを渡す([英語と文言](/docs/guides/localization#nextjsapp-router)) |
 | `/lite` の `createSpreadsheetGrid` で作ったグリッドと `standardFeatures` | `createSpreadsheetGrid` を呼ぶファイルに `'use client'`([機能を選んで組み込む](/docs/guides/lite)) |
 | serverSide の `dataSource`、AI バーの `ask` | `'use client'` のファイル(中から自分の Route Handler を `fetch` する) |

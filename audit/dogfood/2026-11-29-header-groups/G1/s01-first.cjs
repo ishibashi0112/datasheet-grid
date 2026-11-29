@@ -1,0 +1,11 @@
+const { open, groupCells } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  await shot('01-first')
+  const g = await groupCells(page)
+  console.log(JSON.stringify(g.slice(0, 20), null, 0))
+  const attrs = await page.$eval('.ssg-header-cell:not(.ssg-col-group-cell)', (e) => e.outerHTML.slice(0, 600))
+  console.log(attrs)
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

@@ -113,10 +113,12 @@ function Shipments() {
 
 グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします。置けるのは外のグループの中だけで、`columnDragMotion="live"` でもゴースト + 縦線で動かします。固定のペインをまたいで移すと、列の固定も変わります([列のドラッグ](/docs/guides/column-drag))。
 
+グループの中の列を固定のペインへ運ぶと、その列は固定されて、グループはペインごとに分かれます(列を左右に固定したときと同じ)。列メニューで固定を外すと、その列は同じグループの中央の列の隣へ戻ります。
+
 ## 選ぶ・幅を変える
 
-- グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(列の見出しを押したときと同じ列の選択)。`Shift` を押しながらで今の選択から広げます。押したまま横へ動かすと、グループの列を含めたまま広げます。
-- グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守ります)。幅を変えられない列(`resizable: false`)はそのままです。
+- グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(列の見出しを押したときと同じ列の選択)。`Shift` を押しながらで、今の選択(列の選択か、アクティブセル)から広げます。前に押したグループは、左へ広げても丸ごと残します。押したまま横へ動かすと、グループの列を含めたまま広げます。
+- グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守ります)。幅を変えられない列(`resizable: false`)はそのままです。グループの右端のダブルクリックでは何もしません(幅の自動調整は列見出しの右端のダブルクリックか列メニューで)。
 
 ## 開閉する
 
@@ -134,8 +136,13 @@ const columnGroups: GridColumnGroup[] = [
 ```
 
 - 外のグループを閉じたときは、外のグループの `keep` だけで決めます。中のグループの開閉は、外を開いたときに戻ります。
+- 閉じても隠す列が無いグループ(列が 1 つ / `keep` がすべての列)には、開閉のボタンを出しません。
+- 開閉してもアクティブセルと選択は列に付いていきます。隠れた列にあったものは、そのグループが残す列へ移ります。選択は選んでいた列のうち残った列までで、選んでいない列を選択に入れません(閉じた後の `Delete` や貼り付けが別の列に効かないように)。横のスクロールの位置は変えないので、閉じたグループが画面の外へ出ることがあります。
+- 列のリセット(列メニューの「列のリセット」/ ツールパネル)は列定義だけを戻し、開閉は戻しません。開閉も戻すときは `applyState({ closedColumnGroups: [] })` を一緒に呼びます。
 - 閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません。列の `visible` は変えません。
 - 開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます(開閉のボタン・`setColumnGroupOpen`・`applyState` のどれでも。最初の描画では呼びません)。
+
+キーボードでは、アクティブセルで `Alt+↓` を押して開く列メニュー(見出しの `⋮` も同じ)の一番上の「東京倉庫 を閉じる」/「東京倉庫 を開く」で開閉します。その列が入っている開閉できるグループを外側から並べ、閉じているグループの中のグループは出しません。
 
 ハンドルからも開閉できます。
 
@@ -164,6 +171,9 @@ grid.getState().closedColumnGroups; // ['tokyo']
 - 名前は既定で左に寄せ、横にスクロールしても見えている所の左に留めます。`headerAlign: 'right'` は右に留め、`'center'` はグループの幅の真ん中に出します(留めません)。
 - `className` でグループの見出しのセルに class を足せます。
 - `renderHeader(ctx)` で名前の代わりに描くものを返せます。`ctx = { group, open, collapsible, width }`(`width` はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描きます。中のボタンや入力欄を押しても列は選びません(列の `renderHeader` と同じ)。
+- `renderHeader` の中身はセルの幅で切ります(開閉のボタンや掴み手に重なりません)。文字を「…」で省くときは、中身の側で `overflow: hidden` と `text-overflow: ellipsis` を付けます。
+- 横にスクロールしてグループが画面の外へ出たときと `columnGroups` を変えたときは描き直すので、中の部品の状態(入力中の文字など)は外に持ちます。
+- `renderHeader` は関数なので、Next.js のサーバーコンポーネントからは渡せません(`'use client'` のファイルで書きます。[Next.js](/docs/react/nextjs))。
 
 ```tsx tab="React"
 const columnGroups: GridColumnGroup[] = [
@@ -207,9 +217,19 @@ const columnGroups: GridColumnGroup[] = [
 - 検索はグループの名前でも当たります。
 - 列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
 
+## 同じ名前の列
+
+グループの中に同じ名前の列が並ぶ表(「Q1 › 予算 / 実績 / 差」「Q2 › 予算 / 実績 / 差」)では、列見出しだけでは見分けられる名前も、並べ替えやフィルターの一覧では「差」だけになります。そこで次の所では、**同じ名前(`title`)の列があるときだけ**、見分けられるところまでグループの名前を前に付けます(「Q1 › 差」。倉庫ごとに「Q1 › 差」まで同じなら「東京 › Q1 › 差」)。
+
+- ツールパネルの「並べ替え」と「フィルター」のタブ、フィルターを足す列の選択
+- フィルターのチップ、上部バーの並べ替えの文
+- フィルターのポップオーバーの見出し
+
+列見出しと、バーに渡す `slotContext.columns` は変えません。同じ名前の列が無い表は、今までどおりの名前です。
+
 ## エクスポート
 
-既定ではグループの段を出しません。`exportCsv` / `getExportData` に `includeColumnGroups: true` を渡すと、見出しの行の前にグループの段を出します。CSV はグループの最初の列にだけ名前を書き、残りは空です。`includeHeaders: false` のときは出しません。
+既定ではグループの段を出しません。`exportCsv` / `getExportData` に `includeColumnGroups: true` を渡すと、見出しの行の前にグループの段を出します。CSV はグループの最初の列にだけ名前を書き、残りは空です。`includeHeaders: false` のときは出しません。段の数は画面と同じく変わらないので、深い段の列をすべて隠すと、その段は空の行(`getExportData` の `columnGroups` では空の配列)になります。Excel でセルを結合して出すときは、`getExportData` の `columnGroups` の `start` / `span` を ExcelJS などの `mergeCells` に渡します。
 
 ```ts tab="React"
 grid.current?.exportCsv({ includeColumnGroups: true });
@@ -244,11 +264,11 @@ data.columnGroups; // [[{ key: 'tokyo', title: '東京倉庫', start: 1, span: 3
 
 ## 読み上げ
 
-段ごとに `role="row"` で、グループの見出しは `role="columnheader"` + `aria-colspan`(続く列の数)です。列見出しの行とデータ行の `aria-rowindex` は段の数だけ後ろになります。開閉のボタンは `aria-expanded` と「東京倉庫 を閉じる」のような名前(`localeText` の `collapseColumnGroup` / `expandColumnGroup`)を持ちます([アクセシビリティ](/docs/guides/accessibility))。
+段ごとに `role="row"` で、グループの見出しは `role="columnheader"` + `aria-colspan`(続く列の数)です。列見出しの行とデータ行の `aria-rowindex` は段の数だけ後ろになります。開閉のボタンは `aria-expanded` と「東京倉庫 を閉じる」のような名前(`localeText` の `collapseColumnGroup` / `expandColumnGroup`)を持ちます。ボタンは `Tab` の順番に入らないので、キーボードでは列メニューの同じ名前の項目で開閉します([アクセシビリティ](/docs/guides/accessibility))。
 
 ## `/lite`
 
-`/lite` では機能の部品 `columnGroupsFeature` を足します。足さないと `columnGroups` は無視して、開発時に警告します。
+`/lite` では機能の部品 `columnGroupsFeature` を足します。足さないと `columnGroups` は無視して、開発時に警告します。グループの見出しの掴み手(グループごとに動かす)には列の並べ替えの部品 `columnReorderFeature` も要り、列メニューの開閉の項目には `columnMenuFeature` が要ります(`standardFeatures` に入っているのは `columnMenuFeature` だけです)。
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, columnGroupsFeature } from '@ishibashi0112/spreadsheet-grid/lite';

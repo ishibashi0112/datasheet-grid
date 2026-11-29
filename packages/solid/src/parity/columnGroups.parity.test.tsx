@@ -3,7 +3,7 @@
 //   段の描画と読み上げ・上まで伸ばす列見出し・固定の境目での分割・開閉(ボタン / applyState / initialState / 通知 /
 //   getState)・見出しを押して中の列を選ぶ・右端を引いて中の列の幅を比のまま変える・エクスポート・列見出しとグループの
 //   ドラッグ・ツールパネルの「列」タブ・機能なしの構成を見る。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
@@ -127,6 +127,140 @@ describe('列のグループ: 描画・開閉・選択・状態・エクスポ�
         ctx.log('エクスポート(段あり)', call(ctx, 'getExportData', { includeColumnGroups: true }));
         ctx.log('CSV(段あり)', call(ctx, 'exportCsv', { includeColumnGroups: true }));
         ctx.log('CSV(既定)', call(ctx, 'exportCsv'));
+      },
+    });
+  });
+
+  it('開閉してもアクティブセルと選択は列の key に付いていき、セルの選択から Shift でグループまで広げる', async () => {
+    // 1.6.0 の実アプリの点検 G1-01 / G1-02。
+    await expectParity({
+      features: ['columnGroups'],
+      watch: ['onActiveCellChange'],
+      props: baseProps,
+      steps: async (ctx) => {
+        const colOf = (key: string) => call(ctx, 'getColIndex', key) as number;
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: colOf('qty') }, end: { row: 2, col: colOf('category') } });
+        });
+        await ctx.act(() => {
+          call(ctx, 'setColumnGroupOpen', 'sales', false);
+        });
+        ctx.log('閉じた後の選択', { selection: call(ctx, 'getSelection'), active: call(ctx, 'getActiveCell') });
+        await ctx.act(() => {
+          call(ctx, 'setColumnGroupOpen', 'sales', true);
+        });
+        ctx.log('開いた後の選択', { selection: call(ctx, 'getSelection'), active: call(ctx, 'getActiveCell') });
+        // セルを選んでから Shift でグループの見出しを押す。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 1, colOf('name'));
+        });
+        await ctx.act(() => {
+          fireEvent.pointerDown(groupCell(ctx, 'amount'), { ...pointer, shiftKey: true });
+          fireEvent.pointerUp(window, { ...pointer, shiftKey: true });
+        });
+        ctx.log('セルから Shift で広げた選択', call(ctx, 'getSelection'));
+        // 右のグループを押してから左のグループを Shift で押す(起点のグループは丸ごと残す)。
+        await ctx.act(() => {
+          fireEvent.pointerDown(groupCell(ctx, 'amount'), pointer);
+          fireEvent.pointerUp(window, pointer);
+        });
+        await ctx.act(() => {
+          fireEvent.pointerDown(groupCell(ctx, 'product', 1), { ...pointer, shiftKey: true });
+          fireEvent.pointerUp(window, { ...pointer, shiftKey: true });
+        });
+        ctx.log('左へ Shift で広げた選択', call(ctx, 'getSelection'));
+      },
+    });
+  });
+
+  it('列メニューの一番上の開閉の項目と、固定を外した列を同じグループへ戻すこと', async () => {
+    // 1.6.0 の実アプリの点検 G5-02 / G3-04。数量を左へ固定して並びの先頭へ引いた後の形から始める。
+    const menuItems = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).map(
+        (element) => element.textContent ?? '',
+      );
+    const menuItem = (label: string) =>
+      Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).find(
+        (element) => element.textContent?.replace(/[›✓]/g, '').trim() === label,
+      );
+    const click = async (ctx: ParityContext, label: string) => {
+      await ctx.act(async () => {
+        const element = menuItem(label);
+        if (!element) {
+          throw new Error(`[${ctx.framework}] 「${label}」がありません: ${menuItems().join(' / ')}`);
+        }
+        fireEvent.click(element, { detail: 1 });
+        await nextFrame();
+      });
+    };
+    const openMenu = async (ctx: ParityContext, key: string) => {
+      await ctx.act(() => {
+        call(ctx, 'setActiveCell', { row: 0, col: call(ctx, 'getColIndex', key) });
+      });
+      await ctx.act(async () => {
+        fireEvent.keyDown(ctx.shell(), { key: 'ArrowDown', altKey: true });
+        await nextFrame();
+      });
+    };
+    await expectParity({
+      features: ['columnGroups', 'columnMenu'],
+      watch: ['onColumnGroupOpenChange', 'onColumnsChange'],
+      props: () => ({
+        ...baseProps(),
+        columns: [{ ...columns[2]!, pinned: 'left' }, ...columns.filter((column) => column.key !== 'qty')],
+        enableColumnMenu: true,
+        onColumnsChange: () => {},
+      }),
+      steps: async (ctx) => {
+        await openMenu(ctx, 'qty');
+        ctx.log('数量のメニュー', menuItems());
+        await click(ctx, '列の固定');
+        await click(ctx, '固定しない');
+        await openMenu(ctx, 'category');
+        ctx.log('カテゴリのメニュー', menuItems());
+        await click(ctx, '売上 を閉じる');
+        ctx.log('閉じた後', call(ctx, 'getState'));
+        await openMenu(ctx, 'price');
+        ctx.log('単価のメニュー', menuItems());
+        await click(ctx, '売上 を開く');
+        ctx.snapshot('開き直した');
+      },
+    });
+  });
+
+  it('同じ名前の列は、バーの並べ替えの文とフィルターの一覧でグループの名前を前に付ける(G2-03)', async () => {
+    await expectParity({
+      features: ['columnGroups', 'filtering', 'toolPanel'],
+      props: () => ({
+        ...baseProps(),
+        columns: columns.map((column) =>
+          column.key === 'category'
+            ? { ...column, title: '単価', filterType: 'text' }
+            : column.key === 'price'
+              ? { ...column, filterType: 'number' }
+              : column,
+        ),
+        enableColumnFilter: true,
+        showTopBarSummary: true,
+      }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'applyState', {
+            sort: [
+              { columnKey: 'price', direction: 'asc' },
+              { columnKey: 'category', direction: 'desc' },
+            ],
+            filters: { columnFilters: { category: { kind: 'text', value: 'A' } } },
+          });
+        });
+        ctx.log('上のバー', ctx.container.querySelector('.ssg-bar--top')?.textContent ?? null);
+        expect(ctx.container.querySelector('.ssg-bar--top')?.textContent).toContain('金額 › 単価');
+        await ctx.act(async () => {
+          call(ctx, 'openFilterManager');
+          await nextFrame();
+        });
+        ctx.log('フィルターの一覧', document.querySelector('[role="dialog"]')?.textContent ?? null);
+        expect(document.querySelector('[role="dialog"]')?.textContent).toContain('売上 › 単価');
       },
     });
   });

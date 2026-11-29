@@ -728,7 +728,14 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
       }
       const group = s.columnGroupTree?.groups.get(groupKey);
       if (!group?.collapsible) {
-        if (process.env.NODE_ENV !== 'production') {
+        // 修正(1.6.0 の実アプリの点検 G4-03): グループの段が無いとき(columnGroups が無い / /lite で部品が無い)は、そう知らせます
+        //   (「開閉できるグループがありません」だと原因がずれていた)。
+        if (process.env.NODE_ENV !== 'production' && !s.columnGroupTree) {
+          console.warn(
+            `[spreadsheet-grid] setColumnGroupOpen: 列のグループがありません(columnGroups を渡していないか、/lite で columnGroups: columnGroupsFeature を組み込んでいません)。\n` +
+              `[spreadsheet-grid] setColumnGroupOpen: there are no column groups (columnGroups is not passed, or columnGroups: columnGroupsFeature is not registered in /lite).`,
+          );
+        } else if (process.env.NODE_ENV !== 'production') {
           console.warn(
             `[spreadsheet-grid] setColumnGroupOpen: 開閉できる列のグループ \`${groupKey}\` がありません(columnGroups の collapsible)。\n` +
               `[spreadsheet-grid] setColumnGroupOpen: there is no collapsible column group \`${groupKey}\` (collapsible in columnGroups).`,

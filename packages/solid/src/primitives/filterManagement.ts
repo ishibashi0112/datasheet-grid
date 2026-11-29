@@ -43,6 +43,8 @@ export type FilterManagementInputs<T> = {
   // 行のグループ化の最中のグループ元の列(無ければ undefined)。
   groupColumns?: (() => GridColumn<T>[]) | undefined;
   localeTexts: () => ResolvedGridLocaleText;
+  // 同じ名前の列を見分ける名前(一覧・チップ・候補の名前に使う。1.6.0 の実アプリの点検 G2-03。React 版と同じ)。
+  columnTitles?: (() => ReadonlyMap<string, string> | null) | undefined;
 };
 
 export type FilterManagement = {
@@ -61,6 +63,7 @@ export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): Fi
   const entries = createMemo(() => {
     const columnFilters = inputs.columnFilters();
     const texts = inputs.localeTexts();
+    const titles = inputs.columnTitles?.();
     const result: FilterManagementEntry[] = [];
     const pushEntry = (column: GridColumn<T>, isHidden: boolean, isGrouped = false) => {
       const value = columnFilters[column.key];
@@ -69,7 +72,7 @@ export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): Fi
       }
       result.push({
         columnKey: column.key,
-        title: column.title || column.key,
+        title: titles?.get(column.key) ?? (column.title || column.key),
         // select / set の値はラベルで、数値の条件は列の valueFormatter で出します(チップのバーと共有)。
         summaryText: describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, texts)),
         isHidden,
@@ -96,6 +99,7 @@ export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): Fi
   const addableColumns = createMemo(() => {
     const columnFilters = inputs.columnFilters();
     const texts = inputs.localeTexts() as FilteringTexts;
+    const titles = inputs.columnTitles?.();
     const grouped = groupColumnKeys();
     return [...inputs.visibleColumns(), ...groupColumns()]
       .filter((column) => Boolean(column.filterType) && !isActiveColumnFilterValue(columnFilters[column.key]))
@@ -103,7 +107,7 @@ export function createFilterManagement<T>(inputs: FilterManagementInputs<T>): Fi
         key: column.key,
         title: grouped.has(column.key)
           ? formatLocaleText(texts.groupedColumnTitle, { column: column.title || column.key })
-          : column.title || column.key,
+          : (titles?.get(column.key) ?? (column.title || column.key)),
       }));
   });
 

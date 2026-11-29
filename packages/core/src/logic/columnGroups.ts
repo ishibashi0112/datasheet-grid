@@ -5,7 +5,7 @@
 //   - columnHeaderSpanRows: 列見出しを上へ何段ぶん伸ばすか(グループに入らない列・浅いグループの列)。
 //   - resolveColumnGroupDropPlacement / computeColumnBlockReorderedKeys: 列とグループを引いて動かすときの、置ける所と並び。
 //   段の数は定義の深さで決まり、開閉・列の表示・固定で変わりません。
-import type { GridColumn, GridColumnGroup } from '../model/gridTypes.unbound';
+import type { GridColumn, GridColumnGroup, GridUiState } from '../model/gridTypes.unbound';
 import { getColumnPane, type ColumnPane } from './geometry';
 import type { ColumnGroupNode, ColumnGroupResizeStart, ColumnGroupTree } from './columnGroupCells';
 
@@ -106,7 +106,12 @@ export const buildColumnGroupTree = (
       groups.delete(definition.key);
       return [];
     }
-    if (collapsible) {
+    // 修正(1.6.0 の実アプリの点検 G6-03): 閉じても隠す列が無いグループ(列が 1 つ / keep がすべての列)は開閉できないものとして
+    //   扱います(押しても何も変わらない開閉のボタンが出ていた)。
+    if (collapsible && (leafKeys.length < 2 || (keep !== null && leafKeys.every((key) => keep.includes(key))))) {
+      node.collapsible = false;
+    }
+    if (node.collapsible) {
       hasCollapsible = true;
     }
     return leafKeys;
@@ -147,8 +152,9 @@ export const warnUnknownColumnGroupKeys = (
   }
   const list = unknown.map((key) => `\`${key}\``).join(', ');
   warn(
-    `columnGroups: 列定義(columns)に無い列 ${list} があります(書き間違いでなければ無視されます)。`,
-    `columnGroups: ${list} are not in the columns (they are ignored).`,
+    // 修正(1.6.0 の実アプリの点検 G4-06 / G3-07): 日本語の条件が逆に読めた・英語が 1 つでも複数形だった。
+    `columnGroups: 列定義(columns)に無い列 ${list} があります(無視します。書き間違いでないか確かめてください)。`,
+    `columnGroups: ${list} ${unknown.length === 1 ? 'is' : 'are'} not in the columns (ignored; check for typos).`,
   );
 };
 
@@ -215,6 +221,140 @@ export const resolveCollapsedColumnKeys = (
     }
   }
   return hidden.size > 0 ? hidden : null;
+};
+
+// 追加(1.6.0 の実アプリの点検 G5-01 / G3-01): 列のグループを開閉した後、アクティブセル・選択・編集中のセル・選択のドラッグの
+//   起点を列の key で付いていかせます(これまでは列の位置(番号)のまま残り、別の列を選んだまま Delete や入力で書いていた。
+//   serverSide ではそのまま保存された)。prevKeys / nextKeys は開閉の前 / 後の画面の列の並び(orderedColumns の key)。
+//   隠れた列にあったものは、その列を隠したグループが残す列のうち元の並びで一番近い列へ(無ければ右、次に左の近い列)。
+//   選択の範囲は、選んでいた列のうち残った列の両端までにします(選んでいない列を選択に入れない = Delete で消さない。開いて間に
+//   列が出たら広がる。残った列が無いときだけ、両端をそれぞれ付け替える)。選択の中の隠れた列にあったアクティブセルは、選択に
+//   残った列へ寄せます。編集中のセルの列が隠れたときはそのまま
+//   (編集の部品が列の key で探して閉じる)。変わらなければ同じ state を返します。
+export const followColumnKeysAfterColumnGroupChange = (
+  tree: ColumnGroupTree,
+  state: GridUiState,
+  prevKeys: readonly string[],
+  nextKeys: readonly string[],
+): GridUiState => {
+  const { activeCell, selection, editingCell, dragState } = state;
+  if (nextKeys.length === 0 || (activeCell === null && selection === null && editingCell === null && dragState === null)) {
+    return state;
+  }
+  const nextIndex = new Map(nextKeys.map((key, index) => [key, index]));
+  const prevIndex = new Map(prevKeys.map((key, index) => [key, index]));
+  const last = nextKeys.length - 1;
+  const mapCol = (col: number): number => {
+    const key = prevKeys[col];
+    if (key === undefined) return Math.min(col, last);
+    const direct = nextIndex.get(key);
+    if (direct !== undefined) return direct;
+    const closer = tree.pathByColumn.get(key)?.find((group) => group.collapsible && state.closedColumnGroupKeys?.has(group.key));
+    let best = -1;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    for (const leaf of closer?.leafKeys ?? []) {
+      const index = nextIndex.get(leaf);
+      if (index === undefined) continue;
+      const before = prevIndex.get(leaf);
+      const distance = before === undefined ? Number.MAX_SAFE_INTEGER : Math.abs(before - col);
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    }
+    if (best >= 0) return best;
+    for (let index = col + 1; index < prevKeys.length; index += 1) {
+      const found = nextIndex.get(prevKeys[index] ?? '');
+      if (found !== undefined) return found;
+    }
+    for (let index = col - 1; index >= 0; index -= 1) {
+      const found = nextIndex.get(prevKeys[index] ?? '');
+      if (found !== undefined) return found;
+    }
+    return Math.min(col, last);
+  };
+  // 範囲 [a, b](向きはそのまま): 残った列の両端。残った列が無ければ両端をそれぞれ付け替える。
+  const mapSpan = (a: number, b: number): [number, number] => {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    let nextLo = Number.POSITIVE_INFINITY;
+    let nextHi = -1;
+    for (let index = lo; index <= hi; index += 1) {
+      const found = nextIndex.get(prevKeys[index] ?? '');
+      if (found === undefined) continue;
+      if (found < nextLo) nextLo = found;
+      if (found > nextHi) nextHi = found;
+    }
+    if (nextHi < 0) {
+      const x = mapCol(lo);
+      const y = mapCol(hi);
+      nextLo = Math.min(x, y);
+      nextHi = Math.max(x, y);
+    }
+    return a <= b ? [nextLo, nextHi] : [nextHi, nextLo];
+  };
+  // 選択の中の隠れた列にあったアクティブセルは、選択に残った列のうち元の並びで一番近い列へ(選んでいない列へ出さない)。
+  const selectedSpan =
+    selection?.type === 'cell'
+      ? [Math.min(selection.range.start.col, selection.range.end.col), Math.max(selection.range.start.col, selection.range.end.col)]
+      : selection?.type === 'col'
+        ? [Math.min(selection.startCol, selection.endCol), Math.max(selection.startCol, selection.endCol)]
+        : null;
+  const mapActiveCol = (col: number): number => {
+    const key = prevKeys[col];
+    if (selectedSpan === null || key === undefined || nextIndex.has(key) || col < selectedSpan[0] || col > selectedSpan[1]) {
+      return mapCol(col);
+    }
+    for (let distance = 1; distance <= selectedSpan[1] - selectedSpan[0]; distance += 1) {
+      for (const index of [col - distance, col + distance]) {
+        if (index < selectedSpan[0] || index > selectedSpan[1]) continue;
+        const found = nextIndex.get(prevKeys[index] ?? '');
+        if (found !== undefined) return found;
+      }
+    }
+    return mapCol(col);
+  };
+  let changed = false;
+  const mapCell = <C extends { row: number; col: number }>(cell: C, map: (col: number) => number = mapCol): C => {
+    const col = map(cell.col);
+    if (col === cell.col) return cell;
+    changed = true;
+    return { ...cell, col };
+  };
+  const nextActive = activeCell === null ? null : mapCell(activeCell, mapActiveCol);
+  const editingKey = editingCell === null ? undefined : prevKeys[editingCell.col];
+  const nextEditing =
+    editingCell === null || editingKey === undefined || !nextIndex.has(editingKey) ? editingCell : mapCell(editingCell);
+  let nextSelection = selection;
+  if (selection?.type === 'cell') {
+    const [startCol, endCol] = mapSpan(selection.range.start.col, selection.range.end.col);
+    if (startCol !== selection.range.start.col || endCol !== selection.range.end.col) {
+      changed = true;
+      nextSelection = {
+        type: 'cell',
+        range: { start: { ...selection.range.start, col: startCol }, end: { ...selection.range.end, col: endCol } },
+      };
+    }
+  } else if (selection?.type === 'col') {
+    const [startCol, endCol] = mapSpan(selection.startCol, selection.endCol);
+    if (startCol !== selection.startCol || endCol !== selection.endCol) {
+      changed = true;
+      nextSelection = { type: 'col', startCol, endCol };
+    }
+  }
+  let nextDrag = dragState;
+  if (dragState?.type === 'selection' && dragState.selectionKind === 'cell') {
+    const anchor = mapCell(dragState.anchor);
+    if (anchor !== dragState.anchor) nextDrag = { ...dragState, anchor };
+  } else if (dragState?.type === 'selection' && dragState.selectionKind === 'col') {
+    const anchorCol = mapCol(dragState.anchorCol);
+    if (anchorCol !== dragState.anchorCol) {
+      changed = true;
+      nextDrag = { ...dragState, anchorCol };
+    }
+  }
+  if (!changed) return state;
+  return { ...state, activeCell: nextActive, editingCell: nextEditing, selection: nextSelection, dragState: nextDrag };
 };
 
 // ── 列とグループを引いて動かす ─────────────────────────
@@ -467,3 +607,105 @@ export const createColumnChooserDropClamp =
         ?.slot ?? paneKeys.indexOf(columnKey)
     );
   };
+
+// 追加(1.6.0 の実アプリの点検 G3-04): 列メニューで固定を外した列を、同じグループの中央の列の隣へ置きます(これまでは columns の
+//   並びのまま = 固定のペインへ引いて入れた列は中央の先頭へ戻り、グループが分かれていた)。内側のグループから順に、中央に
+//   同じグループの列があれば、定義の順で後ろにある列の前(無ければ前にある列の後ろ)へ。中央に同じグループの列が無ければ
+//   columns のまま返します。
+export const placeUnpinnedColumnInGroup = <C extends { key: string; pinned?: unknown }>(
+  tree: ColumnGroupTree | null,
+  columns: C[],
+  columnKey: string,
+): C[] => {
+  const path = tree?.pathByColumn.get(columnKey);
+  const moving = columns.find((column) => column.key === columnKey);
+  if (!path || !moving || moving.pinned === 'left' || moving.pinned === 'right') {
+    return columns;
+  }
+  const rest = columns.filter((column) => column !== moving);
+  const centerIndex = new Map<string, number>();
+  rest.forEach((column, index) => {
+    if (column.pinned !== 'left' && column.pinned !== 'right') {
+      centerIndex.set(column.key, index);
+    }
+  });
+  for (let level = path.length - 1; level >= 0; level -= 1) {
+    const leafKeys = path[level]?.leafKeys ?? [];
+    const own = leafKeys.indexOf(columnKey);
+    let insertAt = -1;
+    for (let index = own + 1; index < leafKeys.length && insertAt < 0; index += 1) {
+      insertAt = centerIndex.get(leafKeys[index] ?? '') ?? -1;
+    }
+    for (let index = own - 1; index >= 0 && insertAt < 0; index -= 1) {
+      const found = centerIndex.get(leafKeys[index] ?? '');
+      if (found !== undefined) insertAt = found + 1;
+    }
+    if (insertAt >= 0) {
+      const next = rest.slice();
+      next.splice(insertAt, 0, moving);
+      return next.every((column, index) => column === columns[index]) ? columns : next;
+    }
+  }
+  return columns;
+};
+
+// 追加(1.6.0 の実アプリの点検 G5-02): 列メニューの開閉の項目です。その列が入っている開閉できるグループを外側から順に並べ、
+//   閉じているグループで止めます(外側が閉じている間は内側の開閉は効かないため)。キーボードだけでも開閉できるように
+//   (列メニューは Alt+↓ で開く)。
+export type ColumnMenuGroupToggle = { key: string; title: string; open: boolean };
+export const resolveColumnMenuGroupToggles = (
+  tree: ColumnGroupTree | null,
+  closedKeys: ReadonlySet<string> | undefined,
+  columnKey: string,
+): ColumnMenuGroupToggle[] => {
+  const toggles: ColumnMenuGroupToggle[] = [];
+  for (const group of tree?.pathByColumn.get(columnKey) ?? []) {
+    if (!group.collapsible) continue;
+    const open = closedKeys?.has(group.key) !== true;
+    toggles.push({ key: group.key, title: group.title, open });
+    if (!open) break;
+  }
+  return toggles;
+};
+
+// 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前です(並べ替えとフィルターのパネル、フィルターを足す選択、
+//   チップ、バーの並べ替えの文、フィルターのポップオーバーの見出しが使う)。同じ名前(title、無ければ key)の列があるときだけ、
+//   見分けられるところまでグループの名前を内側から前に付けます(「Q1 › 差」。倉庫ごとに「Q1 › 差」まで同じなら
+//   「東京 › Q1 › 差」)。グループに入っていない列は名前のまま。見分ける列が無ければ null。列見出しは変えません。
+export const COLUMN_GROUP_PATH_SEPARATOR = ' › ';
+export const resolveColumnGroupDistinctTitles = (
+  tree: ColumnGroupTree | null,
+  columns: readonly { key: string; title?: string | undefined }[],
+): ReadonlyMap<string, string> | null => {
+  if (!tree) {
+    return null;
+  }
+  const keysByTitle = new Map<string, string[]>();
+  for (const column of columns) {
+    const title = column.title || column.key;
+    const keys = keysByTitle.get(title);
+    if (keys) keys.push(column.key);
+    else keysByTitle.set(title, [column.key]);
+  }
+  let titles: Map<string, string> | null = null;
+  for (const [title, keys] of keysByTitle) {
+    if (keys.length < 2) continue;
+    const paths = keys.map((key) => (tree.pathByColumn.get(key) ?? []).map((group) => group.title || group.key));
+    const labelOf = (path: readonly string[], depth: number) =>
+      [...path.slice(Math.max(0, path.length - depth)), title].join(COLUMN_GROUP_PATH_SEPARATOR);
+    keys.forEach((key, index) => {
+      const path = paths[index] ?? [];
+      if (path.length === 0) return;
+      let label = labelOf(path, path.length);
+      for (let depth = 1; depth < path.length; depth += 1) {
+        const candidate = labelOf(path, depth);
+        if (!paths.some((other, otherIndex) => otherIndex !== index && labelOf(other, depth) === candidate)) {
+          label = candidate;
+          break;
+        }
+      }
+      (titles ??= new Map()).set(key, label);
+    });
+  }
+  return titles;
+};

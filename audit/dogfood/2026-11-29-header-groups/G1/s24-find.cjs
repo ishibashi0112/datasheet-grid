@@ -1,0 +1,23 @@
+const { open, gstate, cellCenter } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  // write unique values via edit: tokyo_m05 row1, osaka_m05 row2
+  const edit = async (aria, key, val) => { const c = await cellCenter(page, aria, key); await page.mouse.click(c.x, c.y); await page.keyboard.type(val); await page.keyboard.press('Enter'); await page.waitForTimeout(150) }
+  await edit(4, 'tokyo_m05', '77777')
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 900 }))
+  await page.waitForTimeout(200)
+  await edit(5, 'osaka_m06', '77777')
+  console.log(await page.evaluate(() => [window.__rows[0].tokyo_m05, window.__rows[1].osaka_m06]))
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('tokyo', false))
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Control+f'); await page.waitForTimeout(300)
+  await page.keyboard.type('77,777'); await page.waitForTimeout(800)
+  const bar = await page.evaluate(() => document.querySelector('.ssg-find-bar, [class*="find-bar"]')?.textContent)
+  console.log('find bar (tokyo closed):', bar)
+  await shot('24-find-closed')
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('tokyo', true))
+  await page.waitForTimeout(800)
+  console.log('find bar (tokyo open):', await page.evaluate(() => document.querySelector('.ssg-find-bar, [class*="find-bar"]')?.textContent))
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

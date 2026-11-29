@@ -1,0 +1,23 @@
+const { open, gstate, visPart } = require('./lib.cjs')
+const { openCmp } = require('./cmplib.cjs')
+;(async () => {
+  const run = async (page, label, sel) => {
+    await page.evaluate(() => window.__grid.setScrollPosition({ left: 950 })); await page.waitForTimeout(300)
+    const a = await visPart(page, sel)
+    await page.mouse.move(a.cx, a.cy); await page.mouse.down()
+    for (let i = 1; i <= 10; i++) await page.mouse.move(a.cx + (1195 - a.cx) * i / 10, a.cy)
+    await page.waitForTimeout(1500)
+    const s1 = await page.evaluate(() => ({ sel: window.__grid.getSelection(), left: window.__grid.getScrollPosition().left }))
+    await page.mouse.up(); await page.waitForTimeout(200)
+    console.log(label, JSON.stringify(s1))
+  }
+  let o = await open()
+  await run(o.page, 'cand app: leaf header (osaka_m05 label) drag to right edge', '.ssg-header-cell[data-ssg-col-key="osaka_m05"] .ssg-header-label')
+  await run(o.page, 'cand app: group header (osaka_q1) drag to right edge', '[data-ssg-col-group="osaka_q1"]')
+  await run(o.page, 'cand app: body cell drag to right edge', '[role="row"][aria-rowindex="5"] [data-ssg-col-key="osaka_m05"]')
+  await o.browser.close()
+  o = await openCmp('v151')
+  await run(o.page, 'v151: leaf header drag to right edge', '.ssg-header-cell[data-ssg-col-key="tokyo_m12"] .ssg-header-label')
+  await run(o.page, 'v151: body cell drag to right edge', '[role="row"][aria-rowindex="3"] [data-ssg-col-key="tokyo_m12"]')
+  await o.browser.close()
+})()

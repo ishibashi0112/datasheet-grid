@@ -1,0 +1,6 @@
+html, body, #root { height: 100%; margin: 0; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.grid-area { flex: 1; min-height: 0; padding: 0 12px 12px; }
+.log { font-family: monospace; font-size: 12px; max-height: 60px; overflow: auto; }
+/* 東京倉庫の見出しだけ色を変える */
+.ssg-col-group-cell[data-ssg-col-group='tokyo'] { background-color: color-mix(in srgb, var(--mantine-color-blue-5) 14%, var(--ssg-header-bg)); }

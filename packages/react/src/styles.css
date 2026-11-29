@@ -981,8 +981,10 @@
     white-space: nowrap;
     color: var(--ssg-header-text);
   }
+  /* 変更(1.6.0 の実アプリの点検 G2-01): renderHeader の中身も列見出しと同じくセルの中で切ります(はみ出すと開閉のボタンと
+     掴み手に重なっていた)。文字の省略(…)は中身に任せます。 */
   .ssg-col-group-title--custom {
-    overflow: visible;
+    text-overflow: clip;
   }
   .ssg-col-group-toggle {
     width: 20px;

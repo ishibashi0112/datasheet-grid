@@ -28,6 +28,10 @@ import type {
   columnHeaderSpanRows,
   createColumnChooserDropClamp,
   resolveCollapsedColumnKeys,
+  followColumnKeysAfterColumnGroupChange,
+  placeUnpinnedColumnInGroup,
+  resolveColumnMenuGroupToggles,
+  resolveColumnGroupDistinctTitles,
   warnUnknownColumnGroupKeys,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
 import type { ColumnAutosizeRunnerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
@@ -190,6 +194,8 @@ export type FilterPopoverContentFeatureArgs<T> = {
   portalClassName: string | undefined;
   // 追加(英語対応): グリッドの文言(現在値・要約)。
   localeTexts: ResolvedGridLocaleText;
+  // 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前(見出しに使う。列のグループの機能が作る)。
+  columnTitles?: ReadonlyMap<string, string> | null | undefined;
 };
 
 // 適用中フィルターの一覧 / 候補列 / ジャンプ(filtering)の hook が受け取るシェルの値と返す値です。
@@ -209,6 +215,8 @@ export type FilterManagementFeatureArgs<T> = {
   groupColumns?: GridColumn<T>[] | undefined;
   // 追加(英語対応): グリッドの文言(要約・グループ化中の列の名前)。
   localeTexts: ResolvedGridLocaleText;
+  // 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前(一覧・チップ・候補の名前に使う)。
+  columnTitles?: ReadonlyMap<string, string> | null | undefined;
 };
 export type FilterManagementFeatureResult = {
   filterManagerEntries: FilterManagementEntry[];
@@ -386,6 +394,10 @@ export type ReactGridFeatures = {
     buildColumnGroupTree: typeof buildColumnGroupTree;
     warnUnknownColumnGroupKeys: typeof warnUnknownColumnGroupKeys;
     resolveCollapsedColumnKeys: typeof resolveCollapsedColumnKeys;
+    followColumnKeysAfterColumnGroupChange: typeof followColumnKeysAfterColumnGroupChange;
+    placeUnpinnedColumnInGroup: typeof placeUnpinnedColumnInGroup;
+    resolveColumnMenuGroupToggles: typeof resolveColumnMenuGroupToggles;
+    resolveColumnGroupDistinctTitles: typeof resolveColumnGroupDistinctTitles;
     columnHeaderSpanRows: typeof columnHeaderSpanRows;
     createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
     ColumnGroupHeader: typeof GridColumnGroupHeader;

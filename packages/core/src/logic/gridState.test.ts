@@ -1063,7 +1063,7 @@ describe('行グルーピングの状態(H-04)', () => {
 
   it('resolveClosedColumnGroupsForState: 開閉できるグループが無ければ undefined、あれば今の定義の開閉できるグループだけ', () => {
     const tree = buildColumnGroupTree([
-      { key: 'a', title: 'A', collapsible: true, children: ['x'] },
+      { key: 'a', title: 'A', collapsible: true, children: ['x', 'z'] },
       { key: 'b', title: 'B', children: ['y'] },
     ]);
     expect(resolveClosedColumnGroupsForState(tree, new Set(['a', 'b', 'gone']))).toEqual(['a']);

@@ -51,6 +51,9 @@ export type ColumnCommandsArgs<T> = {
   // 変更(差し込み式 段階 2): 列幅の自動調整の機能が無い構成では undefined(列メニューの項目は出さず、境界の
   //   ダブルクリックは通常のリサイズ開始として扱う)。
   runAutosize: ((columns: GridColumn<T>[]) => Promise<void> | void) | undefined;
+  // 追加(1.6.0 の実アプリの点検 G3-04): 列メニューで固定を外した列の置き場所(列のグループの機能が作る。同じグループの中央の
+  //   列の隣へ)。省略 = columns の並びのまま。
+  placeUnpinnedColumn?: ((columns: GridColumn<T>[], columnKey: string) => GridColumn<T>[]) | null | undefined;
 };
 
 export type SortDirection = 'asc' | 'desc';
@@ -161,7 +164,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
   };
 
   const handleColumnMenuPinnedChange: ColumnCommands<T>['handleColumnMenuPinnedChange'] = (columnKey, nextPinned) => {
-    const { closeColumnMenu, onColumnsChange, columns, columnWidths } = requireArgs();
+    const { closeColumnMenu, onColumnsChange, columns, columnWidths, placeUnpinnedColumn } = requireArgs();
     closeColumnMenu();
     if (!onColumnsChange) {
       return;
@@ -183,7 +186,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
       // 対象外の列も、リサイズ済みなら幅を defs へ書き戻して保全します。
       return resolvedWidth === column.width ? column : { ...column, width: resolvedWidth };
     });
-    onColumnsChange(nextColumns);
+    onColumnsChange(nextPinned === undefined && placeUnpinnedColumn ? placeUnpinnedColumn(nextColumns, columnKey) : nextColumns);
     followActiveColumn(requireArgs());
   };
 
