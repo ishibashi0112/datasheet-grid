@@ -34,8 +34,8 @@
 | 0 | ベースライン(tsc 0 / eslint 0 / test 2,925 / 292 ファイル) | 済み |
 | 1 | core: 型・段の組み立て・開閉の状態・置ける所・幅・エクスポート | 済み(API リファレンスの表と JSDoc・サイトの API ページも) |
 | 2 | React 版: 描画・操作・ツールパネル・/lite | 済み(結合テスト 12 本 + 機能なし / その機能だけの構成 3 本。実ブラウザ(Chromium)で段・横スクロールで名前が留まる・開閉・選択・幅・列とグループのドラッグ(ghost / live)・ツールパネルを確認) |
-| 2b | 大きさ | React 版を入れた後の初期 JS(1.5.1 → 今): full 155.10 → 160.17KB(+5.07)、lite 91.18 → 92.68KB(+1.50)、standard 114.71 → 116.71KB(+2.00)。機能を使わない構成に入る分を減らした(グループの幅の計算を reducer から機能へ = 幅の決め方の関数をドラッグの状態に持たせる、段のセルの組み立て・開閉・幅の対象の列を部品へ、警告の文を本番に残さない)。lite に残るのは状態の保存(`closedColumnGroups`)・開閉の通知・`setColumnGroupOpen`・列見出しを伸ばす処理・シェルの配線。上限はユーザーの判断待ち |
-| 3 | Solid 版 | |
-| 4 | ドキュメント・CHANGELOG・サイト | |
-| 5 | テスト・型テスト・ハーネス・レビュー | |
+| 2b | 大きさ | React 版を入れた後の初期 JS(1.5.1 → 今): full 155.10 → 160.17KB(+5.07)、lite 91.18 → 92.68KB(+1.50)、standard 114.71 → 116.71KB(+2.00)。機能を使わない構成に入る分を減らした(グループの幅の計算を reducer から機能へ = 幅の決め方の関数をドラッグの状態に持たせる、段のセルの組み立て・開閉・幅の対象の列を部品へ、警告の文を本番に残さない)。lite に残るのは状態の保存(`closedColumnGroups`)・開閉の通知・`setColumnGroupOpen`・列見出しを伸ばす処理・シェルの配線。上限はユーザー判断(2026-11-29「実測 + 0.5KB に上げる」)で Solid 版の後に実測 + 0.5KB(切り上げ): full 160.7 / lite 93.2 / standard 117.3 / solid-full 177.0 / solid-lite 99.8 / solid-standard 127.7KB(Solid 版は 170.83 → 176.40KB(+5.57)・97.83 → 99.27KB・125.22 → 127.18KB)。機能の部品 `columnGroupsFeature` だけを足すと lite +3.2KB | 済み |
+| 3 | Solid 版 | 済み(`features/columnGroups` と `view/GridColumnGroupHeader`、シェルの配線、ツールパネルのグループ。React 版と同じ DOM。比較テスト `src/parity/columnGroups.parity.test.tsx` 7 本、SSR の features の表にもグループ。比較テストで core の不具合を 1 つ見つけて直した: 固定の境目で分かれたグループの片方を、もう片方のあるペインへ動かすと、グループが割れていた = `resolveColumnGroupDragItem` の祖先にグループ自身を入れて、もう片方の隣へ寄せる) |
+| 4 | ドキュメント・CHANGELOG・サイト | 済み(ガイド `guides/column-groups` とデモ、プレイグラウンドのトグル、export / state / column-drag / troubleshooting に一言、公開の CSS のクラスと属性、`/lite` の表と大きさの数字を 2026-11-29 の dist で測り直し、README・Skill(両版)、CHANGELOG の「未リリース」。サイトの本番ビルドと画面を確認) |
+| 5 | テスト・型テスト・ハーネス・レビュー | 型テスト(`type-tests/src/columnGroups.tsx` / `type-tests/solid/src/columnGroups.tsx`。types:check 21 通り ok)、ハーネス `audit/harness/t-header-groups.mjs`(25 項目。React 版・Solid 版とも Chromium / Firefox 161 / WebKitGTK 2.52 で 25 / 25)、examples:check ok。別視点のレビュー 2 系統(core と React 版 / Solid 版)は実行中 |
 | 6 | PR | |
