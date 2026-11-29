@@ -1,0 +1,34 @@
+const { open, shot, activeInfo } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const st = () => page.evaluate(() => {
+    const s = document.querySelector('.ssg-shell');
+    const id = s?.getAttribute('aria-activedescendant');
+    const bar = document.querySelector('.ssg-status-bar, .ssg-bottombar, [class*=bottom]')?.textContent?.replace(/\s+/g, ' ').trim();
+    const act = document.querySelector('[data-testid=active]')?.textContent;
+    const ov = document.querySelector('.ssg-active-cell-overlay, [class*=active-cell]');
+    const r = ov?.getBoundingClientRect();
+    return `ad=${id} | ${act} | bar=${bar} | overlay=${ov?.className} ${r ? `${Math.round(r.x)},${Math.round(r.y)} ${Math.round(r.width)}x${Math.round(r.height)}` : ''}`;
+  });
+  await page.focus('.ssg-bar-input');
+  await page.keyboard.press('Tab'); await page.waitForTimeout(350);
+  console.log('0', await st());
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(350);
+  console.log('1 down', await st());
+  await shot(page, '04-first-arrow');
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(350);
+  console.log('2 down', await st());
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(350);
+  console.log('3 up', await st());
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(350);
+  console.log('4 up', await st());
+  await page.keyboard.press('ArrowRight'); await page.waitForTimeout(350);
+  console.log('5 right', await st());
+  await shot(page, '04-group-row-right');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  console.log('6 enter', await st());
+  await shot(page, '04-group-row-enter');
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

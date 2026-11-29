@@ -44,7 +44,9 @@ import {
   extractColumnState,
   isSameColumnLayout,
   migrateGridStatePatch,
+  resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
+import type { ColumnGroupTree } from '../logic/columnGroups';
 import { markUrgentFilters } from '../logic/urgentFilters';
 import { computeHorizontalScrollTarget, computeVerticalScrollTarget, type StickyTopInset } from '../logic/scrollTargets';
 import {
@@ -101,6 +103,9 @@ export type GridApiArgs<T> = {
   onColumnsChange: ((nextColumns: GridColumn<T>[]) => void) | undefined;
   // 追加(1.2.0 / H-04): getState に行グルーピングの列と折りたたんだグループを入れるか(includeGroupingInState)。
   includeGroupingInState?: boolean;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの定義(columnGroups から作った木。無ければ null)。開閉できるグループがあれば
+  //   getState に閉じているグループを入れ、setColumnGroupOpen とエクスポートの段(includeColumnGroups)に使います。
+  columnGroupTree?: ColumnGroupTree | null | undefined;
   uiState: GridUiState;
   // 追加(dogfood DU-02): focus() / startEditing() の委譲先(グリッドのキーを受ける要素へフォーカス / セルの編集を始めて
   //   始めたら true。編集できないセルは false)。
@@ -656,6 +661,7 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         extractColumnState(currentColumns(s), includeGrouping),
         undefined,
         includeGrouping ? ui.collapsedGroupKeys : undefined,
+        resolveClosedColumnGroupsForState(s.columnGroupTree, ui.closedColumnGroupKeys),
       );
     },
 
@@ -708,6 +714,36 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
       if (patch.collapsedGroups) {
         s.dispatch(gridActions.setCollapsedGroupKeys(new Set(patch.collapsedGroups)));
       }
+      // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(渡したときだけ)。
+      if (patch.closedColumnGroups) {
+        s.dispatch(gridActions.setClosedColumnGroupKeys(new Set(patch.closedColumnGroups)));
+      }
+    },
+
+    // ── 列のグループ ── 追加(1.6.0 / 列見出しの多段化)
+    setColumnGroupOpen: (groupKey, open) => {
+      const s = args;
+      if (!s) {
+        return;
+      }
+      const group = s.columnGroupTree?.groups.get(groupKey);
+      if (!group?.collapsible) {
+        // 修正(1.6.0 の実アプリの点検 G4-03): グループの段が無いとき(columnGroups が無い / /lite で部品が無い)は、そう知らせます
+        //   (「開閉できるグループがありません」だと原因がずれていた)。
+        if (process.env.NODE_ENV !== 'production' && !s.columnGroupTree) {
+          console.warn(
+            `[spreadsheet-grid] setColumnGroupOpen: 列のグループがありません(columnGroups を渡していないか、/lite で columnGroups: columnGroupsFeature を組み込んでいません)。\n` +
+              `[spreadsheet-grid] setColumnGroupOpen: there are no column groups (columnGroups is not passed, or columnGroups: columnGroupsFeature is not registered in /lite).`,
+          );
+        } else if (process.env.NODE_ENV !== 'production') {
+          console.warn(
+            `[spreadsheet-grid] setColumnGroupOpen: 開閉できる列のグループ \`${groupKey}\` がありません(columnGroups の collapsible)。\n` +
+              `[spreadsheet-grid] setColumnGroupOpen: there is no collapsible column group \`${groupKey}\` (collapsible in columnGroups).`,
+          );
+        }
+        return;
+      }
+      s.dispatch(gridActions.setColumnGroupOpen(groupKey, open));
     },
 
     // ── 行選択(チェックボックス選択)──

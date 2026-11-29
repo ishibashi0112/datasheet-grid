@@ -1,6 +1,7 @@
 // 全部入りの機能セットです(SpreadsheetGrid が使う)。Required で型付けし、機能を足したときにここへの入れ忘れを型で検出します。
 import { autoHeightFeature } from './autoHeight';
 import { columnAutosizeFeature } from './columnAutosize';
+import { columnGroupsFeature } from './columnGroups';
 import { columnMenuFeature } from './columnMenu';
 import { columnReorderFeature } from './columnReorder';
 import { conditionalFormatFeature } from './conditionalFormat';
@@ -28,6 +29,7 @@ export const fullGridFeatures = {
   conditionalFormat: conditionalFormatFeature,
   totalRow: totalRowFeature,
   pinnedRows: pinnedRowsFeature,
+  columnGroups: columnGroupsFeature,
   selectionAggregates: selectionAggregatesFeature,
   scrollHint: scrollHintFeature,
   motionExtras: motionExtrasFeature,

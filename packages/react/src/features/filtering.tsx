@@ -236,6 +236,7 @@ const useFilterPopoverContent = <T,>({
   popoverSlot,
   portalClassName,
   localeTexts,
+  columnTitles,
 }: FilterPopoverContentFeatureArgs<T>): ReactNode => {
   const texts = localeTexts as FilteringTexts;
   const {
@@ -436,7 +437,7 @@ const useFilterPopoverContent = <T,>({
       popoverSlot={popoverSlot}
       themeClassName={portalClassName}
       isOpen={Boolean(filterPopoverState)}
-      title={openedFilterColumn.title || openedFilterColumn.key}
+      title={columnTitles?.get(openedFilterColumn.key) ?? (openedFilterColumn.title || openedFilterColumn.key)}
       filterType={openedFilterType ?? 'text'}
       // 追加(stage ②): serverSide では set/select 候補をクライアントが自動収集できないため、
       //   候補空時の空表示文言を出し分けます(filterOptions 指定列は従来どおり候補が出ます)。
@@ -504,6 +505,7 @@ const useFilterManagement = <T,>({
   openColumnFilterPopover,
   groupColumns,
   localeTexts,
+  columnTitles,
 }: FilterManagementFeatureArgs<T>): FilterManagementFeatureResult => {
   // 追加(段階 2 DU-11): 行グルーピング中のグループ元の列の key(無ければ空)。
   const groupColumnKeys = useMemo(() => new Set((groupColumns ?? []).map((column) => column.key)), [groupColumns]);
@@ -520,7 +522,7 @@ const useFilterManagement = <T,>({
       }
       entries.push({
         columnKey: column.key,
-        title: column.title || column.key,
+        title: columnTitles?.get(column.key) ?? (column.title || column.key),
         // 変更(preset-opt): dateSet はカスタムプリセットのラベル逆引き用に列のプリセット
         //   構成を渡します(他 kind は未使用のため従来どおり)。
         // 変更(dogfood DU-07): select / set の値はラベルで、数値の条件は列の valueFormatter で出します
@@ -545,7 +547,7 @@ const useFilterManagement = <T,>({
       }
     }
     return entries;
-  }, [columnFilters, columns, orderedColumns, groupColumnKeys, localeTexts]);
+  }, [columnFilters, columns, orderedColumns, groupColumnKeys, localeTexts, columnTitles]);
 
   // 追加(FM-1): 「フィルターを追加」の候補列です(可視・filterType あり・未適用)。
   //   非表示列は除外します(追加 = ✎ と同じ「ジャンプ + popover」で、非表示列は開けないため)。
@@ -566,9 +568,9 @@ const useFilterManagement = <T,>({
           key: column.key,
           title: groupColumnKeys.has(column.key)
             ? formatLocaleText((localeTexts as FilteringTexts).groupedColumnTitle, { column: column.title || column.key })
-            : column.title || column.key,
+            : (columnTitles?.get(column.key) ?? (column.title || column.key)),
         })),
-    [columnFilters, visibleColumns, groupColumns, groupColumnKeys, localeTexts],
+    [columnFilters, visibleColumns, groupColumns, groupColumnKeys, localeTexts, columnTitles],
   );
 
   // 追加(FM-1): 対象列まで横スクロールしてからフィルター popover を開きます(パネルの

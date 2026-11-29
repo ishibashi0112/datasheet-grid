@@ -130,6 +130,52 @@ describe('createColumnResolver', () => {
   });
 });
 
+describe('閉じた列のグループ(1.6.0)', () => {
+  type Stock = { name: string; region: string; a: number; b: number };
+  const stockColumns: GridColumn<Stock>[] = [
+    { key: 'region', title: '地域', width: 80, pinned: 'left', rowGroup: true },
+    { key: 'name', title: '商品', width: 120 },
+    { key: 'a', title: 'A', width: 80 },
+    { key: 'b', title: 'B', width: 80 },
+  ];
+  const stockInputs = { ...baseInputs, columns: stockColumns, renderDetailToggleCell: () => null };
+
+  it('隠す列は、表示しうる列(行のグループ化の間はグループ元の列を除く)から決める', () => {
+    const resolve = createColumnResolver<Stock>(fullCoreFeatures);
+    const seen: string[][] = [];
+    const collapseColumns = (display: GridColumn<Stock>[]) => {
+      seen.push(display.map((column) => column.key));
+      // 表示しうる列のうち、グループの先頭(region が来ていれば region)だけを残す。
+      const group = display.filter((column) => ['region', 'a', 'b'].includes(column.key));
+      return new Set(group.slice(1).map((column) => column.key));
+    };
+    const result = resolve({ ...stockInputs, collapseColumns });
+    expect(result.rowGroupingActive).toBe(true);
+    expect(seen.at(-1)).toEqual(['name', 'a', 'b']);
+    // グループ元の region を残す列に選ばず、a を残す(グループの見出しが消えない)。
+    expect(result.visibleColumns.map((column) => column.key)).toEqual([GROUP_AUTO_COLUMN_KEY, 'name', 'a']);
+    // 同じ関数なら呼び直さない。
+    resolve({ ...stockInputs, collapseColumns });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('閉じて隠した左固定列は、合成列を左へ固定する理由に数えない', () => {
+    const resolve = createColumnResolver<Stock>(fullCoreFeatures);
+    const columns = stockColumns.map((column) => ({ ...column, rowGroup: undefined }));
+    const result = resolve({
+      ...stockInputs,
+      columns,
+      enableRowDrag: true,
+      hasRowsChange: true,
+      collapseColumns: () => new Set(['region']),
+    });
+    expect(result.effectiveColumns[0]?.key).toBe(ROW_DRAG_HANDLE_COLUMN_KEY);
+    expect(result.effectiveColumns[0]?.pinned).toBeUndefined();
+    const open = resolve({ ...stockInputs, columns, enableRowDrag: true, hasRowsChange: true, collapseColumns: null });
+    expect(open.effectiveColumns[0]?.pinned).toBe('left');
+  });
+});
+
 describe('createPaneLayoutResolver', () => {
   const ordered: GridColumn<Row>[] = [
     { key: 'id', title: 'ID', width: 80, pinned: 'left' },

@@ -1,0 +1,21 @@
+const { chromium } = require('/opt/node-tools/node_modules/playwright')
+;(async () => {
+  const url = process.argv[2] || 'http://127.0.0.1:5601/min1.html'
+  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 800, height: 400 }, deviceScaleFactor: 1 })
+  const logs = []; page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`)); page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`))
+  await page.goto(url); await page.waitForSelector('[data-ssg-col-key="c"]')
+  // click C row 2, shift+click D row 2
+  const cell = (k, r) => page.evaluate(([k, r]) => { const e = [...document.querySelectorAll(`[role="gridcell"][data-ssg-col-key="${k}"]`)][r]; const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }, [k, r])
+  let p = await cell('c', 1); await page.mouse.click(p.x, p.y)
+  p = await cell('d', 1); await page.keyboard.down('Shift'); await page.mouse.click(p.x, p.y); await page.keyboard.up('Shift')
+  const info = () => page.evaluate(() => { const g = window.__grid.current; return { active: g.getActiveCell(), sel: g.getSelection(), cIdx: g.getColIndex('c'), dIdx: g.getColIndex('d'), eIdx: g.getColIndex('e') } })
+  console.log('before close', JSON.stringify(await info()))
+  await page.screenshot({ path: __dirname + '/shots/21-min1-before.png' })
+  const t = await page.$eval('.ssg-col-group-toggle', (e) => { const b = e.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } }); await page.mouse.click(t.x, t.y); await page.waitForTimeout(300)
+  console.log('after close ', JSON.stringify(await info()))
+  await page.screenshot({ path: __dirname + '/shots/21-min1-after.png' })
+  await page.keyboard.press('Delete'); await page.waitForTimeout(300)
+  console.log('row1 after Delete', JSON.stringify(await page.evaluate(() => window.__rows[1])))
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

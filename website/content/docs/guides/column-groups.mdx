@@ -1,0 +1,282 @@
+---
+title: 列のグループ(多段の列見出し)
+description: columnGroups で列見出しの上に「東京倉庫」「上期」のようなまとめの見出しを足す(開閉・固定列・ドラッグ・幅・エクスポート)
+---
+
+`columnGroups` に列のグループを渡すと、列見出しの上に、いくつかの列をまとめた見出しの段を足します(1.6.0 から)。倉庫ごと・期ごと・項目の種類ごとに列が並ぶ表で、どの列がどのまとまりかを見出しで示せます。グループは列の `key` で書くので、`columns` はそのまま使えます。
+
+## デモ(倉庫ごと・月ごとの出荷数)
+
+<ColumnGroupsDemo />
+
+- 「東京倉庫」「大阪倉庫」「福岡倉庫」の下に「月別」(4〜6 月)と「計」があります。「計」は「月別」より浅いので、見出しが上の段まで伸びます。グループに入らない「分類」と、行番号の列も同じです。
+- 「商品」のグループは左に固定した列だけでできています。横にスクロールしても動きません。倉庫の名前は、横にスクロールしても見えている所の左に留まります。
+- 倉庫の名前の横のボタンで開閉します。閉じると「計」だけが残ります(`collapsible: { keep: [...] }`)。
+- 倉庫の見出しを押すと、その倉庫の列をまとめて選びます(`Shift` を押しながらで広げる)。見出しの右端を引くと、中の列の幅を今の比のまま変えます。
+- 列の見出しを掴んで動かせるのは同じグループの中だけです。倉庫の見出しの掴み手(⋮⋮。ホバーで出ます)を掴むと、倉庫ごと動きます。
+- 列メニュー(列見出しの ⋮)の「列の表示」で開くツールパネルでも、グループごとにまとめて表示 / 非表示にできます。
+
+## 使い方
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn, type GridColumnGroup } from '@ishibashi0112/spreadsheet-grid';
+
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '商品名', pinned: 'left' },
+  { key: 'tokyoApr', title: '4月' },
+  { key: 'tokyoMay', title: '5月' },
+  { key: 'tokyoTotal', title: '計' },
+  { key: 'osakaApr', title: '4月' },
+  { key: 'osakaMay', title: '5月' },
+];
+
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    children: [{ key: 'tokyoMonths', title: '月別', children: ['tokyoApr', 'tokyoMay'] }, 'tokyoTotal'],
+  },
+  { key: 'osaka', title: '大阪倉庫', children: ['osakaApr', 'osakaMay'] },
+];
+
+function Shipments() {
+  const [cols, setCols] = useState(columns);
+  return (
+    <SpreadsheetGrid
+      rows={rows}
+      columns={cols}
+      onColumnsChange={setCols}
+      columnGroups={columnGroups}
+      rowKeyGetter={(row) => row.id}
+    />
+  );
+}
+```
+```tsx tab="Solid"
+import { createSignal } from 'solid-js';
+import { SpreadsheetGrid, type GridColumn, type GridColumnGroup } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const columns: GridColumn<Row>[] = [
+  { key: 'name', title: '商品名', pinned: 'left' },
+  { key: 'tokyoApr', title: '4月' },
+  { key: 'tokyoMay', title: '5月' },
+  { key: 'tokyoTotal', title: '計' },
+  { key: 'osakaApr', title: '4月' },
+  { key: 'osakaMay', title: '5月' },
+];
+
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    children: [{ key: 'tokyoMonths', title: '月別', children: ['tokyoApr', 'tokyoMay'] }, 'tokyoTotal'],
+  },
+  { key: 'osaka', title: '大阪倉庫', children: ['osakaApr', 'osakaMay'] },
+];
+
+function Shipments() {
+  const [cols, setCols] = createSignal(columns);
+  return (
+    <SpreadsheetGrid
+      rows={rows()}
+      columns={cols()}
+      onColumnsChange={setCols}
+      columnGroups={columnGroups}
+      rowKeyGetter={(row) => row.id}
+    />
+  );
+}
+```
+
+- `children` には列の `key` と、入れ子のグループを書きます。見出しの並びは `columns` の並びで決まり、`children` の順は使いません。
+- 同じ列を 2 つのグループに入れたとき、同じ `key` のグループが 2 つあるとき、`columns` に無い列のキーを書いたときは、開発時に警告します(先に書いた方を使い、無いキーは無視)。中に列が 1 つも無いグループは出しません。
+- `onColumnsChange` は無くても描けます。列を動かす・グループの掴み手は、`onColumnsChange` があるときだけです。
+- 書き方の一覧は [API リファレンスの列のグループ](/docs/api/column#列のグループ多段の列見出しcolumngroups)にあります。
+
+## 段の数と高さ
+
+- 段の数は一番深いグループで決まります。開閉や列を隠しても変わりません(見出しの高さが動かないように)。
+- グループに入らない列と浅いグループの列の見出しは、上の段まで伸びて名前を一番下に出します。行番号・行ドラッグのハンドル・展開トグル・自動グループの列(グリッドが足す列)も同じです。
+- 段 1 つの高さは `columnGroupHeaderHeight`(既定は `headerHeight` と同じ)。
+
+```tsx
+<SpreadsheetGrid columnGroups={columnGroups} headerHeight={40} columnGroupHeaderHeight={28} … />
+```
+
+## 固定列とまたぐグループ
+
+左右の固定列の境目をまたぐグループは、ペインごとに分けて、名前をそれぞれに出します。同じグループの列が離れて並んでいるとき(間に別の列があるとき)も、続いている所ごとに見出しを分けます。固定を変えても、グループの定義はそのままです。
+
+## 列を動かす
+
+`onColumnsChange` があるとき、列の見出しを掴んで動かせるのは**同じグループの中だけ**です。グループの外へ出る位置では、一番近い置ける位置に縦線を出します。隠した列(`visible: false` の列・閉じて隠した列)の前後も見て、ほかのグループの中へ入らない位置に入れます。
+
+グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします。置けるのは外のグループの中だけで、`columnDragMotion="live"` でもゴースト + 縦線で動かします。固定のペインをまたいで移すと、列の固定も変わります([列のドラッグ](/docs/guides/column-drag))。
+
+グループの中の列を固定のペインへ運ぶと、その列は固定されて、グループはペインごとに分かれます(列を左右に固定したときと同じ)。列メニューで固定を外すと、その列は同じグループの中央の列の隣へ戻ります。
+
+## 選ぶ・幅を変える
+
+- グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(列の見出しを押したときと同じ列の選択)。`Shift` を押しながらで、今の選択(列の選択か、アクティブセル)から広げます。前に押したグループは、左へ広げても丸ごと残します。押したまま横へ動かすと、グループの列を含めたまま広げます。
+- グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守ります)。幅を変えられない列(`resizable: false`)はそのままです。グループの右端のダブルクリックでは何もしません(幅の自動調整は列見出しの右端のダブルクリックか列メニューで)。
+
+## 開閉する
+
+`collapsible` を付けたグループは、見出しに開閉のボタンを出します。閉じると `keep` に書いた列だけを見せます(`keep` を書かない / どれも表示していないときは、画面の並びで表示している列の先頭。行のグループ化の間は、表示から外れたグループ元の列を除きます)。
+
+```tsx
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    collapsible: { keep: ['tokyoTotal'] }, // 閉じても「計」は見せる
+    children: [{ key: 'tokyoMonths', title: '月別', children: ['tokyoApr', 'tokyoMay'] }, 'tokyoTotal'],
+  },
+];
+```
+
+- 外のグループを閉じたときは、外のグループの `keep` だけで決めます。中のグループの開閉は、外を開いたときに戻ります。
+- 閉じても隠す列が無いグループ(列が 1 つ / `keep` がすべての列)には、開閉のボタンを出しません。
+- 開閉してもアクティブセルと選択は列に付いていきます。隠れた列にあったものは、そのグループが残す列へ移ります。選択は選んでいた列のうち残った列までで、選んでいない列を選択に入れません(閉じた後の `Delete` や貼り付けが別の列に効かないように)。横のスクロールの位置は変えないので、閉じたグループが画面の外へ出ることがあります。
+- 列のリセット(列メニューの「列のリセット」/ ツールパネル)は列定義だけを戻し、開閉は戻しません。開閉も戻すときは `applyState({ closedColumnGroups: [] })` を一緒に呼びます。
+- 閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません。列の `visible` は変えません。
+- 開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます(開閉のボタン・`setColumnGroupOpen`・`applyState` のどれでも。最初の描画では呼びません)。
+
+キーボードでは、アクティブセルで `Alt+↓` を押して開く列メニュー(見出しの `⋮` も同じ)の一番上の「東京倉庫 を閉じる」/「東京倉庫 を開く」で開閉します。その列が入っている開閉できるグループを外側から並べ、閉じているグループの中のグループは出しません。
+
+ハンドルからも開閉できます。
+
+```tsx tab="React"
+const grid = useRef<SpreadsheetGridHandle<Row>>(null);
+
+grid.current?.setColumnGroupOpen('tokyo', false); // 閉じる
+grid.current?.getState().closedColumnGroups; // ['tokyo']
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Row>;
+// <SpreadsheetGrid ref={grid} ... />
+
+grid.setColumnGroupOpen('tokyo', false); // 閉じる
+grid.getState().closedColumnGroups; // ['tokyo']
+```
+
+閉じているグループは `getState()` の `closedColumnGroups` に入り、開閉でも `onStateChange` を呼びます。`initialState` / `applyState` で戻せます([状態の保存と復元](/docs/guides/state))。
+
+```tsx
+<SpreadsheetGrid columnGroups={columnGroups} initialState={{ closedColumnGroups: ['osaka'] }} … />
+```
+
+## 名前の寄せと描き方
+
+- 名前は既定で左に寄せ、横にスクロールしても見えている所の左に留めます。`headerAlign: 'right'` は右に留め、`'center'` はグループの幅の真ん中に出します(留めません)。
+- `className` でグループの見出しのセルに class を足せます。
+- `renderHeader(ctx)` で名前の代わりに描くものを返せます。`ctx = { group, open, collapsible, width }`(`width` はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描きます。中のボタンや入力欄を押しても列は選びません(列の `renderHeader` と同じ)。
+- `renderHeader` の中身はセルの幅で切ります(開閉のボタンや掴み手に重なりません)。文字を「…」で省くときは、中身の側で `overflow: hidden` と `text-overflow: ellipsis` を付けます。
+- 横にスクロールしてグループが画面の外へ出たときと `columnGroups` を変えたときは描き直すので、中の部品の状態(入力中の文字など)は外に持ちます。
+- `renderHeader` は関数なので、Next.js のサーバーコンポーネントからは渡せません(`'use client'` のファイルで書きます。[Next.js](/docs/react/nextjs))。
+
+```tsx tab="React"
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    headerAlign: 'center',
+    renderHeader: (ctx) => (
+      <span>
+        {ctx.group.title}
+        {ctx.open ? '' : '(閉じています)'}
+      </span>
+    ),
+    children: ['tokyoApr', 'tokyoMay'],
+  },
+];
+```
+```tsx tab="Solid"
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    headerAlign: 'center',
+    // ctx の値は読んだときに引くので、JSX の中で読みます。
+    renderHeader: (ctx) => (
+      <span>
+        {ctx.group.title}
+        {ctx.open ? '' : '(閉じています)'}
+      </span>
+    ),
+    children: ['tokyoApr', 'tokyoMay'],
+  },
+];
+```
+
+## ツールパネル
+
+ツールパネルの「列」タブ(列メニューの「列の表示」で開きます)は、グループごとにまとめて並べます(入れ子のグループは一段ずつ右へ)。
+
+- グループのチェックは、中の列が全部表示のときにチェック、一部のときに「−」です。押すと中の列をまとめて隠すか(全部表示のとき。表示の列が無くなるときは先頭の列を残す)、まとめて表示します。検索で絞っているときは、見えている中の列だけを変えます。
+- 検索はグループの名前でも当たります。
+- 列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
+
+## 同じ名前の列
+
+グループの中に同じ名前の列が並ぶ表(「Q1 › 予算 / 実績 / 差」「Q2 › 予算 / 実績 / 差」)では、列見出しだけでは見分けられる名前も、並べ替えやフィルターの一覧では「差」だけになります。そこで次の所では、**同じ名前(`title`)の列があるときだけ**、見分けられるところまでグループの名前を前に付けます(「Q1 › 差」。倉庫ごとに「Q1 › 差」まで同じなら「東京 › Q1 › 差」)。
+
+- ツールパネルの「並べ替え」と「フィルター」のタブ、フィルターを足す列の選択
+- フィルターのチップ、上部バーの並べ替えの文
+- フィルターのポップオーバーの見出し
+
+列見出しと、バーに渡す `slotContext.columns` は変えません。同じ名前の列が無い表は、今までどおりの名前です。
+
+## エクスポート
+
+既定ではグループの段を出しません。`exportCsv` / `getExportData` に `includeColumnGroups: true` を渡すと、見出しの行の前にグループの段を出します。CSV はグループの最初の列にだけ名前を書き、残りは空です。`includeHeaders: false` のときは出しません。段の数は画面と同じく変わらないので、深い段の列をすべて隠すと、その段は空の行(`getExportData` の `columnGroups` では空の配列)になります。Excel でセルを結合して出すときは、`getExportData` の `columnGroups` の `start` / `span` を ExcelJS などの `mergeCells` に渡します。
+
+```ts tab="React"
+grid.current?.exportCsv({ includeColumnGroups: true });
+// ,東京倉庫,,,大阪倉庫,
+// ,月別,,,,
+// 商品名,4月,5月,計,4月,5月
+
+const data = grid.current?.getExportData({ includeColumnGroups: true });
+data?.columnGroups; // [[{ key: 'tokyo', title: '東京倉庫', start: 1, span: 3 }, …], [{ key: 'tokyoMonths', … }]]
+```
+```ts tab="Solid"
+grid.exportCsv({ includeColumnGroups: true });
+// ,東京倉庫,,,大阪倉庫,
+// ,月別,,,,
+// 商品名,4月,5月,計,4月,5月
+
+const data = grid.getExportData({ includeColumnGroups: true });
+data.columnGroups; // [[{ key: 'tokyo', title: '東京倉庫', start: 1, span: 3 }, …], [{ key: 'tokyoMonths', … }]]
+```
+
+## 見た目
+
+- グループの見出しのセルは `.ssg-col-group-cell`(`.ssg-header-cell` にも付きます)。グループの `key` は属性 `data-ssg-col-group` に入ります。閉じているグループは `.ssg-col-group-cell--closed`、名前の寄せは `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right` です。
+- 色は列見出しと同じトークン(`--ssg-header-bg` / `--ssg-header-text` / `--ssg-line`)で決まります。
+
+```css
+/* 東京倉庫の見出しだけ色を変える */
+.ssg-col-group-cell[data-ssg-col-group='tokyo'] {
+  background-color: #eef6ff;
+}
+```
+
+## 読み上げ
+
+段ごとに `role="row"` で、グループの見出しは `role="columnheader"` + `aria-colspan`(続く列の数)です。列見出しの行とデータ行の `aria-rowindex` は段の数だけ後ろになります。開閉のボタンは `aria-expanded` と「東京倉庫 を閉じる」のような名前(`localeText` の `collapseColumnGroup` / `expandColumnGroup`)を持ちます。ボタンは `Tab` の順番に入らないので、キーボードでは列メニューの同じ名前の項目で開閉します([アクセシビリティ](/docs/guides/accessibility))。
+
+## `/lite`
+
+`/lite` では機能の部品 `columnGroupsFeature` を足します。足さないと `columnGroups` は無視して、開発時に警告します。グループの見出しの掴み手(グループごとに動かす)には列の並べ替えの部品 `columnReorderFeature` も要り、列メニューの開閉の項目には `columnMenuFeature` が要ります(`standardFeatures` に入っているのは `columnMenuFeature` だけです)。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, columnGroupsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, columnGroupsFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
+```

@@ -1,0 +1,11 @@
+const { open, groupCells } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open({ viewport: { width: 900, height: 700 } })
+  await shot('41-narrow-900')
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 1200 })); await page.waitForTimeout(300)
+  await shot('41-narrow-900-scrolled')
+  await page.setViewportSize({ width: 1400, height: 800 }); await page.waitForTimeout(500)
+  await shot('41-resized-back')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

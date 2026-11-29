@@ -63,7 +63,7 @@ export const PAGES = [
   {
     file: 'lite.mdx',
     title: '/lite(機能を選んで組み込む)',
-    description: 'createSpreadsheetGrid と 20 の機能の部品、プリセット standardFeatures、サイズ',
+    description: 'createSpreadsheetGrid と 22 の機能の部品、プリセット standardFeatures、サイズ',
     sections: ['機能を選んで組み込む'],
   },
   {

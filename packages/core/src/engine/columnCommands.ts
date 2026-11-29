@@ -17,6 +17,7 @@
 //     更新しない = ユーザー操作後の状態を「初期」と誤認しない。Map の挿入順が初期の並び順)。
 import type { CellCoord, GridColumn, GridColumnPinned, GridSortState, GridUiState } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
+import type { ColumnGroupResizeStart } from '../logic/columnGroupCells';
 import { keepGroupColumnOrder, reorderColumnsByPaneKeepingGroupOrder } from '../logic/geometry';
 import { buildResetColumns, type InitialColumnState } from '../logic/columnReset';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
@@ -50,6 +51,9 @@ export type ColumnCommandsArgs<T> = {
   // 変更(差し込み式 段階 2): 列幅の自動調整の機能が無い構成では undefined(列メニューの項目は出さず、境界の
   //   ダブルクリックは通常のリサイズ開始として扱う)。
   runAutosize: ((columns: GridColumn<T>[]) => Promise<void> | void) | undefined;
+  // 追加(1.6.0 の実アプリの点検 G3-04): 列メニューで固定を外した列の置き場所(列のグループの機能が作る。同じグループの中央の
+  //   列の隣へ)。省略 = columns の並びのまま。
+  placeUnpinnedColumn?: ((columns: GridColumn<T>[], columnKey: string) => GridColumn<T>[]) | null | undefined;
 };
 
 export type SortDirection = 'asc' | 'desc';
@@ -75,6 +79,9 @@ export type ColumnCommands<T> = {
   handleFilterManagerClearGlobal: () => void;
   // 列チューザー
   handleColumnChooserToggleVisibility: (columnKey: string, nextVisible: boolean) => void;
+  // 追加(1.6.0 / 列見出しの多段化): 列のタブのグループの見出し。何列かをまとめて表示 / 非表示にします(全部を隠すと表示の列が
+  //   無くなるときは、画面の並びで先頭のものを残す)。
+  handleColumnChooserToggleColumnsVisibility: (columnKeys: readonly string[], nextVisible: boolean) => void;
   handleColumnChooserShowAll: () => void;
   handleColumnChooserHideAll: () => void;
   handleColumnChooserReorder: (orderedKeys: string[]) => void;
@@ -90,6 +97,9 @@ export type ColumnCommands<T> = {
   handleSortManagerMove: (from: number, to: number) => void;
   // 列リサイズ(ヘッダー境界の pointerdown)。ダブルクリック相当なら autosize に振り替え。
   handleColumnResizePointerDown: (column: GridColumn<T>, event: ColumnResizePointerEvent) => void;
+  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いたとき。中の列の幅の決め方(列のグループの機能の
+  //   createColumnGroupResize が作る)を受け取り、幅を今の比のまま変えるドラッグを始めます。
+  handleColumnGroupResizePointerDown: (resize: ColumnGroupResizeStart, event: ColumnResizePointerEvent) => void;
   // 列リセット用の初期スナップショット(テスト / 命令的 API 向けの読み取り口)。
   getInitialColumnState: () => Map<string, InitialColumnState> | null;
 };
@@ -154,7 +164,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
   };
 
   const handleColumnMenuPinnedChange: ColumnCommands<T>['handleColumnMenuPinnedChange'] = (columnKey, nextPinned) => {
-    const { closeColumnMenu, onColumnsChange, columns, columnWidths } = requireArgs();
+    const { closeColumnMenu, onColumnsChange, columns, columnWidths, placeUnpinnedColumn } = requireArgs();
     closeColumnMenu();
     if (!onColumnsChange) {
       return;
@@ -176,7 +186,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
       // 対象外の列も、リサイズ済みなら幅を defs へ書き戻して保全します。
       return resolvedWidth === column.width ? column : { ...column, width: resolvedWidth };
     });
-    onColumnsChange(nextColumns);
+    onColumnsChange(nextPinned === undefined && placeUnpinnedColumn ? placeUnpinnedColumn(nextColumns, columnKey) : nextColumns);
     followActiveColumn(requireArgs());
   };
 
@@ -307,6 +317,39 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
     const nextColumns = columns.map((column) => {
       const resolvedWidth = columnWidths[column.key] ?? column.width;
       if (column.key === columnKey) {
+        return { ...column, width: resolvedWidth, visible: nextVisible };
+      }
+      return resolvedWidth === column.width ? column : { ...column, width: resolvedWidth };
+    });
+    onColumnsChange(nextColumns);
+    followActiveColumn(requireArgs());
+  };
+
+  const handleColumnChooserToggleColumnsVisibility: ColumnCommands<T>['handleColumnChooserToggleColumnsVisibility'] = (
+    columnKeys,
+    nextVisible,
+  ) => {
+    const { onColumnsChange, columns, orderedColumns, columnWidths } = requireArgs();
+    if (!onColumnsChange) {
+      return;
+    }
+    const targets = new Set(
+      columnKeys.filter((key) => columns.some((column) => column.key === key && (column.visible !== false) !== nextVisible)),
+    );
+    if (targets.size === 0) {
+      return;
+    }
+    if (!nextVisible && !columns.some((column) => column.visible !== false && !targets.has(column.key))) {
+      // 表示の列が無くなるので、画面の並びで先頭のもの(無ければ定義の順で先頭)を残します。
+      const keepKey = orderedColumns.find((column) => targets.has(column.key))?.key ?? columnKeys.find((key) => targets.has(key));
+      if (keepKey !== undefined) targets.delete(keepKey);
+      if (targets.size === 0) {
+        return;
+      }
+    }
+    const nextColumns = columns.map((column) => {
+      const resolvedWidth = columnWidths[column.key] ?? column.width;
+      if (targets.has(column.key)) {
         return { ...column, width: resolvedWidth, visible: nextVisible };
       }
       return resolvedWidth === column.width ? column : { ...column, width: resolvedWidth };
@@ -526,6 +569,13 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
     );
   };
 
+  const handleColumnGroupResizePointerDown: ColumnCommands<T>['handleColumnGroupResizePointerDown'] = (resize, event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    lastResizeHandleDown = null;
+    requireArgs().dispatch({ type: 'column/resizeStart', startX: event.clientX, ...resize });
+  };
+
   return {
     update: (next) => {
       args = next;
@@ -578,6 +628,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
     handleFilterManagerClearAll,
     handleFilterManagerClearGlobal,
     handleColumnChooserToggleVisibility,
+    handleColumnChooserToggleColumnsVisibility,
     handleColumnChooserShowAll,
     handleColumnChooserHideAll,
     handleColumnChooserReorder,
@@ -590,6 +641,7 @@ export const createColumnCommands = <T,>(): ColumnCommands<T> => {
     handleSortManagerClearAll,
     handleSortManagerMove,
     handleColumnResizePointerDown,
+    handleColumnGroupResizePointerDown,
     getInitialColumnState: () => initialColumnState,
   };
 };

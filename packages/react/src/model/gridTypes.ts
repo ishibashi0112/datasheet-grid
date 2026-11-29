@@ -33,6 +33,11 @@ export type CellStyleContext<T> = Core.CellStyleContext<T, ReactGridTypes>;
 /** 条件付き書式(`GridColumn.conditionalFormat`)。`dataBar` / `colorScale` / `chips`。 */
 export type GridConditionalFormat<T> = Core.GridConditionalFormat<T, ReactGridTypes>;
 export type HeaderRenderContext<T> = Core.HeaderRenderContext<T, ReactGridTypes>;
+// 追加(1.6.0 / 列見出しの多段化)
+/** 列のグループ(`columnGroups` prop の要素)。各フィールドの説明は JSDoc と同梱の `API_REFERENCE.md`の「列のグループ」節。 */
+export type GridColumnGroup = Core.GridColumnGroup<ReactGridTypes>;
+/** `GridColumnGroup.renderHeader` へ渡る文脈。 */
+export type ColumnGroupHeaderRenderContext = Core.ColumnGroupHeaderRenderContext<ReactGridTypes>;
 export type CellValueFormatterParams<T> = Core.CellValueFormatterParams<T, ReactGridTypes>;
 export type CellValueFormatter<T> = Core.CellValueFormatter<T, ReactGridTypes>;
 export type GridColumnEditor<T> = Core.GridColumnEditor<T, ReactGridTypes>;

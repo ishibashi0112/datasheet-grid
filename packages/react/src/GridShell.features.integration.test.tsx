@@ -16,6 +16,7 @@ import { columnMenuFeature } from './features/columnMenu';
 import { toolPanelFeature } from './features/toolPanel';
 import { totalRowFeature } from './features/totalRow';
 import { pinnedRowsFeature } from './features/pinnedRows';
+import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
@@ -62,6 +63,7 @@ const ColumnMenuAutosizeGrid = createSpreadsheetGrid({
 });
 const TotalRowOnlyGrid = createSpreadsheetGrid({ features: { totalRow: totalRowFeature } });
 const PinnedRowsOnlyGrid = createSpreadsheetGrid({ features: { pinnedRows: pinnedRowsFeature } });
+const ColumnGroupsOnlyGrid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
 const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirectInputFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
@@ -547,6 +549,64 @@ describe('差し込み式: pinnedRows', () => {
     ]);
     expect(container.querySelector('.ssg-pinned-rows--top .ssg-pinned-cell')?.textContent).toBe('目標');
     expect(container.querySelector('.ssg-pinned-rows--top [role="rowheader"] [role="img"]')?.getAttribute('aria-label')).toBe('上に固定 1');
+  });
+});
+
+// 追加(1.6.0 / 列見出しの多段化)
+describe('差し込み式: columnGroups', () => {
+  type GroupRow = { id: number; name: string; qty: number };
+  const groupRows: GroupRow[] = [{ id: 1, name: 'alpha', qty: 3 }];
+  const groupColumns: GridColumn<GroupRow>[] = [
+    { key: 'id', title: 'ID', width: 80 },
+    { key: 'name', title: '名前', width: 120 },
+    { key: 'qty', title: '数量', width: 100 },
+  ];
+  const groups = [{ key: 'sales', title: '売上', children: ['name', 'qty'] }];
+
+  it('機能セットに無ければ columnGroups を渡しても段を出さず(列見出しは 1 段のまま)、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <MinimalGrid rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={groups} />,
+    );
+    expect(container.querySelector('.ssg-col-group-cell')).toBeNull();
+    expect(container.querySelector('.ssg-header-row--grouped')).toBeNull();
+    expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('2');
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages.filter((message) => message.includes('`columnGroups`'))).toHaveLength(1);
+    expect(messages.some((message) => message.includes('columnGroups: columnGroupsFeature'))).toBe(true);
+  });
+
+  it('機能セットに無いグリッドで setColumnGroupOpen を呼ぶと、部品が無いことを知らせる(G4-03)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<GroupRow>>();
+    render(<MinimalGrid ref={ref} rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={groups} />);
+    warn.mockClear();
+    act(() => {
+      ref.current?.setColumnGroupOpen('sales', false);
+    });
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('列のグループがありません');
+    expect(messages[0]).toContain('columnGroups: columnGroupsFeature');
+  });
+
+  it('空の配列は警告しない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<MinimalGrid rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={[]} />);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('columnGroups'))).toHaveLength(0);
+  });
+
+  it('columnGroups だけを入れた構成では段が出て、グループの見出しが中の列の上に掛かる', () => {
+    const { container } = render(
+      <ColumnGroupsOnlyGrid rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} columnGroups={groups} />,
+    );
+    const cell = container.querySelector('[data-ssg-col-group="sales"]');
+    expect(cell?.textContent).toContain('売上');
+    expect(cell?.getAttribute('aria-colspan')).toBe('2');
+    // 段 1 + 列見出し 1 + データ行 1。
+    expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('3');
+    // 列の並べ替えの機能が無いので掴み手は出ない。
+    expect(container.querySelector('.ssg-col-group-grip')).toBeNull();
   });
 });
 

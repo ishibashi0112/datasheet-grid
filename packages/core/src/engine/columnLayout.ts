@@ -8,7 +8,7 @@
 //     (paneLayout)と各種の幅派生値を返します。
 //   メモ化は createMemo(useMemo と同じ Object.is 比較)で、旧 useMemo の依存単位をそのまま保っています
 //   (ライブリサイズ中に幅が変わらないペインの geometry / entries 参照が不変になる 11-B4 の性質を含む)。
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridColumn, GridUiState } from '../model/gridTypes.unbound';
 import {
   buildPaneGeometryFromWidthsKey,
   buildPaneWidthsKey,
@@ -43,6 +43,22 @@ export type ColumnResolutionInputs<T> = {
   detailToggleColumnActive: boolean;
   // 展開行トグル列のセル描画(描画側が提供。参照は安定させること)。
   renderDetailToggleCell: NonNullable<GridColumn<T>['renderCell']>;
+  // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列を決める関数(列のグループの機能があるときだけ。表示しうる列 =
+  //   行のグループ化の間はグループ元の列を除いた列を受け取る)。隠した列は表示から外し、フィルター / ソートの評価には残します
+  //   (visible: false の列と同じ)。参照は開閉の状態と定義が変わったときだけ変えること。無ければ省略 / null。
+  collapseColumns?: ((displayColumns: GridColumn<T>[]) => ReadonlySet<string> | null) | null | undefined;
+  // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループを開閉したとき、アクティブセルと選択を列の key で付いていかせる部品
+  //   (列のグループの機能があり、開閉できるグループがあるときだけ)。エンジンの store が開閉の操作のときに、開閉の前と後の
+  //   列の並びをこの関数で求めて remap に渡します(どの経路の開閉でも同じ操作の中で付け替え、途中の位置を描かない・通知しない)。
+  columnGroupFollow?: ColumnGroupFollow<T> | null | undefined;
+};
+
+// 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品(上の columnGroupFollow)。
+export type ColumnGroupFollow<T> = {
+  // 閉じているグループの key から、collapseColumns と同じ関数を作ります。
+  collapseFor: (closedKeys: ReadonlySet<string> | undefined) => ColumnResolutionInputs<T>['collapseColumns'];
+  // 開閉の後の state を、前と後の画面の列の並び(orderedColumns の key)で付け替えます。
+  remap: (state: GridUiState, prevKeys: readonly string[], nextKeys: readonly string[]) => GridUiState;
 };
 
 export type ColumnResolution<T> = {
@@ -78,14 +94,16 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       columns: GridColumn<T>[],
       groupColumns: GridColumn<T>[],
       renderDetailToggleCell: NonNullable<GridColumn<T>['renderCell']>,
+      collapsedColumnKeys: ReadonlySet<string> | null,
     ): GridColumn<T>[] => {
       // 修正(audit B-07): 非表示の左固定列は数えません(合成列だけの左ペインができ、行ヘッダーも左へ移っていた)。
-      //   グルーピング中のグループ元列(rowGroup)も表示から外れるため数えません。
+      //   グルーピング中のグループ元列(rowGroup)も表示から外れるため数えません。閉じた列のグループで隠した列も同じ(1.6.0)。
       const hasLeftPinnedColumn = columns.some(
         (column) =>
           column.pinned === 'left' &&
           column.visible !== false &&
-          !(rowGroupingActive && column.rowGroup === true),
+          !(rowGroupingActive && column.rowGroup === true) &&
+          !(collapsedColumnKeys?.has(column.key) ?? false),
       );
       const rowDragHandleColumn: GridColumn<T> | null = rowDragAvailable
         ? {
@@ -141,10 +159,35 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
     (rowGroupingActive: boolean, effectiveColumns: GridColumn<T>[], groupColumns: GridColumn<T>[]): GridColumn<T>[] =>
       rowGroupingActive ? [...effectiveColumns, ...groupColumns] : effectiveColumns,
   );
-  const memoVisible = createMemo((effectiveColumns: GridColumn<T>[]) =>
-    effectiveColumns.filter((column) => column.visible !== false),
+  // 追加(1.6.0): 閉じた列のグループで隠す列は、表示しうる列(グループ化の間はグループ元の列を除く)から決めます。
+  const memoDisplay = createMemo((rowGroupingActive: boolean, columns: GridColumn<T>[]) =>
+    rowGroupingActive ? columns.filter((column) => column.rowGroup !== true) : columns,
+  );
+  const memoCollapsed = createMemo(
+    (
+      collapseColumns: ColumnResolutionInputs<T>['collapseColumns'],
+      displayColumns: GridColumn<T>[],
+    ): ReadonlySet<string> | null => (collapseColumns ? collapseColumns(displayColumns) : null),
+  );
+  const memoVisible = createMemo(
+    (effectiveColumns: GridColumn<T>[], collapsedColumnKeys: ReadonlySet<string> | null | undefined) =>
+      effectiveColumns.filter(
+        (column) => column.visible !== false && !(collapsedColumnKeys?.has(column.key) ?? false),
+      ),
   );
   const memoOrdered = createMemo((visibleColumns: GridColumn<T>[]) => reorderColumnsByPane(visibleColumns));
+  // 追加(1.6.0 / 列見出しの多段化): 開閉で隠す列の集合は、中身が同じなら前の参照を使います(呼び出し側が毎回作り直しても
+  //   表示する列の配列を作り直さない。列のグループの定義をインラインで渡す利用側のため)。
+  let lastCollapsed: ReadonlySet<string> | null = null;
+  const stabilizeCollapsed = (next: ReadonlySet<string> | null | undefined): ReadonlySet<string> | null => {
+    const value = next && next.size > 0 ? next : null;
+    if (value === lastCollapsed) return value;
+    if (value !== null && lastCollapsed !== null && value.size === lastCollapsed.size && [...value].every((key) => lastCollapsed?.has(key))) {
+      return lastCollapsed;
+    }
+    lastCollapsed = value;
+    return value;
+  };
 
   return (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
     const { columns, isServerSide, enableRowDrag, hasRowsChange, detailToggleColumnActive, renderDetailToggleCell } =
@@ -157,6 +200,9 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       rowGroupingActive,
       hasRowsChange,
     });
+    const collapsedColumnKeys = stabilizeCollapsed(
+      memoCollapsed(inputs.collapseColumns, memoDisplay(rowGroupingActive, columns)),
+    );
     const effectiveColumns = memoEffective(
       rowDragAvailable,
       detailToggleColumnActive,
@@ -164,9 +210,10 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       columns,
       groupColumns,
       renderDetailToggleCell,
+      collapsedColumnKeys,
     );
     const filterSortColumns = memoFilterSort(rowGroupingActive, effectiveColumns, groupColumns);
-    const visibleColumns = memoVisible(effectiveColumns);
+    const visibleColumns = memoVisible(effectiveColumns, collapsedColumnKeys);
     const orderedColumns = memoOrdered(visibleColumns);
     return {
       groupColumns,

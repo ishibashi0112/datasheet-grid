@@ -21,6 +21,8 @@ export type ColumnReorderArgs<T> = Omit<
 export type ColumnReorder<T> = {
   // 見出しの grip の pointerdown。
   onColumnDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnDragHandlePointerDown'];
+  // 列のグループの見出しの掴み手の pointerdown(1.6.0 / 列見出しの多段化。グループごと動かす)。
+  onColumnGroupDragHandlePointerDown: ColumnHeaderDragController<T>['onColumnGroupDragHandlePointerDown'];
   // ドロップの縦線の要素を受け取る ref(ペインごと)。表示 / 位置はコントローラが直接書きます。
   setIndicator: (pane: 'left' | 'center' | 'right', element: HTMLDivElement) => void;
 };
@@ -45,6 +47,7 @@ export function createColumnReorder<T>(args: () => ColumnReorderArgs<T>): Column
   );
   return {
     onColumnDragHandlePointerDown: controller.onColumnDragHandlePointerDown,
+    onColumnGroupDragHandlePointerDown: controller.onColumnGroupDragHandlePointerDown,
     setIndicator: (pane, element) => {
       if (pane === 'left') {
         leftIndicatorRef.current = element;

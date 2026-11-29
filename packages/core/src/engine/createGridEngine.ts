@@ -9,7 +9,7 @@
 //   - dispose はエンジンが持つ全コントローラの後始末(タイマー / リスナー / observer)をまとめて行います。
 import { createGridStore, type GridStore } from '../model/gridStore';
 import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
-import { gridActions } from '../model/gridActions';
+import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { GridUiState } from '../model/gridTypes.unbound';
 import { dropUnknownColumnKeys, migrateGridStatePatch } from '../logic/gridState';
 import type { GridColumnState } from '../model/gridTypes.core';
@@ -66,11 +66,13 @@ import {
   createDetailKeysNotifier,
   createHoverRowNotifier,
   createStateChangeNotifier,
+  createColumnGroupOpenNotifier,
   type ActiveCellNotifier,
   type CellEventNotifier,
   type DetailKeysNotifier,
   type HoverRowNotifier,
   type StateChangeNotifier,
+  type ColumnGroupOpenNotifier,
 } from './notifiers';
 
 // serverSide query の debounce(キーストロークごとのキャッシュ破棄 + block 0 取り直しを抑止)。
@@ -110,6 +112,8 @@ export type GridEngine<T> = {
   hoverRowNotifier: HoverRowNotifier;
   detailKeysNotifier: DetailKeysNotifier;
   stateChangeNotifier: StateChangeNotifier<T>;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(onColumnGroupOpenChange。passive)。
+  columnGroupOpenNotifier: ColumnGroupOpenNotifier;
   // 追加(G-1): セル操作の通知(クリック / ダブルクリック = レイアウト effect で接続、アクティブセル = passive)。
   cellEventNotifier: CellEventNotifier<T>;
   activeCellNotifier: ActiveCellNotifier<T>;
@@ -243,11 +247,37 @@ const resolveInitialUiState = (
   if (patch.collapsedGroups) {
     state = gridUiReducer(state, gridActions.setCollapsedGroupKeys(new Set(patch.collapsedGroups)));
   }
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ。
+  if (patch.closedColumnGroups) {
+    state = gridUiReducer(state, gridActions.setClosedColumnGroupKeys(new Set(patch.closedColumnGroups)));
+  }
   return state;
 };
 
 export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => {
-  const resolveColumns = createColumnResolver<T>(init.features);
+  const resolveColumnsBase = createColumnResolver<T>(init.features);
+  // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていくため、最後に受け取った列の入力を覚えます(開閉の前と後の
+  //   列の並びを、本体とは別の解決で求める。本体の memo を崩さないため)。
+  let lastColumnInputs: ColumnResolutionInputs<T> | null = null;
+  let previewColumns: ReturnType<typeof createColumnResolver<T>> | null = null;
+  const resolveColumns = (inputs: ColumnResolutionInputs<T>): ColumnResolution<T> => {
+    lastColumnInputs = inputs;
+    return resolveColumnsBase(inputs);
+  };
+  // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
+  const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
+    const next = gridUiReducer(state, action);
+    const inputs = lastColumnInputs;
+    const follow = inputs?.columnGroupFollow;
+    if (next.closedColumnGroupKeys === state.closedColumnGroupKeys || !follow || !inputs) {
+      return next;
+    }
+    previewColumns ??= createColumnResolver<T>(init.features);
+    const preview = previewColumns;
+    const keysFor = (closed: ReadonlySet<string> | undefined) =>
+      preview({ ...inputs, collapseColumns: follow.collapseFor(closed) }).orderedColumns.map((column) => column.key);
+    return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
+  };
   const resolvePaneLayout = createPaneLayoutResolver<T>();
   const rowPipeline = createRowPipelineResolver<T>(init.features);
   const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight);
@@ -256,6 +286,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 変更(段階 2 DU-12): initialState があればその値で始めます(SSRM の最初の query とサーバーの描画にも効く)。
   const store = createGridStore(
     resolveInitialUiState(init.initialState, init.columnInputs.columns),
+    reducer,
   );
 
   const initialUiState = store.getState();
@@ -306,6 +337,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
+    columnGroupOpenNotifier: createColumnGroupOpenNotifier(),
     cellEventNotifier: createCellEventNotifier<T>(),
     activeCellNotifier: createActiveCellNotifier<T>(),
     activeRowFollow: createActiveRowFollowController<T>(),

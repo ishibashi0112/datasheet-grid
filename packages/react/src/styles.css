@@ -938,6 +938,73 @@
     box-shadow: 0 -2px 0 var(--ssg-header-bg);
   }
 
+  /* 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups)の段の器です。列見出しの行の前に置き、列見出しの行は
+     sticky の top = この器の高さ(インライン)。上の 2px の影(拡大縮小の端数の隙間を埋める)は列見出しの行からこちらへ移します
+     (列見出しの行の影は、この器の下端のグループの見出しの線を隠すため)。 */
+  .ssg-col-group-block {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    background-color: var(--ssg-header-bg);
+    box-shadow: 0 -2px 0 var(--ssg-header-bg);
+  }
+  .ssg-header-row--grouped {
+    box-shadow: none;
+  }
+  .ssg-col-group-row {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  /* グループの見出しのセル(.ssg-header-cell の上に重ねる)。下の線は段の間なので細い線、名前は左(既定)/ 中央 / 右。 */
+  .ssg-col-group-cell {
+    border-bottom-color: var(--ssg-line);
+  }
+  .ssg-col-group-cell--align-center {
+    justify-content: center;
+  }
+  .ssg-col-group-cell--align-right {
+    justify-content: flex-end;
+  }
+  /* 名前・開閉のボタン・掴み手のまとまり。中央のペインでは sticky(left / right はインライン)で見えている所に留まります。 */
+  .ssg-col-group-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ssg-col-group-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ssg-header-text);
+  }
+  /* 変更(1.6.0 の実アプリの点検 G2-01): renderHeader の中身も列見出しと同じくセルの中で切ります(はみ出すと開閉のボタンと
+     掴み手に重なっていた)。文字の省略(…)は中身に任せます。 */
+  .ssg-col-group-title--custom {
+    text-overflow: clip;
+  }
+  .ssg-col-group-toggle {
+    width: 20px;
+    height: 20px;
+  }
+  /* 掴み手はホバーのときだけ見せます(タッチ(hover: none)は常に)。 */
+  .ssg-col-group-grip {
+    opacity: 0;
+    transition: opacity var(--ssg-motion-fast) ease;
+  }
+  .ssg-col-group-cell:hover .ssg-col-group-grip {
+    opacity: 1;
+    color: var(--ssg-glyph-hover);
+  }
+  @media (hover: none) {
+    .ssg-col-group-grip {
+      opacity: 1;
+    }
+  }
+
   /* ヘッダーセル(列ヘッダー / 行ヘッダー / コーナー共通の土台)。座標 / 幅 / 高さはインライン。 */
   /* 変更(①②): padding 0 10px → 0 6px・gap 8px → 4px に圧縮し、ラベル領域を広げます。
      position:absolute は ssg-header-actions(hover オーバーレイ)の containing block を兼ねます。 */
@@ -2813,6 +2880,23 @@
   }
   .ssg-chooser-label--muted {
     color: var(--ssg-panel-text-faint);
+  }
+
+  /* 追加(1.6.0 / 列見出しの多段化): 列のグループの見出し(中の列をまとめて表示 / 非表示)と中の列(一段ずつ右へ)。 */
+  .ssg-chooser-group-heading {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ssg-chooser-group-spacer {
+    flex: 0 0 auto;
+    width: 18px;
+  }
+  .ssg-chooser-group-label {
+    font-weight: 600;
+  }
+  .ssg-chooser-group-items {
+    padding-left: 16px;
   }
 
   .ssg-chooser-drop-end {

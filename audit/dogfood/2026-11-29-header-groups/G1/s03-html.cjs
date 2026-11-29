@@ -1,0 +1,10 @@
+const { open } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  console.log(await page.$eval('[data-ssg-col-group="tokyo"]', (e) => e.outerHTML))
+  console.log(await page.$eval('[data-ssg-col-group="tokyo_q1"]', (e) => e.outerHTML))
+  console.log(await page.$eval('[data-ssg-col-group="tokyo_q1"]', (e) => e.parentElement.outerHTML.slice(0, 400)))
+  const hc = await page.$$eval('.ssg-header-cell:not(.ssg-col-group-cell)', (els) => els.slice(0, 8).map((e) => e.outerHTML.slice(0, 300)))
+  console.log(hc.join('\n'))
+  await browser.close()
+})()

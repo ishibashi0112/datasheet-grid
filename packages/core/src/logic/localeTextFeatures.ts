@@ -49,6 +49,13 @@ export const DEFAULT_PINNED_ROWS_LOCALE_TEXT = {
   pinnedBottomRow: '下に固定 {row}',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.6.0 / 多段の列見出し): 列のグループの見出しの開閉ボタンと掴み手の読み上げの名前(columnGroups の機能)
+export const DEFAULT_COLUMN_GROUPS_LOCALE_TEXT = {
+  expandColumnGroup: '{group} を開く',
+  collapseColumnGroup: '{group} を閉じる',
+  dragColumnGroup: 'ドラッグで {group} を移動',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-H2): 右クリックメニューの読み上げの名前(contextMenu の機能)
 export const DEFAULT_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuCell: 'セルのメニュー',

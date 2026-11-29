@@ -12,6 +12,7 @@
 //   - createActiveCellNotifier(追加 G-1): アクティブセルの変化通知(onActiveCellChange。passive)。
 import type {
   CellCoord,
+  ColumnGroupOpenChangeParams,
   GridCellDoubleClickParams,
   GridCellEventParams,
   GridCellRef,
@@ -32,7 +33,9 @@ import {
   extractColumnState,
   isSameFilterState,
   isSameSortState,
+  resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
+import type { ColumnGroupTree } from '../logic/columnGroups';
 
 // ── 行ホバー ───────────────────────────────────────────
 
@@ -120,6 +123,9 @@ export type StateChangeNotifierArgs<T> = {
   // 追加(1.2.0 / H-04): 折りたたんだグループと、それを(列の rowGroup と一緒に)状態に入れるか(includeGroupingInState)。
   collapsedGroupKeys?: GridUiState['collapsedGroupKeys'];
   includeGroupingInState?: boolean;
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループと、列のグループの定義(開閉できるグループがあれば状態に入れる)。
+  closedColumnGroupKeys?: GridUiState['closedColumnGroupKeys'];
+  columnGroupTree?: ColumnGroupTree | null | undefined;
   onStateChange: ((state: GridState) => void) | undefined;
   // 追加(change-callbacks): フィルター / ソートのスライスだけを追う通知です(onStateChange は列幅 / 列メタでも
   //   呼ばれるため)。直前の update 引数と構造比較し、実際に変化したときだけ複製を渡します。初回は非発火。
@@ -142,7 +148,9 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
     Object.is(a.dragState, b.dragState) &&
     Object.is(a.columns, b.columns) &&
     Object.is(a.collapsedGroupKeys, b.collapsedGroupKeys) &&
-    a.includeGroupingInState === b.includeGroupingInState;
+    a.includeGroupingInState === b.includeGroupingInState &&
+    Object.is(a.closedColumnGroupKeys, b.closedColumnGroupKeys) &&
+    Object.is(a.columnGroupTree, b.columnGroupTree);
   return {
     update: (next) => {
       const prev = last;
@@ -172,12 +180,56 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
         extractColumnState(next.columns, includeGrouping),
         undefined,
         includeGrouping ? (next.collapsedGroupKeys ?? []) : undefined,
+        resolveClosedColumnGroupsForState(next.columnGroupTree, next.closedColumnGroupKeys),
       );
       const decision = decideStateChangeEmit(lastEmitted, current, next.dragState !== null);
       lastEmitted = decision.nextLast;
       if (decision.emit) {
         next.onStateChange(current);
       }
+    },
+  };
+};
+
+// ── 列のグループの開閉 ── 追加(1.6.0 / 列見出しの多段化)
+
+export type ColumnGroupOpenNotifierArgs = {
+  closedColumnGroupKeys: GridUiState['closedColumnGroupKeys'];
+  columnGroupTree: ColumnGroupTree | null | undefined;
+  onColumnGroupOpenChange: ((params: ColumnGroupOpenChangeParams) => void) | undefined;
+};
+
+export type ColumnGroupOpenNotifier = {
+  update: (args: ColumnGroupOpenNotifierArgs) => void;
+};
+
+// 開閉できるグループの開閉が変わったときだけ、変わったグループごとに呼びます(最初の update では呼ばない。applyState でも呼ぶ)。
+export const createColumnGroupOpenNotifier = (): ColumnGroupOpenNotifier => {
+  let lastClosed: ReadonlySet<string> | null | undefined = null;
+  let initialized = false;
+  return {
+    update: (next) => {
+      const closed = next.closedColumnGroupKeys;
+      if (initialized && Object.is(closed, lastClosed)) {
+        return;
+      }
+      const prev = lastClosed;
+      const first = !initialized;
+      initialized = true;
+      lastClosed = closed;
+      const tree = next.columnGroupTree;
+      if (first || !next.onColumnGroupOpenChange || !tree) {
+        return;
+      }
+      const closedGroups = resolveClosedColumnGroupsForState(tree, closed) ?? [];
+      tree.groups.forEach((group) => {
+        if (!group.collapsible) return;
+        const wasOpen = !(prev?.has(group.key) ?? false);
+        const isOpen = !(closed?.has(group.key) ?? false);
+        if (wasOpen !== isOpen) {
+          next.onColumnGroupOpenChange?.({ groupKey: group.key, open: isOpen, closedGroups: [...closedGroups] });
+        }
+      });
     },
   };
 };

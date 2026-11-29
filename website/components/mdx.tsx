@@ -18,6 +18,7 @@ import { ScrollHintDemo } from '@/components/demo/scroll-hint-demo';
 import { DetailRowDemo } from '@/components/demo/detail-row-demo';
 import { RowDragDemo } from '@/components/demo/row-drag-demo';
 import { ColumnDragDemo } from '@/components/demo/column-drag-demo';
+import { ColumnGroupsDemo } from '@/components/demo/column-groups-demo';
 import { HeaderAlignDemo } from '@/components/demo/header-align-demo';
 import { LabelRowDemo } from '@/components/demo/label-row-demo';
 import { TotalRowDemo } from '@/components/demo/total-row-demo';
@@ -66,6 +67,7 @@ export function getMDXComponents(components?: MDXComponents) {
     DetailRowDemo,
     RowDragDemo,
     ColumnDragDemo,
+    ColumnGroupsDemo,
     HeaderAlignDemo,
     LabelRowDemo,
     TotalRowDemo,

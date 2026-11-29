@@ -1,0 +1,25 @@
+const { chromium } = require('/opt/node-tools/node_modules/playwright')
+;(async () => {
+  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 900, height: 400 }, deviceScaleFactor: 1 })
+  const logs = []; page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`)); page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`))
+  await page.goto('http://127.0.0.1:5601/min2.html'); await page.waitForSelector('[data-ssg-col-group="C"]')
+  const center = (sel) => page.$eval(sel, (e) => { const t = e.querySelector('.ssg-col-group-title') ? e : e; const r = e.getBoundingClientRect(); return { x: r.x + r.width * 0.75, y: r.y + r.height / 2 } })
+  const info = (l) => page.evaluate((l) => { const g = window.__grid.current; return l + ' ' + JSON.stringify({ active: g.getActiveCell(), sel: g.getSelection() }) }, l)
+  let p = await center('[data-ssg-col-group="C"]'); await page.mouse.click(p.x, p.y); console.log(await info('click C'))
+  p = await center('[data-ssg-col-group="B"]'); await page.keyboard.down('Shift'); await page.mouse.click(p.x, p.y); await page.keyboard.up('Shift'); await page.waitForTimeout(200)
+  console.log(await info('shift+click B (left)'), '期待: startCol/endCol で 1..6(B1〜C3)')
+  await page.screenshot({ path: __dirname + '/shots/43-min2-shift-left.png' })
+  await page.keyboard.press('Control+c'); 
+  // reverse
+  p = await center('[data-ssg-col-group="B"]'); await page.mouse.click(p.x, p.y)
+  p = await center('[data-ssg-col-group="C"]'); await page.keyboard.down('Shift'); await page.mouse.click(p.x, p.y); await page.keyboard.up('Shift'); await page.waitForTimeout(200)
+  console.log(await info('click B, shift+click C (right)'))
+  // from a cell
+  const cell = await page.$eval('[role="row"][aria-rowindex="5"] [data-ssg-col-key="a"]', (e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
+  await page.mouse.click(cell.x, cell.y)
+  p = await center('[data-ssg-col-group="C"]'); await page.keyboard.down('Shift'); await page.mouse.click(p.x, p.y); await page.keyboard.up('Shift'); await page.waitForTimeout(200)
+  console.log(await info('click cell A(row3), shift+click C'), '期待(Excel): A〜C3 の列')
+  await page.screenshot({ path: __dirname + '/shots/43-min2-cell-shift-group.png' })
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

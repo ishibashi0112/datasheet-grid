@@ -1,0 +1,31 @@
+const { open, gstate, visPart, openColumnMenu, clickMenuItem, groupCells } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const visTokyo = () => page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-header-cell[data-ssg-col-key^="tokyo"]')].map(e => e.getAttribute('data-ssg-col-key')))].join(','))
+  const groupsShown = () => page.evaluate(() => [...new Set([...document.querySelectorAll('[data-ssg-col-group^="tokyo"]')].map(e => e.getAttribute('data-ssg-col-group') + (e.classList.contains('ssg-col-group-cell--closed') ? '(閉)' : '')))].join(','))
+  await openColumnMenu(page, 'safety'); await clickMenuItem(page, '列の表示'); await page.waitForTimeout(500)
+  // hide tokyo_total (the keep column)
+  const row = page.locator('[data-chooser-group="tokyo"] > .ssg-chooser-group-items > .ssg-chooser-row', { hasText: '年計' }).first()
+  await row.scrollIntoViewIfNeeded(); let b = await row.locator('.ssg-chooser-toggle').boundingBox(); await page.mouse.click(b.x + 10, b.y + b.height / 2); await page.waitForTimeout(300)
+  console.log('hidden tokyo_total:', await visTokyo())
+  // hide whole q1 via group toggle
+  const q1 = page.locator('[data-chooser-group="tokyo_q1"] > .ssg-chooser-group-heading .ssg-chooser-toggle').first()
+  await q1.scrollIntoViewIfNeeded(); b = await q1.boundingBox(); await page.mouse.click(b.x + 10, b.y + b.height / 2); await page.waitForTimeout(300)
+  console.log('hidden q1:', await visTokyo(), '| groups', await groupsShown())
+  await shot('31-tp-after-hide')
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  // close tokyo: keep tokyo_total is hidden → first visible
+  await page.evaluate(() => window.__grid.setColumnGroupOpen('tokyo', false)); await page.waitForTimeout(300)
+  console.log('closed tokyo (keep hidden):', await visTokyo(), '| groups', await groupsShown())
+  await shot('31-closed-keep-hidden')
+  // close q2 while tokyo closed, then open tokyo
+  await page.evaluate(() => { window.__grid.setColumnGroupOpen('tokyo_q2', false); window.__grid.setColumnGroupOpen('tokyo', true) }); await page.waitForTimeout(300)
+  console.log('open tokyo with q2 closed:', await visTokyo(), '| groups', await groupsShown())
+  // search in tool panel by group name
+  await openColumnMenu(page, 'safety'); await clickMenuItem(page, '列の表示'); await page.waitForTimeout(500)
+  await page.fill('.ssg-chooser-search-input', '第3四半期'); await page.waitForTimeout(400)
+  console.log('search 第3四半期 rows:', await page.$$eval('.ssg-chooser-row', els => els.length), 'groups:', await page.$$eval('.ssg-chooser-group', els => els.map(e => e.getAttribute('data-chooser-group')).join(',')))
+  await shot('31-tp-search')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

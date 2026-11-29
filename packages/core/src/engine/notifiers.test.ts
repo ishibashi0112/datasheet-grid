@@ -3,12 +3,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   createActiveCellNotifier,
+  createColumnGroupOpenNotifier,
   createCellEventNotifier,
   createDetailKeysNotifier,
   createHoverRowNotifier,
   createStateChangeNotifier,
 } from './notifiers';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
+import { buildColumnGroupTree } from '../logic/columnGroups';
 
 describe('createHoverRowNotifier', () => {
   it('同値は抑止し、変化時だけ内部 state 更新 + 通知。controlled では state を更新しない。無効時は何もしない', () => {
@@ -304,5 +306,32 @@ describe('セル操作の通知(G-1)', () => {
       notifier.update({ activeCell: { row: 0, col: 0 }, rowModel, orderedColumns: columns, onActiveCellChange });
       expect(onActiveCellChange).toHaveBeenCalledWith(expect.objectContaining({ rowKey: 'a' }));
     });
+  });
+});
+
+// 追加(1.6.0 / 列見出しの多段化)
+describe('createColumnGroupOpenNotifier', () => {
+  const tree = buildColumnGroupTree([
+    { key: 'a', title: 'A', collapsible: true, children: ['x', 'y'] },
+    { key: 'b', title: 'B', collapsible: { keep: ['w'] }, children: ['z', 'w'] },
+    { key: 'c', title: 'C', children: ['v'] },
+  ]);
+
+  it('初回は通知せず、開閉できるグループの開閉が変わったときだけ 1 つずつ通知する(閉じているグループの一覧付き)', () => {
+    const notifier = createColumnGroupOpenNotifier();
+    const onColumnGroupOpenChange = vi.fn();
+    notifier.update({ closedColumnGroupKeys: undefined, columnGroupTree: tree, onColumnGroupOpenChange });
+    expect(onColumnGroupOpenChange).not.toHaveBeenCalled();
+    const closedA = new Set(['a']);
+    notifier.update({ closedColumnGroupKeys: closedA, columnGroupTree: tree, onColumnGroupOpenChange });
+    expect(onColumnGroupOpenChange).toHaveBeenLastCalledWith({ groupKey: 'a', open: false, closedGroups: ['a'] });
+    // 同じ参照ではもう呼ばない。
+    notifier.update({ closedColumnGroupKeys: closedA, columnGroupTree: tree, onColumnGroupOpenChange });
+    expect(onColumnGroupOpenChange).toHaveBeenCalledTimes(1);
+    // a を開いて b を閉じる = 2 回。開閉できない c は数えない。
+    notifier.update({ closedColumnGroupKeys: new Set(['b', 'c']), columnGroupTree: tree, onColumnGroupOpenChange });
+    expect(onColumnGroupOpenChange).toHaveBeenCalledTimes(3);
+    expect(onColumnGroupOpenChange.mock.calls[1]?.[0]).toEqual({ groupKey: 'a', open: true, closedGroups: ['b'] });
+    expect(onColumnGroupOpenChange.mock.calls[2]?.[0]).toEqual({ groupKey: 'b', open: false, closedGroups: ['b'] });
   });
 });

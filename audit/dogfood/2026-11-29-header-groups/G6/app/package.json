@@ -1,0 +1,23 @@
+{
+  "name": "g6-shift-table",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/claude-0/-home-user/8807a80f-e6dc-5a9c-9211-54f0babf1f66/scratchpad/dogfood-cg/pack/ishibashi0112-spreadsheet-grid-solid-1.5.1.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/8807a80f-e6dc-5a9c-9211-54f0babf1f66/scratchpad/dogfood-cg/pack/ishibashi0112-spreadsheet-grid-core-1.5.1.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "overrides": { "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core" }
+}

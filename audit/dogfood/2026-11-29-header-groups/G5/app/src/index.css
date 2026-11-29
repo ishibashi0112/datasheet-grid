@@ -1,0 +1,58 @@
+body {
+  margin: 0;
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  background: #f7f7f8;
+  color: #1f2328;
+}
+.app {
+  padding: 12px 16px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.toolbar h1 {
+  font-size: 18px;
+  margin: 0 12px 0 0;
+}
+.toolbar__group {
+  display: flex;
+  gap: 4px;
+}
+.footer {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.footer ul {
+  margin: 0;
+  padding-left: 16px;
+}
+.month-head {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.month-head__badge {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: #e7eefc;
+  color: #1d4ed8;
+}
+.detail-card {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.detail-card ul {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+.ssg-col-group-cell.diff-group {
+  background-color: #fff6e5;
+}

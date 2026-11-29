@@ -18,6 +18,7 @@ import { createGroupSubtotalLineGetter, type GroupSubtotalLine } from '../logic/
 import { serializeRowsToCsv, type LabelExportLine } from '../logic/exportCsv';
 import { buildGridExportData } from '../logic/exportData';
 import { buildTotalRowExportLine } from '../logic/totalRow';
+import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
 import type { GridApiArgs } from './gridApi';
 import type { GroupingFeature } from './features';
 
@@ -321,6 +322,18 @@ export const createExportCommands = <T,>(
     return includePinnedRows === true && pinned && scope !== 'selection' ? pinned : undefined;
   };
 
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの段(includeColumnGroups で columnGroups があるときだけ。出す列の並びで組む)。
+  const resolveColumnGroupRows = (
+    includeColumnGroups: boolean | undefined,
+    exportColumns: GridColumn<T>[],
+  ): ColumnGroupExportCell[][] | undefined => {
+    const tree = getArgs()?.columnGroupTree;
+    if (includeColumnGroups !== true || !tree) {
+      return undefined;
+    }
+    return buildColumnGroupExportRows(tree, exportColumns.map((column) => column.key));
+  };
+
   const buildCsv = (options?: CsvExportOptions): string => {
     const scope = toKnownExportScope(options?.scope);
     const resolved = resolveExportScope(scope, options?.includeLabelRows === true, options?.includeGroupRows === true);
@@ -329,6 +342,7 @@ export const createExportCommands = <T,>(
     }
     const exportColumns = stripSyntheticColumns(resolved.columns);
     const pinned = resolvePinned(scope, options?.includePinnedRows);
+    const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
     return serializeRowsToCsv({
       getRow: resolved.getRow,
       startRow: resolved.startRow,
@@ -345,6 +359,13 @@ export const createExportCommands = <T,>(
       pinnedTop: pinned?.top,
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
+      headerGroupLines: groupRows?.map((row) => {
+        const line: string[] = exportColumns.map(() => '');
+        for (const cell of row) {
+          line[cell.start] = cell.title;
+        }
+        return line;
+      }),
     });
   };
 
@@ -356,7 +377,8 @@ export const createExportCommands = <T,>(
     }
     const exportColumns = stripSyntheticColumns(resolved.columns);
     const pinned = resolvePinned(scope, options?.includePinnedRows);
-    return buildGridExportData({
+    const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
+    const data = buildGridExportData({
       getRow: resolved.getRow,
       startRow: resolved.startRow,
       endRow: resolved.endRow,
@@ -369,6 +391,7 @@ export const createExportCommands = <T,>(
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
     });
+    return groupRows ? { ...data, columnGroups: groupRows } : data;
   };
 
   return {

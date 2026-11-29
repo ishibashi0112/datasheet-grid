@@ -1,0 +1,22 @@
+const { open, gstate, groupBox } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const brief = async (label) => { const s = await gstate(page); console.log(label, JSON.stringify({ active: s.active, sel: s.sel, scroll: s.scroll })) }
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 1300, top: 36 * 1500 }))
+  await page.waitForTimeout(400)
+  await brief('start')
+  let b = await groupBox(page, 'osaka')
+  await page.mouse.click(b.x + 600, b.cy)
+  await page.waitForTimeout(400)
+  await brief('after click osaka group')
+  // leaf header click partially visible: osaka_m04 at scroll 1300 is under pinned? choose osaka_m06
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 1300 + 150 }))
+  await page.waitForTimeout(300)
+  const h = await page.evaluate(() => { const e = [...document.querySelectorAll('.ssg-header-cell[data-ssg-col-key="osaka_m07"]')].find(x=>x.getBoundingClientRect().width>0); const r = e.getBoundingClientRect(); return { x: r.x, r: r.right, y: r.y + r.height/2 } })
+  console.log('osaka_m07 header', h)
+  await page.mouse.click(Math.max(h.x, 335) + 5, h.y)
+  await page.waitForTimeout(300)
+  await brief('after click leaf header osaka_m07 (partially hidden)')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

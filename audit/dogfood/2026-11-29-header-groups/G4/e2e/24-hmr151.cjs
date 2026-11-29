@@ -1,0 +1,22 @@
+const fs = require('fs');
+const { open, BASE } = require('./lib.cjs');
+(async () => {
+  const dir = process.argv[2];
+  const { browser, page, logs } = await open();
+  await page.goto(BASE + '/grid');
+  await page.waitForSelector('.ssg-body-cell');
+  await page.waitForTimeout(1000);
+  const c = await page.locator('.ssg-body-cell[data-ssg-col-key="a"]').nth(2).boundingBox();
+  await page.mouse.click(c.x + 10, c.y + 10);
+  const file = dir + '/app/grid/columns.tsx';
+  const src = fs.readFileSync(file, 'utf8');
+  fs.writeFileSync(file, src.replace("title: 'A',", "title: 'A2',"));
+  await page.waitForTimeout(4000);
+  const bar = await page.evaluate(() => [...document.querySelectorAll('.ssg-bar--bottom .ssg-bar-chip')].map((e) => e.textContent).join(' | '));
+  const title = await page.locator('.ssg-header-row [data-ssg-col-key="a"]').textContent();
+  fs.writeFileSync(file, src);
+  await page.waitForTimeout(2000);
+  console.log({ bar, title });
+  console.log(logs.filter((l) => !/DevTools|HMR\] connected/.test(l)).join('\n'));
+  await browser.close();
+})();

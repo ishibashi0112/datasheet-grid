@@ -495,6 +495,8 @@ export const gridUiReducer = (
           // 変更(②-S4): 既定の上限(旧 DEFAULT_MAX_WIDTH=1000)を撤廃。列が maxWidth を明示した時だけ
           //   上限を課し、未指定なら上限なし(手動リサイズを既定で縛りません)。下限 minWidth は従来どおり。
           maxWidth: action.maxWidth ?? Number.POSITIVE_INFINITY,
+          // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列の幅の決め方。
+          ...(action.resolveWidths !== undefined ? { resolveWidths: action.resolveWidths } : {}),
         },
       };
 
@@ -508,6 +510,17 @@ export const gridUiReducer = (
         state.dragState.minWidth,
         state.dragState.maxWidth,
       );
+
+      // 追加(1.6.0 / 列見出しの多段化): グループの幅(nextWidth は中の列の合計)は、中の列を決める関数に任せます。
+      //   どの列も変わらなければ no-op です。
+      const resolveWidths = state.dragState.resolveWidths;
+      if (resolveWidths !== undefined) {
+        const widths = resolveWidths(nextWidth);
+        const keys = Object.keys(widths);
+        return keys.every((key) => state.columnWidths[key] === widths[key])
+          ? state
+          : { ...state, columnWidths: { ...state.columnWidths, ...widths } };
+      }
 
       // 追加(11-B1): clamp 後の幅が現在値と同じなら no-op として state をそのまま返します。
       // 変更理由: min/max に張り付いている間や、縦方向のみのポインタ移動でも
@@ -717,6 +730,39 @@ export const gridUiReducer = (
         ...state,
         collapsedGroupKeys: action.keys,
       };
+
+    // 追加(1.6.0 / 列見出しの多段化): 列のグループの 1 つの開閉です。同値は no-op(参照維持)。
+    case 'columnGroup/setOpen': {
+      const current = state.closedColumnGroupKeys;
+      if ((current?.has(action.groupKey) ?? false) === !action.open) {
+        return state;
+      }
+      const nextKeys = new Set(current);
+      if (action.open) {
+        nextKeys.delete(action.groupKey);
+      } else {
+        nextKeys.add(action.groupKey);
+      }
+      return {
+        ...state,
+        closedColumnGroupKeys: nextKeys,
+      };
+    }
+
+    // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの丸ごと置換です(applyState / initialState)。中身が同じなら no-op。
+    case 'columnGroup/setClosedKeys': {
+      const current = state.closedColumnGroupKeys;
+      if (
+        action.keys === current ||
+        ((current?.size ?? 0) === action.keys.size && [...action.keys].every((key) => current?.has(key) === true))
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        closedColumnGroupKeys: action.keys,
+      };
+    }
 
     // 追加(detail ②): 展開行の 1 キー反転です(group/toggleCollapsed と同じ immutable Set 運用)。
     case 'detail/toggle': {

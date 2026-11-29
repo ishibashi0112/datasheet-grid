@@ -20,6 +20,19 @@ import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
+import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
+import type {
+  buildColumnGroupTree,
+  columnHeaderSpanRows,
+  createColumnChooserDropClamp,
+  resolveCollapsedColumnKeys,
+  followColumnKeysAfterColumnGroupChange,
+  placeUnpinnedColumnInGroup,
+  resolveColumnMenuGroupToggles,
+  resolveColumnGroupDistinctTitles,
+  warnUnknownColumnGroupKeys,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
+import type { ColumnGroupDragSupport } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnHeaderDragController';
 import type { GridSelectionAggregates } from '../view/GridSelectionAggregates';
 import type { createSelectionAggregates } from '../primitives/selectionAggregates';
 import type { GridScrollHint } from '../view/GridScrollHint';
@@ -84,6 +97,22 @@ export type SolidGridFeatures = {
     | undefined;
   // 固定行(pinnedTopRows / pinnedBottomRows): 表示だけの行を各ペインに描く部品。
   pinnedRows?: (FeatureLocaleDefaults & { PinnedRows: typeof GridPinnedRows }) | undefined;
+  // 列のグループ(1.6.0 / columnGroups): 定義の木・開閉で隠す列・段の区切り・列を置ける所の判定(core)+ 段の見出しの部品。
+  columnGroups?:
+    | (FeatureLocaleDefaults &
+        Omit<ColumnGroupDragSupport, 'tree'> & {
+          buildColumnGroupTree: typeof buildColumnGroupTree;
+          warnUnknownColumnGroupKeys: typeof warnUnknownColumnGroupKeys;
+          resolveCollapsedColumnKeys: typeof resolveCollapsedColumnKeys;
+          followColumnKeysAfterColumnGroupChange: typeof followColumnKeysAfterColumnGroupChange;
+          placeUnpinnedColumnInGroup: typeof placeUnpinnedColumnInGroup;
+          resolveColumnMenuGroupToggles: typeof resolveColumnMenuGroupToggles;
+          resolveColumnGroupDistinctTitles: typeof resolveColumnGroupDistinctTitles;
+          columnHeaderSpanRows: typeof columnHeaderSpanRows;
+          createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
+          ColumnGroupHeader: typeof GridColumnGroupHeader;
+        })
+    | undefined;
   // 選択範囲の集計(既定の下部バーの平均 / データの個数 / 合計): 集計を求めるアダプタ(core のコントローラ)+ バーの部品。
   selectionAggregates?:
     | (FeatureLocaleDefaults & {

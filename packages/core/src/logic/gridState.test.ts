@@ -11,7 +11,9 @@ import {
   applyColumnState,
   migrateGridStatePatch,
   dropUnknownColumnKeys,
+  resolveClosedColumnGroupsForState,
 } from './gridState';
+import { buildColumnGroupTree } from './columnGroups';
 import type {
   ColumnFilterValue,
   GridColumn,
@@ -1045,5 +1047,28 @@ describe('行グルーピングの状態(H-04)', () => {
     expect(isSameGridState(base, buildGridState({}, emptyFilters(), [], [{ key: 'dept', rowGroup: false }], undefined, ['a', 'b']))).toBe(false);
     expect(isSameGridState(base, buildGridState({}, emptyFilters(), [], [{ key: 'dept', rowGroup: true }], undefined, ['a']))).toBe(false);
     expect(isSameGridState(base, buildGridState({}, emptyFilters(), [], [{ key: 'dept', rowGroup: true }]))).toBe(false);
+  });
+
+  // 追加(1.6.0 / 列見出しの多段化)
+  it('closedColumnGroups: 渡したときだけ入れ、読むときは文字列だけを重なりなしで、比べるときは順を問わない', () => {
+    const state = buildGridState({}, emptyFilters(), [], [], undefined, undefined, ['g1', 'g2']);
+    expect(state.closedColumnGroups).toEqual(['g1', 'g2']);
+    expect('closedColumnGroups' in buildGridState({}, emptyFilters(), [])).toBe(false);
+    expect(migrateGridState({ version: 2, closedColumnGroups: ['x', 1, 'x'] }).closedColumnGroups).toEqual(['x']);
+    expect(migrateGridStatePatch({ closedColumnGroups: [] }).closedColumnGroups).toEqual([]);
+    expect('closedColumnGroups' in migrateGridStatePatch({ sort: [] })).toBe(false);
+    expect(isSameGridState(state, buildGridState({}, emptyFilters(), [], [], undefined, undefined, ['g2', 'g1']))).toBe(true);
+    expect(isSameGridState(state, buildGridState({}, emptyFilters(), [], []))).toBe(false);
+  });
+
+  it('resolveClosedColumnGroupsForState: 開閉できるグループが無ければ undefined、あれば今の定義の開閉できるグループだけ', () => {
+    const tree = buildColumnGroupTree([
+      { key: 'a', title: 'A', collapsible: true, children: ['x', 'z'] },
+      { key: 'b', title: 'B', children: ['y'] },
+    ]);
+    expect(resolveClosedColumnGroupsForState(tree, new Set(['a', 'b', 'gone']))).toEqual(['a']);
+    expect(resolveClosedColumnGroupsForState(tree, undefined)).toEqual([]);
+    expect(resolveClosedColumnGroupsForState(buildColumnGroupTree([{ key: 'b', title: 'B', children: ['y'] }]), new Set(['b']))).toBeUndefined();
+    expect(resolveClosedColumnGroupsForState(null, new Set(['a']))).toBeUndefined();
   });
 });

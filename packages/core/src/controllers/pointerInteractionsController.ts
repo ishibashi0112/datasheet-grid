@@ -57,7 +57,8 @@ type PendingTouchTap = {
   target:
     | { kind: 'cell'; cell: CellCoord }
     | { kind: 'row'; rowIndex: number }
-    | { kind: 'col'; colIndex: number };
+    // 変更(1.6.0 / 列見出しの多段化): lastColIndex = 列のグループの見出し(最初の列から最後の列までを選ぶ)。
+    | { kind: 'col'; colIndex: number; lastColIndex?: number };
 };
 
 export type PointerInteractionsArgs<T> = {
@@ -125,6 +126,8 @@ export type PointerInteractionsController<T> = {
   handleRowHeaderPointerEnter: (rowIndex: number, event: GridPointerEventLike) => void;
   handleColumnHeaderPointerDown: (colIndex: number, event: GridPointerEventLike) => void;
   handleColumnHeaderPointerEnter: (colIndex: number, event: GridPointerEventLike) => void;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出し(中の列 firstCol〜lastCol を選ぶ。Shift で今の列の選択から広げる)。
+  handleColumnGroupHeaderPointerDown: (firstCol: number, lastCol: number, event: GridPointerEventLike) => void;
   dispose: () => void;
 };
 
@@ -237,6 +240,39 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     return { row, col: clamp(col, 0, visibleColumnsLength - 1) };
   };
 
+  // 追加(1.6.0 のレビュー): 列のグループの見出しを押して始めた列の選択(押したまま動かしても、グループの列は選んだままにする。
+  //   これまでは動かすとポインタの下の 1 列まで縮んでいた)。lo..hi = グループの列、fixedAnchor = Shift で広げたときの起点
+  //   (null = グループだけを選んだ = 起点はグループの外へ出た側と反対の端)。マウスで押したときだけ。
+  let columnGroupSpan: { lo: number; hi: number; anchor: number; fixedAnchor: number | null } | null = null;
+  // 追加(1.6.0 の実アプリの点検 G1-02): 最後に見出しを押して(Shift なしで)選んだグループの列。Shift で広げるとき、今の列の
+  //   選択がこのグループを含み起点がその中にあれば、起点をこのグループ丸ごとにします。
+  let columnGroupAnchorBlock: { lo: number; hi: number } | null = null;
+
+  const updateColumnSelectionTo = (col: number) => {
+    if (args === null) {
+      return;
+    }
+    const span = columnGroupSpan;
+    if (span === null) {
+      args.dispatch(gridActions.updateColumnSelection(col));
+      return;
+    }
+    const inGroup = col >= span.lo && col <= span.hi;
+    if (span.fixedAnchor !== null) {
+      const anchor = span.fixedAnchor;
+      const farEnd = Math.abs(span.hi - anchor) >= Math.abs(span.lo - anchor) ? span.hi : span.lo;
+      args.dispatch(gridActions.updateColumnSelection(inGroup ? farEnd : col));
+      return;
+    }
+    // グループの外へ出たら、出た側と反対の端を起点にしてグループを含めたまま広げます(中へ戻ればグループだけ)。
+    const anchor = col < span.lo ? span.hi : span.lo;
+    if (anchor !== span.anchor) {
+      span.anchor = anchor;
+      args.dispatch(gridActions.startColumnSelection(anchor, args.resolveFirstDataCell?.().row));
+    }
+    args.dispatch(gridActions.updateColumnSelection(col < span.lo ? col : Math.max(span.hi, col)));
+  };
+
   const updateSelectionFromPointer = (clientX: number, clientY: number) => {
     const current = dragState();
     if (args === null || !current || current.type !== 'selection') {
@@ -255,7 +291,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     if (current.selectionKind === 'col') {
-      args.dispatch(gridActions.updateColumnSelection(cell.col));
+      updateColumnSelectionTo(cell.col);
     }
   };
 
@@ -309,6 +345,9 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     dispatch(gridActions.startColumnSelection(target.colIndex, resolveFirstDataCell?.().row));
+    if (target.lastColIndex !== undefined) {
+      dispatch(gridActions.updateColumnSelection(target.lastColIndex));
+    }
     dispatch(gridActions.endSelection());
   };
 
@@ -317,6 +356,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     rowSelectionDragging = false;
+    columnGroupSpan = null;
     args.dispatch(gridActions.endSelection());
     args.dispatch(gridActions.endColumnResize());
   };
@@ -544,6 +584,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       pendingTouchTap = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target };
       return false;
     }
+    columnGroupSpan = null;
     args.gridRootRef.current?.focus({ preventScroll: true });
     // 追加(1.4.1 / AP-11): フォーカスを移した(エディタの blur の確定は済んだ)後も custom エディタが開いていれば終えます。
     args.endEditLeftOpen?.();
@@ -660,6 +701,50 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     args.dispatch(gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row));
   };
 
+  const handleColumnGroupHeaderPointerDown = (firstCol: number, lastCol: number, event: GridPointerEventLike) => {
+    if (!beginPointerDown(event, { kind: 'col', colIndex: firstCol, lastColIndex: lastCol }) || args === null) {
+      return;
+    }
+    // Shift+クリックは、今の選択の起点からこのグループの遠い方の端まで(選択もアクティブセルも無ければグループだけ)。
+    //   変更(1.6.0 の実アプリの点検 G1-02): 起点がグループの見出しで選んだグループなら、そのグループを丸ごと残します(左へ
+    //   広げると起点のグループの残りの列が抜けていた)。セルの選択・アクティブセルからも、その列を起点に列の選択で広げます
+    //   (これまではグループだけを選び直していた)。
+    const { selection, activeCell } = readLiveUiState(args);
+    const cellAnchor = selection?.type === 'cell' ? selection.range.start.col : (activeCell?.col ?? null);
+    if (event.shiftKey && (selection?.type === 'col' || cellAnchor !== null)) {
+      let anchorLo: number;
+      let anchorHi: number;
+      const block = columnGroupAnchorBlock;
+      if (selection?.type === 'col') {
+        const selectedLo = Math.min(selection.startCol, selection.endCol);
+        const selectedHi = Math.max(selection.startCol, selection.endCol);
+        const keepsBlock =
+          block !== null &&
+          selectedLo <= block.lo &&
+          block.hi <= selectedHi &&
+          selection.startCol >= block.lo &&
+          selection.startCol <= block.hi;
+        anchorLo = keepsBlock ? block.lo : selection.startCol;
+        anchorHi = keepsBlock ? block.hi : selection.startCol;
+      } else {
+        columnGroupAnchorBlock = null;
+        anchorLo = cellAnchor ?? firstCol;
+        anchorHi = anchorLo;
+      }
+      const leftward = firstCol < anchorLo;
+      const start = leftward ? Math.max(anchorHi, lastCol) : Math.min(anchorLo, firstCol);
+      const end = leftward ? firstCol : Math.max(anchorHi, lastCol);
+      columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: start, fixedAnchor: start };
+      args.dispatch(gridActions.startColumnSelection(start, args.resolveFirstDataCell?.().row));
+      args.dispatch(gridActions.updateColumnSelection(end));
+      return;
+    }
+    columnGroupAnchorBlock = { lo: firstCol, hi: lastCol };
+    columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: firstCol, fixedAnchor: null };
+    args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row));
+    args.dispatch(gridActions.updateColumnSelection(lastCol));
+  };
+
   const handleColumnHeaderPointerEnter = (colIndex: number, event: GridPointerEventLike) => {
     if (args === null) {
       return;
@@ -673,7 +758,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
-    args.dispatch(gridActions.updateColumnSelection(colIndex));
+    updateColumnSelectionTo(colIndex);
   };
 
   const handleCellDoubleClick = (cell: CellCoord, event: MouseEvent) => {
@@ -702,6 +787,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     handleRowHeaderPointerEnter,
     handleColumnHeaderPointerDown,
     handleColumnHeaderPointerEnter,
+    handleColumnGroupHeaderPointerDown,
     dispose: () => {
       detachListeners();
       stopSelectionAutoScroll();

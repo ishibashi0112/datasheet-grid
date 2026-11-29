@@ -1,0 +1,12 @@
+{
+  "name": "g6-cmp151",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite", "build": "vite build", "preview": "vite preview" },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "1.5.1",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": { "@solidjs/vite-plugin": "^3.0.0", "typescript": "~6.0.3", "vite": "^8.0.0" }
+}

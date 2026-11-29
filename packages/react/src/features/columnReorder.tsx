@@ -16,6 +16,8 @@ const useColumnReorderFeature = <T,>(args: ColumnReorderFeatureArgs<T>): ColumnR
     rightIndicatorRef,
     // 追加(案A): 並べ替え確定後に呼ぶ settle アニメ発火関数です。
     applyReorderSettle,
+    // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出しの掴み手。
+    onColumnGroupDragHandlePointerDown,
   } = useColumnHeaderDragController<T>(args);
 
   // 追加(案A): 列レイアウト確定(並べ替え commit を含む)後に settle アニメを発火します。
@@ -30,6 +32,7 @@ const useColumnReorderFeature = <T,>(args: ColumnReorderFeatureArgs<T>): ColumnR
 
   return {
     onColumnDragHandlePointerDown,
+    onColumnGroupDragHandlePointerDown,
     // ドロップインジケータ(縦線)。controller が ref 経由で display/left を imperative に制御します
     //   (ドラッグ中の再レンダーなし → GridHeaderRow の memo を維持)。
     renderDropIndicator: (pane, style) => (

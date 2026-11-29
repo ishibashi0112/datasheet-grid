@@ -4,6 +4,7 @@
 //   シェルが使う中身の型として読みます(型の付け替えだけ)。
 import { autoHeightFeature } from './autoHeight';
 import { columnAutosizeFeature } from './columnAutosize';
+import { columnGroupsFeature } from './columnGroups';
 import { columnMenuFeature } from './columnMenu';
 import { columnReorderFeature } from './columnReorder';
 import { conditionalFormatFeature } from './conditionalFormat';
@@ -34,6 +35,7 @@ export const fullGridFeatures = {
   columnAutosize: columnAutosizeFeature,
   totalRow: totalRowFeature,
   pinnedRows: pinnedRowsFeature,
+  columnGroups: columnGroupsFeature,
   imeDirectInput: imeDirectInputFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,

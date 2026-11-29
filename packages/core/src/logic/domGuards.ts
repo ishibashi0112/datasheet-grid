@@ -59,8 +59,13 @@ const RENDER_HEADER_CONTROL_SELECTOR =
   'button, input, select, textarea, a[href], label, [contenteditable]:not([contenteditable="false"]), ' +
   '[role="button"], [role="checkbox"], [role="switch"], [role="link"], [role="textbox"], [role="combobox"], [role="slider"]';
 
-// target = イベントの target、headerCell = 見出しのセル(イベントの currentTarget)。
-export const isFromRenderHeaderControl = (target: EventTarget | null, headerCell: EventTarget | null): boolean => {
+// target = イベントの target、headerCell = 見出しのセル(イベントの currentTarget)。labelSelector = renderHeader の中身を包む
+//   セル直下の要素(列のグループの見出しは '.ssg-col-group-label'。1.6.0)。
+export const isFromRenderHeaderControl = (
+  target: EventTarget | null,
+  headerCell: EventTarget | null,
+  labelSelector = '.ssg-header-label',
+): boolean => {
   if (!(target instanceof Element)) {
     return false;
   }
@@ -70,7 +75,7 @@ export const isFromRenderHeaderControl = (target: EventTarget | null, headerCell
   }
   // renderHeader の中身(= このヘッダーセル直下の .ssg-header-label の内側)にあるものだけを対象にします
   //   (グリッドの外側の祖先や、組み込みのボタンは対象外)。
-  const label = control.closest('.ssg-header-label');
+  const label = control.closest(labelSelector);
   return label !== null && label.parentElement === headerCell;
 };
 

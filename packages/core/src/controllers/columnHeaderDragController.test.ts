@@ -12,7 +12,14 @@ import {
   type ColumnDragHandlePointerEvent,
   type ColumnHeaderDragArgs,
 } from './columnHeaderDragController';
-import type { GridColumn, GridColumnPinned } from '../model/gridTypes.unbound';
+import type { GridColumn, GridColumnGroup, GridColumnPinned } from '../model/gridTypes.unbound';
+import {
+  buildColumnGroupTree,
+  computeColumnBlockReorderedKeys,
+  resolveColumnDragItem,
+  resolveColumnGroupDragItem,
+  resolveColumnGroupDropPlacement,
+} from '../logic/columnGroups';
 import type { GridPaneLayout, PaneGeometry } from '../logic/geometry';
 
 type Row = { a: number; b: number; c: number; d: number };
@@ -887,6 +894,62 @@ describe('columnHeaderDragController', () => {
       controller.dispose();
     });
   }
+});
+
+describe('列のグループがあるときの落とし先(1.6.0)', () => {
+  const supportOf = (definitions: GridColumnGroup[]) => {
+    const tree = buildColumnGroupTree(definitions);
+    if (tree === null) throw new Error('tree');
+    return {
+      tree,
+      resolveColumnDragItem,
+      resolveColumnGroupDragItem,
+      resolveColumnGroupDropPlacement,
+      computeColumnBlockReorderedKeys,
+    };
+  };
+
+  it('画面に出ていない列をはさむ所では、よそのグループの途中へ入れない', () => {
+    // 全列 a b c(非表示) d、グループ Y = [c, d]。a を b と d の間へ運ぶと、d の手前(c と d の間 = Y の途中)ではなく c の手前。
+    const controller = createColumnHeaderDragController<Row>();
+    const args = { ...makeArgs(), columnGroups: supportOf([{ key: 'y', title: 'Y', children: ['c', 'd'] }]) };
+    controller.update(args);
+    controller.onColumnDragHandlePointerDown(columns[0], gripEvent({ clientX: 40 }));
+    dispatchPointer('pointermove', 1, 180, 10);
+    dispatchPointer('pointerup', 1, 180, 10);
+    expect(args.applyColumnOrderAndPin.mock.calls[0]?.[0]).toEqual(['b', 'a', 'c', 'd']);
+    controller.dispose();
+  });
+
+  it('グループの掴み手を押して離すだけでは並べ替えない(隠れた列も動かさない)', () => {
+    const controller = createColumnHeaderDragController<Row>();
+    const args = { ...makeArgs(), columnGroups: supportOf([{ key: 'g', title: 'G', children: ['a', 'b'] }]) };
+    controller.update(args);
+    controller.onColumnGroupDragHandlePointerDown('g', 'center', gripEvent({ clientX: 10 }));
+    dispatchPointer('pointerup', 1, 10, 10);
+    controller.onColumnGroupDragHandlePointerDown('g', 'center', gripEvent({ clientX: 120 }));
+    dispatchPointer('pointerup', 1, 120, 10);
+    expect(args.applyColumnOrderAndPin).not.toHaveBeenCalled();
+    // グループの後ろ(d の後)へ運べば動く。
+    controller.onColumnGroupDragHandlePointerDown('g', 'center', gripEvent({ clientX: 10 }));
+    dispatchPointer('pointermove', 1, 290, 10);
+    dispatchPointer('pointerup', 1, 290, 10);
+    expect(args.applyColumnOrderAndPin.mock.calls[0]?.[0]).toEqual(['c', 'd', 'a', 'b']);
+    controller.dispose();
+  });
+
+  it('ドラッグの途中で木を作り直しても(定義をインラインで渡す)グループの中へ置ける', () => {
+    const definitions: GridColumnGroup[] = [{ key: 'g', title: 'G', children: ['a', 'b'] }];
+    const controller = createColumnHeaderDragController<Row>();
+    const args = { ...makeArgs(), columnGroups: supportOf(definitions) };
+    controller.update(args);
+    controller.onColumnDragHandlePointerDown(columns[1], gripEvent({ clientX: 140 }));
+    controller.update({ ...args, columnGroups: supportOf(structuredClone(definitions)) });
+    dispatchPointer('pointermove', 1, 10, 10);
+    dispatchPointer('pointerup', 1, 10, 10);
+    expect(args.applyColumnOrderAndPin.mock.calls[0]?.[0]).toEqual(['b', 'a', 'c', 'd']);
+    controller.dispose();
+  });
 });
 
 describe('resolveConsumerDropSlot', () => {

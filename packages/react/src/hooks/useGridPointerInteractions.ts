@@ -50,6 +50,8 @@ export const useGridPointerInteractions = <T,>(args: UseGridPointerInteractionsA
     handleRowHeaderPointerDown: controller.handleRowHeaderPointerDown,
     handleRowHeaderPointerEnter: controller.handleRowHeaderPointerEnter,
     handleColumnHeaderPointerDown: controller.handleColumnHeaderPointerDown,
+    // 追加(1.6.0 / 列見出しの多段化): グループの見出しを押したとき(中の列をまとめて選ぶ)。
+    handleColumnGroupHeaderPointerDown: controller.handleColumnGroupHeaderPointerDown,
     handleColumnHeaderPointerEnter: controller.handleColumnHeaderPointerEnter,
   };
 };

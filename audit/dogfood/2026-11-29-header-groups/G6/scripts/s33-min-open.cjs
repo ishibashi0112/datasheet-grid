@@ -1,0 +1,13 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('http://localhost:5606/min.html', { wait: 1200, clipboard: true })
+  await page.evaluate(() => window.min.grid().setColumnGroupOpen('A', false)); await page.waitForTimeout(300)
+  await L.clickCell(page, 1, 'b1'); await page.keyboard.down('Shift'); await L.clickCell(page, 2, 'b2'); await page.keyboard.up('Shift')
+  const t = await L.rectOf(page, L.groupSel('A') + ' .ssg-col-group-toggle'); await page.mouse.click(t.cx, t.cy); await page.waitForTimeout(300)
+  const selKeys = await page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-body-cell[aria-selected="true"]')].map((c) => c.getAttribute('data-ssg-col-key')))])
+  console.log('selected b1..b2 then OPEN A ->', selKeys)
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200)
+  console.log('Ctrl+C copies', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())))
+  console.log('active', JSON.stringify(await page.evaluate(() => window.min.grid().getActiveCell())))
+  await browser.close()
+})()

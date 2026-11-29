@@ -1,0 +1,28 @@
+const L = require('./lib.cjs')
+const target = process.argv[2] || '18(水)'
+;(async () => {
+  const { browser, page, logs, shot } = await L.open(process.argv[3] || 'http://localhost:5606/', { wait: 1500 })
+  await L.scrollTo(page, 518, null)
+  await L.clickCell(page, 2, 'd20')
+  await page.keyboard.down('Shift'); await L.clickCell(page, 3, 'd21'); await page.keyboard.up('Shift')
+  await page.waitForTimeout(200)
+  console.log('before', JSON.stringify((await L.state(page)).sel))
+  await page.evaluate(() => window.__g6.grid().openToolPanel?.('columns'))
+  await page.waitForTimeout(500)
+  if (!(await page.$('.ssg-toolpanel'))) {
+    const h = await L.rectOf(page, L.headSel('d18')); await page.mouse.move(h.cx, h.cy); await page.waitForTimeout(200)
+    const mb = await L.rectOf(page, '.ssg-header-row .ssg-header-cell[data-ssg-col-key="d18"] button[aria-haspopup]'); await page.mouse.click(mb.cx, mb.cy); await page.waitForTimeout(300)
+    const it = await page.evaluateHandle(() => [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.includes('列の表示'))); await it.asElement().click(); await page.waitForTimeout(800)
+  }
+  const btn = await page.evaluateHandle((t) => [...document.querySelectorAll('.ssg-chooser-toggle')].find((b) => b.textContent.trim() === t), target)
+  await btn.asElement().scrollIntoViewIfNeeded()
+  const bb = await btn.asElement().boundingBox()
+  await page.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2)
+  await page.waitForTimeout(500)
+  const st = await L.state(page)
+  const selectedKeys = await page.evaluate(() => [...new Set([...document.querySelectorAll('.ssg-body-cell[aria-selected="true"]')].map((c) => c.getAttribute('data-ssg-col-key')))])
+  console.log('after hiding', target, JSON.stringify({ active: st.active, sel: st.sel?.range, selectedKeys, closed: st.closedColumnGroups }))
+  await shot('10-toolpanel-hide-' + target.replace(/[()]/g, ''))
+  console.log(logs.filter((l) => !l.includes('[debug]')).join('\n'))
+  await browser.close()
+})()

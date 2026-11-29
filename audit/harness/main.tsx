@@ -15,7 +15,7 @@ import {
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
 
 // 追加(1.3.0 / RV5-4): `&hb=<列のキー>` でその列を狭く(46px)し、renderHeader の中にボタンを置く(押すと __events に hdr-btn)。
 const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
@@ -144,6 +144,11 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   }
   if (scenario === 'height') {
     scenarioProps.height = '100%';
+  }
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ。固定の境目をまたぐグループ・入れ子・開閉(keep あり / なし)・中央 / 右寄せ。
+  if (scenario === 'groups') {
+    scenarioProps.columnGroups = HARNESS_COLUMN_GROUPS;
+    scenarioProps.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
   }
 
   const contextItems = useCallback(

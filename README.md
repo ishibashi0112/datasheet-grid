@@ -41,6 +41,7 @@ Tiers reflect each vendor's public documentation as of 2026-10. Please open an i
 
 - Scroll-space virtualization that handles up to ~1,000,000 rows.
 - Three-pane pinned columns (left / center / right) via sticky positioning.
+- Column groups (multi-level column headers, `columnGroups`) — group headers above the column headers, written by column `key` so `columns` stays as it is. Groups split at pinned boundaries, keep their label in view while scrolling sideways, select / resize their columns together, can be collapsed (`collapsible`, with columns to `keep`), move as a block by their grip, and show up in the tool panel and in exports (`includeColumnGroups`).
 - Sorting, per-column filters (`text` / `number` / `date` / `select` / `set`, the combined condition + value-list filters `textSet` / `numberSet` / `dateSet`, `auto` to pick the kind from the values, and `custom`), and a global filter.
 - In-cell editing and clipboard copy / paste, with range selection, keyboard navigation, and Delete / Backspace to clear selected cells. Cell editing is IME-aware (composing Enter never commits the cell).
 - Built-in cell editor types via `column.editor` — `text` (default), `number` (`min` / `max` / `step`), `select` (dropdown with keyboard navigation & type-ahead, including IME input for Japanese option names; static or per-row options), `date` (native date input on `Enter` / `F2` / double-click; typing into a selected cell opens a text input that is read as a date on commit), `checkbox` (direct toggle by click / Space, no edit session, custom checked/unchecked value mapping), and `custom` (render your own editor with `ctx.commit` / `ctx.cancel`; committing a non-string value bypasses parsing). Built-in editors auto-supply a default string→value parser (an explicit `parseClipboardValue` always wins) so paste and clear stay type-consistent.
@@ -305,7 +306,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 155KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 163KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -317,11 +318,11 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~155KB |
-| `/lite`, no features | ~91KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~114KB |
+| `SpreadsheetGrid` (everything) | ~163KB |
+| `/lite`, no features | ~94KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~118KB |
 
-Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 20 features and their sizes.
+Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 22 features and their sizes.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -471,6 +472,7 @@ Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japane
 
 - スクロール空間の仮想化により最大 100 万行規模に対応。
 - `position: sticky` による 3 ペイン固定列（左 / 中央 / 右）。
+- 列のグループ（多段の列見出し。`columnGroups`）。列見出しの上にまとめの見出しの段を足します。グループは列の `key` で書くので `columns` はそのまま。固定列の境目では分けて名前を両方に出し、横にスクロールしても名前は見えている所に留まります。見出しを押すと中の列をまとめて選び、右端で幅を比のまま変え、開閉（`collapsible`。閉じても残す列は `keep`）・掴み手でグループごとの移動・ツールパネル・エクスポート（`includeColumnGroups`）にも対応。
 - ソート、列ごとのフィルター（`text` / `number` / `date` / `select` / `set`、条件と値の一覧を組み合わせる `textSet` / `numberSet` / `dateSet`、値から種別を決める `auto`、`custom`）、グローバルフィルター。
 - セル内編集とクリップボードのコピー／貼り付け、範囲選択、キーボード操作、Delete / Backspace による選択セルのクリア。セル編集は IME 対応（変換確定の Enter でセルが確定されない）。
 - `column.editor` による組み込みエディタ種別 — `text`（既定）/ `number`（`min` / `max` / `step`）/ `select`（キーボード操作・タイプアヘッド付きドロップダウン。日本語の名前は IME でも引ける。候補は静的配列 or 行依存関数）/ `date`（`Enter` / `F2` / ダブルクリックはブラウザの日付の入力欄。セルを選んで打ち始めると文字の入力欄で開き、確定で日付として読む）/ `checkbox`（クリック / Space の直接トグル。編集セッションなし、checked/unchecked の値マッピング可）/ `custom`（`ctx.commit` / `ctx.cancel` で自作エディタを差し込み。非 string の commit はパースをバイパス）。組み込みエディタは「文字列 → 値」の既定パーサを自動供給し（明示の `parseClipboardValue` が常に優先）、貼り付け・クリアでも型が揃います。
@@ -735,7 +737,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 155KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 163KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -747,11 +749,11 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 155KB |
-| `/lite` 機能なし | 約 91KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 114KB |
+| `SpreadsheetGrid`(全部入り) | 約 163KB |
+| `/lite` 機能なし | 約 94KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 118KB |
 
-props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。20 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
+props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。22 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

@@ -1,0 +1,38 @@
+const { open, gstate, visPart } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const order = () => page.evaluate(() => window.__grid.getState().columns.map(c => c.key).join(','))
+  const drag = async (from, to, steps = 10, mid) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); for (let i = 1; i <= steps; i++) { await page.mouse.move(from.x + (to.x - from.x) * i / steps, from.y + (to.y - from.y) * i / steps); await page.waitForTimeout(16) } if (mid) await mid(); await page.mouse.up(); await page.waitForTimeout(500) }
+  const o0 = await order()
+  // leaf grip: hover tokyo_m05 header first
+  let h = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m05"]')
+  await page.mouse.move(h.cx, h.cy); await page.waitForTimeout(200)
+  let grip = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m05"] .ssg-header-grip')
+  let tgt = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m06"]')
+  await drag({ x: grip.cx, y: grip.cy }, { x: tgt.x1 - 5, y: tgt.cy })
+  const o1 = await order(); console.log('leaf m05 -> after m06:', o1.split(',').slice(4, 8).join(','))
+  // leaf drag out of group: tokyo_m07 (q2) to into q1 region
+  h = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m08"]')
+  await page.mouse.move(h.cx, h.cy); await page.waitForTimeout(200)
+  grip = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m08"] .ssg-header-grip')
+  tgt = await visPart(page, '.ssg-header-cell[data-ssg-col-key="tokyo_m05"]')
+  await drag({ x: grip.cx, y: grip.cy }, { x: tgt.cx, y: tgt.cy }, 10, async () => { await shot('25-leaf-out-of-group-dragging') })
+  const o2 = await order(); console.log('leaf m08 -> into q1 (should clamp within q2):', o2.split(',').slice(4, 11).join(','))
+  // group grip: osaka_q2 to before osaka_q1
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 950 })); await page.waitForTimeout(300)
+  h = await visPart(page, '[data-ssg-col-group="osaka_q2"]')
+  await page.mouse.move(h.cx, h.cy); await page.waitForTimeout(200)
+  grip = await visPart(page, '[data-ssg-col-group="osaka_q2"] .ssg-col-group-grip')
+  tgt = await visPart(page, '[data-ssg-col-group="osaka_q1"]')
+  console.log('grip', grip, 'tgt', tgt)
+  await drag({ x: grip.cx, y: grip.cy }, { x: tgt.x0 + 10, y: tgt.cy }, 12, async () => { await shot('25-group-dragging') })
+  const o3 = await order(); const arr = o3.split(','); const i = arr.indexOf('osaka_m04'); console.log('group osaka_q2 -> before q1:', arr.slice(i - 3, i + 10).join(','))
+  // Esc cancel group drag
+  h = await visPart(page, '[data-ssg-col-group="osaka_q3"]')
+  await page.mouse.move(h.cx, h.cy); await page.waitForTimeout(200)
+  grip = await visPart(page, '[data-ssg-col-group="osaka_q3"] .ssg-col-group-grip')
+  await drag({ x: grip.cx, y: grip.cy }, { x: grip.cx - 300, y: grip.cy }, 10, async () => { await page.keyboard.press('Escape'); await page.waitForTimeout(100) })
+  console.log('esc cancel unchanged:', (await order()) === o3)
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

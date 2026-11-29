@@ -131,6 +131,10 @@ type ColumnMenuPopoverProps = {
   // 追加(段階 2 DU-24): 「この列でグループ化」/「グループ化を外す」(グループ化の入口を出す条件はシェルが決め、出さないときは渡さない)。
   onGroupByColumn?: () => void;
   onUngroup?: () => void;
+  // 追加(1.6.0 の実アプリの点検 G5-02): この列が入っている列のグループの開閉(列のグループの機能があるときだけ。label はシェルが
+  //   文言から作る)。キーボードだけでも開閉できるように、メニューの一番上に出します。
+  columnGroupToggles?: readonly { key: string; label: string; open: boolean }[] | undefined;
+  onToggleColumnGroup?: ((groupKey: string, open: boolean) => void) | undefined;
   onRequestClose: () => void;
 };
 
@@ -160,6 +164,8 @@ export function ColumnMenuPopover({
   onResetColumns,
   onGroupByColumn,
   onUngroup,
+  columnGroupToggles,
+  onToggleColumnGroup,
   onRequestClose,
 }: ColumnMenuPopoverProps) {
   // 追加(英語対応): 文言(localeText)。
@@ -327,6 +333,29 @@ export function ColumnMenuPopover({
       <div className="ssg-menu-title" aria-hidden="true">
         {title}
       </div>
+
+      {/* ── ルート項目: 列のグループの開閉(1.6.0 の実アプリの点検 G5-02) ── */}
+      {onToggleColumnGroup && columnGroupToggles && columnGroupToggles.length > 0 && (
+        <>
+          {columnGroupToggles.map((toggle) => (
+            <button
+              key={toggle.key}
+              type="button"
+              role="menuitem"
+              onPointerEnter={closeSubmenuOnHover}
+              onClick={() => {
+                onToggleColumnGroup(toggle.key, !toggle.open);
+              }}
+              className={cx('ssg-menu-item', slots?.menuItem?.className)}
+              style={slots?.menuItem?.style}
+            >
+              <span className="ssg-menu-icon" />
+              <span className="ssg-menu-label">{toggle.label}</span>
+            </button>
+          ))}
+          <div role="separator" className="ssg-menu-separator" />
+        </>
+      )}
 
       {/* ── ルート項目: フィルター…(③) ── */}
       {/* 追加(③): ヘッダーの常時フィルターボタンを廃止し、フィルター操作をここへ集約します。

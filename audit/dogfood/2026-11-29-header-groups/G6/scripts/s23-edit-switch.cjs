@@ -1,0 +1,21 @@
+const L = require('./lib.cjs')
+const url = process.argv[2] || 'http://localhost:5606/'
+;(async () => {
+  const { browser, page, logs, shot } = await L.open(url, { wait: 1500 })
+  const cell = (ym, i, k) => page.evaluate(([ym, i, k]) => window.__g6.rowsByMonth?.(ym)?.[i]?.[k], [ym, i, k])
+  const get = (ym, i, k) => page.evaluate(([ym, i, k]) => { const s = window.__g6; return null }, [ym, i, k])
+  await page.evaluate(() => { window.__g6.rowsByMonth = (ym) => { let out; window.__g6.setState((s) => { out = JSON.parse(JSON.stringify(s.byMonth[ym].slice(0, 3))) }); return out } })
+  console.log('Nov r1 d1', JSON.stringify(await cell('2026-11', 1, 'd1')), 'Oct r1 d1', JSON.stringify(await cell('2026-10', 1, 'd1')))
+  const r = await L.rectOf(page, L.cellSel(1, 'd1')); await page.mouse.dblclick(r.cx, r.cy); await page.waitForTimeout(300)
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(150)
+  console.log('editor highlighted', await page.evaluate(() => document.querySelector('[role=option][aria-selected=true]')?.textContent))
+  // 月の選択(ページの select)をクリックしてキーボードで変える
+  await page.click('[data-testid=month]'); await page.waitForTimeout(200)
+  await page.selectOption('[data-testid=month]', '2026-10'); await page.waitForTimeout(800)
+  console.log('rowsChangeLog', JSON.stringify(await page.evaluate(() => window.__g6.rowsChangeLog)))
+  console.log('after switch: Nov r1 d1', JSON.stringify(await cell('2026-11', 1, 'd1')), 'Oct r1 d1', JSON.stringify(await cell('2026-10', 1, 'd1')))
+  console.log('editor still open?', await page.evaluate(() => !!document.querySelector('.ssg-cell-editor-input')))
+  console.log('undo state', JSON.stringify(await page.evaluate(() => window.__g6.grid().getUndoRedoState?.())))
+  console.log(logs.filter((l) => !l.includes('[debug]') && !/what it means|agent repair|deeper evidence/.test(l)).join('\n'))
+  await browser.close()
+})()

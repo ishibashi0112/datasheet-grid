@@ -4,6 +4,7 @@
 //   型は React 版の入口から取る(import type はどちらの dev サーバーでも消える。ハーネスは型検査の対象外)。
 import type {
   GridColumn,
+  GridColumnGroup,
   ServerSideDataSource,
   ServerSideQuery,
   SpreadsheetGridHandle,
@@ -265,6 +266,20 @@ export function withWideColumns(columns: GridColumn<Row>[], count: number): Grid
   const at = columns.findIndex((column) => column.pinned === 'right');
   return at < 0 ? [...columns, ...extra] : [...columns.slice(0, at), ...extra, ...columns.slice(at)];
 }
+
+// 追加(1.6.0 / 列見出しの多段化): ?s=groups の列のグループ(React 版と Solid 版で同じ定義)。固定の境目をまたぐグループ・入れ子・
+//   開閉(keep あり / なし)・中央 / 右寄せ。
+export const HARNESS_COLUMN_GROUPS: GridColumnGroup[] = [
+  { key: 'item', title: '商品', children: ['id', 'name'] },
+  {
+    key: 'sales',
+    title: '売上',
+    collapsible: { keep: ['price'] },
+    children: [{ key: 'amount', title: '金額', children: ['qty', 'price'] }, 'category'],
+  },
+  { key: 'info', title: '情報', collapsible: true, headerAlign: 'center', children: ['date', 'active', 'note'] },
+  { key: 'st', title: '状態の列', headerAlign: 'right', children: ['status'] },
+];
 
 // ---------- SSRM モック ----------
 export type SsrmControl = {

@@ -1,0 +1,17 @@
+const { open, gstate, groupBox } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const brief = async (label) => { const s = await gstate(page); console.log(label, JSON.stringify({ active: s.active, sel: s.sel, scroll: s.scroll })) }
+  await page.evaluate(() => window.__grid.setScrollPosition({ left: 1300, top: 36 * 1500 }))
+  await page.waitForTimeout(400)
+  const h = await page.evaluate(() => { const es = [...document.querySelectorAll('.ssg-header-cell[data-ssg-col-key="osaka_m10"]')]; return es.map(e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width/2, y: r.y + r.height/2, w: r.width, h: r.height } }) })
+  console.log(h)
+  const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e.outerHTML.slice(0, 200) }, [h[0].x, h[0].y])
+  console.log('at', at)
+  await page.mouse.click(h[0].x, h[0].y)
+  await page.waitForTimeout(400)
+  await brief('after click leaf header osaka_m10')
+  await shot('12c')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

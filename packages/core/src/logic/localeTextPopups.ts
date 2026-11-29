@@ -18,6 +18,9 @@ export const DEFAULT_POPUP_LOCALE_TEXT = {
   columnsReorderUnavailable: 'この表では列を並べ替えられません',
   columnsReorderWhileSearching: '検索中は並べ替えできません',
   columnsGroupedHint: 'グループ化している列です(値は自動グループ列に出ます)',
+  // 追加(1.6.0 / 列見出しの多段化): 列のタブのグループの見出し(列をまとめて表示 / 非表示)と、グループの中の列のつまみ。
+  columnsToggleGroup: '{group} の列をまとめて表示 / 非表示',
+  columnsDragWithinGroup: 'ドラッグして並べ替え(同じグループ内のみ)',
   columnsSearchPlaceholder: '検索...',
   columnsNoMatches: '該当する列がありません',
   columnsReset: 'すべての列を初期状態に戻す',

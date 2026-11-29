@@ -51,6 +51,7 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },
     { prop: 'pinnedBottomRows', isUsed: (props) => (props.pinnedBottomRows?.length ?? 0) > 0 },
   ],
+  columnGroups: [{ prop: 'columnGroups', isUsed: (props) => (props.columnGroups?.length ?? 0) > 0 }],
   columnAutosize: [
     {
       prop: 'autoSizeColumns',

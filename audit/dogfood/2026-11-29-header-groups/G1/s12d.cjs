@@ -1,0 +1,15 @@
+const { open, gstate, groupBox } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, shot } = await open()
+  const brief = async (label) => { const s = await gstate(page); console.log(label, JSON.stringify({ active: s.active, sel: s.sel, scroll: s.scroll })) }
+  const hdr = (key) => page.evaluate((key) => { const es = [...document.querySelectorAll(`.ssg-header-cell[data-ssg-col-key="${key}"]`)]; const e = es.find(x => x.getBoundingClientRect().width > 0); const r = e.getBoundingClientRect(); return { x: r.x + r.width/2, y: r.y + r.height/2 } }, key)
+  let h = await hdr('tokyo_m05')
+  await page.mouse.click(h.x, h.y); await page.waitForTimeout(300); await brief('click tokyo_m05 header at top-left scroll')
+  await page.mouse.click(h.x, h.y); await page.waitForTimeout(300); await brief('click again')
+  h = await hdr('safety')
+  await page.mouse.click(h.x, h.y); await page.waitForTimeout(300); await brief('click safety header (stretched)')
+  h = await hdr('tokyo_m07')
+  await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.waitForTimeout(100); await page.mouse.up(); await page.waitForTimeout(300); await brief('down/up tokyo_m07')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

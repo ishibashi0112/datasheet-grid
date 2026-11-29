@@ -35,6 +35,9 @@ export type CellStyleContext<T> = Core.CellStyleContext<T, UnboundGridTypes>;
 // 追加(F-3): 条件付き書式(chips の関数版が ctx 引数に F を持つ)。
 export type GridConditionalFormat<T> = Core.GridConditionalFormat<T, UnboundGridTypes>;
 export type HeaderRenderContext<T> = Core.HeaderRenderContext<T, UnboundGridTypes>;
+// 追加(1.6.0 / 列見出しの多段化): renderHeader の戻り値が F を持つ。
+export type GridColumnGroup = Core.GridColumnGroup<UnboundGridTypes>;
+export type ColumnGroupHeaderRenderContext = Core.ColumnGroupHeaderRenderContext<UnboundGridTypes>;
 export type CellValueFormatterParams<T> = Core.CellValueFormatterParams<T, UnboundGridTypes>;
 export type CellValueFormatter<T> = Core.CellValueFormatter<T, UnboundGridTypes>;
 export type GridColumnEditor<T> = Core.GridColumnEditor<T, UnboundGridTypes>;
