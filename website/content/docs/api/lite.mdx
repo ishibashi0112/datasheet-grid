@@ -43,7 +43,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `rowDrag` | `rowDragFeature` | 行のドラッグ並べ替え(`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`。ハンドルの `moveRow()` は本体にあるので無くても使える) | +5.3KB |
 | `serverSide` | `serverSideFeature` | サーバーサイド行モデル(SSRM)の読み取りと書き戻し、保存状態の表示(`dataSource` / `serverSideRefreshToken` / `showSaveStatus` ほか) | +5.2KB |
 | `columnMenu` | `columnMenuFeature` | 列メニュー(ソート・固定。幅の自動調整は `columnAutosize`、フィルターの入口は `filtering`、パネルの入口は `toolPanel` があるとき。`enableColumnMenu`) | +4.2KB |
-| `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある) | +3.2KB |
+| `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある) | +3.4KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +3.1KB |
 | `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
 | `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +3.0KB |
@@ -64,7 +64,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 160KB |
+| 全部入り(`SpreadsheetGrid`) | 約 161KB |
 | `/lite` 機能なし | 約 93KB |
 | `/lite` + `standardFeatures` | 約 117KB |
 | `/lite` + `standardFeatures` + `serverSideFeature` | 約 122KB |

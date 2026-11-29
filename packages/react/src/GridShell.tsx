@@ -654,20 +654,27 @@ export function useGridShell<T extends object>({
   // 定義の木(機能セットに columnGroups が無ければ無効。開発時に警告)、閉じたグループで隠す列、段の数と高さ。段の数は定義の
   //   深さで決まり、開閉・列の表示で変わりません。本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行。
   const columnGroupsFeature = features.columnGroups;
+  // 木に入れるのは列定義にある列だけ(列の key の並びが同じなら、幅や表示を変えても木を作り直さない)。
+  const columnKeySignature = useMemo(() => columns.map((column) => column.key).join('\u0000'), [columns]);
   const columnGroupTree = useMemo(
-    () => (columnGroupsFeature && columnGroupsProp ? columnGroupsFeature.buildColumnGroupTree(columnGroupsProp) : null),
-    [columnGroupsFeature, columnGroupsProp],
-  );
-  const collapsedColumnKeys = useMemo(
     () =>
-      columnGroupsFeature && columnGroupTree
-        ? columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, uiState.closedColumnGroupKeys, columns)
+      columnGroupsFeature && columnGroupsProp
+        ? columnGroupsFeature.buildColumnGroupTree(columnGroupsProp, new Set(columnKeySignature.split('\u0000')))
         : null,
-    [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys, columns],
+    [columnGroupsFeature, columnGroupsProp, columnKeySignature],
+  );
+  // 閉じたグループで隠す列を決める関数(列の解決が、表示しうる列 = 行のグループ化の間はグループ元の列を除いた列で呼ぶ)。
+  const collapseColumns = useMemo(
+    () =>
+      columnGroupsFeature && columnGroupTree && columnGroupTree.hasCollapsible
+        ? (displayColumns: GridColumn<T>[]) =>
+            columnGroupsFeature.resolveCollapsedColumnKeys(columnGroupTree, uiState.closedColumnGroupKeys, displayColumns)
+        : null,
+    [columnGroupsFeature, columnGroupTree, uiState.closedColumnGroupKeys],
   );
   useEffect(() => {
-    columnGroupsFeature?.warnUnknownColumnGroupKeys(columnGroupTree, columns);
-  }, [columnGroupsFeature, columnGroupTree, columns]);
+    columnGroupsFeature?.warnUnknownColumnGroupKeys(columnGroupsProp, columns);
+  }, [columnGroupsFeature, columnGroupsProp, columns]);
   const columnGroupDepth = columnGroupTree?.depth ?? 0;
   const columnGroupRowHeight = Math.max(0, columnGroupHeaderHeightProp ?? columnHeaderHeight);
   const columnGroupHeight = columnGroupDepth * columnGroupRowHeight;
@@ -684,8 +691,8 @@ export function useGridShell<T extends object>({
     () =>
       resolveColumns({
         columns,
-        // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列。
-        collapsedColumnKeys,
+        // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列を決める関数。
+        collapseColumns,
         isServerSide: dataSource != null,
         enableRowDrag,
         hasRowsChange: onRowsChange != null,
@@ -699,7 +706,7 @@ export function useGridShell<T extends object>({
     [
       resolveColumns,
       columns,
-      collapsedColumnKeys,
+      collapseColumns,
       dataSource,
       enableRowDrag,
       onRowsChange,

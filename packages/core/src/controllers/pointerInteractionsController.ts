@@ -240,6 +240,36 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     return { row, col: clamp(col, 0, visibleColumnsLength - 1) };
   };
 
+  // 追加(1.6.0 のレビュー): 列のグループの見出しを押して始めた列の選択(押したまま動かしても、グループの列は選んだままにする。
+  //   これまでは動かすとポインタの下の 1 列まで縮んでいた)。lo..hi = グループの列、fixedAnchor = Shift で広げたときの起点
+  //   (null = グループだけを選んだ = 起点はグループの外へ出た側と反対の端)。マウスで押したときだけ。
+  let columnGroupSpan: { lo: number; hi: number; anchor: number; fixedAnchor: number | null } | null = null;
+
+  const updateColumnSelectionTo = (col: number) => {
+    if (args === null) {
+      return;
+    }
+    const span = columnGroupSpan;
+    if (span === null) {
+      args.dispatch(gridActions.updateColumnSelection(col));
+      return;
+    }
+    const inGroup = col >= span.lo && col <= span.hi;
+    if (span.fixedAnchor !== null) {
+      const anchor = span.fixedAnchor;
+      const farEnd = Math.abs(span.hi - anchor) >= Math.abs(span.lo - anchor) ? span.hi : span.lo;
+      args.dispatch(gridActions.updateColumnSelection(inGroup ? farEnd : col));
+      return;
+    }
+    // グループの外へ出たら、出た側と反対の端を起点にしてグループを含めたまま広げます(中へ戻ればグループだけ)。
+    const anchor = col < span.lo ? span.hi : span.lo;
+    if (anchor !== span.anchor) {
+      span.anchor = anchor;
+      args.dispatch(gridActions.startColumnSelection(anchor, args.resolveFirstDataCell?.().row));
+    }
+    args.dispatch(gridActions.updateColumnSelection(col < span.lo ? col : Math.max(span.hi, col)));
+  };
+
   const updateSelectionFromPointer = (clientX: number, clientY: number) => {
     const current = dragState();
     if (args === null || !current || current.type !== 'selection') {
@@ -258,7 +288,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     if (current.selectionKind === 'col') {
-      args.dispatch(gridActions.updateColumnSelection(cell.col));
+      updateColumnSelectionTo(cell.col);
     }
   };
 
@@ -323,6 +353,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     rowSelectionDragging = false;
+    columnGroupSpan = null;
     args.dispatch(gridActions.endSelection());
     args.dispatch(gridActions.endColumnResize());
   };
@@ -550,6 +581,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       pendingTouchTap = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, target };
       return false;
     }
+    columnGroupSpan = null;
     args.gridRootRef.current?.focus({ preventScroll: true });
     // 追加(1.4.1 / AP-11): フォーカスを移した(エディタの blur の確定は済んだ)後も custom エディタが開いていれば終えます。
     args.endEditLeftOpen?.();
@@ -674,10 +706,12 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     const { selection } = readLiveUiState(args);
     if (event.shiftKey && selection?.type === 'col') {
       const anchor = selection.startCol;
+      columnGroupSpan = { lo: firstCol, hi: lastCol, anchor, fixedAnchor: anchor };
       args.dispatch(gridActions.startColumnSelection(anchor, args.resolveFirstDataCell?.().row));
       args.dispatch(gridActions.updateColumnSelection(Math.abs(lastCol - anchor) >= Math.abs(firstCol - anchor) ? lastCol : firstCol));
       return;
     }
+    columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: firstCol, fixedAnchor: null };
     args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row));
     args.dispatch(gridActions.updateColumnSelection(lastCol));
   };
@@ -695,7 +729,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     args.pointerClientRef.current = { x: event.clientX, y: event.clientY };
-    args.dispatch(gridActions.updateColumnSelection(colIndex));
+    updateColumnSelectionTo(colIndex);
   };
 
   const handleCellDoubleClick = (cell: CellCoord, event: MouseEvent) => {

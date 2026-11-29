@@ -3,13 +3,13 @@
 //   機能セットに無い構成では columnGroups を渡しても段は出ません(開発時に警告)。
 import {
   buildColumnGroupTree,
-  clampColumnGroupDropSlot,
   columnHeaderSpanRows,
   computeColumnBlockReorderedKeys,
   createColumnChooserDropClamp,
   resolveCollapsedColumnKeys,
   resolveColumnDragItem,
   resolveColumnGroupDragItem,
+  resolveColumnGroupDropPlacement,
   warnUnknownColumnGroupKeys,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnGroups';
 import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
@@ -24,7 +24,7 @@ export const columnGroupsFeature = {
   createColumnChooserDropClamp,
   resolveColumnDragItem,
   resolveColumnGroupDragItem,
-  clampColumnGroupDropSlot,
+  resolveColumnGroupDropPlacement,
   computeColumnBlockReorderedKeys,
   ColumnGroupHeader: GridColumnGroupHeader,
   localeText: DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,

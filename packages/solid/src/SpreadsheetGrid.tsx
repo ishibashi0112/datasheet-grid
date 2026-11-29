@@ -410,8 +410,14 @@ function GridShellBody<T extends object>(
   //   定義の木、閉じたグループで隠す列(下の「列」)、段の数と高さ。段の数は定義の深さで決まり、開閉・列の表示で変わりません。
   //   本体の上端(headerHeight)はグループの段 + 列見出し + 上の固定行(React 版と同じ)。
   const columnGroupsFeature = features.columnGroups;
+  // 木に入れるのは列定義にある列だけ(列の key の並びが同じなら、幅や表示を変えても木を作り直さない。React 版と同じ)。
+  const columnKeys = createMemo(() => props.columns.map((column) => column.key), {
+    equals: (a: string[], b: string[]) => a.length === b.length && a.every((key, index) => key === b[index]),
+  });
   const columnGroupTree = createMemo(() =>
-    columnGroupsFeature && props.columnGroups ? columnGroupsFeature.buildColumnGroupTree(props.columnGroups) : null,
+    columnGroupsFeature && props.columnGroups
+      ? columnGroupsFeature.buildColumnGroupTree(props.columnGroups, new Set(columnKeys()))
+      : null,
   );
   const columnGroupDepth = () => columnGroupTree()?.depth ?? 0;
   const columnGroupRowHeight = () => Math.max(0, props.columnGroupHeaderHeight ?? columnHeaderHeight());
@@ -482,14 +488,17 @@ function GridShellBody<T extends object>(
 
   // ── 列 ──
   // 列のグループの閉じたグループで隠す列(表示から外す。フィルター / ソートの評価には残す)。
-  const collapsedColumnKeys = createMemo(() => {
+  //   開閉の状態は値の memo で読む(ui() をそのまま読むと、閉じたグループがある間は選択などのたびに列の解決が走り直していた)。
+  const closedColumnGroupKeys = createMemo(() => ui().closedColumnGroupKeys);
+  const collapseColumns = createMemo(() => {
     const tree = columnGroupTree();
-    return columnGroupsFeature && tree
-      ? columnGroupsFeature.resolveCollapsedColumnKeys(tree, ui().closedColumnGroupKeys, columns())
+    const closed = closedColumnGroupKeys();
+    return columnGroupsFeature && tree && tree.hasCollapsible
+      ? { resolve: (displayColumns: UnboundGridColumn<T>[]) => columnGroupsFeature.resolveCollapsedColumnKeys(tree, closed, displayColumns) }
       : null;
   });
   const columnResolution = createMemo(() =>
-    engine.resolveColumns({ ...columnInputs(), collapsedColumnKeys: collapsedColumnKeys() }),
+    engine.resolveColumns({ ...columnInputs(), collapseColumns: collapseColumns()?.resolve ?? null }),
   );
   const visibleColumns = () => columnResolution().visibleColumns;
   const orderedColumns = () => columnResolution().orderedColumns;
@@ -527,9 +536,9 @@ function GridShellBody<T extends object>(
   // 列のグループに列定義に無い列があれば開発時に知らせる(React 版の useEffect と同じ。本番では core の関数が何もしない)。
   if (columnGroupsFeature) {
     createEffect(
-      () => [columnGroupTree(), columns()] as const,
-      ([tree, next]: readonly [ReturnType<typeof columnGroupTree>, UnboundGridColumn<T>[]]) => {
-        columnGroupsFeature.warnUnknownColumnGroupKeys(tree, next);
+      () => [props.columnGroups, columns()] as const,
+      ([definitions, next]: readonly [typeof props.columnGroups, UnboundGridColumn<T>[]]) => {
+        columnGroupsFeature.warnUnknownColumnGroupKeys(definitions, next);
       },
       { name: 'warnUnknownColumnGroupKeys' },
     );

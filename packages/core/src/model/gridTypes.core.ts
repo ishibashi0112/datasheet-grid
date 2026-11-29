@@ -975,7 +975,8 @@ export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> =
   children: readonly (string | GridColumnGroup<F>)[];
   /**
    * 開閉できるグループにする。見出しに開閉のボタンを出し、閉じると `keep` に書いた列(書かない /
-   * どれも表示していないときは、表示している列の先頭)だけを見せる。外のグループを閉じたときは、
+   * どれも表示していないときは、画面の並びで表示している列の先頭。
+   * 行のグループ化の間はグループ元の列を除く)だけを見せる。外のグループを閉じたときは、
    * 外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。
    *
    * @defaultValue `false`
@@ -993,6 +994,7 @@ export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> =
   /**
    * 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width`
    * はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。
+   * 中のボタンや入力欄を押しても列は選ばない(列の `renderHeader` と同じ)。
    */
   renderHeader?: ((ctx: ColumnGroupHeaderRenderContext<F>) => F['node']) | undefined;
 };

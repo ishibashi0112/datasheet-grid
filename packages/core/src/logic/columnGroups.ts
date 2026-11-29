@@ -3,7 +3,7 @@
 //   - resolveCollapsedColumnKeys: 閉じたグループで隠す列(閉じたグループのうち一番外側のものが残す列だけを出す)。
 //   - resolveColumnGroupCells: ペインの列の並びから、段ごとの見出しのセル(続いている同じグループを 1 つ)。
 //   - columnHeaderSpanRows: 列見出しを上へ何段ぶん伸ばすか(グループに入らない列・浅いグループの列)。
-//   - clampColumnGroupDropSlot / computeColumnBlockReorderedKeys: 列とグループを引いて動かすときの、置ける所と並び。
+//   - resolveColumnGroupDropPlacement / computeColumnBlockReorderedKeys: 列とグループを引いて動かすときの、置ける所と並び。
 //   段の数は定義の深さで決まり、開閉・列の表示・固定で変わりません。
 import type { GridColumn, GridColumnGroup } from '../model/gridTypes.unbound';
 import { getColumnPane, type ColumnPane } from './geometry';
@@ -26,14 +26,22 @@ export {
 declare const process: { env: { NODE_ENV?: string } };
 
 // 呼び出す側も process.env.NODE_ENV で囲みます(文を本番のビルドに残さないため)。
+//   修正(1.6.0 のレビュー): 同じ文の警告は 1 回だけにします(定義をインラインで渡すと描くたびに木を作り直し、同じ警告が並んでいた)。
+let warned: Set<string> | null = null;
 const warn = (ja: string, en: string): void => {
+  warned ??= new Set();
+  if (warned.has(ja)) return;
+  warned.add(ja);
   console.warn(`[spreadsheet-grid] ${ja}\n[spreadsheet-grid] ${en}`);
 };
 
 // 定義から木を作ります。列が 1 つも無いグループは段に数えません(定義が空・列が無ければ null)。
 //   同じグループの key・同じ列を 2 度書いたときは先に書いた方だけ使います(開発時に警告)。
+//   修正(1.6.0 のレビュー): knownColumnKeys(列定義 columns の key)を渡すと、そこに無い列は木に入れません(書き間違いの列だけの
+//   グループで段が 1 つ増えて空の帯が出ていた。知らせるのは warnUnknownColumnGroupKeys)。
 export const buildColumnGroupTree = (
   definitions: readonly GridColumnGroup[] | null | undefined,
+  knownColumnKeys?: ReadonlySet<string> | null | undefined,
 ): ColumnGroupTree | null => {
   if (!definitions || definitions.length === 0) {
     return null;
@@ -74,6 +82,9 @@ export const buildColumnGroupTree = (
     const childPath = [...path, node];
     for (const child of definition.children) {
       if (typeof child === 'string') {
+        if (knownColumnKeys && !knownColumnKeys.has(child)) {
+          continue;
+        }
         if (pathByColumn.has(child)) {
           if (process.env.NODE_ENV !== 'production') {
             warn(
@@ -111,25 +122,37 @@ export const buildColumnGroupTree = (
 };
 
 // 開発時だけ: 列定義に無い列の key を書いたグループを知らせます(打ち間違いに気づけるように)。
+//   変更(1.6.0 のレビュー): 木には列定義にある列だけが入るので、定義をたどって探します。
 export const warnUnknownColumnGroupKeys = (
-  tree: ColumnGroupTree | null,
+  definitions: readonly GridColumnGroup[] | null | undefined,
   columns: readonly { key: string }[],
 ): void => {
-  if (process.env.NODE_ENV === 'production' || tree === null) {
+  if (process.env.NODE_ENV === 'production' || !definitions || definitions.length === 0) {
     return;
   }
   const known = new Set(columns.map((column) => column.key));
-  const unknown = [...tree.pathByColumn.keys()].filter((key) => !known.has(key));
-  if (unknown.length > 0) {
-    const list = unknown.map((key) => `\`${key}\``).join(', ');
-    warn(
-      `columnGroups: 列定義(columns)に無い列 ${list} があります(書き間違いでなければ無視されます)。`,
-      `columnGroups: ${list} are not in the columns (they are ignored).`,
-    );
+  const unknown: string[] = [];
+  const visit = (definition: GridColumnGroup) => {
+    for (const child of definition.children) {
+      if (typeof child === 'string') {
+        if (!known.has(child) && !unknown.includes(child)) unknown.push(child);
+      } else {
+        visit(child);
+      }
+    }
+  };
+  definitions.forEach(visit);
+  if (unknown.length === 0) {
+    return;
   }
+  const list = unknown.map((key) => `\`${key}\``).join(', ');
+  warn(
+    `columnGroups: 列定義(columns)に無い列 ${list} があります(書き間違いでなければ無視されます)。`,
+    `columnGroups: ${list} are not in the columns (they are ignored).`,
+  );
 };
 
-// 閉じたグループで残す列(このグループの列のうち、今表示している列。keep が無い / どれも表示していなければ今の並びで先頭の 1 列)。
+// 閉じたグループで残す列(このグループの列のうち、今表示している列。keep が無い / どれも表示していなければ画面の並びで先頭の 1 列)。
 const resolveKeptKeys = (
   group: ColumnGroupNode,
   isShown: (key: string) => boolean,
@@ -154,19 +177,22 @@ const resolveKeptKeys = (
 
 // 閉じたグループで隠す列の key。列の祖先のうち一番外側の閉じたグループが残す列だけを出します(内側の開閉は外側が閉じている
 //   間は効かない)。閉じたグループはいつも 1 列以上を残します(見出しが消えて開き直せなくならないように)。
-//   何も隠さないときは null(同じ入力なら呼び出し側の memo で同じ参照)。
+//   columns は表示しうる列(行のグループ化の間はグループ元の列 rowGroup を除く。除かないと、表示から外れたグループ元の列を
+//   残す列に選んでグループの見出しごと消えていた = 1.6.0 のレビュー)。何も隠さないときは null。
 export const resolveCollapsedColumnKeys = (
   tree: ColumnGroupTree | null,
   closedKeys: ReadonlySet<string> | null | undefined,
-  columns: readonly Pick<GridColumn<unknown>, 'key' | 'visible'>[],
+  columns: readonly Pick<GridColumn<unknown>, 'key' | 'visible' | 'pinned'>[],
 ): ReadonlySet<string> | null => {
   if (tree === null || !tree.hasCollapsible || !closedKeys || closedKeys.size === 0) {
     return null;
   }
+  // 画面の並び(左の固定 → 中央 → 右の固定。各ペインの中は columns の順)。
   const order = new Map<string, number>();
   const shown = new Set<string>();
   columns.forEach((column, index) => {
-    order.set(column.key, index);
+    const paneRank = column.pinned === 'left' ? 0 : column.pinned === 'right' ? 2 : 1;
+    order.set(column.key, paneRank * columns.length + index);
     if (column.visible !== false) {
       shown.add(column.key);
     }
@@ -235,46 +261,41 @@ export const resolveColumnGroupDragItem = <T,>(
   return { keys, ancestors };
 };
 
-// slot(entryKeys[slot] の手前)に置けるか。
+// 追加(1.6.0): 引いて離した先。slot は画面の並び(entryKeys)の slot、anchorKey は実際に入れる位置(そのペインの全列の並びで、
+//   動かす列を除いたこの列の手前。null = ペインの末尾)。画面に出ていない列(非表示・閉じたグループで隠した列)の前後も見て
+//   決めるので、隠れた列をはさむ所でも、よそのグループの中へ入ったりグループの外へ出たりしません。
+export type ColumnGroupDropPlacement = {
+  slot: number;
+  anchorKey: string | null;
+};
+
+// rest(動かす列を除いたペインの全列の並び)の position(rest[position] の手前)に置けるか。グループは key で比べます(定義を
+//   インラインで渡すと描くたびに木を作り直すので、ドラッグを始めたときの木の node と今の木の node は別のもの = 1.6.0 のレビュー)。
 //   (a) 両隣の列がどちらも入っているグループは、動かすものの祖先でなければならない(よそのグループの途中へ入らない)。
 //   (b) 動かすものの祖先のグループで、このペインにほかの列があるものは、隣のどちらかがそのグループの列でなければならない
 //       (グループの外へ出ない)。このペインにそのグループの列が無ければ(固定の境目をまたいで移すとき)どこでもよい。
-const isDropSlotAllowed = (
+const isDropPositionAllowed = (
   tree: ColumnGroupTree,
   item: ColumnGroupDragItem,
-  entryKeys: readonly string[],
-  slot: number,
+  rest: readonly string[],
+  position: number,
   ancestorsInPane: readonly ColumnGroupNode[],
 ): boolean => {
-  let leftKey: string | null = null;
-  for (let index = slot - 1; index >= 0; index -= 1) {
-    const key = entryKeys[index];
-    if (key !== undefined && !item.keys.has(key)) {
-      leftKey = key;
-      break;
-    }
-  }
-  let rightKey: string | null = null;
-  for (let index = slot; index < entryKeys.length; index += 1) {
-    const key = entryKeys[index];
-    if (key !== undefined && !item.keys.has(key)) {
-      rightKey = key;
-      break;
-    }
-  }
-  const leftPath = leftKey === null ? [] : (tree.pathByColumn.get(leftKey) ?? []);
-  const rightPath = rightKey === null ? [] : (tree.pathByColumn.get(rightKey) ?? []);
+  const leftKey = rest[position - 1];
+  const rightKey = rest[position];
+  const leftPath = leftKey === undefined ? [] : (tree.pathByColumn.get(leftKey) ?? []);
+  const rightPath = rightKey === undefined ? [] : (tree.pathByColumn.get(rightKey) ?? []);
   // (a) 両隣の共通の祖先(path は上の段から同じ並び)。
   for (let level = 0; level < Math.min(leftPath.length, rightPath.length); level += 1) {
-    const group = leftPath[level];
-    if (group === undefined || group !== rightPath[level]) break;
-    if (item.ancestors[level] !== group) {
+    const groupKey = leftPath[level]?.key;
+    if (groupKey === undefined || groupKey !== rightPath[level]?.key) break;
+    if (item.ancestors[level]?.key !== groupKey) {
       return false;
     }
   }
   // (b)
   for (const group of ancestorsInPane) {
-    if (leftPath[group.level] !== group && rightPath[group.level] !== group) {
+    if (leftPath[group.level]?.key !== group.key && rightPath[group.level]?.key !== group.key) {
       return false;
     }
   }
@@ -282,28 +303,59 @@ const isDropSlotAllowed = (
 };
 
 // 引いた先の slot を、置ける所のうち一番近い slot へ寄せます(同じ距離なら左)。範囲 [min, max] に置ける所が無ければ null
-//   (このペインには置けない)。entryKeys はペインの列の key(画面の並び。合成列を含む)。
-export const clampColumnGroupDropSlot = (
+//   (このペインには置けない)。entryKeys はペインの列の key(画面の並び。合成列を含む)、paneKeys はそのペインの全列の key
+//   (列定義の並び。非表示の列・閉じたグループで隠した列を含む。省略すると entryKeys と同じ)。画面の slot の両隣の間に隠れた列が
+//   あれば、その間で置ける位置のうち右の列に一番近い所を選びます。
+export const resolveColumnGroupDropPlacement = (
   tree: ColumnGroupTree,
   item: ColumnGroupDragItem,
   entryKeys: readonly string[],
   slot: number,
   min: number,
   max: number,
-): number | null => {
-  const inPane = new Set(entryKeys.filter((key) => !item.keys.has(key)));
-  const ancestorsInPane = item.ancestors.filter((group) => group.leafKeys.some((key) => inPane.has(key)));
+  paneKeys: readonly string[] = entryKeys,
+): ColumnGroupDropPlacement | null => {
+  const rest = paneKeys.filter((key) => !item.keys.has(key));
+  const restIndex = new Map(rest.map((key, index) => [key, index] as const));
+  const ancestorsInPane = item.ancestors.filter((group) => group.leafKeys.some((key) => restIndex.has(key)));
+  // 画面の slot の両隣(動かす列・合成列・別のペインの列を飛ばした列)の間で置ける位置。無ければ undefined。
+  const placeAt = (at: number): string | null | undefined => {
+    let low = -1;
+    for (let index = at - 1; index >= 0; index -= 1) {
+      const position = restIndex.get(entryKeys[index] ?? '');
+      if (position !== undefined) {
+        low = position;
+        break;
+      }
+    }
+    let high = rest.length;
+    for (let index = at; index < entryKeys.length; index += 1) {
+      const position = restIndex.get(entryKeys[index] ?? '');
+      if (position !== undefined) {
+        high = position;
+        break;
+      }
+    }
+    for (let position = high; position > low; position -= 1) {
+      if (isDropPositionAllowed(tree, item, rest, position, ancestorsInPane)) {
+        return rest[position] ?? null;
+      }
+    }
+    return undefined;
+  };
   const lower = Math.max(0, min);
   const upper = Math.min(entryKeys.length, max);
   const start = Math.min(Math.max(slot, lower), upper);
   for (let distance = 0; distance <= upper - lower; distance += 1) {
     const left = start - distance;
-    if (left >= lower && isDropSlotAllowed(tree, item, entryKeys, left, ancestorsInPane)) {
-      return left;
+    if (left >= lower) {
+      const anchorKey = placeAt(left);
+      if (anchorKey !== undefined) return { slot: left, anchorKey };
     }
     const right = start + distance;
-    if (distance > 0 && right <= upper && isDropSlotAllowed(tree, item, entryKeys, right, ancestorsInPane)) {
-      return right;
+    if (distance > 0 && right <= upper) {
+      const anchorKey = placeAt(right);
+      if (anchorKey !== undefined) return { slot: right, anchorKey };
     }
   }
   return null;
@@ -411,7 +463,7 @@ export const createColumnChooserDropClamp =
   (columnKey: string, pane: ColumnPane, index: number): number => {
     const paneKeys = columns.filter((column) => getColumnPane(column) === pane).map((column) => column.key);
     return (
-      clampColumnGroupDropSlot(tree, resolveColumnDragItem(tree, columnKey), paneKeys, index, 0, paneKeys.length) ??
-      paneKeys.indexOf(columnKey)
+      resolveColumnGroupDropPlacement(tree, resolveColumnDragItem(tree, columnKey), paneKeys, index, 0, paneKeys.length)
+        ?.slot ?? paneKeys.indexOf(columnKey)
     );
   };

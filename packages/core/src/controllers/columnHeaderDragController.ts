@@ -46,10 +46,10 @@ import { appendToPopupContainer, getPopupContainerFor } from '../utils/popupCont
 import type {
   ColumnGroupDragItem,
   ColumnGroupTree,
-  clampColumnGroupDropSlot,
   computeColumnBlockReorderedKeys,
   resolveColumnDragItem,
   resolveColumnGroupDragItem,
+  resolveColumnGroupDropPlacement,
 } from '../logic/columnGroups';
 
 // 追加(1.6.0 / 列見出しの多段化): 列のグループがあるときの、置ける所の判定とグループごとの並べ替え(列のグループの機能が渡す。
@@ -58,7 +58,7 @@ export type ColumnGroupDragSupport = {
   tree: ColumnGroupTree;
   resolveColumnDragItem: typeof resolveColumnDragItem;
   resolveColumnGroupDragItem: typeof resolveColumnGroupDragItem;
-  clampColumnGroupDropSlot: typeof clampColumnGroupDropSlot;
+  resolveColumnGroupDropPlacement: typeof resolveColumnGroupDropPlacement;
   computeColumnBlockReorderedKeys: typeof computeColumnBlockReorderedKeys;
 };
 
@@ -389,7 +389,10 @@ const currentTranslateX = (el: HTMLElement): number => {
   return Number.isFinite(x) ? x : 0;
 };
 
-type DropHit = { pane: ColumnPane; slot: number; leftPx: number };
+// 追加(1.6.0): 列のグループがあるときは、実際に入れる位置(anchorKey。ペインの全列の並びで動かす列を除いたこの列の手前、
+//   null = 末尾。undefined = 決めていない = 従来の画面の slot から決める)と、今の場所のままか(noOp)も持ちます。
+type DropPlacement = { pane: ColumnPane; slot: number; anchorKey?: string | null | undefined; noOp?: boolean | undefined };
+type DropHit = DropPlacement & { leftPx: number };
 
 // live 方式で触ったセルの元の inline style(終了時に戻す)。
 type LiveCellOriginal = { zIndex: string; visibility: string };
@@ -427,7 +430,7 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
 
   // ドラッグセッション state。
   let draggingKey: string | null = null;
-  let dropTarget: { pane: ColumnPane; slot: number } | null = null;
+  let dropTarget: DropPlacement | null = null;
   // 並べ替え確定時の FLIP 用に、commit 直前の各列 screen-x を保持します(same-pane のときだけセット、
   //   applyReorderSettle で消費。cross-pane / reduced-motion は null = スナップ)。
   let settlePending: Map<string, number> | null = null;
@@ -483,17 +486,30 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
   const isLive = () => args?.motion === 'live' && groupDrag === null;
 
   // 追加(1.6.0): 列のグループの決まりで slot を置ける所へ寄せます(置ける所が無ければ null = このペインには落とせない)。
-  const clampGroupSlot = (paneGeometry: PaneGeometry<T>, slot: number, min: number, max: number): number | null => {
+  //   置く位置は画面に出ていない列(非表示・閉じたグループで隠した列)の前後も見て決めます(anchorKey)。
+  const placeGroupSlot = (
+    pane: ColumnPane,
+    paneGeometry: PaneGeometry<T>,
+    slot: number,
+    min: number,
+    max: number,
+  ): Omit<DropPlacement, 'pane'> | null => {
     const support = args?.columnGroups;
-    if (!support || dragItem === null) return slot;
-    return support.clampColumnGroupDropSlot(
-      support.tree,
-      dragItem,
-      paneGeometry.entries.map((entry) => entry.column.key),
-      slot,
-      min,
-      max,
-    );
+    if (!support || dragItem === null || args === null) return { slot };
+    const entryKeys = paneGeometry.entries.map((entry) => entry.column.key);
+    // 修正(1.6.0 のレビュー): 動かすものの今の場所(画面の並びで動かす列の両端の間)なら何もしません(寄せると、押して離した
+    //   だけで固定の境目で分かれたグループの片方や、隠れた列をはさむ列が動いていた)。
+    let first = -1;
+    let last = -1;
+    entryKeys.forEach((key, index) => {
+      if (!dragItem?.keys.has(key)) return;
+      if (first < 0) first = index;
+      last = index;
+    });
+    if (first >= 0 && slot >= first && slot <= last + 1) return { slot, noOp: true };
+    const paneKeys = args.columns.filter((column) => getColumnPane(column) === pane).map((column) => column.key);
+    const placement = support.resolveColumnGroupDropPlacement(support.tree, dragItem, entryKeys, slot, min, max, paneKeys);
+    return placement === null ? null : { slot: placement.slot, anchorKey: placement.anchorKey };
   };
 
   const indicatorElements = (): Record<ColumnPane, HTMLElement | null> => ({
@@ -643,12 +659,12 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
       if (clientX < rect.right) {
         const localX = (clientX - rect.left) / dragScale - leftLeadingWidth;
         const min = countLeadingSyntheticEntries(paneLayout.left);
-        const slot = clampGroupSlot(paneLayout.left, Math.max(findPaneDropSlot(paneLayout.left, localX), min), min, paneLayout.left.entries.length);
-        if (slot === null) return null;
+        const placed = placeGroupSlot('left', paneLayout.left, Math.max(findPaneDropSlot(paneLayout.left, localX), min), min, paneLayout.left.entries.length);
+        if (placed === null) return null;
         return {
           pane: 'left',
-          slot,
-          leftPx: leftLeadingWidth + paneDropSlotBoundaryX(paneLayout.left, slot),
+          ...placed,
+          leftPx: leftLeadingWidth + paneDropSlotBoundaryX(paneLayout.left, placed.slot),
         };
       }
     }
@@ -665,12 +681,12 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
       if (clientX >= rect.left) {
         const localX = (clientX - rect.left) / dragScale - rightLeadingWidth;
         const min = countLeadingSyntheticEntries(paneLayout.right);
-        const slot = clampGroupSlot(paneLayout.right, Math.max(findPaneDropSlot(paneLayout.right, localX), min), min, paneLayout.right.entries.length);
-        if (slot === null) return null;
+        const placed = placeGroupSlot('right', paneLayout.right, Math.max(findPaneDropSlot(paneLayout.right, localX), min), min, paneLayout.right.entries.length);
+        if (placed === null) return null;
         return {
           pane: 'right',
-          slot,
-          leftPx: rightLeadingWidth + paneDropSlotBoundaryX(paneLayout.right, slot),
+          ...placed,
+          leftPx: rightLeadingWidth + paneDropSlotBoundaryX(paneLayout.right, placed.slot),
         };
       }
     }
@@ -681,17 +697,18 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
       const localX = centerEl.scrollLeft + (clientX - rect.left) / dragScale - centerLeadingWidth;
       // 変更(1.0.1 のレビュー RB-2): 先頭の合成列に加えて、中央へ回した固定列の間にも置かない。
       const range = resolveCenterDropSlotRange(args.columns, paneLayout.center);
-      const slot = clampGroupSlot(
+      const placed = placeGroupSlot(
+        'center',
         paneLayout.center,
         Math.min(Math.max(findPaneDropSlot(paneLayout.center, Math.max(localX, 0)), range.min), range.max),
         range.min,
         range.max,
       );
-      if (slot === null) return null;
+      if (placed === null) return null;
       return {
         pane: 'center',
-        slot,
-        leftPx: centerLeadingWidth + paneDropSlotBoundaryX(paneLayout.center, slot),
+        ...placed,
+        leftPx: centerLeadingWidth + paneDropSlotBoundaryX(paneLayout.center, placed.slot),
       };
     }
     return null;
@@ -1036,12 +1053,19 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
     current.timer = window.setTimeout(finishLanding, FLOAT_LAND_MS + 40);
   };
 
+  const toDropPlacement = (hit: DropHit): DropPlacement => ({
+    pane: hit.pane,
+    slot: hit.slot,
+    anchorKey: hit.anchorKey,
+    noOp: hit.noOp,
+  });
+
   const updateIndicator = () => {
     const hit = computeHit(pointer.x, pointer.y);
     // 追加(motion-9 / M-12): live 方式。枠外(hit なし)では直前のドロップ先を保ちます(離しても確定。行の live 方式と
     //   同じ)。同じペイン内は列そのものを動かし、別ペインへ移すときだけ縦線 + ゴーストを出します。
     if (isLive()) {
-      if (hit) dropTarget = { pane: hit.pane, slot: hit.slot };
+      if (hit) dropTarget = toDropPlacement(hit);
       const target = dropTarget;
       if (target !== null && target.pane !== liveSourcePane) {
         if (hit) showIndicator(hit);
@@ -1082,7 +1106,7 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
       hideAllIndicators();
       return;
     }
-    dropTarget = { pane: hit.pane, slot: hit.slot };
+    dropTarget = toDropPlacement(hit);
     showIndicator(hit);
   };
 
@@ -1164,26 +1188,28 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
       draggedKey !== null && target !== null && args !== null
         ? args.paneLayout[target.pane].entries.findIndex((entry) => entry.column.key === draggedKey)
         : -1;
-    const isNoOpDrop = target !== null && unchangedSlot >= 0 && (target.slot === unchangedSlot || target.slot === unchangedSlot + 1);
+    const isNoOpDrop =
+      target !== null && (target.noOp === true || (unchangedSlot >= 0 && (target.slot === unchangedSlot || target.slot === unchangedSlot + 1)));
     const support = args?.columnGroups;
-    const keys =
-      group !== null
-        ? commit && target && args !== null && item !== null && support
-          ? support.computeColumnBlockReorderedKeys(
-              args.columns,
-              item.keys,
-              target.pane,
-              resolveConsumerDropAnchorKey(args.columns, args.paneLayout[target.pane], target.pane, target.slot, item.keys),
-            )
-          : null
-        : commit && draggedKey && target && args !== null && !isNoOpDrop
-          ? computeHeaderReorderedKeys(
-              args.columns,
-              draggedKey,
-              target.pane,
-              resolveConsumerDropSlot(args.columns, args.paneLayout[target.pane], target.pane, target.slot),
-            )
-          : null;
+    let keys: string[] | null = null;
+    if (commit && target && args !== null && !isNoOpDrop) {
+      if (support && item !== null && (group !== null || target.anchorKey !== undefined)) {
+        // 変更(1.6.0 のレビュー): 列のグループがあるときは、置ける所の判定で決めた位置(隠れた列の前後も見た anchorKey)へ入れます。
+        //   空のペインの帯(判定を通らない)だけは従来どおり画面の slot から決めます。
+        const anchorKey =
+          target.anchorKey !== undefined
+            ? target.anchorKey
+            : resolveConsumerDropAnchorKey(args.columns, args.paneLayout[target.pane], target.pane, target.slot, item.keys);
+        keys = support.computeColumnBlockReorderedKeys(args.columns, item.keys, target.pane, anchorKey);
+      } else if (group === null && draggedKey) {
+        keys = computeHeaderReorderedKeys(
+          args.columns,
+          draggedKey,
+          target.pane,
+          resolveConsumerDropSlot(args.columns, args.paneLayout[target.pane], target.pane, target.slot),
+        );
+      }
+    }
 
     // 追加(M-12 D): 浮かぶ列はドラッグ状態から外し、離したあとの滑り込み(landing)へ引き継ぎます。
     const lifted = float;

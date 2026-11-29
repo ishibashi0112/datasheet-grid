@@ -21,6 +21,7 @@ import {
 import { gridActions, type GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots } from '../model/gridTypes';
@@ -192,7 +193,13 @@ function GridColumnGroupHeaderInner({
                     minWidth: cell.size,
                     height: groupRowHeight,
                   }}
-                  onPointerDown={(event) => onGroupPointerDown(cell.firstColIndex, cell.lastColIndex, event)}
+                  onPointerDown={(event) => {
+                    // renderHeader の中のボタン等を押したときは列を選ばない(列見出しの V-16 と同じ)。
+                    if (definition.renderHeader && isFromRenderHeaderControl(event.target, event.currentTarget, '.ssg-col-group-label')) {
+                      return;
+                    }
+                    onGroupPointerDown(cell.firstColIndex, cell.lastColIndex, event);
+                  }}
                 >
                   <div className="ssg-col-group-label" style={labelStyle}>
                     <span

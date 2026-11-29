@@ -4,7 +4,7 @@
 //   - 段の位置: グループの見出しは中の列の見出しの左右の端にそろい、列見出しの行はグループの段のすぐ下、グループに入らない列と
 //     浅いグループの列の見出しは上の段まで伸びる。固定の境目で分かれたグループはペインごとに名前を出す。読み上げの行番号。
 //   - 縦にスクロールしても段と列見出しは上に残り、横にスクロールすると中央のグループの名前が左の固定ペインの右に留まる。
-//   - 見出しを押すと中の列を選び(Shift で広げる)、開閉のボタンで閉じる / 開く(通知)、右端を引くと中の列の幅を比のまま変える。
+//   - 見出しを押すと中の列を選び(Shift で広げる。押したまま動かしてもグループの列は選んだまま)、開閉のボタンで閉じる / 開く(通知)、右端を引くと中の列の幅を比のまま変える。
 //   - 列見出しのドラッグはグループの中だけ、グループの掴み手でグループごと動く。ツールパネルの「列」タブ。エクスポートの段。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/header-groups-<版>-<ブラウザ>.png。
 import { open, check, summary, waitIdle, unexpectedPageErrors, header, events, clearEvents, scrollTo, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
@@ -163,6 +163,34 @@ const hiddenKeys = () => page.evaluate(() => window.__columns().filter((column) 
   await waitIdle(page, 150);
   const extended = await page.evaluate(() => window.__grid.getSelection());
   check('Shift で今の列の選択から広げる(数量〜カテゴリ)', extended?.type === 'col' && Math.min(extended.startCol, extended.endCol) === qtyCol && Math.max(extended.startCol, extended.endCol) === categoryCol, { extended, categoryCol });
+  await page.keyboard.press('Escape');
+
+  // 追加(1.6.0 のレビュー QH-1): 押したまま動かしても、グループの列は選んだまま(外へ出ればグループを含めて広げる)。
+  const centerOf = async (locator) => {
+    const box = await locator.boundingBox();
+    return box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : null;
+  };
+  const amountPoint = await centerOf(amountCell);
+  const qtyPoint = await centerOf(page.locator('.ssg-header-row [data-ssg-col-key="qty"]').first());
+  const categoryPoint = await centerOf(page.locator('.ssg-header-row [data-ssg-col-key="category"]').first());
+  if (amountPoint && qtyPoint && categoryPoint) {
+    await page.mouse.move(amountPoint.x, amountPoint.y);
+    await page.mouse.down();
+    await page.mouse.move(qtyPoint.x, qtyPoint.y, { steps: 4 });
+    await waitIdle(page, 80);
+    const inside = await page.evaluate(() => window.__grid.getSelection());
+    await page.mouse.move(categoryPoint.x, categoryPoint.y, { steps: 6 });
+    await waitIdle(page, 80);
+    const outside = await page.evaluate(() => window.__grid.getSelection());
+    await page.mouse.up();
+    const span = (sel) => (sel?.type === 'col' ? [Math.min(sel.startCol, sel.endCol), Math.max(sel.startCol, sel.endCol)] : null);
+    const groupSpan = [Math.min(qtyCol, priceCol), Math.max(qtyCol, priceCol)];
+    check('グループの見出しを押したまま中の列の見出しへ動かしても、グループの列を選んだまま', JSON.stringify(span(inside)) === JSON.stringify(groupSpan), { inside, groupSpan });
+    check('外の列へ動かすとグループを含めて広げる', JSON.stringify(span(outside)) === JSON.stringify([groupSpan[0], categoryCol]), { outside, categoryCol });
+  } else {
+    check('グループの見出しを押したまま中の列の見出しへ動かしても、グループの列を選んだまま', false, 'boundingBox なし');
+    check('外の列へ動かすとグループを含めて広げる', false, 'boundingBox なし');
+  }
   await page.keyboard.press('Escape');
 }
 

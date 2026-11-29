@@ -173,6 +173,68 @@ describe('列のグループ: 描画・開閉・選択・状態・エクスポ�
   });
 });
 
+describe('列のグループ: renderHeader の中身', () => {
+  // 1.6.0 のレビュー: Solid 版はセルの選択や幅の変化のたびにグループのセルを作り直し、renderHeader の中身まで作り直していた
+  //   (入力欄のフォーカスが外れ、ボタンが押せなかった)。中のボタンを押しても列を選ばない(列見出しの V-16 と同じ)。
+  it('選択や幅が変わっても作り直さず、中のボタンを押しても列を選ばない', async () => {
+    await expectParity({
+      features: ['columnGroups'],
+      watch: ['onStateChange'],
+      props: (framework) => ({
+        ...baseProps(),
+        columnGroups: [
+          { key: 'product', title: '商品', children: ['id', 'name'] },
+          {
+            key: 'sales',
+            title: '売上',
+            renderHeader:
+              framework === 'react'
+                ? () =>
+                    createElement('span', { className: 'my-head' }, [
+                      createElement('input', { key: 'i', className: 'my-input', 'aria-label': '絞り込み' }),
+                      createElement('button', { key: 'b', type: 'button', className: 'my-button' }, '詳細'),
+                    ])
+                : () => (
+                    <span class="my-head">
+                      <input class="my-input" aria-label="絞り込み" />
+                      <button type="button" class="my-button">
+                        詳細
+                      </button>
+                    </span>
+                  ),
+            children: ['qty', 'price', 'category'],
+          },
+        ],
+      }),
+      steps: async (ctx) => {
+        const input = () => ctx.container.querySelector<HTMLInputElement>('.my-input');
+        ctx.track('入力欄', input);
+        ctx.track('ボタン', () => ctx.container.querySelector('.my-button'));
+        await ctx.act(() => {
+          input()?.focus();
+        });
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 1, 1);
+        });
+        ctx.snapshot('セルを選ぶ(入力欄のフォーカスはそのまま)');
+        await ctx.act(() => {
+          call(ctx, 'applyState', { columnWidths: { qty: 140 } });
+        });
+        ctx.snapshot('幅を変える');
+        await ctx.act(() => {
+          const button = ctx.container.querySelector<HTMLElement>('.my-button');
+          if (!button) {
+            throw new Error(`[${ctx.framework}] ボタンがありません`);
+          }
+          fireEvent.pointerDown(button, pointer);
+          fireEvent.pointerUp(window, pointer);
+        });
+        ctx.snapshot('中のボタンを押す(列は選ばない)');
+      },
+    });
+  });
+});
+
 describe('列のグループ: 幅', () => {
   it('右端を引くと中の見えている列の幅を今の比のまま変える', async () => {
     await expectParity({

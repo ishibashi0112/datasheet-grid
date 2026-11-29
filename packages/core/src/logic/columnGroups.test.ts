@@ -3,7 +3,6 @@ import type { GridColumn, GridColumnGroup } from '../model/gridTypes.unbound';
 import {
   buildColumnGroupExportRows,
   buildColumnGroupTree,
-  clampColumnGroupDropSlot,
   columnHeaderSpanRows,
   computeColumnBlockReorderedKeys,
   createColumnChooserDropClamp,
@@ -12,8 +11,10 @@ import {
   resolveColumnDragItem,
   resolveColumnGroupCells,
   resolveColumnGroupDragItem,
+  resolveColumnGroupDropPlacement,
   resolveColumnGroupMemberWidths,
   warnUnknownColumnGroupKeys,
+  type ColumnGroupDragItem,
   type ColumnGroupTree,
 } from './columnGroups';
 
@@ -41,6 +42,17 @@ const treeOf = (defs: GridColumnGroup[] = definitions): ColumnGroupTree => {
   if (tree === null) throw new Error('tree');
   return tree;
 };
+
+// 置ける slot だけを見る(置く位置 anchorKey は別のテスト)。
+const slotOf = (
+  tree: ColumnGroupTree,
+  item: ColumnGroupDragItem,
+  entryKeys: string[],
+  slot: number,
+  min: number,
+  max: number,
+  paneKeys?: string[],
+): number | null => resolveColumnGroupDropPlacement(tree, item, entryKeys, slot, min, max, paneKeys)?.slot ?? null;
 
 const entriesOf = (keys: string[], width = 100) =>
   keys.map((key, index) => ({ column: { key }, logicalIndex: index, paneLocalStart: index * width, paneLocalSize: width }));
@@ -79,11 +91,40 @@ describe('buildColumnGroupTree', () => {
     warn.mockRestore();
   });
 
-  it('列定義に無い列を知らせる', () => {
+  it('列定義に無い列を知らせる(同じ警告は 1 回だけ)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    warnUnknownColumnGroupKeys(treeOf(), [col('apr'), col('may')]);
+    warnUnknownColumnGroupKeys(definitions, [col('apr'), col('may')]);
+    warnUnknownColumnGroupKeys([...definitions], [col('apr'), col('may')]);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain('`oct`');
+    warnUnknownColumnGroupKeys(definitions, ['apr', 'may', 'oct', 'nov', 'aTotal', 'b1', 'b2'].map((key) => col(key)));
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('列定義にある列だけを木に入れる(書き間違いの列だけのグループで段を増やさない)', () => {
+    const tree = buildColumnGroupTree(
+      [
+        { key: 'g', title: 'G', children: ['a', 'typo'] },
+        { key: 'deep', title: 'D', children: [{ key: 'inner', title: 'I', children: ['missing'] }] },
+      ],
+      new Set(['a', 'b']),
+    );
+    expect(tree?.depth).toBe(1);
+    expect(tree?.groups.get('g')?.leafKeys).toEqual(['a']);
+    expect(tree?.groups.has('deep')).toBe(false);
+    expect(tree?.pathByColumn.has('typo')).toBe(false);
+  });
+
+  it('同じ文の警告は 1 回だけ(定義をインラインで渡して描くたびに木を作り直しても)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const defs = (): GridColumnGroup[] => [
+      { key: 'dupe', title: 'A', children: ['x'] },
+      { key: 'dupe', title: 'B', children: ['y'] },
+    ];
+    buildColumnGroupTree(defs());
+    buildColumnGroupTree(defs());
+    expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });
@@ -123,6 +164,17 @@ describe('resolveCollapsedColumnKeys', () => {
   it('開閉できないグループのキーは無視する', () => {
     expect(resolveCollapsedColumnKeys(treeOf(), new Set(['whB', 'h1']), columns)).toBeNull();
   });
+
+  it('keep の無いグループの先頭は画面の並び(左の固定 → 中央 → 右の固定)', () => {
+    // 列定義では apr が先だが、may を左に固定しているので画面では may が先頭。
+    const pinned = columns.map((column) => (column.key === 'may' ? { ...column, pinned: 'left' as const } : column));
+    expect([...(resolveCollapsedColumnKeys(treeOf(), new Set(['whA']), pinned) ?? [])].sort()).toEqual([
+      'aTotal',
+      'apr',
+      'nov',
+      'oct',
+    ]);
+  });
 });
 
 describe('resolveColumnGroupCells', () => {
@@ -161,29 +213,29 @@ describe('列とグループを引いて動かす', () => {
     const tree = treeOf();
     const item = resolveColumnDragItem(tree, 'apr');
     // 上期の中(apr の前 / may の後)は置ける。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 3, 0, keys.length)).toBe(3);
+    expect(slotOf(tree, item, keys, 3, 0, keys.length)).toBe(3);
     // 下期の中(oct と nov の間)へは置けない → 近い所(上期の最後 = 3)へ。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 4, 0, keys.length)).toBe(3);
+    expect(slotOf(tree, item, keys, 4, 0, keys.length)).toBe(3);
     // 倉庫B の中へも置けない。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 7, 0, keys.length)).toBe(3);
+    expect(slotOf(tree, item, keys, 7, 0, keys.length)).toBe(3);
     // グループの外(name の前)へも置けない。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 0, 0, keys.length)).toBe(1);
+    expect(slotOf(tree, item, keys, 0, 0, keys.length)).toBe(1);
   });
 
   it('グループに入らない列は、ほかのグループの途中へは置けない', () => {
     const tree = treeOf();
     const item = resolveColumnDragItem(tree, 'name');
-    expect(clampColumnGroupDropSlot(tree, item, keys, 3, 0, keys.length)).toBe(1);
-    expect(clampColumnGroupDropSlot(tree, item, keys, 6, 0, keys.length)).toBe(6);
-    expect(clampColumnGroupDropSlot(tree, item, keys, 8, 0, keys.length)).toBe(8);
+    expect(slotOf(tree, item, keys, 3, 0, keys.length)).toBe(1);
+    expect(slotOf(tree, item, keys, 6, 0, keys.length)).toBe(6);
+    expect(slotOf(tree, item, keys, 8, 0, keys.length)).toBe(8);
   });
 
   it('同じグループの列がこのペインに無ければ(固定の境目をまたぐ)どこでも', () => {
     const tree = treeOf();
     const item = resolveColumnDragItem(tree, 'apr');
     const leftKeys = ['b1', 'b2', 'name'];
-    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 1, 0, leftKeys.length)).toBe(0);
-    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 3, 0, leftKeys.length)).toBe(3);
+    expect(slotOf(tree, item, leftKeys, 1, 0, leftKeys.length)).toBe(0);
+    expect(slotOf(tree, item, leftKeys, 3, 0, leftKeys.length)).toBe(3);
   });
 
   it('グループは兄弟のグループの途中へは置けず、親の中でだけ動く', () => {
@@ -193,9 +245,9 @@ describe('列とグループを引いて動かす', () => {
     expect(item?.keys).toEqual(new Set(['oct', 'nov']));
     if (!item) return;
     // 上期の途中(apr と may の間)は不可 → 上期の前(1)。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 2, 0, keys.length)).toBe(1);
+    expect(slotOf(tree, item, keys, 2, 0, keys.length)).toBe(1);
     // 倉庫A の外(倉庫B の後)は不可 → 倉庫A の最後(aTotal の後 = 6)。
-    expect(clampColumnGroupDropSlot(tree, item, keys, 8, 0, keys.length)).toBe(6);
+    expect(slotOf(tree, item, keys, 8, 0, keys.length)).toBe(6);
   });
 
   it('固定の境目で分かれたグループの片方を、もう片方のあるペインへ動かすと、もう片方の隣へ寄せる', () => {
@@ -207,14 +259,47 @@ describe('列とグループを引いて動かす', () => {
     if (!item) return;
     const leftKeys = ['b1', 'b2', 'apr', 'name'];
     // 先頭(倉庫B の前)へは置けず、apr の隣(前 = 2 / 後 = 3)へ寄せる。
-    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 0, 0, leftKeys.length)).toBe(2);
-    expect(clampColumnGroupDropSlot(tree, item, leftKeys, 4, 0, leftKeys.length)).toBe(3);
+    expect(slotOf(tree, item, leftKeys, 0, 0, leftKeys.length)).toBe(2);
+    expect(slotOf(tree, item, leftKeys, 4, 0, leftKeys.length)).toBe(3);
+  });
+
+  it('画面に出ていない列(非表示・閉じて隠した列)の前後も見て置く位置を決める', () => {
+    const tree = treeOf([
+      { key: 'x', title: 'X', children: ['x1', 'x2'] },
+      { key: 'y', title: 'Y', children: ['y0', 'y1'] },
+    ]);
+    // 全列: x1 x2 y0(非表示) y1 z。画面: x1 x2 y1 z。z を x2 と y1 の間(slot 2)へ。
+    const entryKeys = ['x1', 'x2', 'y1', 'z'];
+    const paneKeys = ['x1', 'x2', 'y0', 'y1', 'z'];
+    const item = resolveColumnDragItem(tree, 'z');
+    // y1 の手前は y の途中(y0 と y1 の間)になるので、y0 の手前へ入れる。
+    expect(resolveColumnGroupDropPlacement(tree, item, entryKeys, 2, 0, entryKeys.length, paneKeys)).toEqual({
+      slot: 2,
+      anchorKey: 'y0',
+    });
+    // 隠れた列を見ないと y1 の手前(y の途中)になっていた。
+    expect(resolveColumnGroupDropPlacement(tree, item, entryKeys, 2, 0, entryKeys.length)).toEqual({ slot: 2, anchorKey: 'y1' });
+    // x2 が非表示で x1 だけ見えているとき、y1 を x の外(x1 と z の間 = 画面の slot 1)へ動かすと y0 の隣(y0 の後 = z の手前)。
+    const hiddenX2 = ['x1', 'y1', 'z'];
+    const y1 = resolveColumnDragItem(tree, 'y1');
+    expect(resolveColumnGroupDropPlacement(tree, y1, hiddenX2, 1, 0, hiddenX2.length, paneKeys)).toEqual({
+      slot: 1,
+      anchorKey: 'z',
+    });
+  });
+
+  it('グループは key で比べる(定義をインラインで渡して木を作り直しても置ける)', () => {
+    const before = treeOf();
+    const after = treeOf(structuredClone(definitions));
+    const item = resolveColumnDragItem(before, 'apr');
+    expect(slotOf(after, item, keys, 3, 0, keys.length)).toBe(3);
+    expect(slotOf(after, item, keys, 0, 0, keys.length)).toBe(1);
   });
 
   it('置ける所が無ければ null', () => {
     const tree = treeOf();
     const item = resolveColumnDragItem(tree, 'apr');
-    expect(clampColumnGroupDropSlot(tree, item, keys, 7, 6, 8)).toBeNull();
+    expect(slotOf(tree, item, keys, 7, 6, 8)).toBeNull();
   });
 
   it('グループの列をまとめて動かす(非表示の列も一緒に、元の並びのまま)', () => {

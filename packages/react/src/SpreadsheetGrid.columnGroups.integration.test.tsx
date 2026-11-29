@@ -173,6 +173,26 @@ describe('列のグループ: 開閉', () => {
     expect(onColumnGroupOpenChange).toHaveBeenLastCalledWith({ groupKey: 'sales', open: true, closedGroups: [] });
   });
 
+  it('行のグループ化の間は、表示から外れたグループ元の列を閉じたときに残す列に選ばない', () => {
+    const groupedColumns = baseColumns.map((column) => (column.key === 'name' ? { ...column, rowGroup: true } : column));
+    const custom: GridColumnGroup[] = [{ key: 'item', title: '品目', collapsible: true, children: ['name', 'qty'] }];
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={rows}
+        columns={groupedColumns}
+        rowKeyGetter={(row) => row.id}
+        columnGroups={custom}
+        initialState={{ closedColumnGroups: ['item'] }}
+      />,
+    );
+    // name はグループ化で表示から外れているので、閉じても数量を残す(グループの見出しが消えない)。
+    expect(groupCells(container, 'item')).toHaveLength(1);
+    expect(headerCell(container, 'qty')).not.toBeNull();
+    expect(headerCell(container, 'name')).toBeNull();
+  });
+
   it('initialState の closedColumnGroups で閉じて始められ、最初の描画では通知しない', () => {
     const onColumnGroupOpenChange = vi.fn();
     const { container } = setup({ onColumnGroupOpenChange, initialState: { closedColumnGroups: ['sales'] } });
@@ -204,6 +224,59 @@ describe('列のグループ: 選択と幅', () => {
         qtyCol,
       ]);
     }
+  });
+
+  it('グループの見出しを押したまま動かしても中の列は選んだまま。外へ出ればグループを含めて広げる', () => {
+    const { container, ref } = setup();
+    const nameCol = ref.current!.getColIndex('name');
+    const qtyCol = ref.current!.getColIndex('qty');
+    const priceCol = ref.current!.getColIndex('price');
+    const categoryCol = ref.current!.getColIndex('category');
+    const [amount] = groupCells(container, 'amount');
+    fireEvent.pointerDown(amount!, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    // グループの中の列見出しの上を通っても縮まない。
+    fireEvent.pointerEnter(headerCell(container, 'qty')!, { pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: qtyCol, endCol: priceCol });
+    // 右へ出ると数量から右へ、左へ出ると単価から左へ広げる。
+    fireEvent.pointerEnter(headerCell(container, 'category')!, { pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: qtyCol, endCol: categoryCol });
+    fireEvent.pointerEnter(headerCell(container, 'name')!, { pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: priceCol, endCol: nameCol });
+    fireEvent.pointerEnter(headerCell(container, 'price')!, { pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: qtyCol, endCol: priceCol });
+    fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    // 離した後に列見出しから始めた選択はいつもどおり。
+    fireEvent.pointerDown(headerCell(container, 'name')!, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    fireEvent.pointerEnter(headerCell(container, 'qty')!, { pointerId: 1 });
+    fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    expect(ref.current?.getSelection()).toEqual({ type: 'col', startCol: nameCol, endCol: qtyCol });
+  });
+
+  it('renderHeader の中のボタンを押しても列を選ばない', () => {
+    const onClick = vi.fn();
+    const custom: GridColumnGroup[] = [
+      {
+        key: 'sales',
+        title: '売上',
+        renderHeader: () => (
+          <button type="button" onClick={onClick}>
+            詳細
+          </button>
+        ),
+        children: ['qty', 'price'],
+      },
+    ];
+    const { container, ref, getByRole } = setup({ columnGroups: custom });
+    const button = getByRole('button', { name: '詳細' });
+    fireEvent.pointerDown(button, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(ref.current?.getSelection()).toBeNull();
+    // ボタンの外(グループの見出しの余白)を押せば選ぶ。
+    fireEvent.pointerDown(groupCells(container, 'sales')[0]!, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    fireEvent.pointerUp(window, { button: 0, pointerType: 'mouse', pointerId: 1 });
+    expect(ref.current?.getSelection()?.type).toBe('col');
   });
 
   it('右端を引くと中の見えている列の幅を今の比のまま変える', () => {

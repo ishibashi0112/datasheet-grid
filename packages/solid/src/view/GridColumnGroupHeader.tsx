@@ -19,6 +19,7 @@ import {
 import { gridActions, type GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { isFromRenderHeaderControl } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { ColumnGroupHeaderRenderContext, GridColumnGroup, GridResolvedSlots } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
@@ -86,7 +87,11 @@ const resolveResize = (entries: readonly GroupPaneEntry[], cell: ColumnGroupCell
 
 export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_COLUMN_GROUPS_LOCALE_TEXT>();
-  const allCells = createMemo(() => resolveColumnGroupCells(props.tree, props.entries));
+  // 修正(1.6.0 のレビュー): 木とペインの列の並びは値の memo で受けます(ペインの解決は状態が変わるたびに走り直すので、そのまま
+  //   読むとセルの選択などのたびにセルを作り直し、renderHeader の中身まで作り直していた。React 版は memo で同じ)。
+  const tree = createMemo(() => props.tree);
+  const entries = createMemo(() => props.entries);
+  const allCells = createMemo(() => resolveColumnGroupCells(tree(), entries()));
   // 中央のペインは描いている列に重なるセルだけ(横の仮想化)。
   const cells = createMemo(() => {
     const all = allCells();
@@ -101,14 +106,14 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
     return visible.length === all.length ? all : visible;
   });
   const levels = createMemo(() => {
-    const result: ColumnGroupCell[][] = Array.from({ length: props.tree.depth }, () => []);
+    const result: ColumnGroupCell[][] = Array.from({ length: tree().depth }, () => []);
     for (const cell of cells()) {
       result[cell.level]?.push(cell);
     }
     return result.map((levelCells, level) => ({ level, cells: levelCells })).filter((entry) => entry.cells.length > 0);
   });
   return (
-    <div data-pane={props.pane} class="ssg-col-group-block" style={{ height: px(props.tree.depth * props.groupRowHeight) }}>
+    <div data-pane={props.pane} class="ssg-col-group-block" style={{ height: px(tree().depth * props.groupRowHeight) }}>
       <For each={levels()} keyed={(entry) => entry.level}>
         {(entry) => (
           // 段ごとに 1 行(3 ペインの同じ段は同じ行番号)。
@@ -120,8 +125,9 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
           >
             <For each={entry().cells} keyed={(cell) => cell.id}>
               {(cell) => {
-                const group = () => cell().group;
-                const definition = () => group().definition as unknown as GridColumnGroup;
+                // 木を作り直したとき(定義の差し替え)以外は同じ値なので、memo で受けて中身を作り直さない(列見出しの column と同じ)。
+                const group = createMemo(() => cell().group);
+                const definition = createMemo(() => group().definition as unknown as GridColumnGroup);
                 const open = () => !group().collapsible || !(props.closedKeys?.has(group().key) ?? false);
                 const align = () => definition().headerAlign ?? 'left';
                 const isSelected = () =>
@@ -154,7 +160,7 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                 };
                 const toggleLabel = () =>
                   formatLocaleText(open() ? texts().collapseColumnGroup : texts().expandColumnGroup, { group: title() });
-                const resize = createMemo(() => resolveResize(props.entries, cell(), props.enableColumnResize));
+                const resize = createMemo(() => resolveResize(entries(), cell(), props.enableColumnResize));
                 return (
                   <div
                     role="columnheader"
@@ -180,7 +186,13 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                       'min-width': px(cell().size),
                       height: px(props.groupRowHeight),
                     }}
-                    onPointerDown={(event) => props.onGroupPointerDown(cell().firstColIndex, cell().lastColIndex, event)}
+                    onPointerDown={(event) => {
+                      // renderHeader の中のボタン等を押したときは列を選ばない(列見出しの V-16 と同じ)。
+                      if (definition().renderHeader && isFromRenderHeaderControl(event.target, event.currentTarget, '.ssg-col-group-label')) {
+                        return;
+                      }
+                      props.onGroupPointerDown(cell().firstColIndex, cell().lastColIndex, event);
+                    }}
                   >
                     <div class="ssg-col-group-label" style={labelStyle()}>
                       <span
