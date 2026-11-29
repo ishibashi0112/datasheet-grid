@@ -99,6 +99,21 @@ const data = grid.getExportData({ includeLabelRows: true });
 // data.rowKinds[i] === 'label' で見出し行を判別 → Excel 側で結合セル / 太字を当てる
 ```
 
+### 列のグループの段を含める(includeColumnGroups)
+
+[列のグループ](/docs/guides/column-groups)(`columnGroups`)の段は既定では出力に含みません。`includeColumnGroups: true` を渡すと、見出しの行の前に段ごとに 1 行を出します(グループの名前はその最初の列にだけ書き、残りは空。`includeHeaders: false` のときは出しません。1.6.0 から)。`getExportData` では `columnGroups` に段ごとの `{ key, title, start, span }` が入るので、Excel 側でセルを結合できます。
+
+```tsx tab="React"
+gridRef.current?.downloadCsv('shipments.csv', { includeColumnGroups: true });
+const data = gridRef.current?.getExportData({ includeColumnGroups: true });
+// data.columnGroups[0] = [{ key: 'tokyo', title: '東京倉庫', start: 1, span: 4 }, …](start は出力の列の位置)
+```
+```tsx tab="Solid"
+grid.downloadCsv('shipments.csv', { includeColumnGroups: true }); // let grid!: SpreadsheetGridHandle<Row> と ref={grid}
+const data = grid.getExportData({ includeColumnGroups: true });
+// data.columnGroups[0] = [{ key: 'tokyo', title: '東京倉庫', start: 1, span: 4 }, …](start は出力の列の位置)
+```
+
 ## Excel(xlsx)など
 
 ```tsx tab="React"

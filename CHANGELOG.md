@@ -11,6 +11,18 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 列のグループ(多段の列見出し)`columnGroups`。列見出しの上に、いくつかの列をまとめた見出しの段を足します。グループは列の `key` で書き、`columns` はそのまま使えます。段の数は一番深いグループで決まり、グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)の見出しは上の段まで伸びます。左右の固定列の境目をまたぐグループはペインごとに分けて名前を出し、横にスクロールしても名前は見えている所に留まります(グループの `headerAlign` で中央 / 右にも寄せられます)。グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、右端を引くと中の列の幅を今の比のまま変えます。列を動かせるのは同じグループの中だけになり、グループの見出しの掴み手でグループごと動かせます(`onColumnsChange` を渡したとき)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/column-groups))。
+  - 開閉できるグループ `collapsible`(`true` か、閉じても見せる列を書く `{ keep: [...] }`)、ハンドルの `setColumnGroupOpen(groupKey, open)`、開閉の通知 `onColumnGroupOpenChange`、状態の `closedColumnGroups`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。
+  - 段 1 つの高さ `columnGroupHeaderHeight`(既定は `headerHeight`)、グループの `className` / `renderHeader`。
+  - ツールパネルの「列」タブはグループごとにまとめて並べ、グループごとにまとめて表示 / 非表示にできます(列のつまみで動かせるのは同じグループの中だけ)。
+  - エクスポートの `includeColumnGroups`(`exportCsv` は見出しの行の前に段ごとに 1 行、`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。
+  - 読み上げ: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`、開閉のボタンは `aria-expanded`。列のグループがある表では、列見出しの行とデータ行の `aria-rowindex` が段の数だけ後ろになります。
+  - 文言のキー `expandColumnGroup` / `collapseColumnGroup` / `dragColumnGroup` / `columnsToggleGroup` / `columnsDragWithinGroup`(英語の `localeTextEn` にも)、公開の CSS のクラス `.ssg-col-group-cell`(閉じているグループは `--closed`、寄せは `--align-center` / `--align-right`)と属性 `data-ssg-col-group`、型 `GridColumnGroup` / `ColumnGroupHeaderRenderContext` / `ColumnGroupOpenChangeParams`、`/lite` の機能の部品 `columnGroupsFeature`(Solid 版は本体の入口から)。
+
 ## 1.5.1 — 2026-11-28
 
 ### 変更

@@ -10,6 +10,7 @@ import {
   type GetFilterOptionsParams,
   type GridCellRef,
   type GridColumn,
+  type GridColumnGroup,
   type GridDensity,
   type GridGlobalFilterMatch,
   type GridMotion,
@@ -79,6 +80,18 @@ const initialColumns: GridColumn<Row>[] = [
   },
   { key: 'registered', title: '登録日', width: 130, filterType: 'date', editable: true, editor: { type: 'date' } },
   { key: 'active', title: '有効', width: 80, align: 'center', editable: true, editor: { type: 'checkbox' } },
+];
+
+// 追加(1.6.0): 列のグループ(columnGroups)。ON で「商品」(商品名 / カテゴリ)と「受注」(状態 + 「数と値段」= 数量 / 単価)の
+//   見出しの段を足す。「受注」は開閉でき、閉じると状態だけを残す。ID・登録日・有効はグループに入らないので上まで伸びる。
+const PLAYGROUND_COLUMN_GROUPS: GridColumnGroup[] = [
+  { key: 'item', title: '商品', children: ['name', 'category'] },
+  {
+    key: 'order',
+    title: '受注',
+    collapsible: { keep: ['status'] },
+    children: ['status', { key: 'amount', title: '数と値段', children: ['qty', 'price'] }],
+  },
 ];
 
 function mulberry32(seed: number) {
@@ -249,6 +262,8 @@ type Settings = {
   liveUpdates: boolean;
   // 追加(1.2.0): 合計行があるときの下の固定行の位置(pinnedBottomRowsPlacement)。
   pinnedBottomRowsPlacement: 'aboveTotal' | 'belowTotal';
+  // 追加(1.6.0): 列のグループ(多段の列見出し。columnGroups)。
+  columnGroups: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -311,6 +326,7 @@ const DEFAULTS: Settings = {
   activeCellFollows: 'position',
   liveUpdates: false,
   pinnedBottomRowsPlacement: 'aboveTotal',
+  columnGroups: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -388,6 +404,15 @@ function buildSnippet(s: Settings): string {
   }
   // columnDragMotion は既定 'ghost' のため、'live' のときだけ載せる(列の並べ替えは onColumnsChange で常に有効)。
   if (s.columnDragMotion === 'live') lines.push('  columnDragMotion="live"');
+  // columnGroups は既定 OFF(undefined)のため、ON のときだけスニペットへ載せる。
+  if (s.columnGroups) {
+    lines.push(
+      '  columnGroups={[',
+      "    { key: 'item', title: '商品', children: ['name', 'category'] },",
+      "    { key: 'order', title: '受注', collapsible: { keep: ['status'] }, children: ['status', { key: 'amount', title: '数と値段', children: ['qty', 'price'] }] },",
+      '  ]}',
+    );
+  }
   // manualFiltering / manualSorting は既定 OFF のため、ON のときだけスニペットへ載せる。
   if (s.manualFiltering) {
     lines.push('  manualFiltering');
@@ -698,6 +723,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       enableRowDrag={settings.enableRowDrag}
       rowDragMotion={settings.rowDragMotion}
       columnDragMotion={settings.columnDragMotion}
+      columnGroups={settings.columnGroups ? PLAYGROUND_COLUMN_GROUPS : undefined}
       manualFiltering={settings.manualFiltering}
       manualSorting={settings.manualSorting}
       getFilterOptions={settings.asyncFilterOptions ? getFilterOptions : undefined}
@@ -1048,6 +1074,7 @@ export function Playground() {
               <option value="live">live</option>
             </select>
           </label>
+          <Toggle label="columnGroups(列のグループ)" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
           <Toggle label="onCellClick ほか(ログ)" checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
           <Toggle label="cellNote(メモ)" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
           <Toggle label="conditionalFormat(条件付き書式)" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
