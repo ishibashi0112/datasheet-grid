@@ -52,6 +52,10 @@ const TABLE_MAPPINGS = [
     match: ({ h3, header }) => h3.includes('`totalRow`') && header[0] === 'Name',
   },
   {
+    type: 'GridColumnGroup',
+    match: ({ h3, header }) => h3.includes('`columnGroups`') && header[0] === 'Name',
+  },
+  {
     type: 'FillHandleOptions',
     match: ({ h3, header }) => h3.includes('`fillHandle`') && header[0] === 'Name',
   },

@@ -12,6 +12,7 @@ import type { GridUiAction } from '../model/gridActions';
 import { createInitialGridUiState } from '../model/gridReducer';
 import { createUniformRowMetrics } from '../logic/verticalGeometry';
 import { createDetailIndexCache } from '../logic/detailRow';
+import { buildColumnGroupTree } from '../logic/columnGroups';
 import type { GridPaneLayout } from '../logic/geometry';
 
 type Row = { id: number; name: string };
@@ -609,5 +610,68 @@ describe('使い方の誤りの警告(開発時だけ・2 行)', () => {
       vi.unstubAllEnvs();
       warn.mockRestore();
     }
+  });
+
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉・状態の保存・エクスポートの段。
+  describe('列のグループ', () => {
+    const groupedColumns: GridColumn<Row>[] = [
+      { key: 'id', title: 'ID', width: 80 },
+      { key: 'name', title: '名前', width: 120 },
+    ];
+    const tree = buildColumnGroupTree([
+      { key: 'all', title: '全体', collapsible: true, children: [{ key: 'inner', title: '中', children: ['id'] }, 'name'] },
+    ]);
+
+    it('setColumnGroupOpen は開閉できるグループだけ dispatch し、それ以外は開発時に警告する', () => {
+      const api = createGridApi<Row>(withExport);
+      const { args, actions } = makeArgs({ columns: groupedColumns, columnGroupTree: tree });
+      api.update(args);
+      api.handle.setColumnGroupOpen('all', false);
+      expect(actions.at(-1)).toMatchObject({ type: 'columnGroup/setOpen', groupKey: 'all', open: false });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        api.handle.setColumnGroupOpen('inner', false);
+        api.handle.setColumnGroupOpen('missing', true);
+        expect(actions).toHaveLength(1);
+        expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn.mock.calls[0]?.[0]).toContain('`inner`');
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('getState は開閉できるグループがあるときだけ closedColumnGroups を入れ、applyState で戻す', () => {
+      const api = createGridApi<Row>(withExport);
+      const plain = makeArgs({ columns: groupedColumns });
+      api.update(plain.args);
+      expect(api.handle.getState().closedColumnGroups).toBeUndefined();
+      const { args, actions } = makeArgs({
+        columns: groupedColumns,
+        columnGroupTree: tree,
+        uiState: { ...createInitialGridUiState(), closedColumnGroupKeys: new Set(['all', 'gone']) },
+      });
+      api.update(args);
+      expect(api.handle.getState().closedColumnGroups).toEqual(['all']);
+      api.handle.applyState({ closedColumnGroups: [] });
+      expect(actions.at(-1)).toMatchObject({ type: 'columnGroup/setClosedKeys' });
+      const count = actions.length;
+      api.handle.applyState({ sort: [] });
+      expect(actions.slice(count).some((action) => action.type === 'columnGroup/setClosedKeys')).toBe(false);
+    });
+
+    it('includeColumnGroups でグループの段を見出しの上に出す(CSV は先頭の列に名前、getExportData は columnGroups)', () => {
+      const api = createGridApi<Row>(withExport);
+      const { args } = makeArgs({ columns: groupedColumns, columnGroupTree: tree });
+      api.update(args);
+      expect(api.handle.exportCsv()).toBe('ID,名前\r\n1,a\r\n2,b\r\n3,c');
+      expect(api.handle.exportCsv({ includeColumnGroups: true })).toBe('全体,\r\n中,\r\nID,名前\r\n1,a\r\n2,b\r\n3,c');
+      expect(api.handle.getExportData({ includeColumnGroups: true }).columnGroups).toEqual([
+        [{ key: 'all', title: '全体', start: 0, span: 2 }],
+        [{ key: 'inner', title: '中', start: 0, span: 1 }],
+      ]);
+      expect(api.handle.getExportData().columnGroups).toBeUndefined();
+      // 見出しを出さないときは段も出さない。
+      expect(api.handle.exportCsv({ includeColumnGroups: true, includeHeaders: false })).toBe('1,a\r\n2,b\r\n3,c');
+    });
   });
 });

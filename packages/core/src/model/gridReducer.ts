@@ -1,5 +1,5 @@
 import type { GridUiAction } from './gridActions';
-import type { CellCoord, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
+import type { CellCoord, ColumnResizeMember, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
 // 追加(監査 RD-5 / M-03): columns 変化時の列幅 state 整合(参照変化だけではエントリを消さない)。
 import { reconcileColumnWidths } from '../logic/columnWidthState';
 // 追加(行選択): 初期状態と同値判定(同値 set は no-op 化して無駄な再レンダーを避ける)。
@@ -16,6 +16,36 @@ const DEFAULT_MIN_WIDTH = 60;
 // 追加: 値を min/max に収めるユーティリティです。
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
+
+// 追加(1.6.0 / 列見出しの多段化): グループの幅を total から nextTotal へ変えるときの中の列の幅(今の幅の比。各列の min / max の中、
+//   整数 px)。比で配った後の端数と min / max で押し返された分は、まだ動ける列へ順に配り直します(合計を nextTotal に近づける)。
+export const resolveColumnGroupMemberWidths = (
+  members: readonly ColumnResizeMember[],
+  total: number,
+  nextTotal: number,
+): Record<string, number> => {
+  const widths: Record<string, number> = {};
+  const ratio = total > 0 ? nextTotal / total : 1;
+  let sum = 0;
+  for (const member of members) {
+    const width = clamp(Math.round(member.startWidth * ratio), member.minWidth, member.maxWidth);
+    widths[member.key] = width;
+    sum += width;
+  }
+  let rest = Math.round(nextTotal) - sum;
+  // 端数と押し返された分は、後ろの列から動ける分だけ配ります(2 周で足りる)。
+  for (let pass = 0; pass < 2 && rest !== 0; pass += 1) {
+    for (let index = members.length - 1; index >= 0 && rest !== 0; index -= 1) {
+      const member = members[index];
+      if (!member) continue;
+      const current = widths[member.key] ?? 0;
+      const next = clamp(current + rest, member.minWidth, member.maxWidth);
+      rest -= next - current;
+      widths[member.key] = next;
+    }
+  }
+  return widths;
+};
 
 // 追加(監査 B-05 補足): 表示行数が減ったとき、はみ出した activeCell / selection(と選択ドラッグの起点)を
 //   範囲内へ詰めます。行は最終行へ寄せ、範囲は切り詰めます(はみ出していない部分の選択は保持)。
@@ -495,12 +525,44 @@ export const gridUiReducer = (
           // 変更(②-S4): 既定の上限(旧 DEFAULT_MAX_WIDTH=1000)を撤廃。列が maxWidth を明示した時だけ
           //   上限を課し、未指定なら上限なし(手動リサイズを既定で縛りません)。下限 minWidth は従来どおり。
           maxWidth: action.maxWidth ?? Number.POSITIVE_INFINITY,
+          // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列。
+          ...(action.members !== undefined ? { members: action.members } : {}),
         },
       };
 
     case 'column/resizeUpdate': {
       if (state.dragState?.type !== 'columnResize') {
         return state;
+      }
+
+      // 追加(1.6.0 / 列見出しの多段化): グループの幅は中の列を今の幅の比で広げる / 狭めます(各列の min / max の中。
+      //   整数 px)。どの列も変わらなければ no-op です。
+      const members = state.dragState.members;
+      if (members !== undefined && members.length > 0) {
+        const total = state.dragState.startWidth;
+        const nextTotal = clamp(
+          total + (action.clientX - state.dragState.startX),
+          state.dragState.minWidth,
+          state.dragState.maxWidth,
+        );
+        const widths = resolveColumnGroupMemberWidths(members, total, nextTotal);
+        let changed = false;
+        for (const member of members) {
+          if (state.columnWidths[member.key] !== widths[member.key]) {
+            changed = true;
+            break;
+          }
+        }
+        if (!changed) {
+          return state;
+        }
+        return {
+          ...state,
+          columnWidths: {
+            ...state.columnWidths,
+            ...widths,
+          },
+        };
       }
 
       const nextWidth = clamp(
@@ -717,6 +779,39 @@ export const gridUiReducer = (
         ...state,
         collapsedGroupKeys: action.keys,
       };
+
+    // 追加(1.6.0 / 列見出しの多段化): 列のグループの 1 つの開閉です。同値は no-op(参照維持)。
+    case 'columnGroup/setOpen': {
+      const current = state.closedColumnGroupKeys;
+      if ((current?.has(action.groupKey) ?? false) === !action.open) {
+        return state;
+      }
+      const nextKeys = new Set(current);
+      if (action.open) {
+        nextKeys.delete(action.groupKey);
+      } else {
+        nextKeys.add(action.groupKey);
+      }
+      return {
+        ...state,
+        closedColumnGroupKeys: nextKeys,
+      };
+    }
+
+    // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの丸ごと置換です(applyState / initialState)。中身が同じなら no-op。
+    case 'columnGroup/setClosedKeys': {
+      const current = state.closedColumnGroupKeys;
+      if (
+        action.keys === current ||
+        ((current?.size ?? 0) === action.keys.size && [...action.keys].every((key) => current?.has(key) === true))
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        closedColumnGroupKeys: action.keys,
+      };
+    }
 
     // 追加(detail ②): 展開行の 1 キー反転です(group/toggleCollapsed と同じ immutable Set 運用)。
     case 'detail/toggle': {

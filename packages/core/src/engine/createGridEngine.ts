@@ -66,11 +66,13 @@ import {
   createDetailKeysNotifier,
   createHoverRowNotifier,
   createStateChangeNotifier,
+  createColumnGroupOpenNotifier,
   type ActiveCellNotifier,
   type CellEventNotifier,
   type DetailKeysNotifier,
   type HoverRowNotifier,
   type StateChangeNotifier,
+  type ColumnGroupOpenNotifier,
 } from './notifiers';
 
 // serverSide query の debounce(キーストロークごとのキャッシュ破棄 + block 0 取り直しを抑止)。
@@ -110,6 +112,8 @@ export type GridEngine<T> = {
   hoverRowNotifier: HoverRowNotifier;
   detailKeysNotifier: DetailKeysNotifier;
   stateChangeNotifier: StateChangeNotifier<T>;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(onColumnGroupOpenChange。passive)。
+  columnGroupOpenNotifier: ColumnGroupOpenNotifier;
   // 追加(G-1): セル操作の通知(クリック / ダブルクリック = レイアウト effect で接続、アクティブセル = passive)。
   cellEventNotifier: CellEventNotifier<T>;
   activeCellNotifier: ActiveCellNotifier<T>;
@@ -243,6 +247,10 @@ const resolveInitialUiState = (
   if (patch.collapsedGroups) {
     state = gridUiReducer(state, gridActions.setCollapsedGroupKeys(new Set(patch.collapsedGroups)));
   }
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ。
+  if (patch.closedColumnGroups) {
+    state = gridUiReducer(state, gridActions.setClosedColumnGroupKeys(new Set(patch.closedColumnGroups)));
+  }
   return state;
 };
 
@@ -306,6 +314,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
+    columnGroupOpenNotifier: createColumnGroupOpenNotifier(),
     cellEventNotifier: createCellEventNotifier<T>(),
     activeCellNotifier: createActiveCellNotifier<T>(),
     activeRowFollow: createActiveRowFollowController<T>(),

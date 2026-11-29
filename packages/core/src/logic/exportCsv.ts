@@ -69,6 +69,8 @@ export type SerializeRowsToCsvParams<T> = {
   pinnedBottom?: readonly T[] | undefined;
   // 追加(1.2.0 / RV3-要望): 下の固定行を合計行の後に出すか(pinnedBottomRowsPlacement: 'belowTotal')。
   pinnedBottomAfterTotal?: boolean | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 見出しの行の前に出す列のグループの段(列順。includeHeaders のときだけ)。
+  headerGroupLines?: ReadonlyArray<ReadonlyArray<string>> | undefined;
 };
 
 // 追加(label-row ④): ラベル行 1 行ぶんの出力値です(列順)。
@@ -98,6 +100,7 @@ export const serializeRowsToCsv = <T,>({
   pinnedTop,
   pinnedBottom,
   pinnedBottomAfterTotal,
+  headerGroupLines,
 }: SerializeRowsToCsvParams<T>): string => {
   const lines: string[] = [];
   // 追加(audit L-20): セル(とラベル行)の値に適用する無害化。ヘッダーは consumer の列タイトルなので対象外です。
@@ -105,6 +108,9 @@ export const serializeRowsToCsv = <T,>({
     escapeCsvField(escapeFormulas ? escapeCsvFormula(text) : text, delimiter);
 
   if (includeHeaders) {
+    for (const groupLine of headerGroupLines ?? []) {
+      lines.push(groupLine.map((text) => escapeCsvField(text, delimiter)).join(delimiter));
+    }
     lines.push(
       columns
         // 修正(audit L-12): title が空文字の列は key にフォールバックします(ヘッダー表示 / 列メニュー等と同じ ||)。

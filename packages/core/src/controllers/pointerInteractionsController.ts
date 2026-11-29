@@ -57,7 +57,8 @@ type PendingTouchTap = {
   target:
     | { kind: 'cell'; cell: CellCoord }
     | { kind: 'row'; rowIndex: number }
-    | { kind: 'col'; colIndex: number };
+    // 変更(1.6.0 / 列見出しの多段化): lastColIndex = 列のグループの見出し(最初の列から最後の列までを選ぶ)。
+    | { kind: 'col'; colIndex: number; lastColIndex?: number };
 };
 
 export type PointerInteractionsArgs<T> = {
@@ -125,6 +126,8 @@ export type PointerInteractionsController<T> = {
   handleRowHeaderPointerEnter: (rowIndex: number, event: GridPointerEventLike) => void;
   handleColumnHeaderPointerDown: (colIndex: number, event: GridPointerEventLike) => void;
   handleColumnHeaderPointerEnter: (colIndex: number, event: GridPointerEventLike) => void;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの見出し(中の列 firstCol〜lastCol を選ぶ。Shift で今の列の選択から広げる)。
+  handleColumnGroupHeaderPointerDown: (firstCol: number, lastCol: number, event: GridPointerEventLike) => void;
   dispose: () => void;
 };
 
@@ -309,6 +312,9 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       return;
     }
     dispatch(gridActions.startColumnSelection(target.colIndex, resolveFirstDataCell?.().row));
+    if (target.lastColIndex !== undefined) {
+      dispatch(gridActions.updateColumnSelection(target.lastColIndex));
+    }
     dispatch(gridActions.endSelection());
   };
 
@@ -660,6 +666,22 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     args.dispatch(gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row));
   };
 
+  const handleColumnGroupHeaderPointerDown = (firstCol: number, lastCol: number, event: GridPointerEventLike) => {
+    if (!beginPointerDown(event, { kind: 'col', colIndex: firstCol, lastColIndex: lastCol }) || args === null) {
+      return;
+    }
+    // Shift+クリックは、今の列の選択の起点からこのグループの遠い方の端まで(列の選択が無ければグループだけ)。
+    const { selection } = readLiveUiState(args);
+    if (event.shiftKey && selection?.type === 'col') {
+      const anchor = selection.startCol;
+      args.dispatch(gridActions.startColumnSelection(anchor, args.resolveFirstDataCell?.().row));
+      args.dispatch(gridActions.updateColumnSelection(Math.abs(lastCol - anchor) >= Math.abs(firstCol - anchor) ? lastCol : firstCol));
+      return;
+    }
+    args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row));
+    args.dispatch(gridActions.updateColumnSelection(lastCol));
+  };
+
   const handleColumnHeaderPointerEnter = (colIndex: number, event: GridPointerEventLike) => {
     if (args === null) {
       return;
@@ -702,6 +724,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     handleRowHeaderPointerEnter,
     handleColumnHeaderPointerDown,
     handleColumnHeaderPointerEnter,
+    handleColumnGroupHeaderPointerDown,
     dispose: () => {
       detachListeners();
       stopSelectionAutoScroll();

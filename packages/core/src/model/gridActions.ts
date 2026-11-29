@@ -1,6 +1,7 @@
 import type {
   CellCoord,
   ColumnFilterValue,
+  ColumnResizeMember,
   GridColumn,
   GridFilterState,
   GridRowKey,
@@ -46,6 +47,8 @@ export type GridUiAction =
       //   maxWidth 未指定列を autoSize(上限なし)後に手動リサイズすると 1000 へ
       //   スナップしていた不具合を解消します(autoSize と手動リサイズの上限規則を一致)。
       maxWidth?: number;
+      // 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列(今の幅の比で広げる / 狭める)。
+      members?: readonly ColumnResizeMember[];
     }
   | { type: 'column/resizeUpdate'; clientX: number }
   | { type: 'column/resizeEnd' }
@@ -77,6 +80,9 @@ export type GridUiAction =
   // 追加(detail ②): 展開行(detail)の開閉です。キーは rowKeyGetter の値(GridRowKey)。
   //   toggle は 1 キーの反転、setExpanded は 1 キーの明示指定(reducer 内で現在集合へ合成)、
   //   setKeys は丸ごと置換(すべて閉じる = 空集合)。
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉です(setOpen は 1 つ、setClosedKeys は丸ごと置き換え)。
+  | { type: 'columnGroup/setOpen'; groupKey: string; open: boolean }
+  | { type: 'columnGroup/setClosedKeys'; keys: ReadonlySet<string> }
   | { type: 'detail/toggle'; rowKey: GridRowKey }
   | { type: 'detail/setExpanded'; rowKey: GridRowKey; expanded: boolean }
   | { type: 'detail/setKeys'; keys: ReadonlySet<GridRowKey> };
@@ -139,6 +145,27 @@ export const gridActions = {
     type: 'column/resizeUpdate',
     clientX,
   }),
+  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いて、中の列の幅を今の比のまま変えます。
+  //   columnKey はグループの最後の列(ドラッグの状態の目印)、startWidth は中の列の幅の合計です。
+  startColumnGroupResize: (members: readonly ColumnResizeMember[], startX: number): GridUiAction => {
+    let total = 0;
+    let minWidth = 0;
+    let maxWidth = 0;
+    for (const member of members) {
+      total += member.startWidth;
+      minWidth += member.minWidth;
+      maxWidth += member.maxWidth;
+    }
+    return {
+      type: 'column/resizeStart',
+      columnKey: members[members.length - 1]?.key ?? '',
+      startX,
+      startWidth: total,
+      minWidth,
+      maxWidth,
+      members,
+    };
+  },
   endColumnResize: (): GridUiAction => ({
     type: 'column/resizeEnd',
   }),
@@ -229,6 +256,16 @@ export const gridActions = {
   }),
   setCollapsedGroupKeys: (keys: ReadonlySet<string>): GridUiAction => ({
     type: 'group/setCollapsedKeys',
+    keys,
+  }),
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉 / 丸ごと置換です。
+  setColumnGroupOpen: (groupKey: string, open: boolean): GridUiAction => ({
+    type: 'columnGroup/setOpen',
+    groupKey,
+    open,
+  }),
+  setClosedColumnGroupKeys: (keys: ReadonlySet<string>): GridUiAction => ({
+    type: 'columnGroup/setClosedKeys',
     keys,
   }),
   // 追加(detail ②): 展開行の反転 / 明示開閉 / 丸ごと置換です。

@@ -43,6 +43,9 @@ export type ColumnResolutionInputs<T> = {
   detailToggleColumnActive: boolean;
   // 展開行トグル列のセル描画(描画側が提供。参照は安定させること)。
   renderDetailToggleCell: NonNullable<GridColumn<T>['renderCell']>;
+  // 追加(1.6.0 / 列見出しの多段化): 閉じた列のグループで隠す列(表示から外す。フィルター / ソートの評価には残す = visible: false
+  //   の列と同じ)。無ければ省略 / null。
+  collapsedColumnKeys?: ReadonlySet<string> | null | undefined;
 };
 
 export type ColumnResolution<T> = {
@@ -141,8 +144,11 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
     (rowGroupingActive: boolean, effectiveColumns: GridColumn<T>[], groupColumns: GridColumn<T>[]): GridColumn<T>[] =>
       rowGroupingActive ? [...effectiveColumns, ...groupColumns] : effectiveColumns,
   );
-  const memoVisible = createMemo((effectiveColumns: GridColumn<T>[]) =>
-    effectiveColumns.filter((column) => column.visible !== false),
+  const memoVisible = createMemo(
+    (effectiveColumns: GridColumn<T>[], collapsedColumnKeys: ReadonlySet<string> | null | undefined) =>
+      effectiveColumns.filter(
+        (column) => column.visible !== false && !(collapsedColumnKeys?.has(column.key) ?? false),
+      ),
   );
   const memoOrdered = createMemo((visibleColumns: GridColumn<T>[]) => reorderColumnsByPane(visibleColumns));
 
@@ -166,7 +172,7 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
       renderDetailToggleCell,
     );
     const filterSortColumns = memoFilterSort(rowGroupingActive, effectiveColumns, groupColumns);
-    const visibleColumns = memoVisible(effectiveColumns);
+    const visibleColumns = memoVisible(effectiveColumns, inputs.collapsedColumnKeys);
     const orderedColumns = memoOrdered(visibleColumns);
     return {
       groupColumns,

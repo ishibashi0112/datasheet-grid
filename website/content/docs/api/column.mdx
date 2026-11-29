@@ -585,3 +585,46 @@ const columns: GridColumn<Order>[] = [
 - **グローバルフィルター**(`globalFilterMatch`): `'display'` は画面の文字(`valueFormatter` の結果。`numberFormatter()` の列なら「43,340」)だけ、`'both'` は値の文字と画面の文字のどちらか。セル内検索(`find`)は今までどおり画面の文字です。clientSide だけで、serverSide ではサーバーへ渡す文字は変わりません(サーバーで表示名でも探す)。
 - **列フィルターの候補**: set / select の列フィルターの候補(チェックボックスの一覧)は、行から集めると値(コード)のまま並ぶ(`valueFormatter` は通さない)。表示名で出すには、列の `filterOptions` に同じ候補(`{ value, label }`)を渡す(`filterOptions: REGIONS`)。条件の要約(上部バーの絞り込みのチップ・ツールパネル)は、もともと `filterOptions` か select エディタの `options` の label で出す。`filterOptions` を渡した列は、全選択から外す形(「すべて − 選ばなかった値」)にはならず、選んだ値だけの条件になる(候補が全部の値を覆うとは限らないため)。
 - **コピー / 貼り付け / CSV**(select エディタの `clipboard: 'label'`): コピー・CSV / TSV・`getExportData` の `text` は候補の label(label が空の候補は値の文字)、貼り付けた文字は label ならその value、value ならそのまま、どちらでもなければ生文字列(label を先に見るので、ある候補の label が別の候補の value と同じ文字でも、表の中のコピーと貼り付けで値は変わらない。エディタで選んだ候補は読み替えずにその value を書く。印は列の `validate` で)。`formatClipboardValue` / `parseClipboardValue` を書いた列はそちらが勝ちます。select 以外の列(コードを `valueFormatter` で出すだけの列)は、`formatClipboardValue` / `parseClipboardValue` で同じことをします。
+
+### 列のグループ(多段の列見出し)(`columnGroups`)
+
+`columnGroups` に列のグループを渡すと、列見出しの上に、いくつかの列をまとめた見出しの段を足します(1.6.0 から)。グループは列の `key` で書き、`columns` はそのまま使えます。
+
+```tsx
+import { SpreadsheetGrid, type GridColumnGroup } from '@ishibashi0112/spreadsheet-grid';
+
+const columnGroups: GridColumnGroup[] = [
+  {
+    key: 'tokyo',
+    title: '東京倉庫',
+    collapsible: { keep: ['tokyoTotal'] },
+    children: [
+      { key: 'tokyoH1', title: '上期', children: ['tokyoApr', 'tokyoMay'] },
+      'tokyoTotal',
+    ],
+  },
+  { key: 'osaka', title: '大阪倉庫', children: ['osakaApr', 'osakaMay'] },
+];
+
+<SpreadsheetGrid columns={columns} columnGroups={columnGroups} onColumnsChange={setColumns} … />
+```
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `key` | `string` | (required) | グループのキー。グループどうしで重ならない文字列(列のキーと同じでもよい)。開閉の状態(`closedColumnGroups`)・`setColumnGroupOpen`・エクスポートの `columnGroups` で使う。 |
+| `title` | `string` | (required) | 見出しに出す名前。 |
+| `children` | `readonly (string \| GridColumnGroup)[]` | (required) | 中の列(`columns` の列の `key`)と入れ子のグループ。見出しの並びは `columns` の並びで、`children` の順は使わない。同じ列を 2 つのグループに入れたときと、同じ `key` のグループが 2 つあるときは先に書いた方を使う(開発時に警告)。`columns` に無いキーは無視する(開発時に警告)。中に列が 1 つも無いグループは出さない。 |
+| `collapsible` | `boolean \| { keep?: readonly string[] }` | `false` | 開閉できるグループにする。見出しに開閉のボタンを出し、閉じると `keep` に書いた列(書かない / どれも表示していないときは、表示している列の先頭)だけを見せる。外のグループを閉じたときは、外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。 |
+| `headerAlign` | `'left' \| 'center' \| 'right'` | `'left'` | 名前の寄せ。`'left'` は横にスクロールしても名前を見えている所の左に留め、`'right'` は右に留める。`'center'` はグループの幅の真ん中(留めない)。 |
+| `className` | `string` | — | グループの見出しのセルに足す class。 |
+| `renderHeader` | `(ctx: ColumnGroupHeaderRenderContext) => ReactNode` | — | 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width` はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。 |
+
+- **段の数**: 一番深いグループで決まり、開閉や列を隠しても変わりません。グループに入らない列と浅いグループの列の見出しは上の段まで伸び、名前を一番下に出します。行番号・行ドラッグのハンドル・展開トグル・自動グループの列(グリッドが足す列)もグループに入らず、上まで伸びます。段の高さは `columnGroupHeaderHeight`(既定は列見出しの行と同じ)。
+- **固定列**: 左右の固定列の境目をまたぐグループは、ペインごとに分けて名前をそれぞれに出します。同じグループの列が離れて並んでいるとき(間に別の列がある)も、続いている所ごとに見出しを分けます。
+- **列を動かす**(`onColumnsChange` 指定時): 列の見出しを掴んで動かせるのは同じグループの中だけです(グループの外へ出る位置では、一番近い置ける位置に縦線を出します)。グループの見出しの掴み手(⋮⋮)を掴むと、そのペインの中のグループの列(閉じて隠した列も含む)をまとめて動かします(置けるのは外のグループの中だけ。`columnDragMotion: 'live'` でもゴースト + 縦線)。固定のペインをまたいで移すと、列の固定も変わります。
+- **幅**: グループの見出しの右端を引くと、中の見えている列の幅を今の比のまま変えます(各列の `minWidth` / `maxWidth` を守る)。
+- **選ぶ**: グループの見出しを押すと、そのペインの中のグループの列をまとめて選びます(`Shift` を押しながらで今の選択から広げる)。
+- **開閉**: `collapsible` のグループは、見出しのボタンか `setColumnGroupOpen(key, open)` で開閉します。開閉が変わるたびに `onColumnGroupOpenChange({ groupKey, open, closedGroups })` を呼びます。閉じて隠した列は、列を隠したのと同じく選択 / コピー / 検索 / エクスポートに入りません(列の `hidden` は変えない)。閉じているグループは `getState()` の `closedColumnGroups` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` で戻せます。
+- **エクスポート**: 既定では入りません。`exportCsv` / `getExportData` の `includeColumnGroups: true` で、見出しの行の前にグループの段を出します(CSV はグループの最初の列にだけ名前を書く。`getExportData` は `columnGroups` に段ごとの `{ key, title, start, span }`)。
+- **ツールパネル**: 「列」タブはグループごとにまとめて並べ、グループのボタンで中の列をまとめて表示 / 非表示にします。
+- **読み上げ**: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`(「アクセシビリティ」節)。

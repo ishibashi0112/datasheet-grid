@@ -203,6 +203,8 @@ export const buildGridState = (
   columns: GridColumnState[] = [],
   version: number = GRID_STATE_VERSION,
   collapsedGroups?: Iterable<string>,
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(開閉できるグループがあるときだけ渡す)。
+  closedColumnGroups?: Iterable<string>,
 ): GridState => {
   const state: GridState = {
     version,
@@ -218,6 +220,9 @@ export const buildGridState = (
   };
   if (collapsedGroups !== undefined) {
     state.collapsedGroups = Array.from(collapsedGroups);
+  }
+  if (closedColumnGroups !== undefined) {
+    state.closedColumnGroups = Array.from(closedColumnGroups);
   }
   return state;
 };
@@ -344,6 +349,12 @@ export const migrateGridState = (input: unknown): GridState => {
       new Set(source.collapsedGroups.filter((key): key is string => typeof key === 'string')),
     );
   }
+  // 追加(1.6.0 / 列見出しの多段化): closedColumnGroups も同じ(配列のときだけ、文字列のキーを重なりなし)。
+  if (Array.isArray(source.closedColumnGroups)) {
+    state.closedColumnGroups = Array.from(
+      new Set(source.closedColumnGroups.filter((key): key is string => typeof key === 'string')),
+    );
+  }
   return state;
 };
 
@@ -359,6 +370,7 @@ export type NormalizedGridStatePatch = {
   sort?: GridSortState;
   columns?: GridColumnState[];
   collapsedGroups?: string[];
+  closedColumnGroups?: string[];
 };
 
 export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch => {
@@ -397,6 +409,9 @@ export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch 
   }
   if (full.collapsedGroups !== undefined) {
     patch.collapsedGroups = full.collapsedGroups;
+  }
+  if (full.closedColumnGroups !== undefined) {
+    patch.closedColumnGroups = full.closedColumnGroups;
   }
   return patch;
 };
@@ -808,6 +823,24 @@ const isSameStringSet = (a: string[] | undefined, b: string[] | undefined): bool
   return b.every((key) => set.has(key));
 };
 
+// 追加(1.6.0 / 列見出しの多段化): GridState.closedColumnGroups に入れる値。開閉できるグループがあるときだけ、今の定義の開閉できる
+//   グループの key だけを入れます(無いときは undefined = 入れない)。
+export const resolveClosedColumnGroupsForState = (
+  tree: { readonly hasCollapsible: boolean; readonly groups: ReadonlyMap<string, { readonly collapsible: boolean }> } | null | undefined,
+  closedKeys: ReadonlySet<string> | null | undefined,
+): string[] | undefined => {
+  if (!tree || !tree.hasCollapsible) {
+    return undefined;
+  }
+  const keys: string[] = [];
+  closedKeys?.forEach((key) => {
+    if (tree.groups.get(key)?.collapsible === true) {
+      keys.push(key);
+    }
+  });
+  return keys;
+};
+
 export const isSameGridState = (a: GridState, b: GridState): boolean => {
   if (a.version !== b.version) {
     return false;
@@ -826,6 +859,10 @@ export const isSameGridState = (a: GridState, b: GridState): boolean => {
   }
   // 追加(1.2.0 / H-04): 折りたたんだグループのキー(順は問わない)。
   if (!isSameStringSet(a.collapsedGroups, b.collapsedGroups)) {
+    return false;
+  }
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(順は問わない)。
+  if (!isSameStringSet(a.closedColumnGroups, b.closedColumnGroups)) {
     return false;
   }
   return true;

@@ -927,6 +927,96 @@ export type HeaderRenderContext<T, F extends GridFrameworkTypes = GridFrameworkT
   isFiltered?: boolean | undefined;
 };
 
+// ── 追加(1.6.0 / 列見出しの多段化): 列見出しの上に重ねるグループの段(columnGroups prop) ──
+//   列定義(columns)はそのまま、列の key でまとめた木を別の prop で渡します(MUI X の columnGroupingModel と同じ形。
+//   columns を入れ子にすると columns / onColumnsChange の型が変わるため)。段の数は定義の深さで決まり、開閉や列の表示で
+//   変わりません。グループに入らない列・浅いグループの列の見出しは上の段まで縦に伸びます(文字は一番下の段)。
+/**
+ * 開閉できるグループの、閉じたときに残す列(`collapsible` のオブジェクトの形)。
+ */
+export type GridColumnGroupCollapsible = {
+  /**
+   * 閉じても残す列の key(このグループの中の列)。書かなければ、今の並びで先頭の 1 列を残す。残す列がどれも
+   * 表示されていないときも先頭の 1 列を残す(グループの見出しを消さない = 開き直せるように)。
+   */
+  keep?: readonly string[] | undefined;
+};
+
+/** グループの見出しの `renderHeader` へ渡る文脈。 */
+export type ColumnGroupHeaderRenderContext<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 定義のグループ。 */
+  group: GridColumnGroup<F>;
+  /** 開いているか(開閉できないグループはいつも `true`)。 */
+  open: boolean;
+  /** 開閉できるグループか(`collapsible`)。 */
+  collapsible: boolean;
+  /** このグループの見出しのセルの幅(px。固定の境目で分かれたときはその部分の幅)。 */
+  width: number;
+};
+
+/**
+ * 列見出しの上に重ねるグループ(`columnGroups` prop の要素)。各フィールドの説明は JSDoc と同梱の
+ * `API_REFERENCE.md` の「列見出しのグループ」節。
+ */
+export type GridColumnGroup<F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /**
+   * グループのキー。グループどうしで重ならない文字列(列のキーと同じでもよい)。
+   * 開閉の状態(`closedColumnGroups`)・`setColumnGroupOpen`・エクスポートの `columnGroups` で使う。
+   */
+  key: string;
+  /** 見出しに出す名前。 */
+  title: string;
+  /**
+   * 中の列(`columns` の列の `key`)と入れ子のグループ。見出しの並びは `columns` の並びで、`children`
+   * の順は使わない。同じ列を 2 つのグループに入れたときと、同じ `key` のグループが 2
+   * つあるときは先に書いた方を使う(開発時に警告)。`columns` に無いキーは無視する(開発時に警告)。
+   * 中に列が 1 つも無いグループは出さない。
+   */
+  children: readonly (string | GridColumnGroup<F>)[];
+  /**
+   * 開閉できるグループにする。見出しに開閉のボタンを出し、閉じると `keep` に書いた列(書かない /
+   * どれも表示していないときは、表示している列の先頭)だけを見せる。外のグループを閉じたときは、
+   * 外のグループの `keep` だけで決める(中のグループの開閉は、開いたときに戻る)。
+   *
+   * @defaultValue `false`
+   */
+  collapsible?: boolean | GridColumnGroupCollapsible | undefined;
+  /**
+   * 名前の寄せ。`'left'` は横にスクロールしても名前を見えている所の左に留め、`'right'`
+   * は右に留める。`'center'` はグループの幅の真ん中(留めない)。
+   *
+   * @defaultValue `'left'`
+   */
+  headerAlign?: 'left' | 'center' | 'right' | undefined;
+  /** グループの見出しのセルに足す class。 */
+  className?: string | undefined;
+  /**
+   * 名前の代わりに描くもの。`ctx = { group, open, collapsible, width }`(`group` はこの定義、`width`
+   * はそのペインの中のグループの幅)。開閉のボタンと掴み手はグリッドが描く。
+   */
+  renderHeader?: ((ctx: ColumnGroupHeaderRenderContext<F>) => F['node']) | undefined;
+};
+
+/** `onColumnGroupOpenChange` の引数。 */
+export type ColumnGroupOpenChangeParams = {
+  /** 開閉したグループの key。 */
+  groupKey: string;
+  /** 開いたら `true`。 */
+  open: boolean;
+  /** 開閉の後に閉じているグループの key(`GridState.closedColumnGroups` と同じ)。 */
+  closedGroups: string[];
+};
+
+/** `getExportData({ includeColumnGroups: true })` の段の 1 つのグループ。 */
+export type GridExportColumnGroup = {
+  key: string;
+  title: string;
+  /** `columns` の中で最初の列の位置(0 から)。 */
+  start: number;
+  /** 何列ぶんか(1 以上)。 */
+  span: number;
+};
+
 // 追加(10-A): AG Grid 互換の列固定方向型です。
 //             'left' = 左固定、'right' = 右固定、undefined = 固定なし（中央スクロール）。
 export type GridColumnPinned = 'left' | 'right';
@@ -1628,6 +1718,17 @@ export type ColumnResizeDragState = {
   startWidth: number;
   minWidth: number;
   maxWidth: number;
+  // 追加(1.6.0 / 列見出しの多段化): グループの見出しの右端を引いたときの、中の列(今の幅の比で広げる / 狭める)。
+  //   columnKey / startWidth はグループの最後の列と、中の列の幅の合計です。
+  members?: readonly ColumnResizeMember[] | undefined;
+};
+
+// 追加(1.6.0 / 列見出しの多段化): グループの幅を変えるときの中の列 1 つ。
+export type ColumnResizeMember = {
+  key: string;
+  startWidth: number;
+  minWidth: number;
+  maxWidth: number;
 };
 
 // 追加: セル範囲選択用のドラッグ状態です。
@@ -1684,6 +1785,10 @@ export type GridUiState = {
   //   またいで維持され、表示中に存在しないキーは単に描画されません(無害)。
   //   undo/redo の履歴対象外です(表示状態であってデータ変更ではないため)。
   expandedDetailRowKeys: ReadonlySet<GridRowKey>;
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの key(GridColumnGroup.key。既定 = 無し = すべて開く)。
+  //   省略可にしてあるのは、core を直接使って GridUiState を組み立てている利用側を壊さないためです(無い = 空)。
+  //   undo/redo の履歴対象外です(表示状態であってデータ変更ではないため)。
+  closedColumnGroupKeys?: ReadonlySet<string> | undefined;
 };
 
 // 追加: 選択統計の派生 summary です。
@@ -2212,6 +2317,12 @@ export type GridLocaleText = {
   pinnedTopRow: GridLocaleTextTemplate<{ row: number }>;
   /** 下の固定行の行見出しの読み上げの名前(`pinnedBottomRows`)。既定 `下に固定 {row}`、英語 `Pinned to bottom {row}`。 */
   pinnedBottomRow: GridLocaleTextTemplate<{ row: number }>;
+  /** 列のグループ(`columnGroups`)の閉じた見出しの開くボタンの読み上げの名前。既定 `{group} を開く`、英語 `Expand {group}`。 */
+  expandColumnGroup: GridLocaleTextTemplate<{ group: string }>;
+  /** 同上の開いた見出しの閉じるボタン。既定 `{group} を閉じる`、英語 `Collapse {group}`。 */
+  collapseColumnGroup: GridLocaleTextTemplate<{ group: string }>;
+  /** 列のグループの見出しの掴み手(グループごと動かす)。既定 `ドラッグで {group} を移動`、英語 `Drag to move {group}`。 */
+  dragColumnGroup: GridLocaleTextTemplate<{ group: string }>;
   /** 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前。既定 `セルのメニュー`、英語 `Cell menu`。 */
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */
@@ -2716,6 +2827,9 @@ export type CsvExportOptions = {
   // 追加(段階 2 DU-10): 行グルーピング中に、各グループの先頭へ小計の行を入れるか(既定 false)。scope 'view' のときだけ。
   //   グループ元の列は祖先の値と「<ラベル> 小計」、集計のある列(aggFunc)はそのグループの集計値、ほかの列は空です。
   includeGroupRows?: boolean | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups)の段を見出しの行の前に入れるか(既定 false)。
+  //   includeHeaders が false のときは出しません。グループの名前は最初の列の位置に置き、ほかは空です。
+  includeColumnGroups?: boolean | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート用「整形済みデータ」のオプションです。CSV と同じ
@@ -2737,6 +2851,8 @@ export type GridExportOptions = {
   // 追加(段階 2 DU-10): 行グルーピング中に、各グループの先頭へ小計の行を入れるか(既定 false。CsvExportOptions と同じ)。
   //   GridExportData.rowKinds の 'group' で判別できます。
   includeGroupRows?: boolean | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups)の段を GridExportData.columnGroups に入れるか(既定 false)。
+  includeColumnGroups?: boolean | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
@@ -2763,6 +2879,9 @@ export type GridExportData = {
   //   追加(段階 2 DU-10): 'group' はグループの小計の行です(includeGroupRows のとき)。
   //   追加(1.1.0 / 固定行): 'pinned' は固定行です(includePinnedRows のとき)。
   rowKinds?: Array<'data' | 'label' | 'total' | 'group' | 'pinned'> | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループの段(上の段から順。includeColumnGroups で columnGroups があるときだけ)。
+  //   各段は columns の中の位置(start)と列数(span)のグループで、グループの無い所は入りません(Excel の結合セルの範囲)。
+  columnGroups?: GridExportColumnGroup[][] | undefined;
 };
 
 // 追加(state v2): 列メタのシリアライズ単位です(getState / applyState の GridState.columns 要素)。
@@ -2803,6 +2922,9 @@ export type GridState = {
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 H-04): 折りたたんでいるグループのキー(GridGroupRow.groupKey)。
   //   includeGroupingInState のときだけ入ります(列の rowGroup は columns の各列の rowGroup)。
   collapsedGroups?: string[] | undefined;
+  // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの key(GridColumnGroup.key)。開閉できるグループ
+  //   (collapsible)があるときだけ入ります。
+  closedColumnGroups?: string[] | undefined;
 };
 
 // 追加(dogfood DU-06): applyState に渡せる形です。渡したスライスだけを変え、渡さない(undefined の)スライスは今のまま
@@ -2819,6 +2941,7 @@ export type GridStatePatch = {
   sort?: GridSortState | undefined;
   columns?: GridColumnState[] | undefined;
   collapsedGroups?: string[] | undefined;
+  closedColumnGroups?: string[] | undefined;
 };
 
 // 追加(imperative API #1): ref ハンドル(SpreadsheetGridProps.ref で受け取る命令的 API)です。
@@ -3255,6 +3378,13 @@ export type SpreadsheetGridHandle<T> = {
   findNext: () => void;
   /** 前のヒットへ(循環)。 */
   findPrev: () => void;
+  // 追加(1.6.0 / 列見出しの多段化): 列のグループを開く / 閉じる。
+  /**
+   * 指定したグループを開く(`true`)/ 閉じる(`false`。1.6.0 から)。開閉できない(`collapsible` の無い)
+   * グループと、無いキーのときは何もせず開発時に警告する。今の開閉は
+   * `getState().closedColumnGroups`(閉じているグループのキー)で読める。
+   */
+  setColumnGroupOpen: (groupKey: string, open: boolean) => void;
 };
 
 // 追加(THEME-2): グリッド全体の密度プリセットです。'standard' が従来既定と同値。
@@ -4742,6 +4872,37 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `'aboveTotal'`
    */
   pinnedBottomRowsPlacement?: 'aboveTotal' | 'belowTotal' | undefined;
+  // ── 追加(1.6.0 / 列見出しの多段化): 列見出しの上に重ねるグループの段 ──
+  /**
+   * **列のグループ(多段の列見出し)**。列見出しの上に、いくつかの列をまとめた見出しの段を足す(1.6.0
+   * から)。グループは列の `key`(`children`)で書き、`columns` はそのまま。
+   * 段の数は一番深いグループで決まり、
+   * グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)
+   * の見出しは上の段まで伸びる。左右の固定列の境目をまたぐグループは、
+   * ペインごとに分けて名前をそれぞれに出す。列はグループの中でだけ動かせ、
+   * グループの見出しの掴み手でグループごと動く(`onColumnsChange` 指定時)。
+   * グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、
+   * 右端を引くと中の列の幅を比のまま変える。`collapsible` のグループは開閉のボタンを出す。
+   * 横にスクロールしてもグループの名前は見えている所に留まる。エクスポートは
+   * `includeColumnGroups: true` のときだけ。詳細は「列のグループ」節。
+   *
+   * @defaultValue —(無効)
+   */
+  columnGroups?: readonly GridColumnGroup<F>[] | undefined;
+  /**
+   * 列のグループ(`columnGroups`)の段 1 つの高さ(px。1.6.0 から)。
+   * 書かなければ列見出しの行と同じ高さ。
+   *
+   * @defaultValue `headerHeight`
+   */
+  columnGroupHeaderHeight?: number | undefined;
+  /**
+   * 列のグループ(`collapsible`)を開閉したときの通知(1.6.0 から)。
+   * 開閉のボタン・`setColumnGroupOpen`・`applyState` のどれでも、開閉が変わったグループごとに 1
+   * 回呼ぶ(最初の描画では呼ばない)。`params = { groupKey, open, closedGroups }`(`closedGroups`
+   * は閉じている開閉できるグループのキーの一覧)。
+   */
+  onColumnGroupOpenChange?: ((params: ColumnGroupOpenChangeParams) => void) | undefined;
   // ── 追加(フィルハンドル 1A): 選択範囲の右下の四角を引いて連続データ / コピーで埋める ──
   //   指定時のみ有効な opt-in 機能です。詳細は FillHandleOptions を参照。
   /**
