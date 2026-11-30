@@ -163,6 +163,32 @@ describe('打って絞る', () => {
     controller.setOptions([OPTIONS[0]!]);
     expect(labels()).toEqual(['東京商事']);
   });
+
+  // 追加(レビュー): options を関数で書くと描くたびに新しい配列になる。中身が同じなら ↓ で選んだハイライトを保ち、中身が
+  //   変わってもハイライトしていた候補が残ればそこを保つ。
+  it('描き直しで同じ中身の新しい配列が来ても、↓ で選んだハイライトを保つ', () => {
+    const { controller, highlighted } = setup();
+    controller.input('商事', false);
+    // 先頭一致の「商事センター」が 1 件目、↓ で途中一致の「東京商事」。
+    controller.keyDown(key('ArrowDown'), undefined);
+    expect(highlighted()).toBe('東京商事');
+    controller.setOptions([...OPTIONS]);
+    expect(highlighted()).toBe('東京商事');
+    controller.setOptions(OPTIONS.map((option) => ({ ...option })));
+    expect(highlighted()).toBe('東京商事');
+  });
+
+  it('今の値が一覧に無いとき、開いたままの Enter は今の値のまま(1 件目へ書き換えない)', () => {
+    const { controller, onCommit } = setup({ value: 'nagoya', displayText: '名古屋商事' });
+    expect(controller.getSnapshot().text).toBe('名古屋商事');
+    expect(controller.getSnapshot().highlight).toBe(-1);
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenCalledWith('nagoya', 'down');
+    // ↓ で候補へ入れば、その候補を確定する。
+    const next = setup({ value: 'nagoya' });
+    next.controller.keyDown(key('ArrowDown'), undefined);
+    expect(next.highlighted()).toBe('東京商事');
+  });
 });
 
 describe('allowFreeText(打った文字も入れられる)', () => {
@@ -193,6 +219,15 @@ describe('allowFreeText(打った文字も入れられる)', () => {
     controller.keyDown(key('Enter'), undefined);
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenCalledWith('osaka', 'down', OPTIONS[1]);
+  });
+
+  // 追加(レビュー): 検査で拒まれたら取り消し(フォーカスは外へ移っているので、エディタを開いたまま残さない)。
+  it('フォーカスが外れたときの確定が検査で拒まれたら取り消し', () => {
+    const onCommit = vi.fn(() => ({ status: 'rejected' as const, message: 'NG' }));
+    const { controller, onCancel } = setup({ allowFreeText: true, initialText: 'zz', onCommit });
+    controller.blur();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
   it('フォーカスが外れたら打った文字を確定、打っていなければ取り消し', () => {
@@ -282,6 +317,49 @@ describe('loadOptions(サーバーから候補を取る)', () => {
     first.resolve(OPTIONS);
     await vi.advanceTimersByTimeAsync(0);
     expect(labels()).toEqual(['東京商事']);
+  });
+
+  // 追加(レビュー): 打ち直した時点で前の文字の要求を中断する。待っている間に前の文字の応答が届いても一覧とハイライトは入らず、
+  //   取得中の Enter は新しい文字の一覧の 1 件目で確定する。
+  it('待っている間に前の文字の応答が届いても使わない(取得中の Enter は新しい文字の結果で確定)', async () => {
+    const answers = new Map<string, ReturnType<typeof deferred>>();
+    const signals = new Map<string, AbortSignal>();
+    const load = vi.fn((query: string, signal: AbortSignal) => {
+      const answer = deferred();
+      answers.set(query, answer);
+      signals.set(query, signal);
+      return answer.promise;
+    });
+    const { controller, onCommit, labels } = setup({ load });
+    answers.get('')!.resolve(OPTIONS);
+    await vi.advanceTimersByTimeAsync(0);
+    controller.input('大', false);
+    await vi.advanceTimersByTimeAsync(SELECT_SEARCH_DEBOUNCE_MS);
+    expect(load).toHaveBeenLastCalledWith('大', expect.anything());
+    controller.input('大阪', false);
+    expect(signals.get('大')?.aborted).toBe(true);
+    answers.get('大')!.resolve([OPTIONS[1]!, OPTIONS[2]!]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.getSnapshot().status).toBe('loading');
+    expect(controller.getSnapshot().highlight).toBe(-1);
+    expect(labels()).toHaveLength(3);
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(load).toHaveBeenLastCalledWith('大阪', expect.anything());
+    answers.get('大阪')!.resolve([OPTIONS[1]!]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCommit).toHaveBeenCalledWith('osaka', 'down', OPTIONS[1]);
+  });
+
+  it('開いたまま(打つ前)の取得中の Enter は待たずに今の値のまま', async () => {
+    const answer = deferred();
+    const load = vi.fn(() => answer.promise);
+    const { controller, onCommit } = setup({ load, value: 'W-999', displayText: '第9倉庫' });
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenCalledWith('W-999', 'down');
+    answer.resolve([{ value: 'W-001', label: '第1倉庫' }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCommit).toHaveBeenCalledTimes(1);
   });
 
   it('失敗は status error(retry で同じ文字を取り直す)', async () => {

@@ -78,7 +78,7 @@ const columns: GridColumn<Order>[] = [
 | キー | 動き |
 | --- | --- |
 | 印字キー / IME の確定 | 打った文字で絞った一覧から開く(セルを選んだまま打ち始められる。IME オンのままの打ち始めは [`imeDirectInput`](/docs/guides/editing)) |
-| ダブルクリック / `Enter` / `F2` | 今の値の名前を全部選んだ状態で、全部の候補の一覧から開く(今の値をハイライト) |
+| ダブルクリック / `Enter` / `F2` | 今の値の名前を全部選んだ状態で、全部の候補の一覧から開く(今の値をハイライト。今の値が一覧に無ければハイライトせず、打たずに `Enter` を押すと今の値のまま) |
 | `↑` / `↓` / `PageUp` / `PageDown` | ハイライトを動かす |
 | `Enter` | ハイライトの候補を確定して下へ(`editorEnterMove` に従う) |
 | `Tab` / `Shift+Tab` | ハイライトの候補を確定して右 / 左へ |
@@ -118,6 +118,8 @@ const columns: GridColumn<Order>[] = [
       const items: { id: string; name: string }[] = await response.json();
       return items.map((item) => ({ value: item.id, label: item.name }));
     },
+    // 表示に使う名前も同じ 1 回の編集で書く(値は id、名前は warehouseName に持つ表)
+    fillRow: (option) => ({ warehouseName: option.label }),
   },
   valueFormatter: ({ row }) => row?.warehouseName ?? '',
 }
@@ -136,6 +138,8 @@ const columns: GridColumn<Order>[] = [
       const items: { id: string; name: string }[] = await response.json();
       return items.map((item) => ({ value: item.id, label: item.name }));
     },
+    // 表示に使う名前も同じ 1 回の編集で書く(値は id、名前は warehouseName に持つ表)
+    fillRow: (option) => ({ warehouseName: option.label }),
   },
   valueFormatter: ({ row }) => row?.warehouseName ?? '',
 }
@@ -173,7 +177,7 @@ const columns: GridColumn<Order>[] = [
 - 候補を選んで確定すると、`fillRow` が返した項目を同じ行へ重ねます。選んだ値と同じ 1 回の編集なので、`onRowsChange` は 1 回(serverSide は `dataSource.updateRows` 1 回)、元に戻すも 1 回です。
 - 読み取り専用の列(`editable: false` / `readOnly` / `canEditCell`)の項目も書きます(品番から品名と単価を引く表のため)。`validationMode: 'reject'` の列で検査に通らない値の項目だけは書きません。
 - 返した項目は行へそのまま書きます(列の `setValue` は通しません)。編集しているこの列の項目は選んだ値が勝ちます。
-- 値が変わらない確定(同じ候補を選び直した)・打った文字の確定(`allowFreeText`)・貼り付け・フィルハンドル・`Delete` では呼びません。
+- 値が変わらない確定(同じ候補を選び直した)・候補の名前と違う打った文字の確定(`allowFreeText`。名前と同じ文字は候補を選んだのと同じで呼びます)・貼り付け・フィルハンドル・`Delete` では呼びません。
 - `fillRow` は `search` の無い select の列にも使えます。
 
 ## 読み上げ

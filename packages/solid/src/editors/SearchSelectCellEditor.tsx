@@ -100,6 +100,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     if (result && result.status === 'rejected') {
       setError(result.message);
     }
+    return result;
   };
   // コントローラは 1 回だけ作ります(確定 / 取り消し / 取得は props を読んだときの関数を呼ぶ)。
   const controller = untrack(() =>

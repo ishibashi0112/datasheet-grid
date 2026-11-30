@@ -1179,7 +1179,8 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * 候補を選んだとき、ほかの項目も同じ 1 回の編集で書く(1.7.0 から)。返した項目を行へそのまま重ねる(列の `setValue` は
        * 通さない。この列の項目は選んだ値が勝つ)。`onRowsChange` は 1 回(serverSide は `updateRows` 1 回)・元に戻すも 1 回。
        * 読み取り専用の列の項目も書く。`validationMode: 'reject'` の列で通らない値の項目は書かない。値が変わらない確定・
-       * 打った文字の確定・貼り付け・フィルでは呼ばない。検索の無い select の列でも使える。
+       * 候補の名前と違う打った文字の確定(`allowFreeText`。名前と同じ文字は候補を選んだのと同じで呼ぶ)・貼り付け・フィルでは
+       * 呼ばない。検索の無い select の列でも使える。
        */
       fillRow?: ((option: GridSelectEditorOption, context: GridSelectFillRowContext<T>) => Partial<T>) | undefined;
     }

@@ -6,16 +6,18 @@
 //     候補をハイライト。印字キー / IME の確定で開いたとき(initialText)はその文字で絞った状態から。
 //   - ハイライト: 候補だけの列は絞った結果の 1 件目、allowFreeText の列は無しから始め、↓ で候補へ入る(↑ で無しへ戻る)。打った
 //     文字が空なら開いたときと同じ(今の値の候補)。
-//   - Enter / Tab: ハイライトの候補を確定(onCommit に候補を添える = fillRow)。ハイライトが無ければ、allowFreeText の列は打った
-//     文字(名前と同じなら、その候補)を、候補だけの列は何もしない。Escape は取り消し。
+//   - Enter / Tab: ハイライトの候補を確定(onCommit に候補を添える = fillRow)。ハイライトが無ければ、打っていなければ今の値のまま
+//     (書かない)、allowFreeText の列は打った文字(名前と同じなら、その候補)を、候補だけの列は何もしない。Escape は取り消し。
+//     開いたときに今の値が一覧に無ければハイライトは無し(F2 → Enter で 1 件目へ書き換えない。↓ で候補へ入る)。
 //   - フォーカスが外れたとき: 候補だけの列は取り消し(今までの select と同じ)、allowFreeText の列は打った文字を確定(text
-//     エディタと同じ。打っていなければ取り消し)。
+//     エディタと同じ。打っていなければ取り消し、検査で拒まれたら取り消し)。
 //   - IME: 変換中の文字では絞らず(input の composing)、確定したときに絞ります。変換中のキーはエディタが先に除きます。
 //   - loadOptions: 開いたときに今の文字で 1 回、その後は打つたびに debounceMs(既定 200ms)待ってから呼びます。前の要求は
 //     signal で中断し、古い応答は捨てます(要求の番号)。取得中は前の一覧を見せたまま(status 'loading')、失敗は status 'error'
 //     (retry で同じ文字を取り直す)。キャッシュは持ちません。
 import type {
   EditorCommitDirection,
+  EditorCommitResult,
   EditorEnterMove,
   GridSelectEditorOption,
 } from '../model/gridTypes.unbound';
@@ -60,8 +62,13 @@ export type SearchSelectEditorInit = {
   allowFreeText: boolean;
   load?: SearchSelectLoad | undefined;
   debounceMs?: number | undefined;
-  // 候補を選んだ確定は option を添えます(fillRow)。打った文字の確定は option 無し。
-  onCommit: (value: unknown, direction: EditorCommitDirection | undefined, option?: GridSelectEditorOption) => void;
+  // 候補を選んだ確定は option を添えます(fillRow)。打った文字の確定は option 無し。結果を返せば、フォーカスが外れたときの
+  //   確定が検査で拒まれたら取り消しへ進みます(text エディタと同じ。開いたまま残さない)。
+  onCommit: (
+    value: unknown,
+    direction: EditorCommitDirection | undefined,
+    option?: GridSelectEditorOption,
+  ) => EditorCommitResult | void;
   onCancel: () => void;
 };
 
@@ -134,6 +141,10 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       const index = results.findIndex((result) => result.option.value === currentValue);
       if (index >= 0) {
         return index;
+      }
+      // 変更(レビュー): 打つ前(開いたまま)は、今の値が一覧に無ければハイライトしない(F2 → Enter で 1 件目へ書き換えない)。
+      if (!edited) {
+        return -1;
       }
     }
     return allowFreeText ? -1 : 0;
@@ -216,6 +227,11 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
     pendingCommit = null;
     if (load) {
       clearTimer();
+      // 変更(レビュー): 取得中の前の文字の要求は、打ち直した時点で中断して番号を進めます(待っている間に届いた前の文字の応答で
+      //   一覧とハイライトが入り、取得中の Enter が前の文字の候補を確定していた)。
+      abort?.abort();
+      abort = null;
+      requestToken += 1;
       // 前の一覧は見せたまま、ハイライトは外します(前の一覧の候補を Enter で確定しない)。
       patch({ status: 'loading', errorMessage: null, highlight: -1 });
       timer = setTimeout(() => {
@@ -229,19 +245,17 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
   };
 
   // 打った文字の確定(allowFreeText)。打っていなければ今の値のまま(書かない)。名前と同じ文字はその候補を選んだのと同じ。
-  const commitText = (direction: EditorCommitDirection | undefined) => {
+  const commitText = (direction: EditorCommitDirection | undefined): EditorCommitResult | void => {
     if (!edited) {
-      handlers.onCommit(init.value, direction);
-      return;
+      return handlers.onCommit(init.value, direction);
     }
     const { text, results } = store.getSnapshot();
     const match =
       findSelectOptionByLabel(results.map((result) => result.option), text) ?? findSelectOptionByLabel(options, text);
     if (match) {
-      handlers.onCommit(match.value, direction, match);
-      return;
+      return handlers.onCommit(match.value, direction, match);
     }
-    handlers.onCommit(text, direction);
+    return handlers.onCommit(text, direction);
   };
 
   const commit = (direction: EditorCommitDirection | undefined) => {
@@ -249,6 +263,11 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
     const result = results[highlight];
     if (highlight >= 0 && result) {
       handlers.onCommit(result.option.value, direction, result.option);
+      return;
+    }
+    // 変更(レビュー): 打っていなければ今の値のまま(書かずに確定の移動だけ。取得中でも待たない)。
+    if (!edited) {
+      handlers.onCommit(init.value, direction);
       return;
     }
     if (allowFreeText) {
@@ -330,7 +349,11 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
     blur: () => {
       pendingCommit = null;
       if (allowFreeText && edited) {
-        commitText(undefined);
+        // 変更(レビュー): 検査で拒まれたら取り消し(フォーカスは外へ移っているので、開いたまま残さない。text エディタと同じ)。
+        const result = commitText(undefined);
+        if (result && result.status === 'rejected') {
+          handlers.onCancel();
+        }
         return;
       }
       handlers.onCancel();
@@ -350,11 +373,18 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       if (next === options) {
         return;
       }
+      // 変更(レビュー): 描き直しで同じ中身の配列が来ても絞り直さない(options を関数で書くと描くたびに新しい配列になり、↓ で
+      //   選んだハイライトが 1 件目へ戻っていた)。中身が変わったときも、ハイライトしていた候補が残ればそこを保つ。
+      const same = next.length === options.length && next.every((option, index) => option === options[index]);
       options = next;
-      if (!load) {
-        const results = searchSelectOptions(options, query);
-        patch({ results, highlight: defaultHighlight(results, query) });
+      if (load || same) {
+        return;
       }
+      const { results: before, highlight } = store.getSnapshot();
+      const kept = before[highlight]?.option.value;
+      const results = searchSelectOptions(options, query);
+      const keptIndex = kept === undefined ? -1 : results.findIndex((result) => result.option.value === kept);
+      patch({ results, highlight: keptIndex >= 0 ? keptIndex : defaultHighlight(results, query) });
     },
     setHandlers: (next) => {
       handlers = next.load === undefined && load ? { ...next, load: handlers.load } : next;

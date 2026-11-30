@@ -284,6 +284,54 @@ describe('allowFreeText', () => {
     fireEvent.blur(input);
     expect(currentRows[0]?.customer).toBe('新しい会社');
   });
+
+  // 追加(レビュー): フォーカスが外れたときの確定が reject の検査で拒まれたら取り消し(エディタを開いたまま残さない)。
+  it('フォーカスが外れたときに検査で拒まれたら取り消して閉じる', () => {
+    const columns = makeColumns({ allowFreeText: true }).map((column) =>
+      column.key === 'customer'
+        ? { ...column, validationMode: 'reject' as const, validate: ({ value }: { value: unknown }) => String(value).length <= 5 || '5 文字まで' }
+        : column,
+    );
+    const { open } = setup(columns);
+    const input = open(0, 0);
+    type(input, 'とても長い会社の名前');
+    fireEvent.blur(input);
+    expect(document.querySelector('.ssg-cell-editor-input--search')).toBeNull();
+    expect(rowsChange).not.toHaveBeenCalled();
+    expect(currentRows[0]?.customer).toBe('C-002');
+  });
+});
+
+// 追加(レビュー): options を関数で書くと描くたびに新しい配列になる。親の描き直しで ↓ で選んだハイライトを 1 件目へ戻さない。
+describe('描き直し', () => {
+  it('関数の options が新しい配列を返しても、親の描き直しでハイライトを保つ', () => {
+    let bump = () => {};
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const columns = makeColumns({ options: () => CUSTOMERS.slice() });
+    function Parent() {
+      const [count, setCount] = useState(0);
+      useEffect(() => {
+        bump = () => setCount((value) => value + 1);
+      }, []);
+      return (
+        <div data-count={count}>
+          <Harness gridRef={ref} columns={columns} />
+        </div>
+      );
+    }
+    const view = render(<Parent />);
+    const shell = view.container.querySelector<HTMLElement>('.ssg-shell')!;
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: 0 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = document.activeElement as HTMLInputElement;
+    expect(highlightedText(input)).toBe('大阪商事');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(highlightedText(input)).toBe('商事センター');
+    act(() => bump());
+    expect(highlightedText(input)).toBe('商事センター');
+  });
 });
 
 describe('fillRow(ほかの項目も書く)', () => {

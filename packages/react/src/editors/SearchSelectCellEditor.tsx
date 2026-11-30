@@ -121,6 +121,7 @@ export function SearchSelectCellEditor({
     if (result && result.status === 'rejected') {
       setErrorMessage(result.message);
     }
+    return result;
   };
   // コントローラは 1 回だけ作り、確定 / 取り消し / 取得は描いたときの関数へ差し替えます。
   const [controller] = useState(() =>

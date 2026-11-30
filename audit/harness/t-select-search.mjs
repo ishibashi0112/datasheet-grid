@@ -59,6 +59,16 @@ const readEditor = (page) =>
       innerHeight: window.innerHeight,
     };
   }, POPOVER);
+// 擬似サーバーの応答を待つ(CPU が混んでいると固定の待ち時間では届かないことがある)。条件を満たした時点の値を返す。
+const until = async (read, ok, timeout = 2500) => {
+  const start = Date.now();
+  let value = await read();
+  while (!ok(value) && Date.now() - start < timeout) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    value = await read();
+  }
+  return value;
+};
 const rowAt = (page, index) => page.evaluate((i) => window.__rows()[i], index);
 const rowsChanges = async (page) => (await events(page, 'onRowsChange')).length;
 const undoKey = 'Control+z';
@@ -328,8 +338,7 @@ await clearEvents(page);
   await waitIdle(page, 300);
   const replaced = await calls();
   check('loadOptions: 新しい文字で呼ぶ前に前の要求を中断する', replaced.length === 3 && replaced[1].aborted === true && replaced[2].query === '12', replaced);
-  await waitIdle(page, 700);
-  const twelve = await readEditor(page);
+  const twelve = await until(() => readEditor(page), (editor) => editor?.status === null && editor.setsize !== '40');
   check('loadOptions: 届いた一覧(ランク 12 の 1 件)をハイライト', twelve?.setsize === '1' && twelve.highlighted?.label === 'ランク 12', twelve && { setsize: twelve.setsize, highlighted: twelve.highlighted });
   await page.keyboard.press('Enter');
   await waitIdle(page, 200);

@@ -39,9 +39,24 @@
 | 4 | ドキュメント・CHANGELOG・サイト | 済み(API リファレンスの節・文言のキー・`/lite` の表・JSDoc の再生成・サイトの API ページの再生成、Skill(両版)、README、CHANGELOG の「未リリース」、ガイド `guides/select-search` とデモ、プレイグラウンドのトグル、編集 / キーボード / アクセシビリティ / トップに一言) |
 | 4b | 大きさ | 1.6.0 → 今: full 162.76 → 166.70KB(+3.94。ほぼ全部が全部入りに入る検索の部品)、lite 93.50 → 94.19KB(+0.69。検索の無い select でも効く fillRow と IME の打ち始め)、standard 117.66 → 118.28KB、solid-full 179.14 → 183.96KB、solid-lite 100.18 → 100.72KB、solid-standard 128.21 → 128.75KB。`selectSearchFeature` は lite +4.0KB(Solid 版 +4.2KB)。上限は実測 + 0.5KB(切り上げ): full 167.2 / lite 94.7 / standard 118.8 / solid-full 184.5 / solid-lite 101.3 / solid-standard 129.3KB(版ごとのユーザーの OK が前提)。ドキュメントの数字(約 167 / 94 / 118KB、standard + serverSide 約 123KB、Solid 版 約 184 / 101 / 129KB)もそろえた | 済み |
 | 5 | 型テスト・ハーネス | 型テスト(`type-tests/src/selectSearch.tsx` / `type-tests/solid/src/selectSearch.tsx`。types:check 21 通り ok)、ハーネス `audit/harness/t-select-search.mjs`(44 項目。`?ss=1` = shared.ts の `withSelectSearchColumns`)は React 版・Solid 版とも Chromium 44 / 44、Firefox 161(geckodriver)と WebKitGTK 2.52 は 42 / 42(IME の 2 項目は CDP が要るので SKIP) | 済み |
-| 6 | 別視点のレビューと修正 | 回している |
+| 6 | 別視点のレビューと修正 | 済み(下の「レビューの所見」。中以上 4 件を直し、回帰テスト 7 本(コントローラ 5・React 版の結合 2)を足した。低のうちドキュメントの 3 件も直した) |
 | 7 | ゲート全部・`audit:test` 全体 | 回している |
 | 8 | PR | まだ |
+
+## レビューの所見(2026-11-30)
+
+別視点のレビュー 1 系統(core・React 版・Solid 版・ドキュメント。コードだけを渡した)。
+
+| ID | 重さ | 所見 | 対応 |
+| --- | --- | --- | --- |
+| QS-1 | 高 | `loadOptions` の列で、前の文字の要求を待っている間に打ち直すと、待ちの 200ms の間に届いた前の文字の応答で一覧とハイライトが入り、取得中の `Enter` がその候補(前の文字の 1 件目)を確定する | 直した(core `applyQuery` が打ち直した時点で前の要求を中断し、要求の番号を進める) |
+| QS-2 | 中 | `allowFreeText` の列で、`reject` の検査に通らない文字のままグリッドの外へフォーカスを移すと、エディタとエラーの吹き出しが開いたまま残る(両版) | 直した(フォーカスが外れたときの確定が拒まれたら取り消し = text エディタと同じ。両版のエディタが確定の結果をコントローラへ返す) |
+| QS-3 | 中 | 候補だけの列で、今の値が一覧に無い(`loadOptions` の最初の結果に無いのが普通)と、打たずに `F2` → `Enter` で 1 件目へ書き換わる(`fillRow` があればほかの項目も) | 直した(開いたまま = 打つ前は、今の値が一覧に無ければハイライトしない。打たずに `Enter` / `Tab` は今の値のまま書かずに確定の移動だけ。取得中でも待たない) |
+| QS-4 | 中 | React 版だけ、`options` を関数で書く(描くたびに新しい配列)と、親の描き直しで `↓` で選んだハイライトが 1 件目へ戻る(Solid 版は memo なので戻らない) | 直した(core `setOptions` は同じ中身の配列なら絞り直さず、中身が変わってもハイライトしていた候補が残ればそこを保つ) |
+| QS-5 | 低 | API リファレンスの `loadOptions` は「開いたときに `query: ''` で 1 回」だが、印字キーで開くと打った文字で呼ぶ | 直した(ドキュメント) |
+| QS-6 | 低 | ガイドの `loadOptions` の例が `valueFormatter` で `row.warehouseName` を出すのに `fillRow` が無く、選んだ後も古い名前のまま | 直した(例に `fillRow: (option) => ({ warehouseName: option.label })`) |
+| QS-7 | 低 | `fillRow` は「打った文字の確定では呼ばない」とあるが、`allowFreeText` で打った文字が候補の名前と同じなら呼ぶ | ドキュメントを実装にそろえた(名前と同じ文字は候補を選んだのと同じ = 呼ぶ。API リファレンス・JSDoc・ガイド) |
+| QS-8 | 低 | 値が 1 文字のセル(例「1」)で同じ文字から打ち始めると、F2 と同じ開き方(全部選んだ状態)になり、続けて打つと最初の文字が消える(前からある `resolveTypedStartText` の判定。select / date も同じ) | 見送り(前からある。打ち始めの文字とセルの値が同じ 1 文字のときだけ。直すには編集の始め方を持たせる作り替えが要る) |
 
 ## まだやっていない検証
 
