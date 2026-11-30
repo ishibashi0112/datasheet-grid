@@ -37,11 +37,11 @@
 | 2 | React 版: エディタ・機能の部品・警告 | 済み(結合テスト 16 本 + 機能なし / その機能だけの構成 3 本) |
 | 3 | Solid 版 | 済み(比較テスト `src/parity/selectSearch.parity.test.tsx` 6 場面。React 版と同じ DOM と通知) |
 | 4 | ドキュメント・CHANGELOG・サイト | 済み(API リファレンスの節・文言のキー・`/lite` の表・JSDoc の再生成・サイトの API ページの再生成、Skill(両版)、README、CHANGELOG の「未リリース」、ガイド `guides/select-search` とデモ、プレイグラウンドのトグル、編集 / キーボード / アクセシビリティ / トップに一言) |
-| 4b | 大きさ | 1.6.0 → 今: full 162.76 → 166.70KB(+3.94。ほぼ全部が全部入りに入る検索の部品)、lite 93.50 → 94.19KB(+0.69。検索の無い select でも効く fillRow と IME の打ち始め)、standard 117.66 → 118.28KB、solid-full 179.14 → 183.96KB、solid-lite 100.18 → 100.72KB、solid-standard 128.21 → 128.75KB。`selectSearchFeature` は lite +4.0KB(Solid 版 +4.2KB)。上限は実測 + 0.5KB(切り上げ): full 167.2 / lite 94.7 / standard 118.8 / solid-full 184.5 / solid-lite 101.3 / solid-standard 129.3KB(版ごとのユーザーの OK が前提)。ドキュメントの数字(約 167 / 94 / 118KB、standard + serverSide 約 123KB、Solid 版 約 184 / 101 / 129KB)もそろえた | 済み |
+| 4b | 大きさ | 1.6.0 → 今: full 162.76 → 166.70KB(+3.94。ほぼ全部が全部入りに入る検索の部品)、lite 93.50 → 94.19KB(+0.69。検索の無い select でも効く fillRow と IME の打ち始め)、standard 117.66 → 118.28KB、solid-full 179.14 → 183.96KB、solid-lite 100.18 → 100.72KB、solid-standard 128.21 → 128.75KB。`selectSearchFeature` は lite +4.0KB(Solid 版 +4.2KB)。レビューの修正の後は full 166.81 / solid-full 184.07KB(+0.11KB。lite / standard / solid-lite / solid-standard は不変)。上限は実測 + 0.5KB(切り上げ): full 167.4 / lite 94.7 / standard 118.8 / solid-full 184.6 / solid-lite 101.3 / solid-standard 129.3KB(版ごとのユーザーの OK が前提)。ドキュメントの数字(約 167 / 94 / 118KB、standard + serverSide 約 123KB、Solid 版 約 184 / 101 / 129KB)もそろえた | 済み |
 | 5 | 型テスト・ハーネス | 型テスト(`type-tests/src/selectSearch.tsx` / `type-tests/solid/src/selectSearch.tsx`。types:check 21 通り ok)、ハーネス `audit/harness/t-select-search.mjs`(44 項目。`?ss=1` = shared.ts の `withSelectSearchColumns`)は React 版・Solid 版とも Chromium 44 / 44、Firefox 161(geckodriver)と WebKitGTK 2.52 は 42 / 42(IME の 2 項目は CDP が要るので SKIP) | 済み |
 | 6 | 別視点のレビューと修正 | 済み(下の「レビューの所見」。中以上 4 件を直し、回帰テスト 7 本(コントローラ 5・React 版の結合 2)を足した。低のうちドキュメントの 3 件も直した) |
-| 7 | ゲート全部・`audit:test` 全体 | 回している |
-| 8 | PR | まだ |
+| 7 | ゲート全部・`audit:test` 全体 | 済み(レビューの修正の後に tsc ×2 / eslint 0 / `vp test` 3,074 本 / Solid 版 435 本・test:ssr 11 / build:lib / size:check / types:check 21 通り / examples:check 4 つ / サイトの本番ビルド。`t-select-search.mjs` は直した後も React 版・Solid 版 × 3 ブラウザで通過。`audit:test` 全体は Chromium で React 版・Solid 版とも 1,102 / 1,102 = 27 本。React 版の 1 回目は `t-select-search` の「ランク 12」が 1 件落ちた(Solid 版のテストを同時に回していて、届く前に読んでいた)ので、固定の待ちを届くまでの待ちに直して通した) |
+| 8 | PR | 出した(ユーザーのマージの OK 待ち。版上げと npm の公開は含まない) |
 
 ## レビューの所見(2026-11-30)
 
