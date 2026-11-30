@@ -1,0 +1,200 @@
+---
+title: 検索できる選択エディタ
+description: select エディタの search で候補を打って絞り込む(読みがなでも探せる・サーバーから候補を取る・選んだ候補でほかの列も埋める)
+---
+
+select エディタに `search: true` を書くと、セルがそのまま入力欄になり、打った文字で下の候補の一覧を絞り込めます(1.7.0 から)。得意先・品番・担当者のように候補が数十件を超える列で、↑↓ で探す代わりに数文字打って選べます。候補が数千件でも一覧は見えている分だけ描くので重くなりません。`search` を書かない select の列は今までどおりです。
+
+## デモ(受注の明細 > 得意先・品番を打って選ぶ)
+
+<SelectSearchDemo />
+
+- 「得意先」のセルを選んで「おお」と打つと、「大阪〜」の会社に絞られます。読みがな(`searchText`)を入れてあるので、「しょうじ」でも「〜商事」に当たります。全角と半角・大文字と小文字・ひらがなとカタカナは区別しません。
+- 「品番」は 600 品目です。「ボルト」と打つと品名(補足の `description`)で絞られ、候補を選ぶと「品名」と「単価」も埋まります(`fillRow`)。「元に戻す」は 1 回で選ぶ前へ戻ります。
+- 「担当」は候補に無い名前も入れられます(`allowFreeText`)。打って `Enter` を押すと、その文字のまま書きます。
+- 「倉庫」は開いたときと打つたびに、候補を擬似サーバーから取ります(`loadOptions`。400ms 待つ)。上の「失敗させる」を入れると、一覧に「再試行」が出ます。
+- ダブルクリック / `Enter` / `F2` で開くと、今の値の名前を全部選んだ状態で開きます。そのまま打つと置き換わります。`Escape` で取り消します。
+
+## 使い方
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid';
+
+const customers: GridSelectEditorOption[] = [
+  // description は一覧の右に薄く出す補足、searchText は表示しないが探すときに使う文字(読みや別名)
+  { value: 'C-001', label: '東京商事', description: 'C-001', searchText: 'とうきょうしょうじ' },
+  { value: 'C-002', label: '大阪工業', description: 'C-002', searchText: 'おおさかこうぎょう' },
+  // ...
+];
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'customer',
+    title: '得意先',
+    width: 170,
+    editable: true,
+    editor: { type: 'select', options: customers, search: true },
+    valueFormatter: ({ value }) => customers.find((option) => option.value === value)?.label ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} />;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const customers: GridSelectEditorOption[] = [
+  // description は一覧の右に薄く出す補足、searchText は表示しないが探すときに使う文字(読みや別名)
+  { value: 'C-001', label: '東京商事', description: 'C-001', searchText: 'とうきょうしょうじ' },
+  { value: 'C-002', label: '大阪工業', description: 'C-002', searchText: 'おおさかこうぎょう' },
+  // ...
+];
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'customer',
+    title: '得意先',
+    width: 170,
+    editable: true,
+    editor: { type: 'select', options: customers, search: true },
+    valueFormatter: ({ value }) => customers.find((option) => option.value === value)?.label ?? '',
+  },
+];
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />;
+```
+
+候補の形は今までの select と同じ `{ value, label }` で、`description` / `searchText` / `data` を足せます(どれも省略可)。同じ配列を列フィルターの候補(`filterOptions`)にもそのまま渡せます。
+
+## 探し方と並び
+
+- 候補の `label` / `description` / `searchText` / `value` のどれかに、打った文字を含む候補を出します。
+- 全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ。「大阪 商事」でも「大阪商事」に当たります)。漢字の読みはグリッドには分からないので、読みで探したいときは `searchText` に入れてください。
+- どれかの先頭が一致する候補を上、途中が一致する候補をその下に並べます(それぞれの中は `options` の順)。`label` と `description` の一致した所は太字になります。
+- IME の変換中は絞らず、確定したときに絞ります。
+
+## キー操作
+
+| キー | 動き |
+| --- | --- |
+| 印字キー / IME の確定 | 打った文字で絞った一覧から開く(セルを選んだまま打ち始められる。IME オンのままの打ち始めは [`imeDirectInput`](/docs/guides/editing)) |
+| ダブルクリック / `Enter` / `F2` | 今の値の名前を全部選んだ状態で、全部の候補の一覧から開く(今の値をハイライト) |
+| `↑` / `↓` / `PageUp` / `PageDown` | ハイライトを動かす |
+| `Enter` | ハイライトの候補を確定して下へ(`editorEnterMove` に従う) |
+| `Tab` / `Shift+Tab` | ハイライトの候補を確定して右 / 左へ |
+| `Escape` | 取り消す |
+| `Home` / `End` | 入力欄のカーソルを動かす |
+
+候補だけの列は、打つと絞った結果の 1 件目をハイライトします。一致する候補が無いときの `Enter` は何もしません(開いたまま)。フォーカスがグリッドの外へ移ったときは取り消します(今までの select と同じ)。
+
+## 候補に無い文字も入れる(`allowFreeText`)
+
+```tsx
+{
+  key: 'owner',
+  title: '担当',
+  width: 130,
+  editable: true,
+  editor: { type: 'select', options: owners, allowFreeText: true }, // search は書かなくても検索になる
+}
+```
+
+- 打っている間は候補をハイライトしません。`↓` で候補の一覧へ入って選べます。
+- `Enter` / `Tab` とフォーカスが外れたときは、ハイライトした候補が無ければ打った文字を書きます(列の `parseClipboardValue` があれば通す)。打った文字が候補の名前と同じなら、その候補を選んだのと同じです。
+
+## 候補をサーバーから取る(`loadOptions`)
+
+```tsx tab="React"
+{
+  key: 'warehouse',
+  title: '倉庫',
+  width: 160,
+  editable: true,
+  editor: {
+    type: 'select',
+    options: [], // 今の値の名前を引くためだけに使う(使わなければ空でよい)
+    loadOptions: async ({ query, row, signal }) => {
+      const response = await fetch(`/api/warehouses?q=${encodeURIComponent(query)}`, { signal });
+      const items: { id: string; name: string }[] = await response.json();
+      return items.map((item) => ({ value: item.id, label: item.name }));
+    },
+  },
+  valueFormatter: ({ row }) => row?.warehouseName ?? '',
+}
+```
+```tsx tab="Solid"
+{
+  key: 'warehouse',
+  title: '倉庫',
+  width: 160,
+  editable: true,
+  editor: {
+    type: 'select',
+    options: [], // 今の値の名前を引くためだけに使う(使わなければ空でよい)
+    loadOptions: async ({ query, row, signal }) => {
+      const response = await fetch(`/api/warehouses?q=${encodeURIComponent(query)}`, { signal });
+      const items: { id: string; name: string }[] = await response.json();
+      return items.map((item) => ({ value: item.id, label: item.name }));
+    },
+  },
+  valueFormatter: ({ row }) => row?.warehouseName ?? '',
+}
+```
+
+- 開いたときに 1 回(打ち始めの文字か空の文字で)、その後は打つたびに約 200ms 待ってから呼びます。引数は `{ query, row, rowKey, column, signal }` です。
+- 新しい文字で呼ぶ前と、エディタを閉じたときに、前の要求の `signal` を中断します。中断が間に合わなかった古い応答はグリッドが捨てます。キャッシュはしません(要るなら `loadOptions` の中で)。
+- 絞り込みと並びは返した配列のままです(一致した所の太字だけグリッドが付けます)。
+- 読み込み中は「候補を取得中…」、失敗したときは「候補の取得に失敗しました」と「再試行」のボタン、一致が無いときは「一致する候補がありません」を一覧に出します(文言は `localeText` の `selectSearchLoading` / `selectSearchFailed` / `selectSearchNoMatch`)。
+- 読み込み中に `Enter` / `Tab` を押したときは、届いた一覧の 1 件目で確定します(品番を打ってすぐ `Enter` を押しても、前の一覧の候補を確定しません)。
+- セルの表示とエディタを開いたときの文字は、`options` に今の値の候補があればその名前、無ければ列の `valueFormatter` の文字です。
+
+## 選んだ候補でほかの列も埋める(`fillRow`)
+
+```tsx
+{
+  key: 'productCode',
+  title: '品番',
+  width: 120,
+  editable: true,
+  editor: {
+    type: 'select',
+    options: products.map((product) => ({ value: product.code, label: product.code, description: product.name, data: product })),
+    search: true,
+    fillRow: (option) => {
+      const product = option.data as Product;
+      return { productName: product.name, unitPrice: product.price };
+    },
+  },
+},
+{ key: 'productName', title: '品名', width: 200, editable: false },
+{ key: 'unitPrice', title: '単価', width: 90, editable: false },
+```
+
+- 候補を選んで確定すると、`fillRow` が返した項目を同じ行へ重ねます。選んだ値と同じ 1 回の編集なので、`onRowsChange` は 1 回(serverSide は `dataSource.updateRows` 1 回)、元に戻すも 1 回です。
+- 読み取り専用の列(`editable: false` / `readOnly` / `canEditCell`)の項目も書きます(品番から品名と単価を引く表のため)。`validationMode: 'reject'` の列で検査に通らない値の項目だけは書きません。
+- 返した項目は行へそのまま書きます(列の `setValue` は通しません)。編集しているこの列の項目は選んだ値が勝ちます。
+- 値が変わらない確定(同じ候補を選び直した)・打った文字の確定(`allowFreeText`)・貼り付け・フィルハンドル・`Delete` では呼びません。
+- `fillRow` は `search` の無い select の列にも使えます。
+
+## 読み上げ
+
+入力欄は `role="combobox"` + `aria-autocomplete="list"` で、一覧は `role="listbox"`、候補は `role="option"` です。ハイライト中の候補は `aria-activedescendant` で指し、`aria-setsize` / `aria-posinset` で全体の数と位置を伝えます(一覧は見えている分だけ描くため)。読み込み中・一致なしの知らせは `role="status"`、失敗は `role="alert"` です。
+
+## バンドルを小さくするとき
+
+`/lite` の `createSpreadsheetGrid` では、機能の部品 `selectSearchFeature` を入れます(約 +4KB)。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, selectSearchFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, selectSearchFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
+```
+
+入れないと、`search` / `loadOptions` / `allowFreeText` の列も今までの select(一覧から選ぶだけ)で開き、開発時に 1 回警告します。`fillRow` は本体にあるので、部品が無くても効きます。
+
+詳しい仕様は [API リファレンスの「検索できる選択エディタ」節](/docs/api/column#検索できる選択エディタsearch--loadoptions--fillrow)を参照してください。
