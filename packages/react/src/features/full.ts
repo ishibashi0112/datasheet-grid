@@ -20,6 +20,7 @@ import { motionExtrasFeature } from './motionExtras';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
+import { selectSearchFeature } from './selectSearch';
 import { selectionAggregatesFeature } from './selectionAggregates';
 import { serverSideFeature } from './serverSide';
 import { toolPanelFeature } from './toolPanel';
@@ -37,6 +38,7 @@ export const fullGridFeatures = {
   pinnedRows: pinnedRowsFeature,
   columnGroups: columnGroupsFeature,
   imeDirectInput: imeDirectInputFeature,
+  selectSearch: selectSearchFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

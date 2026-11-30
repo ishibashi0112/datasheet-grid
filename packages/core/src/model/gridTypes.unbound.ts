@@ -41,6 +41,8 @@ export type ColumnGroupHeaderRenderContext = Core.ColumnGroupHeaderRenderContext
 export type CellValueFormatterParams<T> = Core.CellValueFormatterParams<T, UnboundGridTypes>;
 export type CellValueFormatter<T> = Core.CellValueFormatter<T, UnboundGridTypes>;
 export type GridColumnEditor<T> = Core.GridColumnEditor<T, UnboundGridTypes>;
+// 追加(1.7.0 / 検索できる選択エディタ): loadOptions の引数が列(F)を持つ。
+export type GridSelectLoadOptionsParams<T> = Core.GridSelectLoadOptionsParams<T, UnboundGridTypes>;
 export type CellEditorContext<T> = Core.CellEditorContext<T, UnboundGridTypes>;
 export type CellValidationContext<T> = Core.CellValidationContext<T, UnboundGridTypes>;
 export type GridAggFuncParams<T> = Core.GridAggFuncParams<T, UnboundGridTypes>;

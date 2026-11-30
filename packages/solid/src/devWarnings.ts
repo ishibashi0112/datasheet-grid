@@ -10,6 +10,7 @@
 //   部品の関数は 1 回しか呼ばれないので、部品の中で呼んでも描き直しのたびに作り直すことは無い)。
 import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
+import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { createInertExportCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import {
   warnUnregisteredFeatureMethod,
@@ -46,6 +47,14 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   rowDrag: [{ prop: 'enableRowDrag', isUsed: (props) => props.enableRowDrag === true }],
   scrollHint: [{ prop: 'scrollHint', isUsed: (props) => props.scrollHint !== undefined && props.scrollHint !== false }],
   imeDirectInput: [{ prop: 'imeDirectInput', isUsed: (props) => props.imeDirectInput === true }],
+  // 列の select エディタの search(loadOptions / allowFreeText は search の既定を true にする)。どれか 1 列でも検索できる選択
+  //   エディタなら警告する(React 版と同じ)。
+  selectSearch: [
+    {
+      prop: 'columns[].editor.search',
+      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
+    },
+  ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

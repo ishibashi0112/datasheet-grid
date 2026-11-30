@@ -18,6 +18,7 @@ import { motionExtrasFeature } from './motionExtras';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
+import { selectSearchFeature } from './selectSearch';
 import { selectionAggregatesFeature } from './selectionAggregates';
 import { toolPanelFeature } from './toolPanel';
 import { totalRowFeature } from './totalRow';
@@ -35,6 +36,7 @@ export const fullGridFeatures = {
   motionExtras: motionExtrasFeature,
   find: findFeature,
   imeDirectInput: imeDirectInputFeature,
+  selectSearch: selectSearchFeature,
   columnAutosize: columnAutosizeFeature,
   columnReorder: columnReorderFeature,
   rowDrag: rowDragFeature,

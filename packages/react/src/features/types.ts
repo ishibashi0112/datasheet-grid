@@ -63,6 +63,7 @@ import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
+import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { GridBodyLabelRow } from '../view/GridBodyLabelRow';
 import type { GridBodyGroupRow } from '../view/GridBodyGroupRow';
 import type { GridStickyLabelLayer } from '../view/GridStickyLabelLayer';
@@ -401,6 +402,10 @@ export type ReactGridFeatures = {
     columnHeaderSpanRows: typeof columnHeaderSpanRows;
     createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
     ColumnGroupHeader: typeof GridColumnGroupHeader;
+  } | undefined;
+  // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
+  selectSearch?: FeatureLocaleDefaults & {
+    SearchSelectCellEditor: typeof SearchSelectCellEditor;
   } | undefined;
   // 条件付き書式(F-3): min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セル内容)。
   conditionalFormat?: NonNullable<GridCoreFeatures['conditionalFormat']> & ConditionalFormatCellResolvers & {

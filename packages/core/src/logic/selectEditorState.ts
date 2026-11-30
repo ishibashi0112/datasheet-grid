@@ -5,6 +5,8 @@ import { resolveEnterDirection } from './editorKeys';
 
 // ドロップダウンの配置定数です(行高は styles.css の .ssg-select-editor-option と揃えます)。
 export const SELECT_POPOVER_MIN_WIDTH = 180;
+// 追加(1.7.0): 検索できる選択エディタの一覧の幅の下限(名前の右に補足を並べるので広め)。
+export const SELECT_SEARCH_POPOVER_MIN_WIDTH = 240;
 export const SELECT_OPTION_ROW_HEIGHT = 28;
 export const SELECT_POPOVER_PADDING_Y = 4;
 // 追加(1.2.0 の見直し QH-1): 一覧の枠線(styles.css の .ssg-select-editor-popover は box-sizing: border-box なので、高さに枠線も
@@ -100,8 +102,10 @@ export const computeSelectPopoverPlacement = (
   viewportWidth: number,
   viewportHeight: number,
   rowHeight: number = SELECT_OPTION_ROW_HEIGHT,
+  // 追加(1.7.0): 一覧の幅の下限(検索できる選択エディタは補足を並べるので広め)。
+  minWidth: number = SELECT_POPOVER_MIN_WIDTH,
 ): SelectPopoverPlacement => {
-  const width = Math.max(anchorRect.width, SELECT_POPOVER_MIN_WIDTH);
+  const width = Math.max(anchorRect.width, minWidth);
   const maxLeft = Math.max(VIEWPORT_MARGIN, viewportWidth - width - VIEWPORT_MARGIN);
   const left = Math.min(Math.max(anchorRect.left, VIEWPORT_MARGIN), maxLeft);
   const listHeight =
@@ -221,3 +225,9 @@ export const resolveSelectEditorStart = (
   const result = typeaheadJump(createTypeaheadState(), initialText, now, options);
   return { highlight: result.index ?? fallback, typeahead: result.state };
 };
+// 追加(1.7.0 / 検索できる選択エディタ): 検索できる選択エディタで開く select か(`search`。書いていなければ loadOptions か
+//   allowFreeText があるとき)。React 版 / Solid 版の CellEditorLayer と、機能が無いときの警告が使います。
+export const isSearchSelectEditor = (
+  editor: { type: string; search?: boolean | undefined; loadOptions?: unknown; allowFreeText?: boolean | undefined } | undefined,
+): boolean =>
+  editor?.type === 'select' && (editor.search ?? (editor.loadOptions !== undefined || editor.allowFreeText === true));

@@ -2972,6 +2972,8 @@ export function useGridShell<T extends object>({
     getUiState: gridStore.getState,
     // 追加(1.3.0 / S7-03 / S8-04): 編集していた行が表から消えたとき、まだ rows にあるかを行キーで探す。
     rowKeyGetter: resolvedRowKeyGetter,
+    // 追加(1.7.0 / 検索できる選択エディタ): select の fillRow が書く項目の列(reject の検査に使う。隠した列も含む全部の列)。
+    columns,
   }, editController);
   // 追加(Solid 版 段階 0-2): セルの操作のコマンド群(core engine/cellCommands)へ最新の状態を渡します。
   useControllerLifecycle(cellCommands, {
@@ -4820,6 +4822,7 @@ export function useGridShell<T extends object>({
                   onCancel={cancelEdit}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
+                  SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5051,6 +5054,7 @@ export function useGridShell<T extends object>({
                   onCancel={cancelEdit}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
+                  SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5284,6 +5288,7 @@ export function useGridShell<T extends object>({
                   onCancel={cancelEdit}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
+                  SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}

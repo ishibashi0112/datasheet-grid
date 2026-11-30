@@ -48,9 +48,11 @@ type SelectCellEditorProps = {
   options: readonly GridSelectEditorOption[];
   // 編集開始時のセル生値です(初期ハイライトの解決に使用)。
   value: unknown;
+  // 変更(1.7.0): 選んだ候補を添えます(列の fillRow)。
   onCommit: (
     value: unknown,
     direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   // 追加(1.3.0 / S7-03 / S8-04): 打ちかけを確定する関数を預ける先。select は預けません(null。前のエディタの関数を残さない)。
@@ -206,8 +208,8 @@ export function SelectCellEditor({
   }, [highlight]);
 
   // 追加(validation): rejected はエラーバブルを表示して選択を継続します。
-  const commitValue = (optionValue: string, direction?: EditorCommitDirection) => {
-    const result = onCommit(optionValue, direction);
+  const commitValue = (option: GridSelectEditorOption, direction?: EditorCommitDirection) => {
+    const result = onCommit(option.value, direction, option);
     if (result && result.status === 'rejected') {
       setErrorMessage(result.message);
     }
@@ -219,7 +221,7 @@ export function SelectCellEditor({
       onCancel();
       return;
     }
-    commitValue(option.value, direction);
+    commitValue(option, direction);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -394,7 +396,7 @@ export function SelectCellEditor({
                       index === highlight &&
                         'ssg-select-editor-option--highlighted',
                     )}
-                    onClick={() => commitValue(option.value)}
+                    onClick={() => commitValue(option)}
                     onPointerEnter={() => setHighlight(index)}
                   >
                     {option.label}

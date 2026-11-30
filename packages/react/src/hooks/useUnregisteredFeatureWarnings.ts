@@ -4,6 +4,7 @@
 //   警告の処理と prop の判定表ごと取り除きます(process.env.NODE_ENV の置き換え)。
 import { useEffect } from 'react';
 import { warnUnregisteredFeatureProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
+import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import type { ReactGridFeatures } from '../features/types';
 import type { SpreadsheetGridProps } from '../model/gridTypes';
 
@@ -30,6 +31,14 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   rowDrag: [{ prop: 'enableRowDrag', isUsed: (props) => props.enableRowDrag === true }],
   scrollHint: [{ prop: 'scrollHint', isUsed: (props) => props.scrollHint !== undefined && props.scrollHint !== false }],
   imeDirectInput: [{ prop: 'imeDirectInput', isUsed: (props) => props.imeDirectInput === true }],
+  // 追加(1.7.0 / 検索できる選択エディタ): 列の select エディタの search(loadOptions / allowFreeText は search の既定を true にする)。
+  //   どれか 1 列でも検索できる選択エディタなら警告する(機能が無いと今までの選択エディタで開く)。
+  selectSearch: [
+    {
+      prop: 'columns[].editor.search',
+      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
+    },
+  ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

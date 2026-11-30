@@ -48,6 +48,9 @@ export type GridAggFunc<T> = Core.GridAggFunc<T, ReactGridTypes>;
 /** 列定義(`columns` prop の要素)。各フィールドの説明は JSDoc と同梱の `API_REFERENCE.md`の「GridColumn props」表。 */
 export type GridColumn<T> = Core.GridColumn<T, ReactGridTypes>;
 export type GetFilterOptionsParams<T> = Core.GetFilterOptionsParams<T, ReactGridTypes>;
+// 追加(1.7.0 / 検索できる選択エディタ)
+/** select エディタの `loadOptions` へ渡る引数(`query` / `row` / `rowKey` / `column` / `signal`)。 */
+export type GridSelectLoadOptionsParams<T> = Core.GridSelectLoadOptionsParams<T, ReactGridTypes>;
 export type SpreadsheetGridSlotContext<T> = Core.SpreadsheetGridSlotContext<T, ReactGridTypes>;
 export type GridContextMenuTarget<T> = Core.GridContextMenuTarget<T, ReactGridTypes>;
 /** `getContextMenuItems` / `onContextMenuOpen` へ渡る右クリックの文脈。 */

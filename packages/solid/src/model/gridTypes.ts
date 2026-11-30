@@ -46,6 +46,9 @@ export type GridAggFunc<T> = Core.GridAggFunc<T, SolidGridTypes>;
 /** 列定義(`columns` prop の要素)。React 版と同じ列定義(描画の型だけが Solid の `JSX.Element` / `JSX.CSSProperties`)。 */
 export type GridColumn<T> = Core.GridColumn<T, SolidGridTypes>;
 export type GetFilterOptionsParams<T> = Core.GetFilterOptionsParams<T, SolidGridTypes>;
+// 追加(1.7.0 / 検索できる選択エディタ)
+/** select エディタの `loadOptions` へ渡る引数(`query` / `row` / `rowKey` / `column` / `signal`)。 */
+export type GridSelectLoadOptionsParams<T> = Core.GridSelectLoadOptionsParams<T, SolidGridTypes>;
 export type SpreadsheetGridSlotContext<T> = Core.SpreadsheetGridSlotContext<T, SolidGridTypes>;
 export type GridContextMenuTarget<T> = Core.GridContextMenuTarget<T, SolidGridTypes>;
 /** `getContextMenuItems` / `onContextMenuOpen` へ渡る右クリックの文脈。 */

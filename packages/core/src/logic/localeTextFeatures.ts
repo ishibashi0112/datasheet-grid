@@ -56,6 +56,14 @@ export const DEFAULT_COLUMN_GROUPS_LOCALE_TEXT = {
   dragColumnGroup: 'ドラッグで {group} を移動',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.7.0): 検索できる選択エディタの一覧の取得中・失敗・0 件(selectSearch の機能。「再試行」と「候補がありません」は本体の
+//   retry / noOptions)
+export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
+  selectSearchLoading: '候補を取得中…',
+  selectSearchFailed: '候補の取得に失敗しました',
+  selectSearchNoMatch: '一致する候補がありません',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-H2): 右クリックメニューの読み上げの名前(contextMenu の機能)
 export const DEFAULT_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuCell: 'セルのメニュー',

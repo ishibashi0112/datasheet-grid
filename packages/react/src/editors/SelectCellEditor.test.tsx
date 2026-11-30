@@ -94,7 +94,7 @@ describe('SelectCellEditor', () => {
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onCommit).toHaveBeenCalledTimes(1);
-    expect(onCommit).toHaveBeenCalledWith('berry', 'down');
+    expect(onCommit).toHaveBeenCalledWith('berry', 'down', expect.objectContaining({ value: 'berry' }));
   });
 
   // 追加(dogfood DF-13): Home / End / PageUp / PageDown は候補の移動にして、ブラウザの既定の動作(グリッドのスクロール)を止める。
@@ -128,7 +128,7 @@ describe('SelectCellEditor', () => {
     const optionElements = popover.querySelectorAll('[role="option"]');
     fireEvent.click(optionElements[0]);
     expect(onCommit).toHaveBeenCalledTimes(1);
-    expect(onCommit).toHaveBeenCalledWith('apple', undefined);
+    expect(onCommit).toHaveBeenCalledWith('apple', undefined, expect.objectContaining({ value: 'apple' }));
   });
 
   it('IME 変換中(isComposing)の Enter は commit しない', () => {
@@ -142,7 +142,7 @@ describe('SelectCellEditor', () => {
     fireEvent.keyDown(input, { key: 'b' });
     fireEvent.keyDown(input, { key: 'e' });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onCommit).toHaveBeenCalledWith('berry', 'down');
+    expect(onCommit).toHaveBeenCalledWith('berry', 'down', expect.objectContaining({ value: 'berry' }));
   });
 
   // 追加(audit RD-9): 印字キーで開始したら、そのキーをタイプアヘッドに使う(続けて打つと前方一致を伸ばせる)。
@@ -150,7 +150,7 @@ describe('SelectCellEditor', () => {
     const { onCommit, input } = renderSelectEditor({ value: 'banana', initialValue: 'a' });
     expect(input.value).toBe('Apple');
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onCommit).toHaveBeenLastCalledWith('apple', 'down');
+    expect(onCommit).toHaveBeenLastCalledWith('apple', 'down', expect.objectContaining({ value: 'apple' }));
   });
 
   it('開始キーに続けて打つと前方一致を伸ばし、一致しない開始キーは現在値のまま', () => {

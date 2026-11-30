@@ -25,7 +25,12 @@ import {
   untrack,
 } from 'solid-js';
 import { Portal } from '@solidjs/web';
-import type { EditorCommitDirection, EditorEnterMove, GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid-core';
+import type {
+  EditorCommitDirection,
+  EditorCommitResult,
+  EditorEnterMove,
+  GridSelectEditorOption,
+} from '@ishibashi0112/spreadsheet-grid-core';
 import {
   computeSelectPopoverPlacement,
   createTypeaheadState,
@@ -44,7 +49,6 @@ import { createPortalTokens } from '../primitives/portalTokens';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
-import type { EditorCommit } from './TextCellEditor';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 
 type SelectCellEditorProps = {
@@ -52,7 +56,12 @@ type SelectCellEditorProps = {
   options: readonly GridSelectEditorOption[];
   // 編集を始めたときのセルの値(開いたときのハイライトと、候補に無い値の表示に使う)。
   value: unknown;
-  onCommit: EditorCommit;
+  // 変更(1.7.0): 選んだ候補を添えます(fillRow)。
+  onCommit: (
+    value: unknown,
+    direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+  ) => EditorCommitResult | void;
   onCancel: () => void;
   align?: 'left' | 'center' | 'right' | undefined;
   // 候補の一覧へ付けるテーマ / モーションの修飾子。
@@ -162,8 +171,9 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   );
 
   // rejected はエラーの吹き出しを出して選び直しを続けます。
-  const commitValue = (optionValue: string, direction?: EditorCommitDirection) => {
-    const result = props.onCommit(optionValue, direction);
+  // 変更(1.7.0): 選んだ候補を添えます(fillRow)。
+  const commitValue = (option: GridSelectEditorOption, direction?: EditorCommitDirection) => {
+    const result = props.onCommit(option.value, direction, option);
     if (result && result.status === 'rejected') {
       setError(result.message);
     }
@@ -174,7 +184,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
       props.onCancel();
       return;
     }
-    commitValue(option.value, direction);
+    commitValue(option, direction);
   };
 
   const handleKeyDown = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
@@ -297,7 +307,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                         'ssg-select-editor-option',
                         { 'ssg-select-editor-option--highlighted': index === highlight() },
                       ]}
-                      onClick={() => commitValue(option().value)}
+                      onClick={() => commitValue(option())}
                       onPointerEnter={() => updateHighlight(index)}
                     >
                       {option().label}

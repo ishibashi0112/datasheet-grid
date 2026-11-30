@@ -240,7 +240,7 @@ const columns: GridColumn<Expense>[] = [
 | --- | --- | --- | --- |
 | `'text'` | 従来のテキスト input(既定)。`multiline: true` で複数行の入力欄(textarea。中身に合わせて下へ伸び、表の見える範囲の下端で止まって中でスクロール。行の間隔、1 行目の位置と折り返し = 列の `wordBreak` / `lineBreak` はセルと同じ) | `multiline` / `enterKey`(`multiline` のときの `Enter`。`'commit'`(既定。Excel と同じ)= `Enter` で確定、`Alt+Enter` と `Ctrl` / `⌘+Enter` で改行 / `'newline'`(メモ帳やチャットに近い)= `Enter`(`Shift` / `Alt` 付きも)で改行、`Ctrl` / `⌘+Enter` で確定。スマートフォンのソフトキーボードでは `Alt` / `Ctrl` を押せないので、モバイルで改行させたい列は `'newline'`(確定はフォーカスアウト)) | パススルー(生文字列のまま) |
 | `'number'` | `<input type="number">`(スピナー / ↑↓ステップ / 不正文字抑止)。セルを選んで `-` / `+` / `.` から打ち始めたときは、その文字を消さないよう文字の入力欄(`inputmode="decimal"`)で開き、確定した文字列を列のパーサで数値に直す(`-5`→`-5`、`.5`→`0.5`、`-` だけなら空。数値として読めない文字列は貼り付けと同じくそのまま)。英字など数値にならない文字から打ち始めたとき・数値でない文字列の値を開いたときも文字の入力欄で開き、その文字をそのまま見せる。数値の文字列の値(`'1,234'` / `'１２'`)は半角の数値(`1234` / `12`)で開く | `min` / `max` / `step` / `integer`(`min` / `max` / `integer` は値の検査にも使う。「バリデーション」節)/ `strict`(`true` で数値として読めない値に印。1.2.0) | `''`・空白だけ→`null` / 有限数値文字列→`number`(全角の数字・符号・小数点と 3 桁区切りも読む: `'１，２３４'`→`1234`、`'ー５'`→`-5`)/ 非数値→生文字列のまま(mark が拾う) |
-| `'select'` | 候補ドロップダウン(表の外のポータル。`popupContainer`)。↑↓=ハイライト移動 / Enter=確定(下へ)/ Tab=確定(左右へ)/ クリック=確定 / 印字キー=label 前方一致のタイプアヘッド(約 700ms でリセット)/ IME で確定した文字(日本語の名前など)= その文字で始まる候補、無ければ含む候補へ(1.0.2) | `options: readonly GridSelectEditorOption[] \| (row) => readonly GridSelectEditorOption[]`(静的 or 行依存。関数はレンダー中に呼ばれるため純粋であること。readonly / `as const` の配列も可。1.3.0 から)/ `clipboard: 'value' \| 'label'`(既定 `'value'`。`'label'` でコピー・CSV は label、貼り付けた label は value へ。1.1.0) | パススルー(`option.value` は string。型変換したい場合は `parseClipboardValue` を併用)。`clipboard: 'label'` なら、貼り付けた文字が候補の label(前後の空白は外して比べる)ならその value、value ならそのまま、どちらでもなければ生文字列のまま(label を先に見る。エディタで選んだ候補は読み替えずにその value を書く) |
+| `'select'` | 候補ドロップダウン(表の外のポータル。`popupContainer`)。↑↓=ハイライト移動 / Enter=確定(下へ)/ Tab=確定(左右へ)/ クリック=確定 / 印字キー=label 前方一致のタイプアヘッド(約 700ms でリセット)/ IME で確定した文字(日本語の名前など)= その文字で始まる候補、無ければ含む候補へ(1.0.2)。`search: true` の列は打って絞り込む(セルが入力欄になり、下に候補の一覧。1.7.0 から。「検索できる選択エディタ」節) | `options: readonly GridSelectEditorOption[] \| (row) => readonly GridSelectEditorOption[]`(静的 or 行依存。関数はレンダー中に呼ばれるため純粋であること。readonly / `as const` の配列も可。1.3.0 から)/ `clipboard: 'value' \| 'label'`(既定 `'value'`。`'label'` でコピー・CSV は label、貼り付けた label は value へ。1.1.0)/ `search` / `allowFreeText` / `loadOptions` / `fillRow`(1.7.0 から。「検索できる選択エディタ」節) | パススルー(`option.value` は string。型変換したい場合は `parseClipboardValue` を併用)。`clipboard: 'label'` なら、貼り付けた文字が候補の label(前後の空白は外して比べる)ならその value、value ならそのまま、どちらでもなければ生文字列のまま(label を先に見る。エディタで選んだ候補は読み替えずにその value を書く) |
 | `'date'` | ネイティブ `<input type="date">`。ドラフトは `'YYYY-MM-DD' \| ''`。入力欄は中身(年 / 月 / 日)より狭くせず、細い列ではセルからはみ出して開く。セルを選んで文字から打ち始めたときは、その文字を消さないよう文字の入力欄で開き、確定するときに日付として読む(`2026/3/15`・`2026-03-15` など。読み方は既定パーサに、全角の数字・記号と「2026年3月15日」の書き方を足したもの。貼り付けではこれらを読まない)。読めなければ「日付で入力してください」を出して編集を続ける(フォーカスが外れたら取り消し。1.0.2) | `strict`(`true` で日付として読めない値に印。1.2.0。「バリデーション」節) | `''`→`null` / 解釈可能→`'YYYY-MM-DD'` へ正規化(数字の日付は年 / 月 / 日と、年が後ろの月 / 日 / 年 = 「4/11/2026」は 4 月 11 日。日 / 月 / 年としては読まない)/ 解釈不可→生文字列のまま(数字だけの文字列 = Excel の日付のシリアル値「45678」や「5」と、年が 4 桁にならない文字列、年の無い文字列(「11/2」「Nov 1」)、ありえない日付(「2026/2/30」)も解釈不可。翌月へ繰り越さない) |
 | `'checkbox'` | **直接トグル**(編集セッションなし)。チェックボックスそのものを押すか、アクティブセルで Space を押すと即トグル(セルのチェックボックスの外を押したときはアクティブセルになるだけ。ダブルクリックでも切り替わらない)。Enter / F2 / ダブルクリックではエディタが開かない | `checkedValue`(既定 `true`)/ `uncheckedValue`(既定 `false`)。checked 判定は `Object.is(value, checkedValue)` のみ | `''`→unchecked / checked・unchecked の文字列表現→対応値 / `'true'`・`'1'`→checked / その他→unchecked |
 | `'custom'` | `render(ctx)` の返り値を編集オーバーレイ内に描画。**フォーカス管理・キーバインドは利用側の責務**(開いたままグリッドの中の別のセル・行番号・列見出し・見出しの角・行の掴み手・展開トグル・表の余白を押すと、グリッドが編集を終えてエディタを閉じる。編集していたセルの中でエディタが覆っていない所を押したときは閉じない。打った値を残すには入力欄の `onBlur` で `ctx.commit(value)` を呼ぶ。サーバーの検査を待ってから呼んでも、閉じた後に編集していたセルへ書く(その前に同じセルをまた開いて編集しているときとグリッドを外した後は書かない。検査で reject する値は書かず `{ status: 'rejected' }` を返す)。呼ばなければ打ちかけは書かない。1.4.0 まではエディタが開いたまま残り、別のセルをダブルクリックするまでグリッドのキー操作が効かなかった) | `render: (ctx: CellEditorContext<T>) => ReactNode`, `imeDirectInput?: boolean`(グリッドの `imeDirectInput` が有効なとき、IME で確定した文字を `ctx.initialText` に入れて開く。既定 `false`。1.2.0 から) | パススルー |
@@ -251,11 +251,70 @@ const columns: GridColumn<Expense>[] = [
 - **number の `min` / `max` / `integer`(`true` で整数だけ)は値の検査にも使います**(`validate` を書かなくても、範囲外や小数のセルに印が付く / `'reject'` なら書き込まない)。`step` は ↑↓ キーとスピナーの刻みだけで、検査には使いません。詳細は「バリデーション」節の「数値の組み込みの検査」。
 - **改行を含む値の列は `editor: { type: 'text', multiline: true }` にします**。1 行の入力欄(既定)はブラウザが改行を消すので、改行を含む値を開いて確定すると改行が無くなります(値を変えずに確定したときは書き込まないので、開いて閉じるだけなら消えない)。表示は `autoHeight` の列なら改行どおり、それ以外の列は 1 行に並びます。
 - **値と表示名が別の select 列は `clipboard: 'label'`**(1.1.0 から): Excel から表示名(「交通費」)を貼り付けると値(`'transport'`)が入り、コピーと CSV は表示名で出ます。セルの表示名は今までどおり `valueFormatter` で出します。「値と表示名が別の列」節。
-- **select の blur は cancel**(値不変)です。text / number / date の blur = 確定と非対称ですが、select は「選択 = 即確定」でドラフト概念がないためです。
+- **select の blur は cancel**(値不変)です。text / number / date の blur = 確定と非対称ですが、select は「選択 = 即確定」でドラフト概念がないためです。`allowFreeText: true` の列だけは、打った文字を確定します(text エディタと同じ。打っていなければ取り消し)。
 - **date の Tab はグリッド流(確定 + 移動)**です。ピッカー内のセグメント移動は ← → 矢印で行えます。
 - **checkbox のダブルクリックは click 2 回**(トグル往復)として扱われます(Excel / AG Grid と同様)。`renderCell` 指定時はそちらが優先され、組み込みチェックボックスセルは描画されません。
 - **custom の `ctx.commit(value)`** は、`value` が string なら列パーサ(`parseClipboardValue` ?? editor 既定)を通し、**非 string ならパースをバイパスしてドメイン値をそのまま書き込みます**。`ctx` には `row` / `rowIndex`(ビュー行)/ `sourceRowIndex`・`rowKey`(source 基準)/ `colIndex` / `column` / `value`(編集開始時の生値)/ `initialText`(文字のキーで打ち始めたときはそのキー、エディタの定義に `imeDirectInput: true` があれば IME で確定した文字。それ以外 = ダブルクリック / `Enter` / `F2` / `startEditing()` で開いたときは `String(value ?? '')`。打ち始めたかどうかで分けたいとき(検索欄を空で開くなど)は `ctx.initialText !== String(ctx.value ?? '')` で見分ける)/ `align` / `commit` / `cancel` が入ります。`commit` の返り値(`EditorCommitResult`)で reject 列の検証結果を受け取れます(無視しても安全)。`commit(value, direction)` の第 2 引数(`'down' | 'up' | 'right' | 'left'`)で確定後のアクティブセル移動を指定できます(省略時は移動しない。`editorEnterMove` prop は custom エディタには効かないため、Enter で下へ進めたい場合は `'down'` を明示)。編集が終わった後(確定 / 取消 / 別のセルの編集が始まった後)に呼んだ前の編集の `ctx.commit` / `ctx.cancel` は何もしない(`ctx.commit` は `{ status: 'noop' }` を返す)。非同期の検査の後で確定する作りでも、遅れて届いた値が別のセルへ書かれることはない。同じ編集が続いている間は `render(ctx)` の部品を作り直さない(1.3.0 から。グループの先頭の行の編集中に上のグループへ行が足され、編集中の位置が一瞬グループ行を指すときも。1.2.x までは作り直して打ちかけが消えた)。
 - **custom の枠**: `render(ctx)` の返り値は、編集中のセルと同じ位置・大きさの枠(`.ssg-cell-editor`。`position: absolute`)の中に描く。枠は透明なので、返す要素の根に `width: 100%; height: 100%; box-sizing: border-box` と背景色(`var(--ssg-cell-bg)` など)を付ける(付けないと内容の高さにしかならず、下のセルの文字が透ける)。デザインシステムの入力部品は、外側の要素だけでなく内側の入力欄にも高さを渡す(Mantine なら `styles={{ wrapper: { height: '100%' }, input: { height: '100%', minHeight: 0 } }}`)。枠より少し大きい部品(星のピッカーなど)ははみ出して描いてよいが、枠はスクロール領域の中にあるので、領域の端で切れ、下端に固定した合計行(`totalRow`)の下に隠れる。候補の一覧のように表の外まで伸びる部品は、`createPortal(…, document.body)` + `position: fixed`(セルの `getBoundingClientRect()` から位置を決める)で描く。portal の部品の `onMouseDown`(`onPointerDown`)で `preventDefault()` すると、押したときに入力欄の blur(確定)が起きない。表をスクロールしても portal の部品は付いてこないので、表(エディタを含む要素)や文書がスクロールしたら閉じる(`useEffect` で `window.addEventListener('scroll', onScroll, true)` とし、`onScroll` では `event.target === document || (event.target instanceof Node && event.target.contains(エディタの根の要素))` のときだけ閉じる。capture で聞くので、候補の一覧そのもののスクロールも届く。それでは閉じない。Mantine の `Select` などデザインシステムの部品も同じ)。見えていないセルで `startEditing()` を呼んだとき(行を足してすぐ編集するなど)は、エディタを出した直後にグリッドがセルまでスクロールするので、このスクロールで閉じないよう、見張りと位置の計測は開いてから 2 フレーム後(`requestAnimationFrame` を 2 回)に始める(先に `scrollToCell` で見せておいてもよい)。枠の中身はクリックを受ける(0.61.0 までは受けず、下のセルに当たっていた)。
+
+### 検索できる選択エディタ(`search` / `loadOptions` / `fillRow`)
+
+select エディタの `search: true` で、打った文字で候補を絞り込めます(1.7.0 から)。候補が数十件を超える列(得意先・品番・担当者)向けです。`search` の無い列は今までどおりです。
+
+```tsx
+const customers: GridSelectEditorOption[] = [
+  { value: 'C-001', label: '東京商事', description: 'C-001', searchText: 'とうきょうしょうじ' },
+  // ...
+];
+
+const columns: GridColumn<Order>[] = [
+  {
+    key: 'customer',
+    title: '得意先',
+    width: 180,
+    editable: true,
+    editor: { type: 'select', options: customers, search: true },
+    valueFormatter: ({ value }) => customerName(value),
+  },
+  {
+    key: 'productCode',
+    title: '品番',
+    width: 120,
+    editable: true,
+    editor: {
+      type: 'select',
+      options: products, // { value: 品番, label: 品番, description: 品名, data: 品目 }
+      search: true,
+      // 選んだ品目で品名と単価も同じ 1 回の編集で書く
+      fillRow: (option) => {
+        const product = option.data as Product;
+        return { productName: product.name, unitPrice: product.price };
+      },
+    },
+  },
+  { key: 'productName', title: '品名', width: 200, readOnly: true },
+  { key: 'unitPrice', title: '単価', width: 100, readOnly: true },
+];
+```
+
+| オプション | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `search` | `boolean` | `false`(`loadOptions` か `allowFreeText: true` があれば `true`) | 打った文字で候補を絞る。セルがそのまま入力欄になり、下に候補の一覧が出る。 |
+| `allowFreeText` | `boolean` | `false` | 候補に無い文字もそのまま入れられる。打っている間はハイライトを付けず(`↓` で候補へ入る)、`Enter` / `Tab` とフォーカスが外れたときは打った文字を列のパーサ(`parseClipboardValue` ?? 既定のパススルー)に通して書く。打った文字が候補の label と同じ(全角半角・大文字小文字・ひらがなカタカナ・空白の違いは同じとみなす)なら、その候補を選んだのと同じ。 |
+| `loadOptions` | `(params: GridSelectLoadOptionsParams<T>) => Promise<readonly GridSelectEditorOption[]>` | — | 候補をサーバーから取る。開いたときに `query: ''` で 1 回、打つたびに約 200ms 待ってから呼ぶ。`params` は `{ query, row, rowKey, column, signal }`。新しい文字で呼ぶ前と、エディタを閉じたときに前の `signal` を中断し、古い応答は捨てる(キャッシュはしない)。絞り込みと並びは返した配列のまま(一致した所の太字だけグリッドが付ける)。 |
+| `fillRow` | `(option: GridSelectEditorOption, context: { row: T; rowKey: GridRowKey }) => Partial<T>` | — | 候補を選んだときに、ほかの項目も書く。返した項目は選んだ値と同じ 1 回の編集(`onRowsChange` 1 回、serverSide は `updateRows` 1 回、元に戻すも 1 回)で行へそのまま重ねる(列の `setValue` は通さない)。 |
+
+- **探し方**: label / `description` / `searchText` / value のどれかに、打った文字を含む候補を出す。全角と半角(NFKC)・大文字と小文字・ひらがなとカタカナ・空白を区別しない(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ。「大阪 商事」でも「大阪商事」に当たる)。読み(「とうきょう」)や別名で探したいときは `searchText` に入れる。
+- **並び**: どれかの先頭が一致する候補を上、途中が一致する候補をその下(それぞれの中は `options` の順)。label と `description` の一致した所は太字(`<mark>`)。
+- **開き方**: ダブルクリック / `Enter` / `F2` では、今の値の名前を全部選んだ入力欄で開き、一覧は全件で今の値をハイライト(そのまま打つと置き換わる)。印字キーと IME で確定した文字(`imeDirectInput`)では、その文字で絞った一覧から開く。
+- **キー**: `↑` / `↓` / `PageUp` / `PageDown` でハイライトを動かし、`Enter`(確定して下へ。`editorEnterMove` に従う)/ `Tab`・`Shift+Tab`(確定して右 / 左へ)でハイライトの候補を確定、`Escape` で取り消し。候補だけの列は、打つと絞った結果の 1 件目をハイライトし、一致が 0 件のときの `Enter` は何もしない(開いたまま)。IME の変換中は絞らず、確定したときに絞る(変換中の `Enter` / `Escape` は IME の操作)。`Home` / `End` は入力欄のカーソルの移動。
+- **フォーカスが外れたとき**: 候補だけの列は取り消し(今までの select と同じ)、`allowFreeText` の列は打った文字を確定。
+- **一覧**: 見えている分だけ描く(候補が数千件でも描く要素は十数個)。行の高さは 28px(タッチが主の端末は 44px)、8 行まで見せて中でスクロール。`loadOptions` の列は、読み込み中は「候補を取得中…」(打ち直している間は前の一覧を薄く見せ、ハイライトを外す)、失敗は「候補の取得に失敗しました」と「再試行」、一致なしは「一致する候補がありません」(文言は `localeText` の `selectSearchLoading` / `selectSearchFailed` / `selectSearchNoMatch`)。候補だけの列で読み込み中に `Enter` / `Tab` を押したときは、届いた一覧の 1 件目で確定する(待っている文字の要求はすぐ送る。品番を打ってすぐ `Enter` を押す速い入力で、前の一覧の候補を確定しないため)。
+- **`loadOptions` の列の表示**: セルの表示とエディタを開いたときの文字は、`options` に今の値の候補があればその label、無ければ列の `valueFormatter` の文字(候補は開いてから取るため)。値の表示名は `valueFormatter` で出す。`options` は必須のまま(候補の一部を入れておくと、`clipboard: 'label'` の貼り付けとコピーと列フィルターの名前に使える。使わなければ `[]`)。
+- **`fillRow` の書き方**: 返すのは行の項目の名前と値(`{ productName, unitPrice }`)。編集しているこの列の項目は選んだ値が勝つので無視する。読み取り専用の列(`readOnly` / `editable: false` / `canEditCell`)の項目も書く(品番から品名と単価を引く表のため)。`validationMode: 'reject'` の列の項目で検査に通らない値は書かない(その項目だけ飛ばす。貼り付けと同じ)。列に無い項目も書ける。値が変わらない確定(同じ候補を選び直した)・打った文字の確定(`allowFreeText`)・貼り付け・フィルハンドル・`Delete` では呼ばない。`fillRow` は検索の無い select の列にも使える。
+- **読み上げ**: 入力欄は `role="combobox"` + `aria-autocomplete="list"`、一覧は `role="listbox"`、候補は `role="option"`(`aria-setsize` / `aria-posinset` で全体の数と位置)。ハイライト中の候補を `aria-activedescendant` で指す。候補が 0 件・読み込み中・失敗のときは一覧を出さず(`aria-expanded="false"`)、知らせの行が `role="status"`(失敗は `role="alert"`)。
+- **貼り付け・コピー・フィルハンドル**: 今までの select と同じ(値のまま。`clipboard: 'label'` なら `options` の label で読み替える)。
+- **`/lite`**: 機能の部品は `selectSearchFeature`(`createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } })`)。無い構成では `search` / `loadOptions` / `allowFreeText` の列も今までの選択エディタ(一覧から選ぶだけ)で開き、開発時に 1 回警告する。`fillRow` は本体にあるので、機能が無くても効く。
 
 ### バリデーション(validate / validationMode)
 

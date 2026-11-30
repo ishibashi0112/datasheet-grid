@@ -11,6 +11,17 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 検索できる選択エディタ。select エディタの `search: true` で、セルがそのまま入力欄になり、打った文字で下の候補の一覧を絞り込みます。探すのは候補の `label` / `description` / `searchText` / `value` で、全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ)。先頭が一致する候補を上、途中が一致する候補をその下に並べ、一致した所を太字にします。一覧は見えている分だけ描くので、候補が数千件でも重くなりません。ダブルクリック / `Enter` / `F2` では今の値の名前を全部選んだ状態で開き、印字キーと IME の確定(`imeDirectInput`)ではその文字で絞った一覧から開きます。`search` の無い列は今までどおりです。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/select-search))。
+  - 候補に無い文字も入れられる `allowFreeText`(打っている間はハイライトを付けず `↓` で候補へ入る。`Enter` / `Tab` とフォーカスが外れたときは打った文字を書く)。
+  - 候補をサーバーから取る `loadOptions({ query, row, rowKey, column, signal })`(開いたときに 1 回、打つたびに約 200ms 待ってから。前の要求は `signal` で中断し、古い応答は捨てる)。読み込み中・失敗と再試行・一致なしの知らせを一覧に出します。
+  - 候補を選んだときにほかの項目も同じ 1 回の編集で書く `fillRow(option, { row, rowKey })`(品番を選ぶと品名と単価も入る。`onRowsChange` は 1 回、serverSide は `updateRows` 1 回、元に戻すも 1 回。読み取り専用の列の項目も書き、`validationMode: 'reject'` の検査に通らない値は書かない)。検索の無い select の列でも使えます。
+  - 候補の `description`(一覧で右に薄く出す補足)/ `searchText`(探すときだけ使う文字。読みや別名)/ `data`(`fillRow` で使う好きな値)、型 `GridSelectLoadOptionsParams` / `GridSelectFillRowContext`、文言のキー `selectSearchLoading` / `selectSearchFailed` / `selectSearchNoMatch`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `selectSearchFeature`(Solid 版は本体の入口から)。
+  - 読み上げ: 入力欄は `role="combobox"` + `aria-autocomplete="list"`、候補は `aria-setsize` / `aria-posinset` で全体の数と位置を伝えます。
+
 ## 1.6.0 — 2026-11-29
 
 ### 追加
