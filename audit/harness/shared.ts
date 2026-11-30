@@ -61,6 +61,8 @@ declare global {
     __setRenderBars?: (on: boolean) => void;
     // 追加(G-1): true のあいだ onCellDoubleClick で params.preventDefault() を呼ぶ(編集開始を止める)。
     __preventDblclick?: boolean;
+    // 追加(1.7.0 / 検索できる選択エディタ。?ss=1): スコアの列の loadOptions の擬似サーバー(t-select-search)。
+    __selectSearch: SelectSearchControl;
   }
 }
 window.__errors = [];
@@ -182,7 +184,7 @@ export function makeRows(n: number, seed = 1): Row[] {
 window.__makeRows = makeRows;
 
 export function baseColumns(deps: HarnessDeps): GridColumn<Row>[] {
-  return [
+  const columns: GridColumn<Row>[] = [
     { key: 'id', title: 'ID', width: 80, pinned: 'left', align: 'right', filterType: 'number' },
     {
       key: 'name',
@@ -239,6 +241,123 @@ export function baseColumns(deps: HarnessDeps): GridColumn<Row>[] {
     },
     { key: 'secret', title: '非表示', width: 100, visible: false, editable: true },
   ];
+  return params.get('ss') === '1' ? withSelectSearchColumns(columns) : columns;
+}
+
+// ---------- 検索できる選択エディタ(1.7.0。?ss=1。t-select-search) ----------
+//   - カスタムの列(値 c0〜c599)を 600 品目の検索の選択に: label「ボルト M6 ステンレス」・補足(description)「P-0001」・
+//     読み(searchText)「ぼると すてんれす」。選ぶと fillRow で備考(読み取り専用にする)・非表示の列・数量を埋める
+//     (チタンの品目は数量 -1 = 数量の列の reject の検査に通らないので書かない)。
+//   - 状態の列を候補に無い文字も入れられる選択(allowFreeText)に。
+//   - スコアの列は候補を擬似サーバーから取る(loadOptions。window.__selectSearch の latency / failNext / calls)。
+export type SelectSearchControl = {
+  latency: number;
+  failNext: number;
+  calls: Array<{ query: string; aborted: boolean; outcome: string }>;
+};
+window.__selectSearch = { latency: 150, failNext: 0, calls: [] };
+const PART_NAMES: [string, string][] = [
+  ['ボルト', 'ぼると'],
+  ['ナット', 'なっと'],
+  ['ワッシャー', 'わっしゃー'],
+  ['ねじ', 'ねじ'],
+  ['ピン', 'ぴん'],
+  ['リベット', 'りべっと'],
+];
+const PART_SIZES = ['M3', 'M4', 'M5', 'M6', 'M8', 'M10', 'M12', 'M16', 'M20', 'M24'];
+const PART_MATERIALS: [string, string][] = [
+  ['鉄', 'てつ'],
+  ['ステンレス', 'すてんれす'],
+  ['真鍮', 'しんちゅう'],
+  ['アルミ', 'あるみ'],
+  ['樹脂', 'じゅし'],
+  ['チタン', 'ちたん'],
+  ['銅', 'どう'],
+  ['亜鉛', 'あえん'],
+  ['ナイロン', 'ないろん'],
+  ['炭素鋼', 'たんそこう'],
+];
+export const SELECT_SEARCH_PARTS = PART_NAMES.flatMap(([name, nameKana], a) =>
+  PART_SIZES.flatMap((size, b) =>
+    PART_MATERIALS.map(([material, materialKana], c) => {
+      const index = a * 100 + b * 10 + c;
+      return {
+        value: `c${index}`,
+        label: `${name} ${size} ${material}`,
+        description: `P-${String(index + 1).padStart(4, '0')}`,
+        searchText: `${nameKana} ${materialKana}`,
+        data: { price: 10 + index },
+      };
+    }),
+  ),
+);
+const PART_LABEL = new Map(SELECT_SEARCH_PARTS.map((part) => [part.value, part.label]));
+export const SELECT_SEARCH_RANKS = Array.from({ length: 40 }, (_, i) => ({ value: `r${i + 1}`, label: `ランク ${i + 1}` }));
+const delay = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      reject(new DOMException('aborted', 'AbortError'));
+    });
+  });
+function withSelectSearchColumns(columns: GridColumn<Row>[]): GridColumn<Row>[] {
+  return columns.map((column): GridColumn<Row> => {
+    if (column.key === 'custom') {
+      return {
+        ...column,
+        title: '品目',
+        width: 200,
+        editor: {
+          type: 'select',
+          options: SELECT_SEARCH_PARTS,
+          search: true,
+          fillRow: (option) => ({
+            note: `${option.label} の備考`,
+            secret: String((option.data as { price: number }).price),
+            qty: option.label.includes('チタン') ? -1 : 7,
+          }),
+        },
+        valueFormatter: ({ value }) => PART_LABEL.get(String(value ?? '')) ?? String(value ?? ''),
+      };
+    }
+    if (column.key === 'note') {
+      return { ...column, editable: false };
+    }
+    if (column.key === 'status') {
+      return {
+        ...column,
+        editor: { type: 'select', options: STATUSES.map((value) => ({ value, label: value })), allowFreeText: true },
+      };
+    }
+    if (column.key === 'score') {
+      return {
+        ...column,
+        width: 130,
+        editor: {
+          type: 'select',
+          options: [],
+          loadOptions: async ({ query, signal }) => {
+            const ctl = window.__selectSearch;
+            const call = { query, aborted: false, outcome: 'pending' };
+            ctl.calls.push(call);
+            signal.addEventListener('abort', () => {
+              call.aborted = true;
+            });
+            await delay(ctl.latency, signal);
+            if (ctl.failNext > 0) {
+              ctl.failNext -= 1;
+              call.outcome = 'failed';
+              throw new Error('擬似サーバーの失敗');
+            }
+            call.outcome = 'ok';
+            return SELECT_SEARCH_RANKS.filter((rank) => rank.label.includes(query) || rank.value.includes(query));
+          },
+        },
+      };
+    }
+    return column;
+  });
 }
 
 // 追加(段 3-4 / S12-03): ?wide=<列の数> で数値の列を足す(列の多い表の速さの計測。perf-compare.mjs)。値は行の id から決め、
