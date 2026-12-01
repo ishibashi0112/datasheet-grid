@@ -37,10 +37,10 @@
 | 1 | core・React 版・Solid 版・API リファレンス | 済み(a5906b0。core のテスト 28 本、React 版の結合 8 本 + 機能なし / その機能だけの構成 2 本、Solid 版の比較 `src/parity/changeTracking.parity.test.tsx` 6 場面と `devWarnings` の比較) |
 | 2 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト | 済み(types:check 21 通り ok、examples:check 4 つ ok、サイトの本番ビルド ok。ガイド `guides/change-tracking` とデモ、プレイグラウンドのトグル `trackChanges`、Skill(両版)、README(英語 / 日本語)、CHANGELOG の「未リリース」、型テスト `type-tests/src/changeTracking.tsx` / `type-tests/solid/src/changeTracking.tsx`) |
 | 3 | ハーネス | 済み(`audit/harness/t-change-tracking.mjs`(59 項目。`?tc=1`)。React 版・Solid 版とも Chromium 59 / 59、Firefox(geckodriver)と WebKitGTK 58 / 58(ハイコントラストの 1 項目は Playwright の Chromium だけなので SKIP)。最初の回で `columnKeys` が変えた順だったのを見つけて `columns` の順に直した) |
-| 4 | 大きさ | 1.7.0 → 今: full 167.50 → 171.10KB(+3.60)、lite 94.57 → 95.49KB(+0.92。本体の配線・セルの印の描画・バーのチップ・ハンドルのメソッド)、standard 118.61 → 119.58KB、solid-full 184.79 → 188.54KB、solid-lite 101.11 → 102.36KB、solid-standard 129.14 → 130.40KB。`changeTrackingFeature` は lite +2.8KB(Solid 版 +2.5KB)。上限は最後にユーザーに聞く | 測った |
+| 4 | 大きさ | 1.7.0 → 今(段 6 の修正の後): full 167.50 → 172.19KB(+4.69)、lite 94.57 → 95.67KB(+1.10。本体の配線・セルの印の描画・バーのチップ・ハンドルのメソッド・`applyRows` の `asSaved` の読み取り)、standard 118.61 → 119.77KB、solid-full 184.79 → 189.60KB、solid-lite 101.11 → 102.51KB、solid-standard 129.14 → 130.59KB。`changeTrackingFeature` は lite +3.7KB(Solid 版 +3.4KB)。ai / solid-ai は不変。上限はブランチで実測 + 0.5KB(切り上げ)= full 172.7 / lite 96.2 / standard 120.3 / solid-full 190.2 / solid-lite 103.1 / solid-standard 131.1KB にし、PR の返事でユーザーに聞く | 測った |
 | 5 | 別視点のレビューと修正 | 済み(下の「別視点のレビュー」。高 1・中 4・低 2 をすべて直した。core のテスト 8 本、React 版の結合 4 本、Solid 版の比較 2 場面を足した) |
 | 6 | アプリを作っての確認と修正 | 済み(下の「実アプリでの点検」。6 本。ユーザー判断で `applyRows` の `asSaved` を足した) |
-| 7 | ゲート全部・`audit:test` 全体・PR | まだ |
+| 7 | ゲート全部・`audit:test` 全体・PR | 済み(tsc -b 0 / tsc(test)0 / eslint 0 / `vp test` 3,152 件・302 ファイル / Solid 版の typecheck・テスト 447 件・test:ssr 11 件 / build:lib / size:check / types:check 21 通り / examples:check 4 つ / サイトの本番ビルド。`audit:test` 全体は Chromium で React 版・Solid 版とも 1,171 / 1,171、`t-change-tracking.mjs` は Firefox(geckodriver)と WebKitGTK で両版 58 / 58(ハイコントラストの 1 項目は SKIP)) |
 
 ## 別視点のレビュー
 
