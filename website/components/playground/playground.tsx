@@ -94,6 +94,17 @@ const PLAYGROUND_COLUMN_GROUPS: GridColumnGroup[] = [
   },
 ];
 
+// 追加(1.9.0): ツリーデータ(treeData)の親。25 行ごとの行(ID 1・26・51…)を一番上に、その間の 5 行ごとの行を 2 段目に、
+//   残りをその下(3 段目)に置く(ID 2〜5 の親は 1、7〜10 の親は 6)。ラベル行は一番上(ツリーデータが勝ち、ラベル行は効かない)。
+const playgroundTreeParent = (row: Row): number | null => {
+  if (row.kind === 'label' || row.id < 1) return null;
+  const offset25 = (row.id - 1) % 25;
+  if (offset25 === 0) return null;
+  const offset5 = (row.id - 1) % 5;
+  return offset5 === 0 ? row.id - offset25 : row.id - offset5;
+};
+const PLAYGROUND_TREE_DATA = { getParentKey: playgroundTreeParent, column: 'name' };
+
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -270,6 +281,9 @@ type Settings = {
   // 追加(1.8.0): 変更の追跡(trackChanges)。ON で直したセルに未保存の印を付け、上に保存済みにする / 取り消すのボタンと、
   //   右クリックメニューに「変更を取り消す」を出す(params.revertItems)。
   trackChanges: boolean;
+  // 追加(1.9.0): ツリーデータ(treeData)。ON で 25 行ごとの行を一番上・5 行ごとの行を 2 段目にした 3 段の木にし、
+  //   数量に子を持つ行の合計を出す(aggFunc: 'sum')。
+  treeData: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -335,6 +349,7 @@ const DEFAULTS: Settings = {
   columnGroups: false,
   selectSearch: false,
   trackChanges: false,
+  treeData: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -384,6 +399,12 @@ function buildSnippet(s: Settings): string {
           '  onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}',
           '  enableContextMenu',
           '  getContextMenuItems={(params) => params.revertItems ?? []}',
+        ]
+      : []),
+    ...(s.treeData
+      ? [
+          "  treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}",
+          "  // columns の数量列: aggFunc: 'sum'(子を持つ行に下の行の合計)",
         ]
       : []),
     ...(s.find ? ['  find'] : []),
@@ -621,7 +642,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         if (column.key === 'qty') {
           return {
             ...column,
-            aggFunc: settings.totalRow ? 'sum' : undefined,
+            aggFunc: settings.totalRow || settings.treeData ? 'sum' : undefined,
             conditionalFormat: settings.conditionalFormat ? { dataBar: {} } : undefined,
             cellNote: settings.cellNote
               ? ({ value }) => (typeof value === 'number' && value < 10 ? '在庫が少なくなっています。' : undefined)
@@ -642,6 +663,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       settings.multilineEditor,
       settings.strictEditors,
       settings.selectSearch,
+      settings.treeData,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。
@@ -811,6 +833,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       }
       popupContainer={settings.popupContainer}
       trackChanges={settings.trackChanges}
+      treeData={settings.treeData ? PLAYGROUND_TREE_DATA : undefined}
       onChangesChange={setUnsaved}
       enableContextMenu={settings.trackChanges}
       getContextMenuItems={settings.trackChanges ? (params) => params.revertItems ?? [] : undefined}
@@ -1170,6 +1193,7 @@ export function Playground() {
           <label className={settings.labelRow ? '' : 'opacity-50'}>
             <Toggle label="labelRow.sticky" checked={settings.labelRowSticky} onChange={(v) => set('labelRowSticky', v)} />
           </label>
+          <Toggle label="treeData(ツリーデータ)" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
           <Toggle label="totalRow(合計行)" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
           <Toggle label="pinnedTopRows / pinnedBottomRows(固定行)" checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
           <label className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm ${settings.pinnedRows && settings.totalRow ? '' : 'opacity-50'}`}>

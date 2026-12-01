@@ -11,6 +11,21 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- ツリーデータ。`treeData={{ getParentKey, column }}` で、平らな `rows` を `getParentKey(row)` が返す親の行のキー(`rowKeyGetter` の値)で木にし、開閉できる階層の表にします。`column` の列のセルを深さぶん字下げして開閉の印を出し、印・木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`)・ハンドルで開閉します。最初に開く深さは `defaultOpenDepth`(既定 `'all'`)。親のキーが `rows` に無い行と循環する行は一番上に置きます(開発時に警告)。clientSide で `rowKeyGetter` があるときだけ効き、`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えません(ツリーデータが勝ち、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/tree-data))。
+  - 親の行の値: 既定は親も自分の値で、`aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行の集計を出します(行グルーピングと同じ集計と書式。そのセルは読み取り専用で、コピーとエクスポートは集計値。木の列は `aggFunc` を書いても自分の値)。合計行(`totalRow`)は末端の行だけを集計します。
+  - 並べ替えは同じ親の下のきょうだいの中で(集計のある列では子を持つ行を集計値で比べる)、列フィルターと全体フィルターは当たった行とそこまでの親を出します(当たっていない親は薄い文字 = 行に `.ssg-body-row--tree-unmatched`。件数と親の集計は当たった行だけ。絞り込みを外すと絞り込む前の開閉に戻る)。
+  - 開閉の後もアクティブセルと選択は行に付いていき、閉じて隠れた行にあったものは閉じた親へ移ります。セル内検索(`find`)は閉じた中の行にも当たり、その結果へ移るときに親を開きます。木の列のセルの編集の入力欄は字下げと印の右から、列幅の自動調整は字下げと印の幅を足します。
+  - ハンドルの `setTreeRowOpen(rowKey, open)` / `expandAllTreeRows()` / `collapseAllTreeRows()` / `revealRow(rowKey)`(閉じた親を開いてその行までスクロール)、開閉の通知 `onTreeRowOpenChange({ rowKey, open })`、状態の `closedTreeRows`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。
+  - `renderCell` の `ctx.tree`(`{ level, hasChildren, open, setOpen }`)。子を持つ行の集計のセルでは `ctx.value` が集計値です。
+  - エクスポート: scope `'view'` は開閉に関わらず見せる行を親から順に出し、`getExportData` の `treeLevels` に行ごとの深さ、CSV の `treeIndent`(`true` で深さ 1 つに全角の空白 1 つ、文字列ならその文字)で木の列を字下げします。
+  - 読み上げ: 表本体は `role="treegrid"`、行に `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset`、開閉の印は「(行の名前)を開く / 閉じる」の名前のボタン(`Tab` の順番には入れない)。
+  - 公開の CSS: `.ssg-tree-cell` / `.ssg-tree-toggle` / `.ssg-body-row--tree-unmatched` / `[data-ssg-tree-level]`、トークン `--ssg-tree-indent`(既定 `16px`)/ `--ssg-tree-unmatched-text`。
+  - 型 `GridTreeDataOptions` / `GridTreeRow` / `CellTreeContext` / `TreeRowOpenChangeParams`、文言のキー `expandTreeRow` / `collapseTreeRow`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `treeDataFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `treeData`(`fullCoreFeatures` に含む)。
+
 ## 1.8.0 — 2026-12-01
 
 ### 追加

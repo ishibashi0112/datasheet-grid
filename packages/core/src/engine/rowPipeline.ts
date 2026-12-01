@@ -126,6 +126,8 @@ export type ClientSideRowModelInputs<T> = {
 // 追加(1.9.0 / ツリーデータ): ツリーデータの段の入力です。
 export type TreeStageInputs<T> = {
   getParentKey: (row: T) => GridRowKey | null | undefined;
+  // 木の列の key(その列は aggFunc があっても親の集計を出さない = 子を持つ行も自分の値。合計行では集計する)。
+  column: string;
   defaultOpenDepth: number | 'all';
   // 絞り込みの条件の文字列(条件が無ければ null = 全部の行を見せる)。
   filterSignature: string | null;
@@ -381,7 +383,13 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     // 3 つ目(structure)は比べない(parent が同じなら形は同じ)。
     2,
   );
-  // 3. 親の集計(行の値が変わるたびに作り直す。集計のある列が無ければ空の定数)。
+  // 3. 親の集計(行の値が変わるたびに作り直す。集計のある列が無ければ空の定数)。木の列は除きます(合計行の個数のために
+  //   木の列へ aggFunc を書いても、子を持つ行の名前が集計に置き換わらない)。
+  const memoTreeAggColumns = createMemo((aggColumns: GridColumn<T>[], treeColumnKey: string): GridColumn<T>[] =>
+    aggColumns.some((column) => column.key === treeColumnKey)
+      ? aggColumns.filter((column) => column.key !== treeColumnKey)
+      : aggColumns,
+  );
   const memoTreeAggregates = createMemo(
     (structure: TreeStructure<T>, visibility: TreeVisibility, aggColumns: GridColumn<T>[]): TreeAggregates =>
       treeFeature!.resolveTreeAggregates(structure, visibility, aggColumns),
@@ -419,8 +427,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   // 追加(1.9.0): 子を持つ行の集計のセルを読み取り専用にする canEditCell と、列幅の自動調整で木の列に足す幅(シェルが渡す)。
   //   機能の部品をシェルの useMemo の中で呼ぶと React Compiler の memo の保存が外れるため、ここで memo にします。
   const memoTreeCanEditCell = createMemo(
-    (childCount: Int32Array, canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> =>
-      treeFeature!.createTreeCanEditCell<T>({ childCount }, canEditCell),
+    (childCount: Int32Array, canEditCell: TreeCanEditCell<T> | undefined, treeColumnKey: string): TreeCanEditCell<T> =>
+      treeFeature!.createTreeCanEditCell<T>({ childCount }, canEditCell, treeColumnKey),
   );
   const memoTreeAutosizeLeadingWidth = createMemo(
     (display: TreeDisplay<T>, columnKey: string): AutosizeCellLeadingWidth<T> =>
@@ -478,11 +486,12 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       inputs.filterSignature === null ? null : order,
       structure,
     );
-    const aggregates = memoTreeAggregates(structure, visibility, aggColumns);
-    // きょうだいの並べ替え: 集計のある列で並べるときは、親の行を集計値で比べます。
+    const treeAggColumns = memoTreeAggColumns(aggColumns, inputs.column);
+    const aggregates = memoTreeAggregates(structure, visibility, treeAggColumns);
+    // きょうだいの並べ替え: 集計のある列で並べるときは、親の行を集計値で比べます(木の列は自分の値)。
     const sortsByAggregate =
       aggregates.size > 0 &&
-      sort.some((entry) => aggColumns.some((column) => column.key === entry.columnKey));
+      sort.some((entry) => treeAggColumns.some((column) => column.key === entry.columnKey));
     const { childCount } = structure;
     const siblingOrder = resolveTreeSorted(
       rows,
@@ -491,7 +500,7 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       sort,
       sortsByAggregate
         ? (index, column) =>
-            childCount[index] > 0 && column.aggFunc != null
+            childCount[index] > 0 && column.aggFunc != null && column.key !== inputs.column
               ? aggregates.get(index)?.[column.key]
               : getCellValue(rows[index], column)
         : undefined,
@@ -506,7 +515,18 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       inputs.filterSignature,
     );
     const display = memoTreeDisplay(layout, isOpen);
-    const resolution: TreeStageResolution<T> = { structure, visibility, aggregates, layout, display };
+    // 段のどれも変わらなければ前と同じオブジェクトを返します(Solid 版は選択などの状態が変わるたびにこの関数を呼ぶので、
+    //   段を読む計算を同じ値で走らせ直さない)。
+    const previous = lastTree?.resolution;
+    const resolution: TreeStageResolution<T> =
+      previous &&
+      previous.structure === structure &&
+      previous.visibility === visibility &&
+      previous.aggregates === aggregates &&
+      previous.layout === layout &&
+      previous.display === display
+        ? previous
+        : { structure, visibility, aggregates, layout, display };
     lastTree = { resolution, inputs };
     return resolution;
   };
@@ -698,7 +718,9 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     //   シェルは段の子の数の配列を依存に入れ、集計の列があって段があるときだけ呼びます)。
     resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined => {
       const last = lastTree;
-      return last && treeFeature ? memoTreeCanEditCell(last.resolution.structure.childCount, canEditCell) : canEditCell;
+      return last && treeFeature
+        ? memoTreeCanEditCell(last.resolution.structure.childCount, canEditCell, last.inputs.column)
+        : canEditCell;
     },
     // ツリーデータの段があるとき、列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
     resolveTreeAutosizeLeadingWidth: (

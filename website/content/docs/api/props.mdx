@@ -826,6 +826,47 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
 **実装ノート**: 行番号は仮想化の縦ジオメトリ(1M 行の pixel scaling / auto-height の prefix-sum)と同一の写像で解決するため常に正確。バブル / ルーラー / プレビューのオーバーレイは `pointer-events: none` で、スクロール・セル操作へ一切干渉しない。カスタムスクロールバーのガターのみポインタ操作を受けるが、コンテンツのスクロール自体はネイティブのまま(ガターは `scrollTop` を書くだけの鏡映し)。全行が viewport に収まりスクロール不能のときは何も表示しない。配色はテーマトークン(`--ssg-pill-*` / `--ssg-scrollhint-*`)で light / dark 両対応。
 
+### ツリーデータ(`treeData`)
+
+`rows` は平らな配列のまま、`treeData.getParentKey(row)` が親の行のキー(`rowKeyGetter` の値)を返すと、開閉できる階層の表になります(1.9.0 から)。
+
+```tsx
+type Dept = { id: string; parentId: string | null; name: string; budget: number };
+
+const columns: GridColumn<Dept>[] = [
+  { key: 'name', title: '部署', width: 220 },
+  { key: 'budget', title: '予算', width: 120, align: 'right', aggFunc: 'sum' },
+];
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  treeData={{ getParentKey: (row) => row.parentId, column: 'name', defaultOpenDepth: 1 }}
+  onRowsChange={setRows}
+/>
+```
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。 |
+| `column` | `string` | (required) | 字下げと開閉の印を出す列の `key`。その列は今までどおり編集でき、`renderCell` の列でもグリッドが字下げと印を描く(`renderCell` が描くのは印の右の中身)。 |
+| `defaultOpenDepth` | `number \| 'all'` | `'all'` | 最初に開く深さ。`'all'` は全部開く、`n` は深さ `n` 未満の行を開く(`0` なら一番上の行だけが見える)。 |
+
+- **開閉**: 印を押す、木の列のセルで `Alt+Shift+↓`(開く)/ `Alt+Shift+↑`(閉じる)(Mac は `Option`。`Enter` は編集なので使わない)、ハンドルの `setTreeRowOpen(rowKey, open)` / `expandAllTreeRows()` / `collapseAllTreeRows()` / `revealRow(rowKey)`(親を開いてその行までスクロール)。開閉してもアクティブセルと選択は行に付いていき、閉じて隠れた行にあったものは閉じた親へ移ります。開閉は `animateRows` の動き(行グルーピングと同じ)。閉じている親は `getState().closedTreeRows` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` の `closedTreeRows` で戻せます(書いた行を閉じ、ほかは開く)。
+- **並べ替え**: 同じ親の下のきょうだいの中で並べます。親は子を連れて動きます。集計のある列(`aggFunc`)で並べると、子を持つ行は集計値で比べます。
+- **絞り込み**: 列フィルターと全体フィルターは、当たった行と、そこまでの親を出します。当たっていない親は薄い文字(行に `.ssg-body-row--tree-unmatched`)で、件数は当たった行の数です。当たった行までの親は開いて見せますが、手で閉じられます。絞り込みの間の開閉は控えで、絞り込みを外すと絞り込む前の開閉に戻ります(`getState().closedTreeRows` は絞り込む前の開閉のまま)。親が当たっても子は出しません(子が当たらなければ)。
+- **親の行の値**: 既定は親も自分の値です。`aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行(子の無い行)の集計を出します(行グルーピングと同じ集計と書式。絞り込みの間は当たった行だけ)。木の列は `aggFunc` を書いても(合計行に個数を出すときなど)子を持つ行も自分の値です。そのセルは編集・貼り付け・フィル・`Delete` の対象外で、コピーとエクスポートは集計値、検索と選択範囲の集計は数えません。合計行(`totalRow`)は末端の行だけを集計します(親の集計と二重に数えない)。
+- **選択・編集・コピー・貼り付け・フィル**: 見えている行の並びに対して今までどおりです(閉じた中の行は範囲に入らない)。行選択の全選択は絞り込みで当たった行の全部です(閉じた中の行も入れ、当たっていない親は入れない。行グルーピングと同じ)。木の列のセルの編集の入力欄は字下げと印の右から始まります。
+- **検索(`find`)**: 閉じた中の行にも当たり、その結果へ移るときに親を開きます。
+- **エクスポート**: scope `'view'` は開閉に関わらず、見せる行(絞り込みで当たった行とそこまでの親)を親から順に出します(行グルーピングと同じ。`isRowExportable` の `viewRowIndex` は全部開いたときのビューの行の番号)。`getExportData` の `treeLevels` に行ごとの深さ(一番上 = 0)が入ります。CSV の木の列の字下げは既定でしません(`exportCsv({ treeIndent: true })` で深さ 1 つに全角の空白 1 つ、文字列ならその文字を深さの数だけ)。
+- **`renderCell`**: ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, setOpen }` が入ります(`hasChildren` は見えている子があるか)。子を持つ行の集計のセルでは `ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
+- **読み上げ**: 本体は `role="treegrid"` で、行に `aria-level` / `aria-expanded`(見えている子がある行)/ `aria-setsize` / `aria-posinset`。開閉の印の名前は「(行の名前)を開く / 閉じる」(`localeText` の `expandTreeRow` / `collapseTreeRow`)。
+- **一緒に使えないもの**: `rowGroup` / `labelRow` / `enableRowDrag`(ツリーデータを使い、それらは効かない)、serverSide(`dataSource`。ツリーデータが効かない)。どれも開発時に警告します。`rowKeyGetter` が無いときは平らな表のままです(開発時に警告)。
+- **見た目**: 字下げは深さ 1 つに `--ssg-tree-indent`(既定 `16px`)。列幅の自動調整は、木の列に見えている行の一番深い字下げと印の幅を足します。木の列のセルに `.ssg-tree-cell`、開閉の印に `.ssg-tree-toggle`、行に `data-ssg-tree-level`(深さ。一番上 = 0)、当たっていない親の行に `.ssg-body-row--tree-unmatched` が付きます。
+- **最初の版に入れないもの**: SSRM での子の後読み・親の付け替え(ドラッグ / キー)・親のチェックで子をまとめて選ぶ・入れ子の `children`。
+- **`/lite`**: 機能の部品は `treeDataFeature`(`createSpreadsheetGrid({ features: { treeData: treeDataFeature } })`)。無い構成では `treeData` / `onTreeRowOpenChange` は効かず(平らな表)、開発時に 1 回警告する。
+
 ### 展開行(Master/Detail)(`detailRow`)
 
 `detailRow` prop を渡すと、各行を「展開」してマスター行の直下に消費側 UI(カード)を差し込めます(AG Grid の Master/Detail 相当)。行グルーピングが「ライブラリがグループ行を作る」機能なのに対し、展開行は「行の下に何を出すかを利用側が全面的に決める」動線です。両者は独立で併用もできます。

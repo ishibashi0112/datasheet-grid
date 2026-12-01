@@ -41,6 +41,20 @@ describe('サーバーで描く', () => {
     expect(snapshot?.textContent).toContain('行 2 / 5');
   });
 
+  it('ツリーデータは閉じた状態・深さ・字下げと印・集計をサーバーの HTML に出す', () => {
+    const { snapshot } = splitServerHtml(server().pages.treeData ?? '');
+    expect(snapshot?.querySelector('[role="treegrid"]')).not.toBeNull();
+    const rows = Array.from(snapshot?.querySelectorAll<HTMLElement>('[data-pane="left"].ssg-body-row') ?? []);
+    // 営業部を閉じたので 第一課 は出ない。
+    expect(rows.map((row) => row.getAttribute('data-row-key'))).toEqual(['a', 'b', 'c', 'c1']);
+    expect(rows.map((row) => row.getAttribute('aria-level'))).toEqual(['1', '2', '2', '3']);
+    expect(rows.map((row) => row.getAttribute('aria-expanded'))).toEqual(['true', 'false', 'true', null]);
+    const c1 = rows[3]?.querySelector<HTMLElement>('[data-ssg-col-key="name"]');
+    expect(c1?.classList.contains('ssg-tree-cell')).toBe(true);
+    expect(c1?.querySelector<HTMLElement>('.ssg-tree-indent')?.style.width).toBe('calc(var(--ssg-tree-indent) * 2)');
+    expect(rows[1]?.querySelector('.ssg-tree-toggle')?.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('サーバーサイドの行モデル(dataSource)は写さない(サーバーで行を読まない。骨組みをそのまま見せる)', () => {
     const { frame, snapshot } = splitServerHtml(server().pages.serverSide ?? '');
     expect(frame).toBeNull();

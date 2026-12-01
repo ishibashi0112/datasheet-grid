@@ -15,7 +15,7 @@ import {
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
+import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, strict, type Row, wide, withWideColumns } from './shared';
 
 // 追加(1.3.0 / RV5-4): `&hb=<列のキー>` でその列を狭く(46px)し、renderHeader の中にボタンを置く(押すと __events に hdr-btn)。
 const withHeaderButton = (columns: GridColumn<Row>[]): GridColumn<Row>[] => {
@@ -149,6 +149,16 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
   if (scenario === 'groups') {
     scenarioProps.columnGroups = HARNESS_COLUMN_GROUPS;
     scenarioProps.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
+  }
+  // 追加(1.9.0 / ツリーデータ): ?s=tree(shared.ts の harnessTreeParent。&td=<数> で defaultOpenDepth)。
+  if (scenario === 'tree') {
+    const depth = params.get('td');
+    scenarioProps.treeData = {
+      getParentKey: harnessTreeParent,
+      column: 'name',
+      defaultOpenDepth: depth === null ? 'all' : Number(depth),
+    };
+    scenarioProps.onTreeRowOpenChange = (p) => log('onTreeRowOpenChange', p);
   }
   // 追加(1.8.0 / 変更の追跡。?tc=1): どのシナリオでも trackChanges を付ける(t-change-tracking)。
   if (params.get('tc') === '1') {

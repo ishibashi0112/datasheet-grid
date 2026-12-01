@@ -133,6 +133,18 @@ describe('treeData: 開閉', () => {
     expect(ref.current?.getState().closedTreeRows).toEqual([]);
   });
 
+  it('印を押してもアクティブセルと選択は動かない(展開行の印と同じ。動かすと見せるスクロールで印がずれて click が届かなかった)', () => {
+    const { container, ref } = setup({});
+    act(() => ref.current?.setActiveCell({ row: 0, col: 1 }));
+    const toggle = toggleOf(container, 'b')!;
+    fireEvent.pointerDown(toggle, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(toggle, { button: 0, pointerId: 1 });
+    fireEvent.click(toggle);
+    expect(visibleKeys(container)).toEqual(['a', 'b', 'c', 'c1', 'd']);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 1 });
+    expect(document.activeElement).toBe(container.querySelector('.ssg-shell'));
+  });
+
   it('木の列のセルで Alt+Shift+↑ で閉じて Alt+Shift+↓ で開く(ほかの列では開閉しない)', () => {
     const { container, ref, shell } = setup();
     act(() => {
@@ -225,6 +237,20 @@ describe('treeData: 子を持つ行の集計のセル', () => {
       seen.get('b:name')?.tree?.setOpen(false);
     });
     expect(visibleKeys(container)).toEqual(['a', 'b', 'c', 'c1', 'd']);
+  });
+
+  it('木の列に aggFunc を書いても子を持つ行は自分の名前で、編集できる(合計行には個数)', () => {
+    const { container, ref, shell } = setup({
+      totalRow: true,
+      columns: [{ ...columns[0]!, aggFunc: 'count' }, columns[1]!],
+    });
+    expect(cellOf(container, 'a', 'name')!.textContent).toContain('本社');
+    expect(container.querySelector('.ssg-total-row .ssg-total-cell[data-ssg-col-key="name"]')?.textContent).toContain('4');
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: 0 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
   });
 
   it('合計行は末端の行だけを集計する(親の集計と二重に数えない)', () => {

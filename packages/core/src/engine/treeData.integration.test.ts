@@ -78,6 +78,7 @@ const resolveView = (
     sort: ui.sort,
     tree: {
       getParentKey,
+      column: 'name',
       defaultOpenDepth: 'all',
       filterSignature,
       sortColumns: columns,
@@ -92,6 +93,59 @@ const keysOf = (rowModel: RowModel<Row>) =>
   Array.from({ length: rowModel.getRowCount() }, (_, index) => rowModel.getRowKey(index));
 
 describe('ツリーデータの行の並びの段', () => {
+  it('木の列は aggFunc があっても親の集計を出さず(子を持つ行も自分の名前)、編集もできる', () => {
+    const pipeline = createRowPipelineResolver<Row>(fullCoreFeatures);
+    const rows = makeRows();
+    const engine = createGridEngine<Row>({
+      features: fullCoreFeatures,
+      columnInputs,
+      serverSide: { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true },
+    });
+    // 合計行の個数のために木の列へ count を書いた形。
+    const countColumns: GridColumn<Row>[] = [{ ...columns[0], aggFunc: 'count' }, columns[1]];
+    const baseOrder = pipeline.resolveBaseOrder(rows.length);
+    const ui = engine.store.getState();
+    const sort = [{ columnKey: 'name', direction: 'desc' as const }];
+    const { order } = pipeline.resolveOrder({
+      rows,
+      filterSortColumns: countColumns,
+      columnFilters: ui.filters.columnFilters,
+      globalFilteredOrder: baseOrder,
+      sort,
+      rowDragAvailable: false,
+      treeActive: true,
+    });
+    const resolve = (target: ReturnType<typeof createRowPipelineResolver<Row>>, treeColumns: GridColumn<Row>[]) =>
+      target.resolveClientSideRowModel({
+        rows,
+        order,
+        rowGroupingActive: false,
+        groupColumns: [],
+        aggColumns: treeColumns.filter((column) => column.aggFunc !== undefined),
+        collapsedGroupKeys: new Set(),
+        rowKeyGetter,
+        sort,
+        tree: {
+          getParentKey,
+          column: 'name',
+          defaultOpenDepth: 'all',
+          filterSignature: null,
+          sortColumns: treeColumns,
+          treeOpen: ui.treeOpen,
+        },
+      });
+    // 比べる相手(木の列に aggFunc が無い表)は別の解決で(memo を分ける)。
+    const plain = resolve(createRowPipelineResolver<Row>(fullCoreFeatures), columns);
+    const resolution = resolve(pipeline, countColumns);
+    expect(resolution.rowModel.getTreeRow?.(0)?.aggregates).toEqual({ amount: 40 });
+    // 名前の降順は自分の名前で(個数ではなく)。
+    expect(keysOf(resolution.rowModel)).toEqual(keysOf(plain.rowModel));
+    const canEditCell = pipeline.resolveTreeCanEditCell(undefined)!;
+    const parent = rows[0]!;
+    expect(canEditCell(0, 0, parent, countColumns[0]!, { sourceRowIndex: 0, rowKey: '1' })).toBe(true);
+    expect(canEditCell(0, 1, parent, countColumns[1]!, { sourceRowIndex: 0, rowKey: '1' })).toBe(false);
+  });
+
   it('親から順に広げ、深さ・子の有無・きょうだいの位置と、子を持つ行の集計を出す', () => {
     const pipeline = createRowPipelineResolver<Row>(fullCoreFeatures);
     const rows = makeRows();

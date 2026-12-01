@@ -21,11 +21,16 @@ export type GridTreeCellPrefixProps = {
   // 読み上げの名前の {row}(木の列の文字。空なら行の番号)。
   rowLabel: string;
   onToggle: (open: boolean) => void;
+  // 押してフォーカスをグリッドへ移した直後に呼びます(開いたままの custom エディタの編集を終える。展開行の印と同じ)。
+  onPress?: (() => void) | undefined;
 };
 
 // 字下げと開閉の印。印は Tab の順番に入れません(キーボードでは木の列のセルで Alt+Shift+↓ / ↑)。ダブルクリックは
 //   セルの編集の開始へ伝えません(続けて押すと編集が始まっていた = 行グルーピングの印と同じ)。
-export function GridTreeCellPrefix({ level, hasChildren, open, rowLabel, onToggle }: GridTreeCellPrefixProps) {
+//   印は開閉だけにして、アクティブセルと選択を動かしません(展開行の印と同じ = dogfood DF-16。セルの pointerdown は
+//   GridBodyLayer がこの印から始まったものを無視する)。動かすと、下が少し隠れた行の印を押したときにアクティブセルを
+//   見せるスクロールで印が離す前にずれ、click が届かず開閉しなかった(ハーネス t-tree-data で見つけた)。
+export function GridTreeCellPrefix({ level, hasChildren, open, rowLabel, onToggle, onPress }: GridTreeCellPrefixProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
   const label = hasChildren
     ? formatLocaleText(open ? texts.collapseTreeRow : texts.expandTreeRow, { row: rowLabel })
@@ -48,6 +53,15 @@ export function GridTreeCellPrefix({ level, hasChildren, open, rowLabel, onToggl
           aria-label={label}
           data-ssg-tooltip={label}
           onClick={() => onToggle(!open)}
+          // 伝播は止めません(止めると開いているポップアップが外側の pointerdown で閉じない)。
+          onPointerDown={(event) => {
+            if (event.button !== 0) {
+              return;
+            }
+            event.preventDefault();
+            event.currentTarget.closest<HTMLElement>('.ssg-shell')?.focus({ preventScroll: true });
+            onPress?.();
+          }}
           onDoubleClick={(event) => event.stopPropagation()}
         >
           {open ? '▾' : '▸'}

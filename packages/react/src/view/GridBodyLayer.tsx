@@ -577,7 +577,8 @@ function GridBodyRowInner<T>({
             className={cellClassName}
             onPointerDown={(event) => {
               // 追加(別視点のレビュー): 展開行の ▸ / ▾ から始まった pointerdown はセルの操作にしません(開閉だけ。DF-16)。
-              if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle')) {
+              //   ツリーデータの開閉の印も同じ(1.9.0)。
+              if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle, .ssg-tree-toggle')) {
                 return;
               }
               onCellPointerDown({ row: rowIndex, col: colIndex }, event);

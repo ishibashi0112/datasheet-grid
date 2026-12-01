@@ -1410,16 +1410,25 @@ export function useGridShell<T extends object>({
   );
   const treeInputs = useMemo(
     () =>
-      treeDataActive && treeGetParentKey
+      treeDataActive && treeGetParentKey && treeColumnKey !== undefined
         ? {
             getParentKey: treeGetParentKey,
+            column: treeColumnKey,
             defaultOpenDepth: treeDefaultOpenDepth,
             filterSignature: treeFilterSignature,
             sortColumns: filterSortColumns,
             treeOpen: uiState.treeOpen,
           }
         : null,
-    [treeDataActive, treeGetParentKey, treeDefaultOpenDepth, treeFilterSignature, filterSortColumns, uiState.treeOpen],
+    [
+      treeDataActive,
+      treeGetParentKey,
+      treeColumnKey,
+      treeDefaultOpenDepth,
+      treeFilterSignature,
+      filterSortColumns,
+      uiState.treeOpen,
+    ],
   );
   const {
     groupTree,
@@ -1593,10 +1602,11 @@ export function useGridShell<T extends object>({
     if (isServerSide && !serverSide.canUpdateRows) {
       return () => false;
     }
-    return treeChildCount !== undefined && treeHasAggColumns
+    // 木の列は読み(段の inputs.column)、変わったら作り直すために依存に入れます。
+    return treeChildCount !== undefined && treeHasAggColumns && treeColumnKey !== undefined
       ? rowPipeline.resolveTreeCanEditCell(canEditCellProp)
       : canEditCellProp;
-  }, [isServerSide, serverSide.canUpdateRows, canEditCellProp, rowPipeline, treeChildCount, treeHasAggColumns]);
+  }, [isServerSide, serverSide.canUpdateRows, canEditCellProp, rowPipeline, treeChildCount, treeHasAggColumns, treeColumnKey]);
 
   // 追加(SSRM 書き戻し): serverSide のセル書き込み口です(dataSource.updateRows 指定時のみ定義)。
   //   定義時、各編集経路(エディタ commit / paste / clear / setValue / checkbox)は rows 再構築
@@ -4123,12 +4133,13 @@ export function useGridShell<T extends object>({
             open={treeRow.open}
             rowLabel={text !== '' ? text : String(rowIndex + 1)}
             onToggle={(open) => gridApi.handle.setTreeRowOpen(rowKey, open)}
+            onPress={editController.endEditLeftOpen}
           />
           {content}
         </>
       );
     },
-    [renderBaseCellContent, treeStage, rowModel, TreeCellPrefix, treeColumnKey, gridApi],
+    [renderBaseCellContent, treeStage, rowModel, TreeCellPrefix, treeColumnKey, gridApi, editController],
   );
 
   // ── global filter setter ──────────────────────────────

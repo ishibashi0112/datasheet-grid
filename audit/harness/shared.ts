@@ -400,6 +400,30 @@ export const HARNESS_COLUMN_GROUPS: GridColumnGroup[] = [
   { key: 'st', title: '状態の列', headerAlign: 'right', children: ['status'] },
 ];
 
+// 追加(1.9.0 / ツリーデータ): ?s=tree のツリーデータ(React 版と Solid 版で同じ定義。t-tree-data)。行の id から親を決める:
+//   1000 行ごとの行(id 1・1001・2001…)を一番上、その間の 100 行ごとの行を 2 段目、10 行ごとの行を 3 段目、残りを 4 段目
+//   (id 2〜10 の親は 1、12〜20 の親は 11、11 の親は 1、101 の親は 1)。木の列は名前、`&td=<数>` で defaultOpenDepth。
+export const harnessTreeParent = (row: Row): number | null => {
+  const offset = row.id - 1;
+  if (offset % 1000 === 0) return null;
+  if (offset % 100 === 0) return row.id - (offset % 1000);
+  if (offset % 10 === 0) return row.id - (offset % 100);
+  return row.id - (offset % 10);
+};
+// 期待する深さ(一番上 = 0。親をたどった数。t-tree-data が描いた行の aria-level と比べる)。
+export const harnessTreeLevel = (id: number): number => {
+  let depth = 0;
+  let parent = harnessTreeParent({ id } as Row);
+  while (parent !== null) {
+    depth += 1;
+    parent = harnessTreeParent({ id: parent } as Row);
+  }
+  return depth;
+};
+(window as unknown as { __treeLevel: (id: number) => number; __treeParent: (id: number) => number | null }).__treeLevel =
+  harnessTreeLevel;
+(window as unknown as { __treeParent: (id: number) => number | null }).__treeParent = (id) => harnessTreeParent({ id } as Row);
+
 // ---------- SSRM モック ----------
 export type SsrmControl = {
   latency: number;

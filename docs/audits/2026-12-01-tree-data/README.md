@@ -65,6 +65,12 @@
 - 木の列のセルのエディタは字下げと印の右から始める(`CellEditorLayer` の `leadingInset`)。列幅の自動調整は、木の列に見えている行の一番深い字下げ × `--ssg-tree-indent` + 印の 20px を足す(core `createTreeAutosizeLeadingWidth`)。
 - 絞り込みの条件の文字列は、全体フィルターの遅れた文字(`useDeferredValue`)を使い、時間分割で絞り込んでいる間(`pending`)は前の文字列のまま(打つたびに木が一瞬全部開くのを防ぐ)。
 - シェルの `canEditCell` と列幅の自動調整の部品は core `rowPipeline` の `resolveTreeCanEditCell` / `resolveTreeAutosizeLeadingWidth` で memo にする(機能の部品や木の段から取った値をシェルの `useMemo` の中で関数へ渡すと、React Compiler の lint が「memo を保てない」になったため)。
+- 木の列は `aggFunc` を書いても親の集計を出さない(子を持つ行も自分の名前。合計行の個数のために木の列へ `count` を書く形で、親の名前が個数に置き換わっていた)。段の入力に木の列の key(`TreeStageInputs.column`)を足し、親の集計・きょうだいの並べ替え・読み取り専用から木の列を外す。合計行は今までどおり集計する。
+- Solid 版: 段のどれも変わらなければ `resolveTreeStage` は前と同じオブジェクトを返す(Solid 版は選択などが変わるたびに行モデルを解き直すので、段を読む計算を走らせ直さない)。行のセルは `trackingOn`(未保存の印)と木の列の key が変わったら作り直す(For の `keyed` の `cellKey` = セルの形は作ったときにだけ読まれ、後からツリーデータを付けると木の列のセルが文字だけの形のままだった)。開閉の通知は溜めて `update` で呼ぶ形なので、開閉の状態を読む。ツリーデータでない表では段の memo を読まない(読むと状態の通知の effect がほかの通知の後ろに回り、`onColumnGroupOpenChange` との順番が React 版と変わった)。
+
+## ハーネスで見つけたもの
+
+- **TD-H1(中・直した)**: 下が少し隠れた行の開閉の印を押しても開閉しなかった(1 回目。2 回目は効く)。印の `pointerdown` がセルへ伝わってアクティブセルを動かし、アクティブセルを見せるスクロール(16px)で離す前に印がずれ、`click` が印に届かなかった。印は展開行の印(dogfood DF-16)と同じく開閉だけにした: セルの `pointerdown` は印から始まったものを無視し、印はフォーカスをグリッドへ置いて開いたままの custom エディタを終える(`onPress` = `endEditLeftOpen`)。React 版・Solid 版とも。行グルーピングの印(`.ssg-group-toggle`)もセルの `pointerdown` を止めていないので同じことが起こりうるが、実ブラウザでは再現できる位置を作れず確かめていない(1.9.0 では変えない。グループ行のセルを押すとアクティブセルになるのは 0.62.0 からの仕様)。
 
 ## 進み具合
 
@@ -73,9 +79,9 @@
 | 0 | ベースライン(tsc 0 / eslint 0 / test 全緑) | 済み(`vp test` 3,155 件・302 ファイル) |
 | 1 | core(木の組み立て・開閉・並べ替え・絞り込み・集計・状態・ハンドル・検索・エクスポート・キー) | 済み(`logic/treeData` 26 件・`engine/treeData.integration` 13 件) |
 | 2 | React 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルの配線・`SpreadsheetGrid.treeData.integration` 16 件・差し込み式 2 件。`vp test` 3,213 件・305 ファイル) |
-| 3 | Solid 版 | |
-| 4 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト・API リファレンス | |
-| 5 | ハーネス(3 つのブラウザ × 2 つの版) | |
+| 3 | Solid 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルと本体の配線・比較テスト `parity/treeData` 8 場面と `devWarnings` 1 場面・SSR とハイドレーション 2 件) |
+| 4 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト・API リファレンス | 済み(ガイド `guides/tree-data`・デモ `tree-data-demo`・プレイグラウンドの `treeData`・型テスト React / Solid。大きさの数字は段 6) |
+| 5 | ハーネス(3 つのブラウザ × 2 つの版) | 済み(`t-tree-data.mjs` 43 項目 = React 版・Solid 版 × Chromium 158 / Firefox 161 / WebKitGTK 2.52 で 43 / 43。100 万行の全部開く / 閉じる / `revealRow` は 0.1〜0.3 秒(開発ビルド)。見つけた不具合 1 件 = TD-H1 を直した) |
 | 6 | 大きさ | |
 | 7 | 別視点のレビューと修正 | |
 | 8 | アプリを作っての確認と修正 | |

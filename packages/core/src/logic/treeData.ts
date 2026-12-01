@@ -733,7 +733,8 @@ export const createTreeAutosizeLeadingWidth = <T,>(display: Pick<TreeDisplay<T>,
 };
 
 // 追加(1.9.0): 子を持つ行の集計のある列のセルを読み取り専用にする canEditCell です(編集・貼り付け・フィル・Delete の対象外)。
-//   ほかのセルは利用側の canEditCell のまま。context の sourceRowIndex(元の行の番号)で形の子の数を引きます。
+//   ほかのセルは利用側の canEditCell のまま。context の sourceRowIndex(元の行の番号)で形の子の数を引きます。木の列
+//   (treeColumnKey)は aggFunc があっても集計を出さないので、子を持つ行も編集できます。
 export type TreeCanEditCell<T> = (
   rowIndex: number,
   colIndex: number,
@@ -745,10 +746,11 @@ export type TreeCanEditCell<T> = (
 export const createTreeCanEditCell = <T,>(
   structure: Pick<TreeStructure<T>, 'childCount'>,
   canEditCell: TreeCanEditCell<T> | undefined,
+  treeColumnKey?: string | undefined,
 ): TreeCanEditCell<T> => {
   const { childCount } = structure;
   return (rowIndex, colIndex, row, column, context) => {
-    if (column.aggFunc != null && (childCount[context.sourceRowIndex] ?? 0) > 0) {
+    if (column.aggFunc != null && column.key !== treeColumnKey && (childCount[context.sourceRowIndex] ?? 0) > 0) {
       return false;
     }
     return canEditCell ? canEditCell(rowIndex, colIndex, row, column, context) : true;
