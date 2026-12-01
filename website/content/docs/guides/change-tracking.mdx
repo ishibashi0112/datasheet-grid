@@ -1,0 +1,200 @@
+---
+title: 変更の追跡
+description: trackChanges で直したセルに未保存の印を付け、保存に送る内容を getChanges で取り出し、保存したら markChangesSaved で印を消す
+---
+
+`trackChanges` を付けると、グリッドの上で直したセルに「未保存」の印が付きます(1.8.0 から)。どのセルを直したかはグリッドが控えるので、保存のときはハンドルの `getChanges()` で直した行と列だけを取り出してサーバーへ送り、届いたら `markChangesSaved()` で印を消します。打ち直して元の値へ戻したセルは、自動で印が消えます。
+
+## デモ(商品の価格表 > 直して保存する)
+
+<ChangeTrackingDemo />
+
+- セルを直すと、セルの左上に三角、行番号の左に点、下のバーに「未保存 1 行・1 セル」が出ます。三角のセルにポインタを乗せると、変更前の値が出ます。
+- 直したセルを元の値へ打ち直すと、印が消えます。`Ctrl+Z`(Mac は `⌘Z`)で戻しても同じです。
+- 「保存」は直した行だけを擬似サーバーへ送り(0.7 秒待つ)、届いたら印を消します。待つ間に別のセルを直すと、そのセルは未保存のまま残ります。「保存を失敗させる」を入れると、印はそのまま残ります。
+- 「サーバーから在庫を更新」は、外から `rows` を差し替えます。在庫を直していない行は届いた値になり、直した行は自分の値のままで印も残ります。
+- セルを右クリックすると「このセルの変更を取り消す」「この行の変更を取り消す」が出ます(未保存のセルがあるときだけ)。範囲を選んで右クリックすると「選択範囲の変更を取り消す」も出ます。取り消しも `Ctrl+Z` で戻せます。
+
+## 使い方
+
+```tsx tab="React"
+import { useRef, useState } from 'react';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+
+const gridRef = useRef<SpreadsheetGridHandle<Product>>(null);
+const [unsavedRows, setUnsavedRows] = useState(0);
+
+const save = async () => {
+  const grid = gridRef.current;
+  if (!grid || grid.getInvalidCells().length > 0) return; // 先に入力の検査
+  const changes = grid.getChanges();
+  if (changes.rowCount === 0) return;
+  await api.saveProducts(
+    // 行ごとに、直した列のキーと今の行
+    changes.rows.map(({ rowKey, columnKeys, row }) => ({ id: rowKey, columnKeys, row })),
+  );
+  // 送った内容だけを保存済みにする(保存を待つ間に直したセルは未保存のまま残る)
+  grid.markChangesSaved(changes);
+};
+
+<>
+  <button type="button" disabled={unsavedRows === 0} onClick={() => void save()}>
+    保存
+  </button>
+  <SpreadsheetGrid
+    ref={gridRef}
+    rows={rows}
+    onRowsChange={setRows}
+    rowKeyGetter={(row) => row.id} // 行のキーで追うので必須
+    columns={columns}
+    trackChanges
+    onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}
+  />
+</>;
+```
+```tsx tab="Solid"
+import { createSignal } from 'solid-js';
+import { SpreadsheetGrid, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid-solid';
+
+let grid!: SpreadsheetGridHandle<Product>;
+const [unsavedRows, setUnsavedRows] = createSignal(0);
+
+const save = async () => {
+  if (grid.getInvalidCells().length > 0) return; // 先に入力の検査
+  const changes = grid.getChanges();
+  if (changes.rowCount === 0) return;
+  await api.saveProducts(
+    // 行ごとに、直した列のキーと今の行
+    changes.rows.map(({ rowKey, columnKeys, row }) => ({ id: rowKey, columnKeys, row })),
+  );
+  // 送った内容だけを保存済みにする(保存を待つ間に直したセルは未保存のまま残る)
+  grid.markChangesSaved(changes);
+};
+
+<>
+  <button type="button" disabled={unsavedRows() === 0} onClick={() => void save()}>
+    保存
+  </button>
+  <SpreadsheetGrid
+    ref={grid}
+    rows={rows()}
+    onRowsChange={(next) => setRows(next)}
+    rowKeyGetter={(row) => row.id} // 行のキーで追うので必須
+    columns={columns}
+    trackChanges
+    onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}
+  />
+</>;
+```
+
+`trackChanges` が効くのは、`rows` + `onRowsChange` で行を渡し(clientSide)、`rowKeyGetter` があるときです。どちらかが欠けているときは何もせず、開発時に警告します。
+
+## 保存に送る内容(`getChanges`)
+
+`getChanges()` は `{ rows, rowCount, cellCount }` を返します。`rows` は未保存のセルがある行だけで、今の `rows` の並び順です。
+
+| 項目 | 中身 |
+| --- | --- |
+| `rowKey` | 行のキー(`rowKeyGetter` の値) |
+| `row` | 今の行 |
+| `original` | 未保存の列だけを保存済みの値へ戻した行(ほかの列は今の値。サーバーで「変更前と同じか」を確かめるとき) |
+| `columnKeys` | 未保存の列のキー(`columns` の順) |
+
+- 送る形はアプリで決めてください。行ごと送るなら `row`、直した列だけ送るなら `columnKeys` で `row` から拾います。
+- `onRowsChange` の中で呼んでも、その変更を含みます。呼ぶたびに新しく作るので、手元で書き換えてもグリッドに影響しません。
+- 入力の検査は別です。印の付いたセルを送らないなら、先に `getInvalidCells()` で確かめてください([入力の検査](/docs/guides/validation))。
+
+## 保存済みにする(`markChangesSaved`)
+
+| 呼び方 | 保存済みにするもの |
+| --- | --- |
+| `markChangesSaved()` | すべて |
+| `markChangesSaved([rowKey, ...])` | その行 |
+| `markChangesSaved(changes)` | 送った `getChanges()` の結果の値だけ |
+
+- 保存を待つ間もグリッドは使えます。送った後に同じセルを打ち直したときは、`markChangesSaved(changes)` が送った値を保存済みの値にし、打ち直したセルは未保存のまま残ります。`markChangesSaved()`(引数なし)で全部を保存済みにすると、その打ち直しも保存したことになるので、送った内容を渡す形をおすすめします。
+- 保存に失敗したときは何も呼ばなければ、印はそのまま残ります。
+- 値は変えないので、元に戻すの履歴には積みません。保存済みにした後に `Ctrl+Z` で戻すと、戻した値が保存済みの値と違うのでまた未保存になります(保存し直すか、もう一度打ち直してください)。
+- サーバーが値を直して返す(前後の空白を詰める・採番するなど)ときは、先に `markChangesSaved(changes)` を呼んでから、返った値で `rows` を差し替えます。保存済みにした列は控えが無くなるので、差し替えた値は外から届いた値として未保存にならずに出ます(逆の順だと、送った値と違う列が未保存のまま残ります)。
+
+## 何を追うか
+
+- グリッドが出した変更を追います: セルの編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`。
+- セルが最初に変わる前の値を「保存済みの値」として控え、今の値と違うセルを未保存にします。値は `Object.is` で比べます(打ち直して保存済みの値と同じにすると印が消える。オブジェクトの値は同じ中身でも別のオブジェクトなら違う値)。
+- 行の追加・削除・並べ替えは追いません。足した行は未保存に数えないので、新しい行を保存するときはアプリで足した行を控えてください(足した行のセルを直しても、その行は未保存に入りません)。
+- 計算列(`getValue` だけで `setValue` の無い列)は数えません。`getValue` と `setValue` の両方がある列は、`getValue` の値で比べます。
+- 比べるのは列の値だけです。列に無い項目は追いません。読み取り専用の列(`editable: false` / `readOnly`)も比べるので、選択エディタの `fillRow` で埋めた列も未保存になります([検索できる選択エディタ](/docs/guides/select-search))。
+- 隠した列も比べます(列の非表示の間も印は控えたまま)。
+
+## 外から `rows` を差し替えたとき
+
+サーバーから新しい値が届いて `rows` を差し替えても、保存済みの値は変えません。
+
+- 未保存の行のうち、直していない列は外の値がそのまま見えます(未保存にはならない)。
+- 直した列は保存済みの値と比べ続けます。外の値が保存済みの値と同じになれば印が消え、違えば残ります。外の値で直した値が上書きされても、保存済みの値と違えば未保存のままです。
+- `applyRows(next, { undoable: false })` も外からの差し替えとして扱います(元に戻すの履歴に積まない変更 = 保存済みのデータの読み直しのため)。
+- 外から行を消すと、その行の控えも捨てます。
+- 外から差し替えた後も未保存の値を残したいときは、届いた行に `getChanges()` の `row` の未保存の列を重ねてから渡してください。
+
+## 取り消す(`revertChanges` と右クリックメニュー)
+
+- ハンドルの `revertChanges()` はすべて、`revertChanges([rowKey, ...])` はその行の未保存のセルを、保存済みの値へ戻します。`onRowsChange` を 1 回呼び、元に戻すの履歴に 1 回の変更として積みます(`Ctrl+Z` で取り消す前に戻せる)。
+- 右クリックメニューの `params.revertItems` には「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」が入ります(対象に未保存のセルがあるときだけ。無ければ `[]`)。メニューは利用側が組み立てるので、使うときは返す配列に入れます。
+
+```tsx
+<SpreadsheetGrid
+  // ...
+  trackChanges
+  enableContextMenu
+  getContextMenuItems={(params) => [
+    ...(params.revertItems ?? []), // 先頭に「変更を取り消す」
+    ...(params.revertItems?.length ? [{ kind: 'separator' as const, id: 'sep-revert' }] : []),
+    // ...アプリの項目
+  ]}
+/>
+```
+
+選択範囲の項目は、右クリックしたセルが選択範囲の中にあり、範囲の中に未保存のセルがあるときに入ります(範囲の列のセルだけを戻す)。行番号を右クリックしたときは「この行の変更を取り消す」(と、行を選んでいれば選択範囲の項目)です。
+
+## 印の見た目と文言
+
+| 印 | 場所 | 変え方 |
+| --- | --- | --- |
+| 左上の三角(8px) | 未保存のセル(子要素 `.ssg-unsaved-mark`、セルに `.ssg-body-cell--unsaved`) | 色はトークン `--ssg-unsaved-indicator`(既定はアクセント色) |
+| 行番号の左の点 | 未保存のセルがある行の行番号(`.ssg-row-header-cell--unsaved`、行に `.ssg-body-row--unsaved`) | 同じトークン |
+| 「未保存 2 行・3 セル」 | 既定の下部バー(`.ssg-bar-chip--unsaved`。0 のときは出さない) | 文言は `localeText` の `unsavedChanges` |
+
+```css
+/* 未保存の印をオレンジにする */
+.ssg-root {
+  --ssg-unsaved-indicator: #ea580c;
+}
+```
+
+- 三角のセルのツールチップと読み上げの説明は「未保存(変更前: 120)」です(変更前の値は列の `valueFormatter` を通した文字。空は「(空)」、チェックボックスは「オン / オフ」)。入力エラーやメモ(`cellNote`)と重なったときは、ツールチップに「エラー → メモ → 未保存」の順に並び、印はメモと同じ右上ではなく左上なので重なりません。
+- 行番号の読み上げの説明は「未保存の変更あり」です。
+- Windows のハイコントラスト(`forced-colors`)でも、三角と点はシステムの強調の色で出ます。
+- 文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。
+
+自前の下部バー(`renderBottomBar`)では、`slotContext.unsavedChanges`(`{ rowCount, cellCount }`。`trackChanges` が効いていなければ `null`)で件数を出せます。
+
+## serverSide と、ほかの機能との関係
+
+- serverSide(`dataSource`)では効きません。セルの編集を 1 件ずつ `dataSource.updateRows` で書き戻すので、保存中 / 失敗の印は `showSaveStatus` が出します([サーバーサイド行モデル](/docs/guides/ssrm))。
+- 変更の強調(`highlightChanges`)は「値が変わった瞬間に光らせる」もので、保存の状態とは関係しません。両方を同時に使えます。
+- 並べ替え・絞り込み・行のまとめ・列の入れ替え・行のドラッグの間も、行と列のキーで追うので印は付いたままです。絞り込みで隠れた行の変更も `getChanges()` に入ります。
+- `columns` から列を消したときは、その列の控えを捨てます(列を戻しても印は戻りません)。
+
+## `/lite` で使う
+
+`/lite` では機能の部品 `changeTrackingFeature` を入れます(`standardFeatures` には入っていません)。
+
+```tsx
+import { createSpreadsheetGrid, changeTrackingFeature, contextMenuFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: { changeTracking: changeTrackingFeature, contextMenu: contextMenuFeature },
+});
+```
+
+無い構成で `trackChanges` を付けると、印は出ず、開発時に 1 回警告します。

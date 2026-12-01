@@ -11,6 +11,18 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 変更の追跡。`trackChanges` を付けると、グリッドの上で直したセル(編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左に点、既定の下部バーに「未保存 2 行・3 セル」を出します。元の値へ打ち直したセルは印が消えます。セルのツールチップと読み上げの説明は「未保存(変更前: 120)」(変更前の値は `valueFormatter` を通した文字)、行番号の読み上げの説明は「未保存の変更あり」です。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効き、serverSide と `rowKeyGetter` が無いときは何もせず開発時に警告します。追うのはセルの値の変更だけで、行の追加・削除と計算列(`getValue` だけの列)は数えません。
+  - 外から `rows` を差し替えても保存済みの値は変えません(未保存の行の直していない列は外の値がそのまま見え、直した列は保存済みの値と比べ続ける)。`applyRows(next, { undoable: false })` も外からの差し替えとして扱います。
+  - ハンドルの `getChanges()`(未保存のセルがある行だけの `{ rows, rowCount, cellCount }`。行ごとに `rowKey` / `row`(今の行)/ `original`(未保存の列を保存済みの値に戻した行)/ `columnKeys`)、`markChangesSaved(target?)`(省略ですべて、行のキーの配列でその行、`getChanges()` の結果で送った値だけ = 保存を待つ間に直したセルは未保存のまま)、`revertChanges(rowKeys?)`(保存済みの値へ戻す。1 回の変更として元に戻すの履歴に積み、`onRowsChange` は 1 回)。
+  - 未保存の行とセルの数が変わったときの `onChangesChange({ rowCount, cellCount })`、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、使うときは `getContextMenuItems` が返す配列に入れる)、自前のバーの `slotContext.unsavedChanges`。
+  - 公開の CSS: `.ssg-body-cell--unsaved` / `.ssg-unsaved-mark` / `.ssg-body-row--unsaved` / `.ssg-row-header-cell--unsaved` / `.ssg-bar-chip--unsaved`、トークン `--ssg-unsaved-indicator`(既定はアクセント色)。Windows のハイコントラストでも印はシステムの強調の色で出ます。
+  - 型 `GridChanges` / `GridChangedRow` / `GridChangesSummary`、文言のキー `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`(英語の表 `localeTextEn` にも)。
+  - `/lite` の機能の部品 `changeTrackingFeature`(`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `changeTracking`(`fullCoreFeatures` に含む)。
+
 ## 1.7.0 — 2026-12-01
 
 ### 追加
