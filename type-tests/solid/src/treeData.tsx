@@ -2,6 +2,7 @@
 import { SpreadsheetGrid, createSpreadsheetGrid, treeDataFeature } from '@ishibashi0112/spreadsheet-grid-solid';
 import type {
   CellTreeContext,
+  CellTreeState,
   GridColumn,
   GridRowKey,
   GridTreeDataOptions,
@@ -24,7 +25,16 @@ const columns: GridColumn<Dept>[] = [
       return String(ctx.value);
     },
   },
-  { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
+  {
+    key: 'budget',
+    title: '予算',
+    width: 120,
+    aggFunc: 'sum',
+    cellClassName: (ctx) => {
+      assertType<Equal<typeof ctx.tree, CellTreeState | undefined>>();
+      return ctx.tree?.aggregate ? 'is-aggregate' : undefined;
+    },
+  },
 ];
 
 export const treeData: GridTreeDataOptions<Dept> = {
@@ -42,6 +52,7 @@ export const run = () => {
   handle?.expandAllTreeRows();
   handle?.collapseAllTreeRows();
   handle?.revealRow('b1');
+  handle?.revealRow('b1', { columnKey: 'budget' });
   // @ts-expect-error 開閉は boolean
   handle?.setTreeRowOpen('sales', 'open');
   const state = handle?.getState();

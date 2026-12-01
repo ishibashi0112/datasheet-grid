@@ -6,6 +6,7 @@ import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import { createSpreadsheetGrid, treeDataFeature } from '@ishibashi0112/spreadsheet-grid/lite';
 import type {
   CellTreeContext,
+  CellTreeState,
   GridColumn,
   GridRowKey,
   GridState,
@@ -31,12 +32,25 @@ const columns: GridColumn<Dept>[] = [
       if (ctx.tree) {
         assertType<Equal<typeof ctx.tree.level, number>>();
         assertType<Equal<typeof ctx.tree.setOpen, (open: boolean) => void>>();
+        assertType<Equal<typeof ctx.tree.aggregate, boolean>>();
         ctx.tree.setOpen(!ctx.tree.open);
       }
       return String(ctx.value);
     },
   },
-  { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
+  {
+    key: 'budget',
+    title: '予算',
+    width: 120,
+    aggFunc: 'sum',
+    // 点検の後(Q2): cellClassName / cellNote の ctx.tree は setOpen の無い CellTreeState。
+    cellClassName: (ctx) => {
+      assertType<Equal<typeof ctx.tree, CellTreeState | undefined>>();
+      // @ts-expect-error cellClassName の ctx.tree には setOpen が無い
+      ctx.tree?.setOpen(true);
+      return ctx.tree?.aggregate ? 'is-aggregate' : undefined;
+    },
+  },
 ];
 
 // 親のキーは null / undefined も返せる。defaultOpenDepth は数か 'all'(undefined も渡せる)。
@@ -66,6 +80,10 @@ export function useTree() {
     grid.expandAllTreeRows();
     grid.collapseAllTreeRows();
     grid.revealRow(1);
+    grid.revealRow('b1', { columnKey: 'budget' });
+    grid.revealRow('b1', { columnKey: flag ? undefined : 'name' });
+    // @ts-expect-error columnKey は列のキー(文字列)
+    grid.revealRow('b1', { columnKey: 1 });
     // @ts-expect-error 開閉は boolean
     grid.setTreeRowOpen('sales', 'open');
     const state = grid.getState();

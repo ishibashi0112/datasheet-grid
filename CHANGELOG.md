@@ -26,7 +26,7 @@
   - 読み上げ: 表本体は `role="treegrid"`、行に `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset`、開閉の印は「(行の名前)を開く / 閉じる」の名前のボタン(`Tab` の順番には入れない。名前の空の行は「行 3 を開く」)。ハイコントラスト(`forced-colors`)では当たっていない親の文字を `GrayText` に。
   - 公開の CSS: `.ssg-tree-cell` / `.ssg-tree-toggle` / `.ssg-body-row--tree-unmatched` / `.ssg-body-cell--tree-aggregate` / `[data-ssg-tree-level]`、トークン `--ssg-tree-indent`(既定 `16px`)/ `--ssg-tree-unmatched-text`(デザインシステムのテーマ `themes/*.css` ではテーマの控えめな文字を本文へ少し寄せた色)。
   - 開発時の警告: `column` が `columns` に無いとき、親のキーが行のキーと型だけ違う(数の `1` と文字列の `'1'`)とき。
-  - 型 `GridTreeDataOptions` / `GridTreeRow` / `CellTreeContext` / `CellTreeState` / `TreeRowOpenChangeParams`、文言のキー `expandTreeRow` / `collapseTreeRow` / `treeRowNumber` / `unsavedInClosedTreeRow`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `treeDataFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `treeData`(`fullCoreFeatures` に含む)。
+  - 型 `GridTreeDataOptions` / `GridTreeRow` / `CellTreeContext` / `CellTreeState` / `TreeRowOpenChangeParams` / `GridRevealRowOptions`、文言のキー `expandTreeRow` / `collapseTreeRow` / `treeRowNumber` / `unsavedInClosedTreeRow`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `treeDataFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `treeData`(`fullCoreFeatures` に含む)。
 
 ### 修正
 
