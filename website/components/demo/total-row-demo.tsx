@@ -97,6 +97,7 @@ export function TotalRowDemo() {
         ref={gridRef}
         rows={data}
         columns={columns}
+        theme="class"
         onRowsChange={setData}
         rowKeyGetter={(row) => row.id}
         height={360}

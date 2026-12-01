@@ -135,6 +135,7 @@ export function ColumnGroupsDemo() {
         ref={gridRef}
         rows={rows}
         columns={columns}
+        theme="class"
         onColumnsChange={setColumns}
         onRowsChange={(next) => setRows(next.map(withTotals))}
         rowKeyGetter={(row) => row.id}

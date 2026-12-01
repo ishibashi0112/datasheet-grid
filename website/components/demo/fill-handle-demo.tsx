@@ -84,6 +84,7 @@ export function FillHandleDemo() {
         ref={gridRef}
         rows={rows}
         columns={columns}
+        theme="class"
         onRowsChange={setRows}
         onUndoRedoStateChange={setUndoState}
         rowKeyGetter={(row) => row.id}

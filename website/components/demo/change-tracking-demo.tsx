@@ -146,6 +146,7 @@ export function ChangeTrackingDemo() {
         ref={gridRef}
         rows={rows}
         columns={columns}
+        theme="class"
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         trackChanges

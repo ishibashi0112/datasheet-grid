@@ -118,6 +118,7 @@ export function PinnedRowsDemo() {
         ref={gridRef}
         rows={rows}
         columns={columns}
+        theme="class"
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={360}
