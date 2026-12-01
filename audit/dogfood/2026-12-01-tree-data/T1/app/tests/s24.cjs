@@ -1,0 +1,25 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open();
+  const g = (fn, ...a) => page.evaluate(fn, ...a);
+  const h = page.locator('.ssg-header-row [data-ssg-col-key="status"]').first();
+  const b = await h.boundingBox();
+  await page.mouse.click(b.x + 20, b.y + b.height / 2, { button: 'right' });
+  await page.waitForTimeout(300);
+  await page.locator('[role="menuitem"]').filter({ hasText: 'フィルター' }).first().click();
+  await page.waitForTimeout(600);
+  await L.shot(page, '34-filter-popover.png');
+  const pop = await g(() => document.querySelector('[role="dialog"], .ssg-filter-popover')?.innerText.slice(0, 300));
+  console.log('ポップオーバー', pop);
+  const dlg = page.locator('[role="dialog"]').first();
+  await dlg.locator('select').selectOption('凍結');
+  await page.waitForTimeout(200);
+  await dlg.getByText('適用', { exact: true }).click();
+  await page.waitForTimeout(700);
+  console.log('filters', JSON.stringify((await L.appState(page)).state.filters));
+  const m = (r) => r.status === '凍結';
+  const res = await L.check(page, '状態 = 凍結(ポップオーバーで)', { match: m, filtering: true, closed: [] });
+  console.log('bar', await g(() => document.querySelector('.ssg-bar--bottom').innerText.split('\n')[0]), '合計行', await g(() => document.querySelector('.ssg-total-row [data-ssg-col-key="budget"]').textContent));
+  await L.shot(page, '35-filter-status.png');
+  await browser.close();
+})();

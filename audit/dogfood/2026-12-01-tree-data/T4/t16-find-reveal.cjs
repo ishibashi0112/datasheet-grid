@@ -1,0 +1,47 @@
+const { open, focusInfo, shot, checkTree } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('/')
+  const k = page.keyboard
+  for (let i = 0; i < 9; i++) await k.press('Tab')
+  await k.press('ArrowRight')
+  await k.press('Control+f'); await page.waitForTimeout(300)
+  const fb = await page.evaluate(() => ({ active: document.activeElement?.className, label: document.activeElement?.getAttribute('aria-label'), bar: document.querySelector('.ssg-find-bar')?.textContent }))
+  console.log('検索バー', JSON.stringify(fb))
+  await k.type('静岡銀行')
+  await page.waitForTimeout(600)
+  console.log('件数', await page.evaluate(() => document.querySelector('.ssg-find-bar')?.textContent))
+  for (let i = 0; i < 3; i++) {
+    await k.press('Enter'); await page.waitForTimeout(400)
+    const f = await focusInfo(page)
+    const c = await checkTree(page)
+    console.log(`次へ ${i + 1}`, `${f.rowKey}/${f.col} "${f.text}" L${f.level}`, await page.evaluate(() => document.querySelector('.ssg-find-bar')?.textContent), c.errors.slice(0, 3))
+  }
+  await shot(page, '16-find')
+  console.log('treeLog', JSON.stringify(await page.evaluate(() => window.__treeLog)))
+  await k.press('Escape'); await page.waitForTimeout(200)
+  console.log('Esc 後', JSON.stringify(await focusInfo(page)))
+  // 閉じた中の行は検索の後どうなる(開いたまま?)
+  console.log('closed に 11101 がある?', await page.evaluate(() => (window.__grid.getState().closedTreeRows ?? []).includes('11101')))
+  // コードで探す → revealRow(キーボードで入力欄へ)
+  await page.evaluate(() => { window.__treeLog = [] })
+  await page.click('text=全部閉じる')
+  await page.focus('input[size="10"]')
+  await k.type('54104')
+  await k.press('Enter'); await page.waitForTimeout(600)
+  console.log('revealRow 54104', await page.evaluate(() => document.querySelector('.message')?.textContent), JSON.stringify(await page.evaluate(() => window.__treeLog)))
+  const vis = await page.evaluate(() => {
+    const r = document.querySelector('.ssg-body-row[data-pane="center"][data-row-key="54104"]')
+    const sc = document.querySelector('.ssg-scroll-container').getBoundingClientRect()
+    if (!r) return null
+    const b = r.getBoundingClientRect()
+    return { top: Math.round(b.top), bottom: Math.round(b.bottom), scTop: Math.round(sc.top), scBottom: Math.round(sc.bottom) }
+  })
+  console.log('見えている?', JSON.stringify(vis))
+  console.log('アクティブセル', JSON.stringify(await focusInfo(page)), JSON.stringify(await page.evaluate(() => window.__grid.getActiveCell())))
+  const c = await checkTree(page, { label: 'reveal 後' }); console.log(c.errors.slice(0, 3))
+  await shot(page, '16-reveal')
+  // 無いキー
+  await page.evaluate(() => window.__grid.revealRow('nope'))
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

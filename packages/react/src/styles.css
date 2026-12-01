@@ -2027,6 +2027,11 @@
       forced-color-adjust: none;
       background-color: Highlight;
     }
+    /* 追加(1.9.0 の実アプリの点検 T4-04): ツリーデータの絞り込みで当たっていない親(薄い文字が本文と同じ色に置き換わり、
+       当たった行と区別できなかった)。 */
+    .ssg-body-row--tree-unmatched > .ssg-body-cell {
+      color: GrayText;
+    }
     /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
        候補と区別できなかった)。 */
     .ssg-select-editor-option--highlighted {
@@ -5152,6 +5157,20 @@
     }
     .ssg-header-actions .ssg-icon-btn::after,
     .ssg-popover-close::after {
+      content: '';
+      position: absolute;
+      inset: -8px -6px;
+    }
+    /* 追加(1.9.0 の実アプリの点検 T3-06 / T4-05): ツリーデータ・行グルーピング・展開行の開閉の印(18px)も、見た目のまま押せる
+       範囲を広げます(行の高さの中に収まる上下 8px)。 */
+    .ssg-tree-toggle,
+    .ssg-group-toggle,
+    .ssg-detail-toggle {
+      position: relative;
+    }
+    .ssg-tree-toggle::after,
+    .ssg-group-toggle::after,
+    .ssg-detail-toggle::after {
       content: '';
       position: absolute;
       inset: -8px -6px;

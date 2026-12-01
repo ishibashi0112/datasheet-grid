@@ -283,6 +283,38 @@ describe('treeData: 絞り込み・並べ替え・検索', () => {
     });
   });
 
+  it('親の名前で絞り込むと、その下の行もすべて当たった行として出し、親の集計も下の行すべて(案 A。T1-02 / T3-03 / T4-06)', async () => {
+    let filteredNames: string[] = [];
+    const { container, ref } = setup({
+      enableGlobalFilter: true,
+      enableRowSelection: true,
+      renderBottomBar: (context) => {
+        filteredNames = context.filteredRows.map((row) => row.name);
+        return null;
+      },
+    });
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '営業' } });
+    });
+    await waitFor(() => {
+      expect(visibleKeys(container)).toEqual(['a', 'b', 'b1', 'b2']);
+    });
+    expect(rowOf(container, 'a')!.classList.contains('ssg-body-row--tree-unmatched')).toBe(true);
+    for (const key of ['b', 'b1', 'b2']) {
+      expect(rowOf(container, key)!.classList.contains('ssg-body-row--tree-unmatched')).toBe(false);
+    }
+    // 営業部の下の行(第一課 100 + 第二課 200)を、営業部と本社の両方で集計する。
+    expect(cellOf(container, 'b', 'budget')!.textContent).toBe('300');
+    expect(cellOf(container, 'a', 'budget')!.textContent).toBe('300');
+    // バーの件数・slotContext.filteredRows は当たった行(見せる親の本社は入れない)。
+    expect(filteredNames).toEqual(['営業部', '第一課', '第二課']);
+    // 見出しのチェックボックスは当たった行だけを選ぶ。
+    const corner = container.querySelector<HTMLElement>('.ssg-corner-cell')!;
+    fireEvent.pointerDown(corner, { button: 0 });
+    expect(ref.current?.getSelectedRowKeys()).toEqual(['b', 'b1', 'b2']);
+    expect(corner.querySelector('[aria-checked]')?.getAttribute('aria-checked')).toBe('true');
+  });
+
   it('並べ替えはきょうだいの中で、子を持つ行は集計値で比べる', () => {
     const { container, ref } = setup();
     act(() => {
@@ -673,6 +705,104 @@ describe('treeData: 実アプリの点検で直したもの', () => {
   });
 });
 
+describe('treeData: 点検の後に決めたもの(集計のセルの目印・閉じた親の未保存の点)', () => {
+  it('子を持つ行の集計のセルに .ssg-body-cell--tree-aggregate、cellClassName / renderCell の ctx.tree に aggregate(T1-06 / T4-12)', () => {
+    const styleSeen: Record<string, unknown> = {};
+    const renderSeen: Record<string, unknown> = {};
+    const { container } = setup({
+      columns: [
+        {
+          ...columns[0]!,
+          cellClassName: (ctx) => {
+            styleSeen[`${String(ctx.rowKey)}:name`] = ctx.tree;
+            return undefined;
+          },
+        },
+        {
+          ...columns[1]!,
+          cellClassName: (ctx) => {
+            styleSeen[`${String(ctx.rowKey)}:budget`] = ctx.tree;
+            return undefined;
+          },
+          renderCell: (ctx) => {
+            renderSeen[String(ctx.rowKey)] = ctx.tree?.aggregate;
+            return String(ctx.value);
+          },
+        },
+      ],
+    });
+    const aggregateCells = Array.from(container.querySelectorAll('.ssg-body-cell--tree-aggregate')).map(
+      (el) => `${el.closest('.ssg-body-row')?.getAttribute('data-row-key')}:${el.getAttribute('data-ssg-col-key')}`,
+    );
+    expect(aggregateCells).toEqual(['a:budget', 'b:budget', 'c:budget']);
+    expect(styleSeen['a:budget']).toEqual({ level: 0, hasChildren: true, open: true, aggregate: true });
+    expect(styleSeen['a:name']).toEqual({ level: 0, hasChildren: true, open: true, aggregate: false });
+    expect(styleSeen['b1:budget']).toEqual({ level: 2, hasChildren: false, open: false, aggregate: false });
+    expect(renderSeen).toMatchObject({ a: true, b: true, b1: false, d: false });
+  });
+
+  it('開閉の印の名前は木の列の値の前後の空白を除き、空なら「行 3」(T4-10)', () => {
+    const { container } = setup({
+      rows: rows.map((row) => (row.id === 'a' ? { ...row, name: '   ' } : row.id === 'b' ? { ...row, name: ' 営業部 ' } : row)),
+    });
+    expect(toggleOf(container, 'a')?.getAttribute('aria-label')).toBe('行 1 を閉じる');
+    expect(toggleOf(container, 'b')?.getAttribute('aria-label')).toBe('営業部 を閉じる');
+  });
+
+  it('閉じた親の中に未保存の行があると、その親の行番号に点と説明(開くと点は直した行へ。T1-04 / T3-05)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Dept>>();
+    function Harness() {
+      const [list, set] = useState(rows);
+      return (
+        <SpreadsheetGrid<Dept>
+          ref={ref}
+          rows={list}
+          onRowsChange={set}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          treeData={treeData}
+          trackChanges
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    const shell = container.querySelector<HTMLElement>('.ssg-shell')!;
+    const unsavedHeaders = () =>
+      Array.from(container.querySelectorAll('.ssg-row-header-cell--unsaved')).map((el) => [
+        el.closest('.ssg-body-row')?.getAttribute('data-row-key'),
+        el.getAttribute('aria-description'),
+      ]);
+    // 第一課(3 行目)の予算を打ち直す。
+    act(() => {
+      ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input')!;
+    fireEvent.change(input, { target: { value: '150' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(unsavedHeaders()).toEqual([['b1', '未保存の変更あり']]);
+    // 営業部を閉じると営業部に、本社も閉じると本社に点(営業部は隠れる)。
+    act(() => {
+      ref.current?.setTreeRowOpen('b', false);
+    });
+    expect(unsavedHeaders()).toEqual([['b', '閉じた中に未保存の変更あり']]);
+    act(() => {
+      ref.current?.setTreeRowOpen('a', false);
+    });
+    expect(unsavedHeaders()).toEqual([['a', '閉じた中に未保存の変更あり']]);
+    // 本社を開くと、閉じたままの営業部へ点が移る。
+    act(() => {
+      ref.current?.setTreeRowOpen('a', true);
+    });
+    expect(unsavedHeaders()).toEqual([['b', '閉じた中に未保存の変更あり']]);
+    // 取り消すと点は消える。
+    act(() => {
+      ref.current?.revertChanges();
+    });
+    expect(unsavedHeaders()).toEqual([]);
+  });
+});
+
 describe('treeData: 一緒に使えないもの(開発時の警告)', () => {
   const treeWarnings = (warn: { mock: { calls: unknown[][] } }) =>
     warn.mock.calls.map(([message]) => String(message)).filter((message) => message.includes('treeData'));
@@ -694,5 +824,13 @@ describe('treeData: 一緒に使えないもの(開発時の警告)', () => {
     expect(container.querySelector('.ssg-group-toggle')).toBeNull();
     expect(visibleKeys(container)).toHaveLength(7);
     expect(treeWarnings(warn)).toHaveLength(1);
+  });
+
+  it('treeData.column の列が columns に無いときは警告する(点検 T4-02 / T5-07)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    setup({ treeData: { ...treeData, column: 'title' } });
+    const messages = treeWarnings(warn);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('treeData.column の列「title」が columns にありません');
   });
 });

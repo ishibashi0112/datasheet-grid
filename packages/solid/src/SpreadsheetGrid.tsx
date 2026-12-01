@@ -840,18 +840,24 @@ function GridShellBody<T extends object>(
   // ラベル行の表示順(ラベル行の view index の並びなど。ラベル行が無い / グループ化しているときは null)。
   const labelDisplay = () => clientRowModel().labelDisplay;
   const labelViewIndexes = createMemo(() => labelDisplay()?.labelViewIndexes);
-  // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も数え、当たった行までの親は数えない)。
-  const leafRowCount = createMemo(() =>
-    clientRowModel().groupedDisplay || clientRowModel().labelDisplay || treeStage() ? order().length : viewRowCount(),
-  );
+  // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
+  //   親は数えない)。
+  const leafRowCount = createMemo(() => {
+    const tree = treeStage();
+    if (tree) {
+      return tree.visibility.matchedCount;
+    }
+    return clientRowModel().groupedDisplay || clientRowModel().labelDisplay ? order().length : viewRowCount();
+  });
   // グループ行の開閉(開閉のボタン / 行のダブルクリック / アクティブセルの Enter・Space)。
   const handleGroupToggle = (groupKey: string) => dispatch(gridActions.toggleGroupCollapsed(groupKey));
   const groupingFeature = features.grouping;
   // 表示順(配列)が変わったときだけ作り直す(orderResolution は ui() を読むので、アクティブセルが動くたびに計算し直す。
   //   中の order の配列は同じなので、その参照で受ける。段 3-4 / S5-22)。
   const orderArray = createMemo(() => order());
+  // 変更(1.9.0 の点検 案 A): ツリーデータのときは当たった行(当たった行の下の行を含み、見せる親は入れない。バーの件数と同じ)。
   const getFilteredRows = createMemo(() => {
-    const currentOrder = orderArray();
+    const currentOrder = treeStage()?.visibility.matchedOrder ?? orderArray();
     const currentRows = rows();
     let cache: T[] | null = null;
     return () => (cache ??= Array.from(currentOrder, (sourceIndex) => currentRows[sourceIndex] as T));
@@ -934,10 +940,12 @@ function GridShellBody<T extends object>(
         hasRowGroup: props.columns.some((column) => column.rowGroup === true),
         hasLabelRow: props.labelRow?.isLabelRow != null,
         hasRowDrag: props.enableRowDrag ?? false,
+        // 追加(1.9.0 の点検 T4-02 / T5-07): treeData.column の列が columns にあるか。
+        hasTreeColumn: props.columns.some((column) => column.key === props.treeData?.column),
       });
       const warnings = problems.map((problem) => ({
         id: `treeData:${problem}`,
-        message: parts.describeTreeDataProblem(problem),
+        message: parts.describeTreeDataProblem(problem, props.treeData?.column),
       }));
       const structure = treeStage()?.structure;
       return structure ? [...warnings, ...parts.describeTreeStructureProblems(structure)] : warnings;
@@ -1565,11 +1573,21 @@ function GridShellBody<T extends object>(
   });
   // フィルターで隠れている行があるときのフィルター後のデータ行(見出しのチェックボックスは見えている行だけを選ぶ / 外す。
   //   1.0.1 / AP-03)。機能なしの構成ではフィルターが行に効かないので、ふつうは null。
-  const filteredDataRows = createMemo(() =>
-    !isServerSide() && order().length < baseOrder().length
+  //   変更(1.9.0 の点検 案 A): ツリーデータで絞り込んでいるときは、当たった行の下の行も含めた当たった行(見せる親は入れない)。
+  const filteredDataRows = createMemo(() => {
+    if (isServerSide()) {
+      return null;
+    }
+    const visibility = treeStage()?.visibility;
+    if (visibility) {
+      return visibility.filtering && visibility.matchedCount < rows().length
+        ? { rows: rows(), order: visibility.matchedOrder, rowKeyGetter: resolvedRowKeyGetter() }
+        : null;
+    }
+    return order().length < baseOrder().length
       ? { rows: rows(), order: order(), rowKeyGetter: resolvedRowKeyGetter() }
-      : null,
-  );
+      : null;
+  });
   // 見出しの全選択のチェックの 3 状態(none / some / all)。選択・行・並びが同じ間は数え直さない(1.0.1 のレビュー RA-7)。
   const countSelectedRowsInOrder = createSelectedRowsInOrderCounter();
   const selectAllRowsState = createMemo(() => {
@@ -1865,8 +1883,16 @@ function GridShellBody<T extends object>(
       describeCell: (column, row, savedValue) =>
         parts.describeUnsavedCell(column as unknown as UnboundGridColumn<T>, row, savedValue, texts),
       rowDescription: texts.unsavedRow,
+      closedTreeDescription: texts.unsavedInClosedTreeRow,
     };
   });
+  // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行が
+  //   あるもの(控えか開閉が変わったときだけ求め直す。React 版と同じ)。
+  const closedTreeUnsaved = createMemo((): ReadonlySet<GridRowKey> | null =>
+    changeTrackingActive() && treeStage() && changeSnapshot().rowCount > 0
+      ? engine.rowPipeline.getClosedTreeAncestorKeys(treeOpenState(), changeTracker.getUnsavedRowKeys())
+      : null,
+  );
   // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。readOnly の間も空(React 版と同じ)。
   const resolveRevertItems = (): ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined => {
     const parts = changeTrackingParts;
@@ -3406,6 +3432,7 @@ function GridShellBody<T extends object>(
                   level: tree.level,
                   hasChildren: tree.hasChildren,
                   open: tree.open,
+                  aggregate: treeAggregate?.has() ?? false,
                   setOpen: (open: boolean) => engine.gridApi.handle.setTreeRowOpen(cell.rowKey, open),
                 }
               : undefined;
@@ -3506,10 +3533,7 @@ function GridShellBody<T extends object>(
       return content;
     }
     const TreeCellPrefix = parts.TreeCellPrefix;
-    const rowLabel = () => {
-      const text = cellTextOf(currentRow(), column);
-      return text !== '' ? text : String(cell.rowIndex + 1);
-    };
+    const rowLabel = () => cellTextOf(currentRow(), column);
     return (
       <>
         <Show when={cell.treeRow}>
@@ -3519,6 +3543,7 @@ function GridShellBody<T extends object>(
               hasChildren={tree().hasChildren}
               open={tree().open}
               rowLabel={rowLabel()}
+              rowNumber={cell.rowIndex + 1}
               onToggle={(open) => engine.gridApi.handle.setTreeRowOpen(cell.rowKey, open)}
               onPress={edit.endEditLeftOpen}
             />
@@ -3829,6 +3854,7 @@ function GridShellBody<T extends object>(
             conditionalFormat={conditionalFormatFeature}
             conditionalFormatStats={conditionalFormatStats()}
             unsavedTracking={unsavedTracking()}
+            closedTreeUnsaved={closedTreeUnsaved()}
             findIndex={findIndex()}
             findCurrentIndex={findCurrentIndex()}
             grouping={groupingFeature}

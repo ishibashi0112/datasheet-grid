@@ -1,0 +1,28 @@
+const { launch, shot } = require('./lib.cjs');
+const rc = (page) => page.evaluate(() => Number(document.querySelector('[role="treegrid"]').getAttribute('aria-rowcount')) - 1);
+(async () => {
+  const { browser, page } = await launch({ query: '?initial=off&depth=all' });
+  const g = page.getByPlaceholder('グローバルフィルター');
+  const setF = async (t) => { await g.fill(t); await page.waitForTimeout(900); };
+  const ceo = await page.evaluate(() => window.__rows.find((r) => r.title === '社長').id);
+  await setF('開発第二部一課');
+  console.log('A 絞る', await rc(page));
+  await page.locator(`.ssg-body-row[data-row-key="${ceo}"] .ssg-tree-toggle`).click(); await page.waitForTimeout(300);
+  console.log('B 社長を閉じる', await rc(page));
+  await setF('開発第二部一');
+  console.log('C 1 文字消す(同じ行に当たる)', await rc(page));
+  await setF('開発第二部一課');
+  console.log('D 戻す', await rc(page));
+  await setF('営業');
+  console.log('E 別の文字(営業)', await rc(page));
+  await setF('開発第二部一課');
+  console.log('F 元の文字', await rc(page));
+  await page.locator(`.ssg-body-row[data-row-key="${ceo}"] .ssg-tree-toggle`).click(); await page.waitForTimeout(300);
+  console.log('G 社長を閉じる', await rc(page));
+  await setF('');
+  console.log('H 外す', await rc(page));
+  await setF('営業');
+  console.log('I 営業', await rc(page));
+  await shot(page, 's5f-I');
+  await browser.close();
+})();

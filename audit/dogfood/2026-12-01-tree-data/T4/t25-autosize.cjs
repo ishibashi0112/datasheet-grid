@@ -1,0 +1,38 @@
+const { open, focusInfo, shot } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('/?depth=all')
+  const k = page.keyboard
+  for (let i = 0; i < 9; i++) await k.press('Tab')
+  await k.press('ArrowRight'); await k.press('ArrowRight')
+  // 選択範囲の集計: 11101(親)〜11101-03 の借方
+  await k.press('ArrowRight')
+  for (let i = 0; i < 3; i++) await k.press('ArrowDown')
+  for (let i = 0; i < 3; i++) await k.press('Shift+ArrowDown')
+  await page.waitForTimeout(600)
+  const bar = await page.evaluate(() => document.querySelector('.ssg-bottom-bar, [class*="bottom-bar"], [class*="status"]')?.textContent?.replace(/\s+/g, ' '))
+  console.log('バー', bar, '/ 子 3 行の合計の期待', await page.evaluate(() => ['11101-01', '11101-02', '11101-03'].reduce((s, id) => s + window.__rows.find((r) => r.id === id).debit, 0)))
+  await shot(page, '25-sel-agg', { clip: { x: 0, y: 840, width: 1400, height: 60 } })
+  await k.press('ArrowLeft')
+  const w = () => page.evaluate(() => Math.round([...document.querySelectorAll('[role="columnheader"]')].find((e) => e.textContent.startsWith('科目名')).getBoundingClientRect().width))
+  console.log('幅', await w())
+  await k.press('Alt+ArrowDown'); await page.waitForTimeout(300)
+  for (let i = 0; i < 12; i++) {
+    const t = await page.evaluate(() => document.activeElement?.textContent?.trim())
+    if (t === 'この列の幅を自動調整') break
+    await k.press('ArrowDown')
+  }
+  await k.press('Enter'); await page.waitForTimeout(500)
+  console.log('自動調整後の幅', await w())
+  const trunc = await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-pane="center"] .ssg-tree-cell .ssg-cell-value')].filter((v) => v.scrollWidth > v.clientWidth + 1).map((v) => v.textContent).slice(0, 5))
+  console.log('切れている名前(見えている行)', JSON.stringify(trunc))
+  // 一番深い行が描かれていない位置で調整したら(下の方の浅い行だけ見えているとき)
+  await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollTop = 20000 })
+  await page.waitForTimeout(400)
+  await page.evaluate(() => window.__grid.collapseAllTreeRows())
+  await page.waitForTimeout(300)
+  await page.evaluate(() => window.__grid.setTreeRowOpen('1', true))
+  await page.waitForTimeout(300)
+  await shot(page, '25-autosize')
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

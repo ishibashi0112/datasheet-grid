@@ -212,6 +212,72 @@ describe('React 版と同じツリーデータ', () => {
     });
   });
 
+  it('親の名前で絞り込むと下の行もすべて当たった行・見出しのチェックボックスは当たった行だけを選ぶ(点検の案 A)', async () => {
+    await expectParity({
+      features: ['treeData', 'filtering'],
+      props: props({ enableGlobalFilter: true, enableRowSelection: true }),
+      watch: ['onRowSelectionChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '営業' } });
+        }, 400);
+        ctx.snapshot('「営業」で絞り込んだ(営業部の下の行も当たった行)');
+        await ctx.act(() => {
+          const corner = ctx.container.querySelector<HTMLElement>('.ssg-corner-cell');
+          if (!corner) {
+            throw new Error(`[${ctx.framework}] 見出しの角がありません`);
+          }
+          fireEvent.pointerDown(corner, pointer);
+        });
+        ctx.snapshot('見出しのチェックボックスで当たった行を選んだ');
+        ctx.log('getSelectedRowKeys', call(ctx, 'getSelectedRowKeys'));
+      },
+    });
+  });
+
+  it('集計のセルの目印(クラスと ctx.tree.aggregate)・閉じた親の行番号の未保存の点(点検の案 A)', async () => {
+    const styledColumns = [
+      columns[0],
+      {
+        ...columns[1],
+        cellClassName: (ctx: { tree?: { level: number; aggregate: boolean } }) =>
+          ctx.tree ? `lv-${ctx.tree.level}${ctx.tree.aggregate ? ' agg' : ''}` : undefined,
+      },
+      columns[2],
+    ];
+    await expectParity({
+      features: ['treeData', 'changeTracking'],
+      props: props({ columns: styledColumns, trackChanges: true }),
+      watch: ['onRowsChange', 'onChangesChange'],
+      steps: async (ctx) => {
+        ctx.snapshot('集計のセルの目印');
+        await click(ctx, 2, 'budget');
+        await pressInShell(ctx, 'F2');
+        await ctx.act(() => {
+          const input = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+          if (!input) {
+            throw new Error(`[${ctx.framework}] エディタがありません`);
+          }
+          fireEvent.input(input, { target: { value: '150' } });
+          fireEvent.keyDown(input, { key: 'Enter' });
+        });
+        ctx.snapshot('第一課の予算を打ち直した');
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 'b', false);
+        });
+        ctx.snapshot('営業部を閉じた(営業部の行番号に点)');
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 'a', false);
+        });
+        ctx.snapshot('本社も閉じた(本社の行番号に点)');
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 'a', true);
+        });
+        ctx.snapshot('本社を開いた(閉じたままの営業部へ点が移る)');
+      },
+    });
+  });
+
   it('検索は閉じた中の行にも当たり、その結果へ移るときに親を開く', async () => {
     await expectParity({
       features: ['treeData', 'find'],

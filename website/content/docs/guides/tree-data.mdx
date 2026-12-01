@@ -11,7 +11,7 @@ description: treeData で平らな rows を親子の階層の表にし、開閉�
 
 - 部署の列の印(▸ / ▾)で開閉します。部署の列のセルを選んで `Alt+Shift+↓` で開き、`Alt+Shift+↑` で閉じます(Mac は `Option`)。
 - 人数と予算は `aggFunc: 'sum'` で、子を持つ行(本社・本部・部)には下にある課の合計が出ます。そのセルは編集できません。課の値を直すと親の合計も変わります。
-- 上部バーの全体フィルターに「課」以外の文字(たとえば「大阪」)を入れると、当たった行とそこまでの親だけが残ります。当たっていない親は薄い文字で、合計は当たった行だけです。
+- 上部バーの全体フィルターに文字(たとえば「大阪」)を入れると、当たった行とその下の行、そこまでの親だけが残ります。当たっていない親は薄い文字で、合計は当たった行だけです。部の名前で探すと、その部の課はすべて出ます。
 - 予算の列で並べ替えると、きょうだいの中で並びます(親は子を連れて動き、子を持つ行は合計で比べます)。
 - `Ctrl+F`(Mac は `⌘F`)の検索は閉じた中の行にも当たり、その結果へ移るときに親を開きます。
 - 「CSV を見る(字下げつき)」は `exportCsv({ treeIndent: true })` です。閉じた中の行も出します。
@@ -63,21 +63,24 @@ const [rows, setRows] = createSignal<Dept[]>(initialRows);
 
 | 項目 | 中身 |
 | --- | --- |
-| `getParentKey` | 親の行のキー(`rowKeyGetter` の値)を返す関数。`null` / `undefined` は一番上の行。木の形は `rows` の配列が変わったときに調べ直すので、`getParentKey` だけを替えたときや行の親をその場で書き換えたときは `rows` も新しい配列で渡す |
-| `column` | 字下げと開閉の印を出す列の `key` |
-| `defaultOpenDepth` | 最初に開く深さ。既定 `'all'`(全部開く)。`1` なら一番上の行だけを開き(2 段目まで見える)、`0` なら一番上の行だけが見える |
+| `getParentKey` | 親の行のキー(`rowKeyGetter` の値)を返す関数。`null` / `undefined` / 空の文字列 `''` は一番上の行。キーは `===` で比べるので、行のキーと同じ型で返す(数の `1` と文字列の `'1'` は別のキー。型だけが違う行は開発時の警告で名指しする)。木の形は `rows` の配列が変わったときに調べ直すので、`getParentKey` だけを替えたときや行の親をその場で書き換えたときは `rows` も新しい配列で渡す |
+| `column` | 字下げと開閉の印を出す列の `key`(`columns` に無ければ開発時に警告) |
+| `defaultOpenDepth` | 最初に開く深さ。既定 `'all'`(全部開く)。`1` なら一番上の行だけを開き(2 段目まで見える)、`0` なら一番上の行だけが見える。手で開閉していない行に効き、後から足した行もこの深さで開閉する。マウントの後に変えると、手で開閉していない行に当て直す。行を別の親へ移しても、最初に見たときの深さで決まった開閉のまま |
 
 - `rows` は平らな配列のままです。子は親より前にあっても後にあっても構いません。同じ親の下の順は `rows` の順です。
-- 親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は、一番上に置きます(開発時に 1 回警告)。
+- 親のキーが `rows` に無い行は一番上に置きます(開発時に 1 回警告)。
+- 親をたどると自分に戻る行(循環)は、循環に入っている行のうち `rows` で一番前の行の親を切って、その行を一番上に置きます(ほかの行はその下に並ぶので、編集していない行が一番上へ出ることがある。開発時に 1 回警告)。親の列を編集できる表では、下の「循環を止める」のように `validate` で止めてください。
 - 効くのは `rowKeyGetter` があり、clientSide(`rows` で行を渡す)のときです。`rowKeyGetter` が無いときは平らな表のままで、開発時に警告します。
 - `/lite` では `treeDataFeature` を足します([機能を選んで組み込む](/docs/guides/lite))。
 
 ## 開閉
 
 - 印を押す、木の列のセルで `Alt+Shift+↓` / `Alt+Shift+↑`、ハンドルの `setTreeRowOpen(rowKey, open)` / `expandAllTreeRows()` / `collapseAllTreeRows()` / `revealRow(rowKey)`。`Enter` は編集の開始なので、開閉には使いません。
-- `revealRow(rowKey)` は閉じた親を開いて、その行までスクロールします(検索結果やリンクからその行を見せるとき)。
+- `revealRow(rowKey)` は閉じた親を開いて、その行までスクロールします(検索結果やリンクからその行を見せるとき)。`revealRow(rowKey, { columnKey })` はさらにその列のセルを選びます(足した行をすぐに編集するときなど。行を足したのと同じ処理の中でも、描いた後に選ぶ)。
+- 開閉は次に描くときに反映されるので、`revealRow` や `setTreeRowOpen` の直後の同じ処理の中では、閉じていた行の `getViewRowIndex(rowKey)` はまだ `-1` です。その行を選ぶときは `columnKey` を渡すか、React は `flushSync(() => grid.revealRow(key))`、Solid は `grid.revealRow(key)` の後に `flush()` してから読みます。
 - 開閉してもアクティブセルと選択は行に付いていきます。閉じて隠れた行にあったものは、閉じた親へ移ります。
-- `onTreeRowOpenChange({ rowKey, open })` は、印・キー・`setTreeRowOpen`・`revealRow`・検索の移動で開閉した行ごとに呼びます。`expandAllTreeRows` / `collapseAllTreeRows` / `applyState` では呼びません。
+- `onTreeRowOpenChange({ rowKey, open })` は、印・キー・`setTreeRowOpen`・`revealRow`・`renderCell` の `ctx.tree.setOpen`・検索の移動で開閉した行ごとに呼びます(今と同じ開閉では呼ばない)。`expandAllTreeRows` / `collapseAllTreeRows` / `applyState` では呼びません。絞り込みの間の開閉でも呼びますが、その開閉は絞り込みを外すと戻ります。開閉の保存は、この通知の引数ではなく `onStateChange` の `closedTreeRows` で行ってください(下の「開閉を保存する」)。
+- 検索(`Ctrl+F`)で打っている途中に移った結果のために開いた親は、次の結果へ移ると閉じ直します(`Enter` / 次へ・前への移動で開いた親はそのまま)。
 
 ```tsx tab="React"
 const gridRef = useRef<SpreadsheetGridHandle<Dept>>(null);
@@ -107,32 +110,79 @@ grid.setTreeRowOpen('sales', false);
 />
 ```
 
+- `closedTreeRows` を戻した後は、書いた行だけが閉じ、ほかの行は開きます(後から足した行も開く。`defaultOpenDepth` は保存した状態が無いときだけ)。
+- 書いたキーのうち、今は無い行や子の無い行のキーも覚えていて、その行が後で親になると閉じて始まります(行を後から読む画面で効く)。ただし `getState()` に出るのは今閉じている親だけなので、行が届く前に保存すると開閉を失います。行が届いてから保存してください。
+- `defaultOpenDepth` を小さくした大きな木では閉じた親が多く、保存する状態も大きくなります(1 万行の親で 80KB ほど)。
+
 ## 親の行の値と集計
 
 - 既定は親の行も自分の値です(親もデータの行なので、ほかの行と同じく編集できます)。
 - `aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行(子の無い行)の集計を出します。集計と書式は行グルーピングと同じです(`'sum'` / `'avg'` / `'min'` / `'max'` / `'count'` / 関数。合計以外は値の前に種類を小さく出す)。
 - 集計を出したセルは読み取り専用です(編集・貼り付け・フィル・`Delete` の対象外)。コピーとエクスポートは集計値で、検索と選択範囲の集計は数えません。
-- 親の行自身の値は集計に数えません。上の例のように、子を持つ行の集計の列は 0 や空にしておくと、データとしても分かりやすくなります。
+- 親の行自身の値は集計に数えません。上の例のように、子を持つ行の集計の列は 0 や空にしておくと、データとしても分かりやすくなります(組織図の「配下の人件費」のように、途中の親の値も足したいときは、組み込みの集計では出せません)。
+- 集計のセルには `.ssg-body-cell--tree-aggregate` が付き、`cellClassName` / `renderCell` の `ctx.tree.aggregate` が `true` です。見た目は行グルーピングの集計と同じで、編集できないことを見せたいときはこのクラスへ色を当てます(下の「見た目」)。
+- 集計の列の列フィルターは、親の行自身の値で判定します。親の値を空にしていると、候補に「(空白)」が出て、選ぶと親が当たります。集計の列で絞り込ませないときは、その列に `filterType` を付けないでください。
+
+### 比率の列(実績 ÷ 予算)
+
+`getValue` の計算列は行ごとの値なので、子を持つ行では親自身の値(空など)から計算されます。親と合計行に比率を出すときは、`aggFunc` を関数にして、下の行(`rows` = その親の下にある末端の行)から計算します。
+
+```ts
+{
+  key: 'rate',
+  title: '達成率',
+  getValue: (row) => (row.budget ? row.actual / row.budget : null),
+  aggFunc: ({ rows }) => {
+    const budget = rows.reduce((sum, row) => sum + (row.budget ?? 0), 0);
+    return budget ? rows.reduce((sum, row) => sum + (row.actual ?? 0), 0) / budget : null;
+  },
+  valueFormatter: ({ value }) => (typeof value === 'number' ? `${(value * 100).toFixed(1)}%` : ''),
+}
+```
 - 木の列(`column`)は `aggFunc` を書いても、子を持つ行も自分の値です(合計行に個数を出すときなど)。
 - 合計行(`totalRow`)は末端の行だけを集計します(親の集計と二重に数えない)。
 
 ## 絞り込みと並べ替え
 
-- **絞り込み**: 列フィルターと全体フィルターは、当たった行と、そこまでの親を出します。当たっていない親は薄い文字です(行に `.ssg-body-row--tree-unmatched`)。下部バーの件数は当たった行の数です。親が当たっても、子は当たらなければ出しません。
-- 当たった行までの親は開いて見せます(手で閉じることもできます)。絞り込みの間の開閉は控えで、絞り込みを外すと絞り込む前の開閉に戻ります。
-- 親の集計は、絞り込みの間は当たった行だけです。
+- **絞り込み**: 列フィルターと全体フィルターは、当たった行とその下の行すべてを当たった行として出し、そこまでの親も出します(部の名前で探すと、その部の課はすべて出る。AG Grid の既定と同じ)。当たっていない親は薄い文字です(行に `.ssg-body-row--tree-unmatched`)。下部バーの件数は当たった行(当たった行の下の行を含む)の数です。
+- 当たった行までの親は開いて見せます(手で閉じることもできます)。当たった行の下の行の開閉は今の開閉のままです。絞り込みの間の開閉は控えで、絞り込みを外すと絞り込む前の開閉に戻ります。
+- 親の集計は、絞り込みの間は当たった行だけです(当たった親の下の行はすべて当たった行なので、その親の集計は絞り込む前と同じ)。
 - **並べ替え**: 同じ親の下のきょうだいの中で並べます。親は子を連れて動きます。集計のある列で並べると、子を持つ行は集計値で比べます。
 
 ## 編集・選択・コピー
 
 - 選択・編集・コピー・貼り付け・フィルは、見えている行の並びに対して今までどおりです。閉じた中の行は範囲に入りません。
 - 木の列のセルの編集の入力欄は、字下げと印の右から始まります。
-- 行選択(`enableRowSelection`)の全選択は、絞り込みで当たった行の全部です(閉じた中の行も入れ、当たっていない親は入れません)。
+- 行選択(`enableRowSelection`)の全選択は、絞り込みで当たった行の全部です(閉じた中の行も、当たった行の下の行も入れ、当たっていない親は入れません)。
 - 行を足す・消すときは `rows` を変えるだけです。足した行の親が閉じていれば、その行は閉じた中に入ります(`revealRow` で見せられます)。親を付け替えるときは、その行の親のキーの値を書き換えます(ドラッグでの付け替えはありません)。
+- 開閉ではアクティブセルと選択は行に付いていきますが、`rows` を変えたとき(新着が上に入る・行を消す・親を付け替えて行が動く・貼り付けやフィルで親の列を書き換える)は、既定の `activeCellFollows="position"` では位置に残り、別の行を指すことがあります。行が増減する表や親の列を編集できる表では、`activeCellFollows="row"` を勧めます([編集](/docs/guides/editing))。
+- [変更の追跡](/docs/guides/change-tracking)(`trackChanges`)と一緒に使うと、閉じた親の中に未保存の行があるとき、その親の行番号にも未保存の点が出ます(読み上げは「閉じた中に未保存の変更あり」。開くと点は直した行へ戻る)。
+
+### 循環を止める
+
+親の列を編集できる表では、部下を上司にするような書き換えを `validate` で止めます(`'reject'` なら確定しない。[入力の検査](/docs/guides/validation))。
+
+```ts
+// 新しい親(value)から上へたどって、自分(row.id)に着いたら循環。
+const wouldCycle = (byId: Map<string, Employee>, id: string, parentId: string | null) => {
+  for (let current = parentId; current !== null; current = byId.get(current)?.managerId ?? null) {
+    if (current === id) return true;
+  }
+  return false;
+};
+
+{
+  key: 'managerId',
+  title: '上司',
+  editable: true,
+  validate: ({ row, value }) =>
+    wouldCycle(byId, row.id, (value as string | null) ?? null) ? '部下を上司にはできません' : true,
+}
+```
 
 ## 検索(`find`)
 
-[セル内検索](/docs/guides/find) は閉じた中の行にも当たります。結果へ移るときに、その行の親を開きます(開いた行ごとに `onTreeRowOpenChange`)。
+[セル内検索](/docs/guides/find) は閉じた中の行にも当たります。結果へ移るときに、その行の親を開きます(開いた行ごとに `onTreeRowOpenChange`)。打っている途中の結果のために開いた親は、次の結果へ移ると閉じ直します。
 
 ## エクスポート
 
@@ -156,15 +206,17 @@ grid.exportCsv({ treeIndent: '- ' });
 
 ## `renderCell` で木の情報を使う
 
-ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, setOpen }` が入ります(`hasChildren` は見えている子があるか)。子を持つ行の集計のセルでは `ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
+ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, aggregate, setOpen }` が入ります(`cellClassName` / `cellNote` の `ctx.tree` は `setOpen` の無い `{ level, hasChildren, open, aggregate }`)。子を持つ行の集計のセルでは `aggregate` が `true` で、`ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
+
+`hasChildren` は**見えている子があるか**です。空のフォルダや、絞り込みで子が全部外れた行は `false` になります。フォルダとファイルのように行の種類でアイコンや太さを変えるときは、行のデータ(下の `row.kind` など)で決めてください。
 
 ```tsx tab="React"
 {
   key: 'name',
   title: '部署',
   width: 240,
-  renderCell: ({ value, tree }) => (
-    <span style={{ fontWeight: tree?.hasChildren ? 600 : 400 }}>{String(value)}</span>
+  renderCell: ({ row, value }) => (
+    <span style={{ fontWeight: row.kind === 'dept' ? 600 : 400 }}>{String(value)}</span>
   ),
 }
 ```
@@ -174,7 +226,7 @@ grid.exportCsv({ treeIndent: '- ' });
   title: '部署',
   width: 240,
   renderCell: (ctx) => (
-    <span style={{ 'font-weight': ctx.tree?.hasChildren ? 600 : 400 }}>{String(ctx.value)}</span>
+    <span style={{ 'font-weight': ctx.row.kind === 'dept' ? 600 : 400 }}>{String(ctx.value)}</span>
   ),
 }
 ```
@@ -182,7 +234,9 @@ grid.exportCsv({ treeIndent: '- ' });
 ## 読み上げとキーボード
 
 - 表本体は `role="treegrid"` です。行に `aria-level`(一番上 = 1)、`aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded` が付きます。
-- 開閉の印はボタンで、名前は「(行の名前)を開く / 閉じる」です(`localeText` の `expandTreeRow` / `collapseTreeRow`。[英語にする](/docs/guides/localization))。`Tab` の順番には入れません(キーボードでは `Alt+Shift+↓` / `↑`)。
+- 開閉の印はボタンで、名前は「(行の名前)を開く / 閉じる」です(`localeText` の `expandTreeRow` / `collapseTreeRow`。[英語にする](/docs/guides/localization))。名前は木の列の文字の前後の空白を除いたもので、空の行は「行 3 を開く」です(`treeRowNumber`)。`Tab` の順番には入れません(キーボードでは `Alt+Shift+↓` / `↑`)。
+- `Alt+Shift+↓` / `↑` は木の列のセルでだけ効きます(ほかの列では `Shift+↓` / `↑` と同じ範囲の拡張)。範囲を選んでいても、開閉するのはアクティブセルの行だけです。
+- 絞り込みで当たっていない親は色だけで区別します。Windows のハイコントラスト(`forced-colors`)では、その行の文字はシステムの薄い文字の色(`GrayText`)です。
 
 ## 見た目
 
@@ -193,6 +247,7 @@ grid.exportCsv({ treeIndent: '- ' });
 | `.ssg-tree-cell` | 木の列のセル |
 | `.ssg-tree-toggle` | 開閉の印(開いているときは `aria-expanded="true"`) |
 | `.ssg-body-row--tree-unmatched` | 絞り込みで当たっていない親の行 |
+| `.ssg-body-cell--tree-aggregate` | 子を持つ行の集計のセル(見た目は変えない目印) |
 | `[data-ssg-tree-level]` | 行の深さ(一番上 = 0) |
 
 ```css
@@ -203,9 +258,26 @@ grid.exportCsv({ treeIndent: '- ' });
 .my-grid .ssg-body-row[data-ssg-tree-level='0'] .ssg-tree-cell {
   font-weight: 600;
 }
+/* 集計のセルは編集できないので、控えめな文字に */
+.my-grid .ssg-body-cell--tree-aggregate {
+  color: var(--ssg-readonly-text);
+}
 ```
 
+- デザインシステムのテーマ(`themes/*.css`)では、当たっていない親の文字はテーマの控えめな文字を本文へ少し寄せた色です(白地で 4.5:1 以上)。
+- タッチの端末(`pointer: coarse`)では、開閉の印は見た目の大きさのまま押せる範囲を上下左右に広げます(行グルーピングと展開行の印も同じ)。
+
 列幅の自動調整(`autoSizeColumns` や見出しの境目のダブルクリック)は、木の列に見えている行の一番深い字下げと印の幅を足します。
+
+## 一緒に使えるもの
+
+固定列・列のグループ・固定行・合計行・`autoHeight`・条件付き書式・変更の追跡・検索できる選択エディタ・展開行(`detailRow`)と一緒に使えます。
+
+- **展開行**: 展開の帯は行の下(親の行とその子の間)に入り、親を閉じると子の帯も隠れ、開くと戻ります。展開行の印と木の印は同じ ▸ / ▾ なので、見分けるときは展開行の専用の列を消し(`showToggleColumn: false`)、好きな列の `renderCell` に `ctx.detail.toggle` を呼ぶ自分のボタン(「詳細」など)を置きます([展開行の「トグルを自前配置する」](/docs/guides/detail-row))。
+
+## 大きな木
+
+20 万行の木では、行を足す・セルを直すたびに木の形と親の集計を作り直します(本番ビルドで 1 回 0.1〜0.4 秒ほど。平らな表の 2〜4 倍)。新着が頻繁に届く表では、届いた行をまとめて数秒ごとに `rows` へ入れてください。集計のある列(`aggFunc`)を減らすと速くなります。
 
 ## 一緒に使えないもの
 

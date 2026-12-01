@@ -20,10 +20,9 @@ import type {
 import type { RowOrder } from './filtering';
 import { getCellValue } from '../utils/permissions';
 import {
-  accumulateBuiltinAgg,
-  createBuiltinAggAccumulator,
   finalizeBuiltinAgg,
   isBuiltinAggFuncName,
+  toAggregatableNumber,
   type BuiltinAggAccumulator,
 } from './aggregation';
 
@@ -44,6 +43,8 @@ export type TreeStructure<T> = {
   childCount: Int32Array;
   // 親のキーが rows に無かった行の数 / 循環を切った回数 / 同じキーの行の数(開発時の警告に使う)。
   missingParentCount: number;
+  // 追加(1.9.0 の実アプリの点検 T4-11 / T5-08): そのうち、親のキーの型だけが行のキーと違う(文字列の '1' と数の 1)行の数。
+  missingParentTypeMismatchCount: number;
   cycleCount: number;
   duplicateKeyCount: number;
 };
@@ -51,13 +52,17 @@ export type TreeStructure<T> = {
 // 見せる行です。filtering が false のときは全部の行が当たり・見せる(配列は持たない)。
 export type TreeVisibility = {
   filtering: boolean;
-  // 当たった行(絞り込みの結果)/ 見せる行(当たった行 + そこまでの親)。filtering のときだけ。
+  // 当たった行(絞り込みの結果。当たった行の下の行も含む)/ 見せる行(当たった行 + そこまでの親)。filtering のときだけ。
   matched: Uint8Array | null;
   included: Uint8Array | null;
   // 見せる行を rows の順に並べたもの(ソートの入力)。
   includedOrder: RowOrder;
   // 当たった末端の行(子の無い行)を rows の順に。合計行の集計に使う(親の集計と二重に数えない)。
   matchedLeafOrder: RowOrder;
+  // 追加(1.9.0 の点検 案 A): 当たった行(当たった行の下の行を含む)を rows の順に並べたものとその数(絞り込みが無ければ全部の行)。
+  //   バーの件数と、絞り込み中の見出しのチェックボックスで選ぶ行。
+  matchedOrder: RowOrder;
+  matchedCount: number;
 };
 
 // 親の行の集計(元の行の番号 → 列のキー → 集計値)。集計のある列が無ければ空。
@@ -156,6 +161,7 @@ export const buildTreeStructure = <T,>(
 
   const parent = new Int32Array(rowCount);
   let missingParentCount = 0;
+  let missingParentTypeMismatchCount = 0;
   for (let index = 0; index < rowCount; index += 1) {
     const parentKey = parentKeys[index];
     if (parentKey === null) {
@@ -166,6 +172,9 @@ export const buildTreeStructure = <T,>(
     if (parentIndex === undefined) {
       parent[index] = -1;
       missingParentCount += 1;
+      if (keyToIndex.has(alternateKeyType(parentKey))) {
+        missingParentTypeMismatchCount += 1;
+      }
       continue;
     }
     // 自分を親にした行も循環として切る(下の深さの計算で見つかる)。
@@ -235,9 +244,20 @@ export const buildTreeStructure = <T,>(
     depth,
     childCount,
     missingParentCount,
+    missingParentTypeMismatchCount,
     cycleCount,
     duplicateKeyCount,
   };
+};
+
+// 型だけを替えたキー(数の 1 ↔ 文字列の '1')。数に読めない文字列はそのまま(見つからない)。
+const alternateKeyType = (key: GridRowKey): GridRowKey => {
+  if (typeof key === 'number') {
+    return String(key);
+  }
+  const trimmed = key.trim();
+  const asNumber = trimmed === '' ? Number.NaN : Number(trimmed);
+  return Number.isFinite(asNumber) && String(asNumber) === trimmed ? asNumber : key;
 };
 
 // 2. 見せる行を決めます。matchedOrder は絞り込みで当たった行(rows の順)。null は絞り込みなし(全部)。
@@ -264,17 +284,63 @@ export const resolveTreeVisibility = <T,>(
         cursor += 1;
       }
     }
-    return { filtering: false, matched: null, included: null, includedOrder, matchedLeafOrder };
+    return {
+      filtering: false,
+      matched: null,
+      included: null,
+      includedOrder,
+      matchedLeafOrder,
+      matchedOrder: includedOrder,
+      matchedCount: rowCount,
+    };
   }
   const matched = new Uint8Array(rowCount);
   const included = new Uint8Array(rowCount);
-  let leafCount = 0;
   for (let pos = 0; pos < matchedOrder.length; pos += 1) {
     const index = matchedOrder[pos];
-    if (index < 0 || index >= rowCount) {
+    if (index >= 0 && index < rowCount) {
+      matched[index] = 1;
+    }
+  }
+  // 変更(1.9.0 の実アプリの点検 T1-02 / T3-03 / T4-06。案 A「子も見せる」): 当たった行の下の行もすべて当たった行
+  //   (結果)にします。名前で親を探すと、子が当たらない親は子の無い行になり、集計のセルが空で中を見られなかった(AG Grid の既定と
+  //   同じ)。当たった祖先があるかを、祖先をたどって覚えながら決めます(1 = ある / 2 = ない。rows の順は親が先とは限らない)。
+  const inherited = new Uint8Array(rowCount);
+  const path: number[] = [];
+  for (let index = 0; index < rowCount; index += 1) {
+    if (inherited[index] !== 0) {
+      continue;
+    }
+    path.length = 0;
+    let current = index;
+    let found = 2;
+    while (current >= 0) {
+      if (inherited[current] !== 0) {
+        found = inherited[current];
+        break;
+      }
+      if (matched[current] === 1) {
+        found = 1;
+        break;
+      }
+      path.push(current);
+      current = parent[current];
+    }
+    if (current >= 0 && matched[current] === 1) {
+      inherited[current] = 1;
+    }
+    for (let i = 0; i < path.length; i += 1) {
+      inherited[path[i]] = found;
+    }
+  }
+  let leafCount = 0;
+  let matchedCount = 0;
+  for (let index = 0; index < rowCount; index += 1) {
+    if (inherited[index] !== 1) {
       continue;
     }
     matched[index] = 1;
+    matchedCount += 1;
     if (childCount[index] === 0) {
       leafCount += 1;
     }
@@ -290,19 +356,63 @@ export const resolveTreeVisibility = <T,>(
   }
   const includedOrder = new Int32Array(includedCount);
   const matchedLeafOrder = new Int32Array(leafCount);
+  const matchedRows = new Int32Array(matchedCount);
   let includedCursor = 0;
   let leafCursor = 0;
+  let matchedCursor = 0;
   for (let index = 0; index < rowCount; index += 1) {
     if (included[index] === 1) {
       includedOrder[includedCursor] = index;
       includedCursor += 1;
     }
-    if (matched[index] === 1 && childCount[index] === 0) {
-      matchedLeafOrder[leafCursor] = index;
-      leafCursor += 1;
+    if (matched[index] === 1) {
+      matchedRows[matchedCursor] = index;
+      matchedCursor += 1;
+      if (childCount[index] === 0) {
+        matchedLeafOrder[leafCursor] = index;
+        leafCursor += 1;
+      }
     }
   }
-  return { filtering: true, matched, included, includedOrder, matchedLeafOrder };
+  return {
+    filtering: true,
+    matched,
+    included,
+    includedOrder,
+    matchedLeafOrder,
+    matchedOrder: matchedRows,
+    matchedCount,
+  };
+};
+
+// 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): rowKeys の行(未保存の行)の上にある閉じた親の
+//   キーです(閉じた中の閉じた親も入れる = 外の親を開くと、中の閉じた親に点が移る)。絞り込みで見せない行は数えません
+//   (開いても見えないため)。isOpen は元の行の番号で開いているか(絞り込みの間の開閉を含む)。
+export const collectClosedAncestorKeys = <T,>(
+  structure: Pick<TreeStructure<T>, 'keys' | 'keyToIndex' | 'parent' | 'childCount'>,
+  included: Uint8Array | null,
+  isOpen: (index: number) => boolean,
+  rowKeys: Iterable<GridRowKey>,
+): Set<GridRowKey> => {
+  const result = new Set<GridRowKey>();
+  const { keys, keyToIndex, parent, childCount } = structure;
+  // 一度たどった親(その上もたどってある)。
+  const visited = new Uint8Array(keys.length);
+  for (const rowKey of rowKeys) {
+    const index = keyToIndex.get(rowKey);
+    if (index === undefined || (included !== null && included[index] === 0)) {
+      continue;
+    }
+    let current = parent[index];
+    while (current >= 0 && visited[current] === 0) {
+      visited[current] = 1;
+      if (childCount[current] > 0 && !isOpen(current)) {
+        result.add(keys[current]);
+      }
+      current = parent[current];
+    }
+  }
+  return result;
 };
 
 // 3. 親の集計です。当たった末端の行(絞り込みが無ければ全部の末端の行)を、その行の親すべてへ足します
@@ -320,72 +430,105 @@ export const resolveTreeAggregates = <T,>(
   const { rows, parent, childCount } = structure;
   const customFlags = aggColumns.map((column) => typeof column.aggFunc === 'function');
   const hasCustom = customFlags.includes(true);
-  type Node = {
-    accumulators: BuiltinAggAccumulator[];
-    customValues: (unknown[] | null)[];
-    customRows: T[];
-  };
-  const nodes = new Map<number, Node>();
-  const nodeOf = (index: number): Node => {
-    let node = nodes.get(index);
-    if (node === undefined) {
-      node = {
-        accumulators: aggColumns.map(() => createBuiltinAggAccumulator()),
-        customValues: customFlags.map((isCustom) => (isCustom ? [] : null)),
-        customRows: [],
-      };
-      nodes.set(index, node);
-    }
-    return node;
-  };
-  // 見せる親は空でも集計を持たせます(当たった末端の行が無い親 = 個数 0)。
+  // 変更(1.9.0 の実アプリの点検 T2-04): 見せる親ごとの集計を、親の番号(slot)で引く型付き配列に持ちます(20 万行の木で、行を
+  //   足すたび・セルを直すたびに Map と親ごとのオブジェクトを作り直し、1 回 50〜100ms と GC が掛かっていた)。値は末端の行ごとに
+  //   1 回だけ数に読み、祖先をたどって足す順は前と同じ(合計の丸めも同じ)です。見せる親は空でも集計を持たせます(当たった末端の
+  //   行が無い親 = 個数 0)。当たった末端の行の祖先は、どれも見せる親です。
   const { includedOrder, matchedLeafOrder } = visibility;
+  const slotOf = new Int32Array(rows.length).fill(-1);
+  let slotCount = 0;
   for (let pos = 0; pos < includedOrder.length; pos += 1) {
     const index = includedOrder[pos];
     if (childCount[index] > 0) {
-      nodeOf(index);
+      slotOf[index] = slotCount;
+      slotCount += 1;
     }
   }
+  const slotRows = new Int32Array(slotCount);
+  for (let pos = 0; pos < includedOrder.length; pos += 1) {
+    const index = includedOrder[pos];
+    const slot = slotOf[index];
+    if (slot >= 0) {
+      slotRows[slot] = index;
+    }
+  }
+  const cells = slotCount * aggCount;
+  const counts = new Int32Array(cells);
+  const numericCounts = new Int32Array(cells);
+  const sums = new Float64Array(cells);
+  const mins = new Float64Array(cells).fill(Infinity);
+  const maxes = new Float64Array(cells).fill(-Infinity);
+  // カスタム集計の列だけ、親ごとに値と行を集めます。
+  const customValues: unknown[][] | null = hasCustom ? Array.from({ length: cells }, () => []) : null;
+  const customRows: T[][] | null = hasCustom ? Array.from({ length: slotCount }, () => []) : null;
   const values = new Array<unknown>(aggCount);
+  const numerics = new Float64Array(aggCount);
+  const hasNumeric = new Uint8Array(aggCount);
   for (let pos = 0; pos < matchedLeafOrder.length; pos += 1) {
     const leaf = matchedLeafOrder[pos];
     const row = rows[leaf];
     for (let j = 0; j < aggCount; j += 1) {
-      values[j] = getCellValue(row, aggColumns[j]);
+      const value = getCellValue(row, aggColumns[j]);
+      values[j] = value;
+      const numeric = toAggregatableNumber(value);
+      hasNumeric[j] = numeric === undefined ? 0 : 1;
+      numerics[j] = numeric ?? 0;
     }
     let current = parent[leaf];
     while (current >= 0) {
-      const node = nodeOf(current);
-      for (let j = 0; j < aggCount; j += 1) {
-        accumulateBuiltinAgg(node.accumulators[j], values[j]);
-        const customSlot = node.customValues[j];
-        if (customSlot !== null) {
-          customSlot.push(values[j]);
+      const slot = slotOf[current];
+      if (slot >= 0) {
+        const base = slot * aggCount;
+        for (let j = 0; j < aggCount; j += 1) {
+          const cell = base + j;
+          counts[cell] += 1;
+          if (hasNumeric[j] === 1) {
+            const numeric = numerics[j];
+            numericCounts[cell] += 1;
+            sums[cell] += numeric;
+            if (numeric < mins[cell]) {
+              mins[cell] = numeric;
+            }
+            if (numeric > maxes[cell]) {
+              maxes[cell] = numeric;
+            }
+          }
+          if (customValues !== null && customFlags[j]) {
+            customValues[cell].push(values[j]);
+          }
         }
-      }
-      if (hasCustom) {
-        node.customRows.push(row);
+        if (customRows !== null) {
+          customRows[slot].push(row);
+        }
       }
       current = parent[current];
     }
   }
   const result = new Map<number, Record<string, unknown>>();
-  for (const [index, node] of nodes) {
+  const accumulator: BuiltinAggAccumulator = { count: 0, numericCount: 0, sum: 0, min: Infinity, max: -Infinity };
+  for (let slot = 0; slot < slotCount; slot += 1) {
     // 原型の無いオブジェクト(列のキーが constructor / toString でも `key in aggregates` が原型の名前に当たらない)。
     const aggregates = Object.create(null) as Record<string, unknown>;
+    const base = slot * aggCount;
     for (let j = 0; j < aggCount; j += 1) {
       const column = aggColumns[j];
+      const cell = base + j;
       if (customFlags[j]) {
         aggregates[column.key] = (column.aggFunc as GridAggFunc<T>)({
-          values: node.customValues[j] ?? [],
-          rows: node.customRows,
+          values: customValues?.[cell] ?? [],
+          rows: customRows?.[slot] ?? [],
           column,
         });
       } else if (isBuiltinAggFuncName(column.aggFunc)) {
-        aggregates[column.key] = finalizeBuiltinAgg(column.aggFunc as GridAggFuncName, node.accumulators[j]);
+        accumulator.count = counts[cell];
+        accumulator.numericCount = numericCounts[cell];
+        accumulator.sum = sums[cell];
+        accumulator.min = mins[cell];
+        accumulator.max = maxes[cell];
+        aggregates[column.key] = finalizeBuiltinAgg(column.aggFunc as GridAggFuncName, accumulator);
       }
     }
-    result.set(index, aggregates);
+    result.set(slotRows[slot], aggregates);
   }
   return result;
 };
@@ -761,7 +904,8 @@ export const createTreeCanEditCell = <T,>(
 
 // 追加(1.9.0): ツリーデータが効かない理由(開発時の警告)。treeData を渡したときだけ見ます。rowGroup / labelRow / 行ドラッグは
 //   ツリーデータが勝ち(それらが効かない)、serverSide と rowKeyGetter の無いときはツリーデータが効きません。
-export type TreeDataProblem = 'serverSide' | 'rowKeyGetter' | 'rowGroup' | 'labelRow' | 'rowDrag';
+//   変更(1.9.0 の実アプリの点検 T4-02 / T5-07): treeData.column の列が columns に無いとき('column'。字下げと開閉の印が出ない)。
+export type TreeDataProblem = 'serverSide' | 'rowKeyGetter' | 'rowGroup' | 'labelRow' | 'rowDrag' | 'column';
 
 export const resolveTreeDataProblems = (inputs: {
   isServerSide: boolean;
@@ -769,8 +913,12 @@ export const resolveTreeDataProblems = (inputs: {
   hasRowGroup: boolean;
   hasLabelRow: boolean;
   hasRowDrag: boolean;
+  hasTreeColumn: boolean;
 }): TreeDataProblem[] => {
   const problems: TreeDataProblem[] = [];
+  if (!inputs.hasTreeColumn) {
+    problems.push('column');
+  }
   if (inputs.isServerSide) {
     problems.push('serverSide');
   } else if (!inputs.hasRowKeyGetter) {
@@ -789,8 +937,13 @@ export const resolveTreeDataProblems = (inputs: {
 };
 
 // 開発時の警告の文(日本語の行 + 英語の行)。
-export const describeTreeDataProblem = (problem: TreeDataProblem): string => {
+export const describeTreeDataProblem = (problem: TreeDataProblem, columnKey?: string): string => {
   switch (problem) {
+    case 'column':
+      return (
+        `[SpreadsheetGrid] treeData.column の列「${String(columnKey)}」が columns にありません(字下げと開閉の印を出す列が無いので、開閉の印が出ません)。\n` +
+        `[SpreadsheetGrid] treeData.column "${String(columnKey)}" is not in columns. Without that column there is no indent or open / close toggle.`
+      );
     case 'serverSide':
       return (
         '[SpreadsheetGrid] treeData は serverSide(dataSource)では使えません(平らな表のまま描きます)。\n' +
@@ -821,15 +974,28 @@ export const describeTreeDataProblem = (problem: TreeDataProblem): string => {
 
 // 追加(1.9.0): 木の形の問題(開発時の警告)。親のキーが rows に無い行・循環・同じキーの行。
 export const describeTreeStructureProblems = <T,>(
-  structure: Pick<TreeStructure<T>, 'missingParentCount' | 'cycleCount' | 'duplicateKeyCount'>,
+  structure: Pick<
+    TreeStructure<T>,
+    'missingParentCount' | 'missingParentTypeMismatchCount' | 'cycleCount' | 'duplicateKeyCount'
+  >,
 ): { id: string; message: string }[] => {
   const problems: { id: string; message: string }[] = [];
   if (structure.missingParentCount > 0) {
+    // 変更(1.9.0 の実アプリの点検 T4-11 / T5-08): 型だけが違うキー(行のキーは数、親のキーは文字列など)を名指しします
+    //   (キーは === で比べるので、1 と '1' は別のキー)。
+    const mismatch = structure.missingParentTypeMismatchCount;
     problems.push({
       id: 'treeMissingParent',
       message:
-        `[SpreadsheetGrid] treeData: 親のキーが rows に無い行が ${structure.missingParentCount} 行あります(一番上に出します)。\n` +
-        `[SpreadsheetGrid] treeData: ${structure.missingParentCount} row(s) have a parent key that is not in rows. They are shown at the top level.`,
+        `[SpreadsheetGrid] treeData: 親のキーが rows に無い行が ${structure.missingParentCount} 行あります(一番上に出します)。` +
+        (mismatch > 0
+          ? `そのうち ${mismatch} 行は、親のキーの型が行のキーと違います(数の 1 と文字列の '1' は別のキー)。getParentKey は rowKeyGetter と同じ型のキーを返してください。`
+          : '') +
+        '\n' +
+        `[SpreadsheetGrid] treeData: ${structure.missingParentCount} row(s) have a parent key that is not in rows. They are shown at the top level.` +
+        (mismatch > 0
+          ? ` In ${mismatch} of them, the parent key has a different type from the row keys (the number 1 and the string '1' are different keys). getParentKey must return keys of the same type as rowKeyGetter.`
+          : ''),
     });
   }
   if (structure.cycleCount > 0) {

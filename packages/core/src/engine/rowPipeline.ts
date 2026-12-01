@@ -390,6 +390,11 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     // 閉じている親のキー(GridState.closedTreeRows)。
     getClosedTreeRowKeys: (treeOpen: GridTreeOpenState | undefined): GridRowKey[] | null =>
       treeStage?.getClosedRowKeys(treeOpen) ?? null,
+    // 追加(1.9.0 の点検 T1-04 / T3-05): rowKeys の行の上にある閉じた親のキー(閉じた親の行番号の未保存の点)。
+    getClosedTreeAncestorKeys: (
+      treeOpen: GridTreeOpenState | undefined,
+      rowKeys: Iterable<GridRowKey>,
+    ): Set<GridRowKey> | null => treeStage?.getClosedAncestorKeys(treeOpen, rowKeys) ?? null,
     // 子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
     resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined =>
       treeStage ? treeStage.resolveCanEditCell(canEditCell) : canEditCell,

@@ -1,0 +1,35 @@
+const { open, frames, checkTree, cellBox, clickToggle, visibleKeys } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('depth=all&persist=0&dark=1', { width: 900, height: 700, dsf: 2 })
+  await page.waitForTimeout(400)
+  // 集計のセルを選ぶ + 親の行をアクティブに
+  const b = await cellBox(page, 'L000004', 'name'); await page.mouse.click(b.x + 60, b.y)
+  await page.screenshot({ path: '../shots/t18-dark.png' })
+  // 集計のセルにマウスを乗せてツールチップ
+  const a = await cellBox(page, 'L000002', 'amount'); await page.mouse.move(a.x, a.y); await page.waitForTimeout(1200)
+  console.log('tooltip', await page.evaluate(() => [...document.querySelectorAll('[role="tooltip"], .ssg-tooltip')].map((e) => e.textContent).join(' | ')))
+  console.log('amount cell attrs', await page.evaluate(() => { const c = document.querySelector('[role="row"][data-pane="center"][data-row-key="L000002"] [data-ssg-col-key="amount"]'); return c.className + ' ' + [...c.attributes].map((x) => x.name + '=' + x.value).join(' ') + ' :: ' + c.innerHTML.slice(0, 300) }))
+  await page.screenshot({ path: '../shots/t18-dark-tooltip.png', clip: { x: 0, y: 100, width: 900, height: 300 } })
+  // 親の集計セルをダブルクリック
+  await page.mouse.dblclick(a.x, a.y); await frames(page, 2)
+  console.log('dblclick 集計 → focus', await page.evaluate(() => document.activeElement.tagName + ' ' + document.activeElement.className))
+  // 横へスクロールして戻る(木の列が中央ペインの外へ)
+  await page.mouse.move(600, 400)
+  await page.mouse.wheel(400, 0); await frames(page, 3)
+  await page.screenshot({ path: '../shots/t18-hscroll.png' })
+  await page.mouse.wheel(-400, 0); await frames(page, 3)
+  await checkTree(page, '横スクロールして戻った後')
+  // 列メニューで品名を左に固定
+  const hb = await page.evaluate(() => { const h = document.querySelector('[role="columnheader"][data-ssg-col-key="name"]').getBoundingClientRect(); return { x: h.x + h.width / 2, y: h.y + h.height / 2 } })
+  await page.mouse.move(hb.x, hb.y); await page.waitForTimeout(150)
+  const bb = await page.evaluate(() => { const b = document.querySelector('[role="columnheader"][data-ssg-col-key="name"] button[aria-haspopup="menu"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 } })
+  await page.mouse.click(bb.x, bb.y); await page.waitForSelector('[role="menu"]')
+  const pin = await page.$('[role="menu"] [role^="menuitem"]:has-text("列の固定")'); const pb = await pin.boundingBox(); await page.mouse.click(pb.x + 20, pb.y + pb.height / 2); await page.waitForTimeout(300)
+  console.log('submenu', await page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.textContent.trim()).join(' | ')))
+  const left = await page.$('[role="menu"] [role^="menuitem"]:has-text("左")')
+  if (left) { const lb = await left.boundingBox(); await page.mouse.click(lb.x + 20, lb.y + lb.height / 2); await frames(page, 3) }
+  console.log('pinned?', await page.evaluate(() => !!document.querySelector('[role="row"][data-pane="left"] .ssg-tree-cell')))
+  await page.screenshot({ path: '../shots/t18-pinned.png' })
+  console.log(logs.filter(l => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

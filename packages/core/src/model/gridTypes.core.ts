@@ -510,7 +510,7 @@ export type CellRenderContext<T, F extends GridFrameworkTypes = GridFrameworkTyp
   /** 固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ `'top'` / `'bottom'`(本体の行では無い)。 */
   pinned?: GridPinnedRowPosition | undefined;
   // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ。深さ・子の有無・開閉と、開閉の操作。
-  /** ツリーデータ(`treeData`)のときだけ。`{ level, hasChildren, open, setOpen }`。 */
+  /** ツリーデータ(`treeData`)のときだけ。`{ level, hasChildren, open, aggregate, setOpen }`(`aggregate` は子を持つ行の集計のセル)。 */
   tree?: CellTreeContext | undefined;
 };
 
@@ -879,6 +879,9 @@ export type CellStyleContext<T, F extends GridFrameworkTypes = GridFrameworkType
   // 追加(1.1.0 / 固定行): 固定行のセルのときだけ 'top' / 'bottom'(rowIndex / sourceRowIndex は帯の中の位置)。
   /** 固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ `'top'` / `'bottom'`。 */
   pinned?: GridPinnedRowPosition | undefined;
+  // 追加(1.9.0 の点検 案 A): ツリーデータの行のセルのときだけ。深さ・子の有無・開閉と、子を持つ行の集計のセルか。
+  /** ツリーデータ(`treeData`)の行のセルのときだけ。`{ level, hasChildren, open, aggregate }`(`aggregate` は子を持つ行の集計のセル)。 */
+  tree?: CellTreeState | undefined;
 };
 
 // 追加(audit RD-4): canEditCell の第 5 引数です。第 1 引数 rowIndex はビュー行 index(フィルター / ソート後の
@@ -1466,15 +1469,23 @@ export type GridTreeRow = {
 
 // 追加(1.9.0 / ツリーデータ): renderCell の文脈の木の情報と開閉の操作です(木があるときだけ)。
 /** `renderCell` の `ctx.tree`(ツリーデータのときだけ)。 */
-export type CellTreeContext = {
+export type CellTreeContext = CellTreeState & {
+  /** 開く(`true`)/ 閉じる(`false`)。子が無い行では何もしない。 */
+  setOpen: (open: boolean) => void;
+};
+
+// 追加(1.9.0 の実アプリの点検 T1-06 / T4-12。案 A「今の見た目 + 目印のクラス」): 木の行のセルの状態です
+//   (cellClassName / cellNote の ctx.tree。renderCell の ctx.tree はこれに setOpen を足したもの)。
+/** ツリーデータの行のセルの状態(`cellClassName` / `cellNote` の `ctx.tree`)。`renderCell` の `ctx.tree` はこれに `setOpen` を足したもの。 */
+export type CellTreeState = {
   /** 深さ(一番上 = 0)。 */
   level: number;
   /** 見えている子があるか。 */
   hasChildren: boolean;
   /** 開いているか。 */
   open: boolean;
-  /** 開く(`true`)/ 閉じる(`false`)。子が無い行では何もしない。 */
-  setOpen: (open: boolean) => void;
+  /** 子を持つ行の集計のセル(集計のある列。`value` は集計値で、編集できない)なら `true`。 */
+  aggregate: boolean;
 };
 
 // 追加(1.9.0 / ツリーデータ): onTreeRowOpenChange の引数です。
@@ -1666,8 +1677,9 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * グルーピング時と合計行(`totalRow`)のこの列の集計。
    * 組み込みは数値と数値の文字列だけを数える集計(空値・空白だけの文字列・`true` /
    * `false`・`Date`・配列などは対象外、`count` は配下 leaf 行数 / 合計行では対象の行数)。
-   * 関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。`rowGroup` 列も `totalRow`
-   * もないときは無視。
+   * 関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。ツリーデータ(`treeData`)では、
+   * 子を持つ行のこの列のセルに下にある末端の行の集計を出す(1.9.0 から。「ツリーデータ」節)。
+   * `rowGroup` 列も `totalRow` も `treeData` もないときは無視。
    */
   aggFunc?: GridAggFuncName | GridAggFunc<T, F> | undefined;
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08): グループ行の見出しの文字です(既定 'value' = String(値))。
@@ -2530,6 +2542,8 @@ export type GridLocaleText = {
   expandTreeRow: GridLocaleTextTemplate<{ row: string }>;
   /** 同上の開いた行の閉じる印。既定 `{row} を閉じる`、英語 `Collapse {row}`。 */
   collapseTreeRow: GridLocaleTextTemplate<{ row: string }>;
+  /** 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号)。既定 `行 {row}`、英語 `Row {row}`。 */
+  treeRowNumber: GridLocaleTextTemplate<{ row: number }>;
   /** 検索できる選択エディタ(select の `search`)の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
   selectSearchLoading: string;
   /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
@@ -2552,6 +2566,8 @@ export type GridLocaleText = {
   unsavedUnchecked: string;
   /** 同上の未保存のセルがある行の行番号の読み上げの説明。既定 `未保存の変更あり`、英語 `Has unsaved changes`。 */
   unsavedRow: string;
+  /** 同上で、ツリーデータ(`treeData`)の閉じた親の中に未保存の行があるときの、その親の行番号の読み上げの説明。既定 `閉じた中に未保存の変更あり`、英語 `Has unsaved changes inside`。 */
+  unsavedInClosedTreeRow: string;
   /** 同上の右クリックメニューの項目(`revertItems`)。既定 `このセルの変更を取り消す`、英語 `Revert this cell`。 */
   revertCellChanges: string;
   /** 同上。既定 `この行の変更を取り消す`、英語 `Revert this row`。 */
@@ -4639,6 +4655,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * ヘッダ左上コーナーの全選択チェック(tri-state: none/some/all)の有効化。clientSide
    * のフィルターで行が隠れている間は、見えている行だけを選ぶ / 外す(印も見えている行だけで決める)。
+   * ツリーデータ(`treeData`)では、絞り込みで当たった行の全部(閉じた中の行も入れ、
+   * 当たっていない親は入れない。1.9.0 から)。
    *
    * @defaultValue `enableRowSelection && multiple`
    */
@@ -4944,7 +4962,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   noRowsText?: string | undefined;
   // 追加(audit V-05): 表(role="grid" の要素)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前です。
   /**
-   * 表(`role="grid"` の要素)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前で、1
+   * 表(`role="grid"` の要素。ツリーデータでは `role="treegrid"`)のアクセシブル名。
+   * スクリーンリーダーが表を読み上げるときの名前で、1
    * 画面に複数のグリッドを置くときは付けておくと区別できる(「アクセシビリティ」節)。
    */
   ariaLabel?: string | undefined;
@@ -5257,10 +5276,10 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * が返す親の行のキーで木にし、`column` の列のセルを深さぶん字下げして開閉の印を出す(1.9.0 から)。
    * `rowKeyGetter` が要り、clientSide だけ。
    * `{ getParentKey, column, defaultOpenDepth? }`(`defaultOpenDepth` は最初に開く深さ。既定
-   * `'all'`)。並べ替えはきょうだいの中で、絞り込みは当たった行とそこまでの親を出す。`aggFunc`
-   * を書いた列は、子を持つ行のセルに下にある末端の行の集計を出す(読み取り専用)。`rowGroup` /
-   * `labelRow` / `enableRowDrag` とは一緒に使えない(ツリーデータが勝ち、開発時に警告)。
-   * 詳細は「ツリーデータ」節。
+   * `'all'`)。並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を出す。
+   * `aggFunc` を書いた列は、子を持つ行のセルに下にある末端の行の集計を出す(読み取り専用)。
+   * `rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えない(ツリーデータが勝ち、
+   * 開発時に警告)。詳細は「ツリーデータ」節。
    *
    * @defaultValue —(無効)
    */

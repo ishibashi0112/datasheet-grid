@@ -1,0 +1,17 @@
+const { open, checkTree, frames, cellBox } = require('./lib.cjs')
+const q = process.argv[2] || 'depth=1&persist=0'
+;(async () => {
+  const { browser, page, logs } = await open(q)
+  await page.waitForTimeout(300)
+  let b = await cellBox(page, process.argv[3] || 'L000002', 'name')
+  await page.mouse.click(b.x + 40, b.y)
+  await page.click('#add-child'); await frames(page, 3)
+  const ed = await page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, cls: a.className, value: a.value, row: a.closest('[role="row"]')?.getAttribute('data-row-key') } })
+  console.log('足した後', JSON.stringify(ed), JSON.stringify(await page.evaluate(() => ({ a: window.grid.getActiveCell(), idx: window.grid.getViewRowIndex('N00001') }))))
+  await page.waitForTimeout(500)
+  console.log('500ms 後', JSON.stringify(await page.evaluate(() => ({ a: window.grid.getActiveCell(), idx: window.grid.getViewRowIndex('N00001'), focus: document.activeElement.tagName }))))
+  await checkTree(page, 'after')
+  await page.screenshot({ path: '../shots/t05b.png', clip: { x: 0, y: 140, width: 1100, height: 320 } })
+  console.log(logs.filter(l => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

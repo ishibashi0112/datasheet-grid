@@ -82,6 +82,7 @@ export type {
   GridTreeDataOptions,
   GridTreeRow,
   CellTreeContext,
+  CellTreeState,
   TreeRowOpenChangeParams,
   GridRevealRowOptions,
   // 行キー。

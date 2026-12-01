@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const logs = [];
+  page.on('console', (m) => { if (m.type() !== 'info' && !m.text().includes('HMR')) logs.push(`[${m.type()}] ${m.text()}`); });
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  await page.goto('http://localhost:3633/wbs', { waitUntil: 'networkidle' });
+  await page.waitForSelector('.ssg-body-row');
+  await page.waitForTimeout(800);
+  logs.push('--- click expand all');
+  await page.click('[data-testid=expand-all]');
+  await page.waitForTimeout(300);
+  logs.push('--- click collapse all');
+  await page.click('[data-testid=collapse-all]');
+  await page.waitForTimeout(300);
+  logs.push('--- goto T-0300');
+  await page.fill('[data-testid=goto]', 'T-0300');
+  await page.click('[data-testid=goto-btn]');
+  await page.waitForTimeout(800);
+  const active = await page.evaluate(() => document.querySelector('[aria-selected=true], .ssg-body-cell--active')?.textContent);
+  logs.push('active: ' + active);
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

@@ -11,6 +11,7 @@ import type {
   CellCoord,
   CellRenderState,
   CellStyleContext,
+  CellTreeState,
   GridLabelRow,
   GridRowKey,
   GridTreeRow,
@@ -70,6 +71,8 @@ export type GridUnsavedTracking<T> = {
   describeCell: (column: GridColumn<T>, row: T, savedValue: unknown) => string;
   // 行番号の読み上げの説明(「未保存の変更あり」)。
   rowDescription: string;
+  // 追加(1.9.0 の点検 T1-04 / T3-05): ツリーデータの閉じた親の中に未保存の行があるときの行番号の読み上げの説明。
+  closedTreeDescription: string;
 };
 
 // 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
@@ -145,6 +148,15 @@ const isPlainCellColumn = <T,>(column: PaneColumnEntry<T>['column']): boolean =>
   column.conditionalFormat?.dataBar === undefined &&
   column.conditionalFormat?.colorScale === undefined &&
   column.autoHeight !== true;
+// 追加(1.9.0 の点検 案 A): セルの書式とメモの文脈の tree(ツリーデータの行のときだけ。React 版の GridBodyRow と同じ)。
+const treeStyleOf = (
+  treeRow: GridTreeRow | undefined,
+  aggregate: boolean,
+): { tree: CellTreeState } | null =>
+  treeRow
+    ? { tree: { level: treeRow.level, hasChildren: treeRow.hasChildren, open: treeRow.open, aggregate } }
+    : null;
+
 // セルの形: 'text' = 飾りが無く中身が既定の文字だけ(シェルの isTextCellColumn)/ 'plain' = 飾りが無い / 'decorated'。
 type CellShape = 'text' | 'plain' | 'decorated';
 
@@ -179,6 +191,9 @@ type GridBodyLayerProps<T> = {
   conditionalFormatStats: ConditionalFormatStatsMap;
   // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
   unsavedTracking?: GridUnsavedTracking<T> | undefined;
+  // 追加(1.9.0 の点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行があるものの行の
+  //   キー(無ければ null)。行番号に未保存の行と同じ点を出します(行の .ssg-body-row--unsaved は付けない。React 版と同じ)。
+  closedTreeUnsaved?: ReadonlySet<GridRowKey> | null | undefined;
   // 追加(1.9.0 / ツリーデータ): 木の列の key(ツリーデータが効いていなければ undefined)。行に aria-level ほか、木の列のセルに
   //   .ssg-tree-cell を付けます(字下げと開閉の印はシェルの renderCellContent が描く。React 版と同じ)。
   treeColumnKey?: string | undefined;
@@ -507,6 +522,12 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   sameUnsavedTexts,
                 );
                 const rowUnsaved = () => rowUnsavedTexts() !== undefined;
+                const closedTreeUnsaved = () => props.closedTreeUnsaved?.has(rowKey()) === true;
+                const rowHeaderDescription = (): string | undefined => {
+                  const own = rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined;
+                  const inside = closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined;
+                  return own !== undefined && inside !== undefined ? `${own} / ${inside}` : (own ?? inside);
+                };
                 // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
                 //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
                 const treeRow = createMemoWhen(
@@ -729,6 +750,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           isSelected: isSelected(),
                           isEditing: isEditing(),
                           readOnly: readOnlyCell(),
+                          // 追加(1.9.0 の点検 案 A): ツリーデータの行のセルのときだけ、深さ・子の有無・開閉と集計のセルか(React 版と同じ)。
+                          ...treeStyleOf(treeRow(), treeAggregates() !== undefined),
                         }),
                         null,
                       );
@@ -885,6 +908,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             isAutoHeightCell() && 'ssg-body-cell--autoheight',
                             alignTop() && 'ssg-body-cell--valign-top',
                             readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
+                            // 追加(1.9.0 の点検 案 A「今の見た目 + 目印のクラス」): 子を持つ行の集計のセル(公開の契約)。
+                            treeAggregates() !== undefined && 'ssg-body-cell--tree-aggregate',
                             invalidMessage() !== null && 'ssg-body-cell--invalid',
                             cellNote() !== null && 'ssg-body-cell--has-note',
                             unsavedText() !== null && 'ssg-body-cell--unsaved',
@@ -965,7 +990,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <div
                         role="rowheader"
                         aria-colindex={1}
-                        aria-description={rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined}
+                        aria-description={rowHeaderDescription()}
                         onPointerDown={(event) => props.onRowHeaderPointerDown(rowIndex(), event)}
                         onPointerEnter={(event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
                         onPointerLeave={() => props.onRowHeaderPointerLeave(rowIndex())}
@@ -974,7 +999,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           rowSlot().className,
                           props.slots.rowHeaderCell?.className,
                           props.enableRowSelection && 'ssg-row-header-cell--checkbox',
-                          rowUnsaved() && 'ssg-row-header-cell--unsaved',
+                          (rowUnsaved() || closedTreeUnsaved()) && 'ssg-row-header-cell--unsaved',
                           (props.isWholeGridSelected || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}

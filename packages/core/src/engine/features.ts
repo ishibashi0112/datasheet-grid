@@ -231,6 +231,7 @@ export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   update: noop,
   noteGridRowsChange: noop,
   getUnsavedCells: () => undefined,
+  getUnsavedRowKeys: () => [],
   getSavedValue: () => undefined,
   getChanges: (): GridChanges<T> => ({ rows: [], rowCount: 0, cellCount: 0 }),
   markChangesSaved: noop,

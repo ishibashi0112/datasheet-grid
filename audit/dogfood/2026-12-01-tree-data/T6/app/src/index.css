@@ -1,0 +1,14 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; font-size: 14px; background: #f7f7f8; color: #1d1d1f; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #ddd; background: #fff; }
+.toolbar h1 { font-size: 16px; margin: 0 8px 0 0; }
+.toolbar form { display: flex; gap: 4px; }
+.main { flex: 1; display: flex; min-height: 0; }
+.grid { flex: 1; min-width: 0; padding: 8px; }
+.side { width: 280px; border-left: 1px solid #ddd; padding: 8px; overflow: auto; background: #fff; font-size: 12px; }
+.side h2 { font-size: 13px; margin: 4px 0; }
+.log { padding-left: 18px; margin: 0; }
+.export { white-space: pre; font-size: 11px; max-height: 300px; overflow: auto; background: #f3f3f3; }
+.badge { margin-left: 6px; font-size: 11px; color: #666; font-weight: 400; }

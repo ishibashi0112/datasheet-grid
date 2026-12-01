@@ -18,8 +18,10 @@ export type GridTreeCellPrefixProps = {
   // 見えている子があるか(無ければ印の代わりに同じ幅の空き)。
   hasChildren: boolean;
   open: boolean;
-  // 読み上げの名前の {row}(木の列の文字。空なら行の番号)。
+  // 読み上げの名前の {row}(木の列の文字。空か空白だけなら行番号 = 「行 3」)。
   rowLabel: string;
+  // 行番号(1 から。ビューの行の番号 + 1 = 行番号の列と同じ)。
+  rowNumber: number;
   onToggle: (open: boolean) => void;
   // 押してフォーカスをグリッドへ移した直後に呼びます(開いたままの custom エディタの編集を終える。展開行の印と同じ)。
   onPress?: (() => void) | undefined;
@@ -30,10 +32,22 @@ export type GridTreeCellPrefixProps = {
 //   印は開閉だけにして、アクティブセルと選択を動かしません(展開行の印と同じ = dogfood DF-16。セルの pointerdown は
 //   GridBodyLayer がこの印から始まったものを無視する)。動かすと、下が少し隠れた行の印を押したときにアクティブセルを
 //   見せるスクロールで印が離す前にずれ、click が届かず開閉しなかった(ハーネス t-tree-data で見つけた)。
-export function GridTreeCellPrefix({ level, hasChildren, open, rowLabel, onToggle, onPress }: GridTreeCellPrefixProps) {
+export function GridTreeCellPrefix({
+  level,
+  hasChildren,
+  open,
+  rowLabel,
+  rowNumber,
+  onToggle,
+  onPress,
+}: GridTreeCellPrefixProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
+  // 変更(1.9.0 の実アプリの点検 T4-10): 前後の空白を除き、空なら「行 3」(展開行の印と同じ番号の言い方)。
+  const name = rowLabel.trim();
   const label = hasChildren
-    ? formatLocaleText(open ? texts.collapseTreeRow : texts.expandTreeRow, { row: rowLabel })
+    ? formatLocaleText(open ? texts.collapseTreeRow : texts.expandTreeRow, {
+        row: name !== '' ? name : formatLocaleText(texts.treeRowNumber, { row: rowNumber }),
+      })
     : undefined;
   return (
     <>

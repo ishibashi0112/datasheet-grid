@@ -1319,7 +1319,8 @@ export const createGridApi = <T,>(
       if (process.env.NODE_ENV !== 'production' && !detachedWarned) {
         detachedWarned = true;
         console.warn(
-          `[spreadsheet-grid] 外したグリッドのハンドルの ${name}() は何もしません(ハンドルを変数に持ったまま、グリッドを ` +
+          // 変更(1.9.0 の実アプリの点検 T5-13): 日本語の行の途中に入っていた空白を除く(文字列を 2 つに分けた継ぎ目)。
+          `[spreadsheet-grid] 外したグリッドのハンドルの ${name}() は何もしません(ハンドルを変数に持ったまま、グリッドを` +
             '条件付きの描画などで外した後に呼んだ)。読むメソッド(getState() など)は外したときの値を返します。\n' +
             `[spreadsheet-grid] ${name}() on the handle of an unmounted grid does nothing (the handle was kept in a ` +
             'variable and called after the grid was removed, e.g. by conditional rendering). Reading methods ' +

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { GridColumn, GridRowKey } from '../model/gridTypes.unbound';
 import {
   buildTreeStructure,
+  collectClosedAncestorKeys,
   collectClosedTreeRowKeys,
   collectTreeAncestors,
   createTreeOpenResolver,
+  describeTreeStructureProblems,
   flattenTree,
   flattenTreeAllOpen,
   layoutTree,
@@ -62,6 +64,26 @@ describe('buildTreeStructure', () => {
     expect(Array.from(s.parent)).toEqual([-1, 0]);
     expect(Array.from(s.depth)).toEqual([0, 1]);
     expect(s.missingParentCount).toBe(1);
+  });
+
+  it('親のキーの型だけが行のキーと違う行を数える(数の 1 と文字列の \'1\'。点検 T4-11 / T5-08)', () => {
+    type NumRow = { id: number; parent: string | null };
+    const rows: NumRow[] = [
+      { id: 1, parent: null },
+      { id: 2, parent: '1' },
+      { id: 3, parent: '9' },
+    ];
+    const s = buildTreeStructure(
+      rows,
+      (row) => row.id,
+      (row) => row.parent,
+    );
+    expect(s.missingParentCount).toBe(2);
+    expect(s.missingParentTypeMismatchCount).toBe(1);
+    const [problem] = describeTreeStructureProblems(s);
+    expect(problem?.id).toBe('treeMissingParent');
+    expect(problem?.message).toContain('そのうち 1 行は、親のキーの型が行のキーと違います');
+    expect(problem?.message).toContain('In 1 of them, the parent key has a different type');
   });
 
   it('親のキーが空の文字列の行は親なし(見つからない親に数えない。点検 T6-04)', () => {
@@ -167,6 +189,8 @@ describe('resolveTreeVisibility', () => {
     expect(v.filtering).toBe(false);
     expect(Array.from(v.includedOrder)).toEqual([0, 1, 2, 3, 4, 5, 6]);
     expect(namesOf(rows, v.matchedLeafOrder)).toEqual(['C', 'D', 'E', 'G']);
+    expect(Array.from(v.matchedOrder)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(v.matchedCount).toBe(7);
   });
 
   it('当たった行とそこまでの親を見せる(当たった末端の行だけを数える)', () => {
@@ -180,12 +204,44 @@ describe('resolveTreeVisibility', () => {
     expect(namesOf(rows, v.matchedLeafOrder)).toEqual(['E']);
   });
 
-  it('当たった親の子は出さない(当たった行とそこまでの親だけ)', () => {
+  it('当たった親の下の行もすべて当たった行として出す(点検 T1-02 / T3-03 / T4-06 の案 A)', () => {
     const rows = sample();
     const s = buildTreeStructure(rows, keyOf, parentOf);
     const v = resolveTreeVisibility(s, Int32Array.from([1]));
-    expect(namesOf(rows, v.includedOrder)).toEqual(['A', 'B']);
-    expect(v.matchedLeafOrder.length).toBe(0);
+    expect(namesOf(rows, v.includedOrder)).toEqual(['A', 'B', 'D', 'E']);
+    expect(namesOf(rows, v.matchedLeafOrder)).toEqual(['D', 'E']);
+    // A は当たった行の親(当たっていない)、B と下の D / E は当たった行。
+    expect(Array.from(v.matched ?? [])).toEqual([0, 1, 0, 1, 1, 0, 0]);
+    expect(namesOf(rows, v.matchedOrder)).toEqual(['B', 'D', 'E']);
+    expect(v.matchedCount).toBe(3);
+  });
+
+  it('子が親より前に並んでいても、当たった祖先の下の行を当たった行にする', () => {
+    const rows = [...sample()].reverse();
+    const s = buildTreeStructure(rows, keyOf, parentOf);
+    const b = rows.findIndex((row) => row.id === 'B');
+    const v = resolveTreeVisibility(s, Int32Array.from([b]));
+    expect(namesOf(rows, v.includedOrder).sort()).toEqual(['A', 'B', 'D', 'E']);
+    expect(namesOf(rows, v.matchedLeafOrder).sort()).toEqual(['D', 'E']);
+  });
+});
+
+describe('collectClosedAncestorKeys(閉じた親の未保存の点。点検 T1-04 / T3-05)', () => {
+  it('行の上にある閉じた親をすべて集め、開いた親と見せない行は数えない', () => {
+    const rows = sample();
+    const s = buildTreeStructure(rows, keyOf, parentOf);
+    const closed = new Set(['A', 'B']);
+    const isOpen = (index: number) => !closed.has(s.keys[index] as string);
+    // D の上は B(閉じた)と A(閉じた)、G の上は F(開いた)。
+    expect([...collectClosedAncestorKeys(s, null, isOpen, ['D', 'G'])].sort()).toEqual(['A', 'B']);
+    // 開いた親だけなら空。
+    expect(collectClosedAncestorKeys(s, null, () => true, ['D']).size).toBe(0);
+    // 絞り込みで見せない行は数えない(D を見せない)。
+    const included = new Uint8Array(rows.length).fill(1);
+    included[3] = 0;
+    expect(collectClosedAncestorKeys(s, included, isOpen, ['D']).size).toBe(0);
+    // 無いキーは無視する。
+    expect(collectClosedAncestorKeys(s, null, isOpen, ['nope']).size).toBe(0);
   });
 });
 
@@ -215,12 +271,13 @@ describe('resolveTreeAggregates', () => {
     expect(aggs.has(5)).toBe(false);
   });
 
-  it('当たった末端の行の無い見せる親は空の集計', () => {
+  it('当たった親の集計は下の行すべて、その上の親は当たった行の分だけ', () => {
     const rows = sample();
     const s = buildTreeStructure(rows, keyOf, parentOf);
     const v = resolveTreeVisibility(s, Int32Array.from([1]));
     const aggs = resolveTreeAggregates(s, v, [amount, count]);
-    expect(aggs.get(1)).toEqual({ amount: undefined, name: 0 });
+    expect(aggs.get(1)).toEqual({ amount: 30, name: 2 });
+    expect(aggs.get(0)).toEqual({ amount: 30, name: 2 });
   });
 
   it('カスタム集計は値と行を受ける', () => {

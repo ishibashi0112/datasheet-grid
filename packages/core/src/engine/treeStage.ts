@@ -15,6 +15,7 @@ import type {
 import { getCellValue } from '../utils/permissions';
 import {
   buildTreeStructure,
+  collectClosedAncestorKeys,
   collectClosedTreeRowKeys,
   createTreeAutosizeLeadingWidth,
   createTreeCanEditCell,
@@ -425,6 +426,25 @@ export const createTreeStage = <T,>() => {
             last.inputs.defaultOpenDepth,
           )
         : null;
+    },
+    // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05): rowKeys の行(未保存の行)の上にある閉じた親のキー(閉じた親の行番号の点)。
+    getClosedAncestorKeys: (
+      treeOpen: GridTreeOpenState | undefined,
+      rowKeys: Iterable<GridRowKey>,
+    ): Set<GridRowKey> | null => {
+      const last = lastTree;
+      if (!last) {
+        return null;
+      }
+      const { structure, visibility } = last.resolution;
+      const isOpen = memoTreeOpenResolver(
+        structure.keys,
+        resolveOpenDepth(structure),
+        treeOpen,
+        last.inputs.defaultOpenDepth,
+        last.inputs.filterSignature,
+      );
+      return collectClosedAncestorKeys(structure, visibility.included, isOpen, rowKeys);
     },
     // 最後に解決したツリーデータの段で、子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
     //   段は引数で受けません(シェルの useMemo で段から取った値を関数へ渡すと React Compiler の memo の保存が外れるため。

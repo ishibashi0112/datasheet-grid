@@ -19,8 +19,10 @@ export type GridTreeCellPrefixProps = {
   // 見えている子があるか(無ければ印の代わりに同じ幅の空き)。
   hasChildren: boolean;
   open: boolean;
-  // 読み上げの名前の {row}(木の列の文字。空なら行の番号)。
+  // 読み上げの名前の {row}(木の列の文字。空か空白だけなら行番号 = 「行 3」)。
   rowLabel: string;
+  // 行番号(1 から。ビューの行の番号 + 1 = 行番号の列と同じ)。
+  rowNumber: number;
   onToggle: (open: boolean) => void;
   // 押してフォーカスをグリッドへ移した直後に呼びます(開いたままの custom エディタの編集を終える。展開行の印と同じ)。
   onPress?: (() => void) | undefined;
@@ -32,9 +34,13 @@ export type GridTreeCellPrefixProps = {
 //   GridBodyLayer がこの印から始まったものを無視する。動かすと下が少し隠れた行の印が見せるスクロールでずれて開閉しなかった)。
 export function GridTreeCellPrefix(props: GridTreeCellPrefixProps): JSX.Element {
   const texts = useFeatureLocaleText<typeof DEFAULT_TREE_DATA_LOCALE_TEXT>();
-  const label = createMemo(() =>
-    formatLocaleText(props.open ? texts().collapseTreeRow : texts().expandTreeRow, { row: props.rowLabel }),
-  );
+  // 変更(1.9.0 の実アプリの点検 T4-10): 前後の空白を除き、空なら「行 3」(展開行の印と同じ番号の言い方。React 版と同じ)。
+  const label = createMemo(() => {
+    const name = props.rowLabel.trim();
+    return formatLocaleText(props.open ? texts().collapseTreeRow : texts().expandTreeRow, {
+      row: name !== '' ? name : formatLocaleText(texts().treeRowNumber, { row: props.rowNumber }),
+    });
+  });
   return (
     <>
       <Show when={props.level > 0}>
