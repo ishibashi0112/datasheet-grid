@@ -92,7 +92,9 @@ function baseColumnsWithoutWide(): GridColumn<Row>[] {
 
 const contextItems = (p: ContextMenuParams) => {
   log('getContextMenuItems', { type: p.target.type, rowIndex: p.target.rowIndex });
+  // 追加(1.8.0): 変更の追跡の「変更を取り消す」(React 版と同じ)。
   return [
+    ...(p.revertItems ?? []),
     { kind: 'label' as const, label: '操作' },
     { label: 'ログ', onSelect: () => log('ctx-select', p.target.rowIndex) },
     { kind: 'separator' as const },
@@ -201,6 +203,11 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
     if (scenario === 'groups') {
       sp.columnGroups = HARNESS_COLUMN_GROUPS as unknown as Props['columnGroups'];
       sp.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
+    }
+    // 追加(1.8.0 / 変更の追跡。?tc=1。React 版と同じ)。
+    if (params.get('tc') === '1') {
+      sp.trackChanges = true;
+      sp.onChangesChange = (summary) => log('onChangesChange', summary);
     }
     return sp;
   })();

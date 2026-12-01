@@ -150,11 +150,18 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
     scenarioProps.columnGroups = HARNESS_COLUMN_GROUPS;
     scenarioProps.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
   }
+  // 追加(1.8.0 / 変更の追跡。?tc=1): どのシナリオでも trackChanges を付ける(t-change-tracking)。
+  if (params.get('tc') === '1') {
+    scenarioProps.trackChanges = true;
+    scenarioProps.onChangesChange = (summary) => log('onChangesChange', summary);
+  }
 
   const contextItems = useCallback(
     (p: Parameters<NonNullable<SpreadsheetGridProps<Row>['getContextMenuItems']>>[0]): GridContextMenuItem[] => {
       log('getContextMenuItems', { type: p.target.type, rowIndex: p.target.rowIndex });
+      // 追加(1.8.0): 変更の追跡の「変更を取り消す」(trackChanges が効いていなければ空)。
       return [
+        ...(p.revertItems ?? []),
         { kind: 'label', label: '操作' },
         { label: 'ログ', onSelect: () => log('ctx-select', p.target.rowIndex) },
         { kind: 'separator' },
