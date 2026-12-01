@@ -1499,10 +1499,11 @@ export function useGridShell<T extends object>({
   //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
   //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
   // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
+  //   readOnly の間も空(ほかの書き換える項目と同じく、利用者が値を変えられない。別視点のレビュー CT-R5)。
   const buildRevertMenuItems = changeTrackingParts?.buildRevertMenuItems;
   const resolveRevertItems = useMemo(
     () =>
-      changeTrackingActive && buildRevertMenuItems
+      changeTrackingActive && !readOnly && buildRevertMenuItems
         ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean) =>
             buildRevertMenuItems<T>({
               target,
@@ -1516,7 +1517,7 @@ export function useGridShell<T extends object>({
               texts: localeTexts as Parameters<typeof buildRevertMenuItems>[0]['texts'],
             }) as GridContextMenuItem[]
         : undefined,
-    [changeTrackingActive, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts],
+    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts],
   );
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {

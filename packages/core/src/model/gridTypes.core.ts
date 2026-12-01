@@ -2616,8 +2616,8 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
   /**
    * 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」
    * 「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、
-   * 無いとき・`trackChanges` が効いていないときは `[]`(グリッドはいつも入れる)。使うときは
-   * `getContextMenuItems` が返す配列に入れる。
+   * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。
+   * 使うときは `getContextMenuItems` が返す配列に入れる。
    */
   revertItems?: GridContextMenuItem<F>[] | undefined;
 };
@@ -3462,7 +3462,9 @@ export type SpreadsheetGridHandle<T> = {
    * は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の
    * `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、
    * `columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
-   * その変更を含む。呼ぶたびに新しく作る(手元で書き換えてもグリッドに影響しない)。
+   * その変更を含む(親が受け取らなかった変更は含まない)。
+   * 一覧は呼ぶたびに新しく作る(配列を書き換えてもグリッドに影響しない。`row` は `rows`
+   * の行そのものなので書き換えない)。外したグリッドのハンドルでは外したときの一覧を返す。
    */
   getChanges: () => GridChanges<T>;
   /**

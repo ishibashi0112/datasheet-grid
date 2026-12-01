@@ -92,16 +92,23 @@ export const recordGridRowsChange = <T,>(
     return 0;
   }
   const prevLookup = createKeyIndex(prev, rowKeyGetter);
-  // 前の rows にあった行の集まり(必要になったときだけ作る)。並べ替え・行ドラッグで位置だけが動いた行を、キーを引かずに飛ばします。
+  // 前の rows にあった行の集まり(位置で対応しない行が出たときだけ作る)。並べ替え・行ドラッグで位置だけが動いた行を、キーを
+  //   引かずに飛ばします。
+  //   変更(1.8.0 の別視点のレビュー CT-R6): 先に同じ位置の行のキーを見ます(1 セルの編集で 100 万行の集まりを作っていた)。
   let prevSet: Set<T> | null = null;
+  // 比べる列(キーと値の読み方)。変わった行ごとに全部の列を比べるので、Map をたどらず配列で回し、値が違う列だけ控えを見ます
+  //   (1.8.0 の別視点のレビュー CT-R7。200 列 × 20 万行の 1 列の埋めで数秒かかっていた)。
+  const columnKeys: string[] = [];
+  const getters: (((row: T) => unknown) | undefined)[] = [];
+  for (const [columnKey, column] of trackedColumns) {
+    columnKeys.push(columnKey);
+    getters.push(column.getValue);
+  }
+  const columnCount = columnKeys.length;
   let changed = 0;
   for (let i = 0; i < next.length; i += 1) {
     const nextRow = next[i];
     if (nextRow === undefined || nextRow === prev[i]) {
-      continue;
-    }
-    prevSet ??= new Set(prev);
-    if (prevSet.has(nextRow)) {
       continue;
     }
     const key = rowKeyGetter(nextRow, i);
@@ -110,6 +117,10 @@ export const recordGridRowsChange = <T,>(
     if (positional !== undefined && rowKeyGetter(positional, i) === key) {
       prevRow = positional;
     } else {
+      prevSet ??= new Set(prev);
+      if (prevSet.has(nextRow)) {
+        continue;
+      }
       const found = prevLookup(key);
       prevRow = found === undefined ? undefined : prev[found];
     }
@@ -117,17 +128,18 @@ export const recordGridRowsChange = <T,>(
     if (prevRow === undefined) {
       continue;
     }
-    const record = records.get(key);
+    const recorded = records.get(key)?.saved;
     let saved: Map<string, unknown> | null = null;
-    for (const [columnKey, column] of trackedColumns) {
-      if (record?.saved.has(columnKey) || saved?.has(columnKey)) {
+    for (let c = 0; c < columnCount; c += 1) {
+      const columnKey = columnKeys[c];
+      const getValue = getters[c];
+      const before = getValue ? getValue(prevRow) : (prevRow as Record<string, unknown>)[columnKey];
+      const after = getValue ? getValue(nextRow) : (nextRow as Record<string, unknown>)[columnKey];
+      if (Object.is(before, after) || recorded?.has(columnKey)) {
         continue;
       }
-      const before = getCellValue(prevRow, column);
-      if (!Object.is(before, getCellValue(nextRow, column))) {
-        saved ??= new Map(record?.saved);
-        saved.set(columnKey, before);
-      }
+      saved ??= new Map(recorded);
+      saved.set(columnKey, before);
     }
     if (saved !== null) {
       records.set(key, { saved, index: i, present: true });
@@ -219,6 +231,13 @@ export const reconcileUnsavedRecords = <T,>(
         records.set(key, { ...record, present: false });
         changed = true;
       }
+      continue;
+    }
+    // 変更(1.8.0 の別視点のレビュー): グリッドの変更で消えた行と同じキーの行が外から届いたら、別の行として控えを捨てます
+    //   (前の控えが生き返って、外の値に未保存の印が付いていた)。
+    if (!record.present && !keepDetached) {
+      records.delete(key);
+      changed = true;
       continue;
     }
     let saved: Map<string, unknown> | null = null;

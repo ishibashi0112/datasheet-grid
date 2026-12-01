@@ -21,17 +21,31 @@ const baseRows = (): Row[] => [
 ];
 
 // 親(rows を持つ側)とグリッド(履歴 + 控え)を組み立てます。emit = グリッドの変更、render = 親の描き直し。
-const setup = (options: { rows?: Row[]; undo?: boolean; onChangesChange?: (s: GridChangesSummary) => void } = {}) => {
+const setup = (
+  options: {
+    rows?: Row[];
+    undo?: boolean;
+    onChangesChange?: (s: GridChangesSummary) => void;
+    // 親が onRowsChange で受け取った rows をどうするか(null = 採らない。既定はそのまま採る)。
+    accept?: (next: Row[]) => Row[] | null;
+    onRowsChange?: (next: Row[]) => void;
+  } = {},
+) => {
   let rows = options.rows ?? baseRows();
+  let currentColumns = columns;
   const tracker = createChangeTracker<Row>();
   const history = createHistoryController<Row>();
   const onRowsChange = vi.fn((next: Row[]) => {
-    rows = next;
+    options.onRowsChange?.(next);
+    const accepted = options.accept ? options.accept(next) : next;
+    if (accepted !== null) {
+      rows = accepted;
+    }
   });
   const trackerArgs = (): ChangeTrackerArgs<Row> => ({
     enabled: true,
     rows,
-    columns,
+    columns: currentColumns,
     rowKeyGetter: (row) => row.id,
     applyRows: (next) => history.applyRows(next),
   });
@@ -65,6 +79,10 @@ const setup = (options: { rows?: Row[]; undo?: boolean; onChangesChange?: (s: Gr
     // 外からの差し替え(親が自分で rows を変える)。
     replace: (next: Row[]) => {
       rows = next;
+      render();
+    },
+    setColumns: (next: GridColumn<Row>[]) => {
+      currentColumns = next;
       render();
     },
   };
@@ -267,17 +285,99 @@ describe('changeTracker', () => {
     expect(tracker.getChanges().rowCount).toBe(0);
   });
 
-  it('列を消すとその列の控えを外す', () => {
+  it('列を columns から外しても控えは残り、戻すと印も戻る(別視点のレビュー CT-R3)', () => {
     const g = setup();
     g.edit(1, { qty: 5, name: 'x' });
-    g.tracker.update({
-      enabled: true,
-      rows: g.getRows(),
-      columns: columns.filter((column) => column.key !== 'qty'),
-      rowKeyGetter: (row) => row.id,
-      applyRows: undefined,
+    g.setColumns(columns.filter((column) => column.key !== 'qty'));
+    // 外している間も数える(値は直したまま保存されていない)。
+    expect(g.tracker.getChanges().rows[0]?.columnKeys).toEqual(['name', 'qty']);
+    expect(g.tracker.getSnapshot().cellCount).toBe(2);
+    g.setColumns(columns);
+    expect(g.tracker.getChanges().rows[0]?.columnKeys).toEqual(['name', 'qty']);
+    expect(g.tracker.getSavedValue(1, 'qty')).toEqual({ value: 1 });
+  });
+
+  it('送った後に元の値へ戻してから markChangesSaved(送ったもの) → 送った値が保存済みで未保存のまま(CT-R1)', () => {
+    const g = setup();
+    g.edit(1, { qty: 5 });
+    const sent = g.tracker.getChanges();
+    g.history.undo();
+    g.render();
+    expect(g.getRows()[0]?.qty).toBe(1);
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+    g.tracker.markChangesSaved(sent);
+    expect(g.tracker.getChanges().cellCount).toBe(1);
+    expect(g.tracker.getSavedValue(1, 'qty')).toEqual({ value: 5 });
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 1, cellCount: 1 });
+  });
+
+  it('親が rows を採らなかった変更は数えず、後で外から変わったセルにも印を付けない(CT-R2)', () => {
+    const g = setup({ accept: () => null });
+    g.edit(2, { qty: 20 });
+    expect(g.getRows()[1]?.qty).toBe(2);
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+    expect(g.tracker.getSnapshot().cellCount).toBe(0);
+    g.tracker.markChangesSaved([99]);
+    g.render();
+    expect(g.tracker.getSnapshot().rowCount).toBe(0);
+    g.replace(g.getRows().map((row) => (row.id === 2 ? { ...row, qty: 7 } : row)));
+    expect(g.tracker.getSnapshot().cellCount).toBe(0);
+    expect(g.tracker.getUnsavedCells(2)).toBeUndefined();
+  });
+
+  it('onRowsChange の中の getChanges() は新しい値を返し、親が写しを渡しても控えを採る(CT-R2)', () => {
+    let inside: number | undefined;
+    let tracker: ReturnType<typeof createChangeTracker<Row>> | null = null;
+    const g = setup({
+      onRowsChange: () => {
+        inside = tracker?.getChanges().rows[0]?.row.qty;
+      },
+      accept: (next) => next.map((row) => ({ ...row })),
     });
-    expect(g.tracker.getChanges().rows[0]?.columnKeys).toEqual(['name']);
+    tracker = g.tracker;
+    g.edit(2, { qty: 20 });
+    expect(inside).toBe(20);
+    expect(g.tracker.getChanges().rows.map((row) => [row.rowKey, row.columnKeys])).toEqual([[2, ['qty']]]);
+  });
+
+  it('親が後で(描き直しの後に)同じ rows を渡したときも控えを採る', () => {
+    let later: Row[] | null = null;
+    const g = setup({
+      accept: (next) => {
+        later = next;
+        return null;
+      },
+    });
+    g.edit(2, { qty: 20 });
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+    g.replace(later as unknown as Row[]);
+    expect(g.tracker.getChanges().rows[0]?.columnKeys).toEqual(['qty']);
+  });
+
+  it('グリッドの変更で消えた行と同じキーの行が外から届いたら控えを捨てる', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    g.history.applyRows((prev) => prev.filter((row) => row.id !== 2));
+    g.render();
+    expect(g.tracker.getSnapshot().cellCount).toBe(0);
+    g.replace([...g.getRows(), { id: 2, name: 'b2', qty: 99 }]);
+    expect(g.tracker.getUnsavedCells(2)).toBeUndefined();
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+  });
+
+  it('外したあとも getChanges() は外したときの控えを返す(CT-R4)', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    g.tracker.dispose();
+    expect(g.tracker.getChanges().rows[0]?.columnKeys).toEqual(['qty']);
+  });
+
+  it('描くたびに作り直した同じ列の定義では描画に読み直させない', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    const version = g.tracker.getSnapshot().version;
+    g.setColumns(columns.map((column) => ({ ...column })));
+    expect(g.tracker.getSnapshot().version).toBe(version);
   });
 
   it('subscribe は控えが変わったときに呼ばれ、version が増える', () => {

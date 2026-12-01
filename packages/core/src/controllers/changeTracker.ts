@@ -5,6 +5,10 @@
 //     件数が変わったら購読者へ知らせます。印は描画が控えと描いた行の値から決める(値が保存済みの値と違うセルだけ)ので、
 //     控えを合わせる前に描かれても行の値と食い違いません。
 //   - 利用側への通知(onChangesChange)は notifyChanges(シェルが passive の effect で毎回呼ぶ。件数が変わったときだけ呼ぶ)。
+//   - 変更(1.8.0 の別視点のレビュー CT-R2): グリッドの変更の控えは、親がその rows を描いたときに採ります(それまでは
+//     「待ちの控え」。onRowsChange の中の getChanges() と描画の印はこれを見る)。親が rows を変えずに描いた(または
+//     0ms の後も rows が来ない)ら待ちを見せなくし、その後に親が別の rows を描いたら捨てます(採らなかった変更を数えない)。
+//     待ちを見せている間に親が別の rows を描いた(その場で値を直して戻した)ら採ります。
 //   - 保存済みにする(markChangesSaved)と元に戻す(revertChanges)。元に戻すは applyRows(履歴 1 つ・onRowsChange 1 回)。
 import type { GridChanges, GridChangedRow, GridChangesSummary, GridColumn, GridRowKey } from '../model/gridTypes.unbound';
 import {
@@ -70,13 +74,15 @@ const emptyChanges = <T,>(): GridChanges<T> => ({ rows: [], rowCount: 0, cellCou
 
 export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   let args: ChangeTrackerArgs<T> | null = null;
-  const records: UnsavedRecords = new Map();
+  // 採った控え(件数と onChangesChange はこれだけを数える)。
+  let records: UnsavedRecords = new Map();
   let trackedColumns: Map<string, GridColumn<T>> = new Map();
   let trackedColumnsSource: readonly GridColumn<T>[] | null = null;
   let lastRows: readonly T[] | null = null;
-  // グリッドが出して、まだ描かれていない rows(描いた rows がこれなら、消えた行はグリッドの変更で消えた = 控えを残す)。
-  //   rows の変わらない描き直し(グリッドだけが先に描かれる)では消しません。
-  let pendingGridRows: readonly T[] | null = null;
+  // グリッドが出して、親がまだ描いていない変更(その rows と、変更を足した控え)。settled = rows の変わらない描き直し
+  //   (か 0ms の待ち)の後も来ていない(親が採らなかったか、後で渡す)。settled の間は見せない。
+  let pending: { rows: readonly T[]; records: UnsavedRecords; settled: boolean } | null = null;
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
   let snapshot: ChangeTrackerSnapshot = { version: 0, rowCount: 0, cellCount: 0 };
   let lastNotified: GridChangesSummary = { rowCount: 0, cellCount: 0 };
   const listeners = new Set<() => void>();
@@ -104,51 +110,109 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     callback?.({ rowCount, cellCount });
   };
 
+  const clearSettleTimer = () => {
+    if (settleTimer !== null) {
+      clearTimeout(settleTimer);
+      settleTimer = null;
+    }
+  };
+
   const clearAll = () => {
+    pending = null;
+    clearSettleTimer();
     if (records.size === 0) {
       return;
     }
-    records.clear();
+    records = new Map();
     publish(true);
   };
+
+  // 見せる rows と控え(待ちを見せている間はそれ。onRowsChange の中で呼んでも新しい値)。
+  const current = (): { rows: readonly T[]; records: UnsavedRecords } =>
+    pending !== null && !pending.settled ? pending : { rows: args?.rows ?? [], records };
 
   const update = (next: ChangeTrackerArgs<T>) => {
     args = next;
     if (!isEnabled()) {
       lastRows = next.rows;
-      pendingGridRows = null;
       clearAll();
       return;
     }
     const rowKeyGetter = next.rowKeyGetter as (row: T, index: number) => GridRowKey;
     const columnsChanged = next.columns !== trackedColumnsSource;
+    let columnsDiffer = false;
     if (columnsChanged) {
       trackedColumnsSource = next.columns;
-      trackedColumns = resolveTrackedColumns(next.columns);
+      const resolved = resolveTrackedColumns(next.columns);
+      // 変更(1.8.0 の別視点のレビュー CT-R3): columns から外した列の控えは捨てずに数え続けます(前の列の定義で比べる。
+      //   戻すと印も戻る)。外している間に捨てると、直した値が保存も未保存の印もされないまま残っていました。
+      if (records.size > 0 || pending !== null) {
+        for (const [columnKey, column] of trackedColumns) {
+          if (!resolved.has(columnKey) && isColumnInRecords(columnKey)) {
+            resolved.set(columnKey, column);
+          }
+        }
+      }
+      columnsDiffer = !isSameTrackedColumns(trackedColumns, resolved);
+      trackedColumns = resolved;
     }
-    if (next.rows === lastRows && !columnsChanged) {
+    const rowsChanged = next.rows !== lastRows;
+    let fromGrid = !rowsChanged;
+    if (pending !== null) {
+      if (!rowsChanged) {
+        // グリッドだけが描き直した(親はまだ rows を変えていない)。
+        pending.settled = true;
+      } else {
+        if (next.rows === pending.rows || !pending.settled) {
+          // 親が採った(か、その場で直して戻した)。
+          records = pending.records;
+          fromGrid = next.rows === pending.rows;
+        }
+        pending = null;
+        clearSettleTimer();
+      }
+    }
+    if (!rowsChanged && !columnsChanged) {
       return;
-    }
-    const fromGrid = next.rows === lastRows || next.rows === pendingGridRows;
-    if (next.rows !== lastRows) {
-      pendingGridRows = null;
     }
     lastRows = next.rows;
     const changed = reconcileUnsavedRecords(records, next.rows, rowKeyGetter, trackedColumns, fromGrid);
-    // 列が変わったときも、控えがあれば描画に読み直させます(比べる列 = getTrackedColumns() の列のオブジェクトが替わるため)。
-    publish(changed || (columnsChanged && records.size > 0));
+    // 列が変わったときも、控えがあり比べ方が変わったなら描画に読み直させます(比べる列 = getTrackedColumns() が替わるため)。
+    //   採った控えは描画が待ちの控えとして読んだものと同じなので、それだけでは読み直させません(件数が変われば知らせる)。
+    publish(changed || (columnsDiffer && records.size > 0));
+  };
+
+  const isColumnInRecords = (columnKey: string): boolean => {
+    for (const map of pending === null ? [records] : [records, pending.records]) {
+      for (const record of map.values()) {
+        if (record.saved.has(columnKey)) {
+          return true;
+        }
+      }
+    }
+    return false;
   };
 
   const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
     if (!isEnabled() || args === null) {
       return;
     }
-    pendingGridRows = next;
-    recordGridRowsChange(records, prev, next, args.rowKeyGetter as (row: T, index: number) => GridRowKey, trackedColumns);
+    // 前の待ちに重ねます(履歴は採られていない前の rows に重ねて出すので、それと合わせる)。
+    const nextRecords: UnsavedRecords = new Map(pending?.records ?? records);
+    recordGridRowsChange(nextRecords, prev, next, args.rowKeyGetter as (row: T, index: number) => GridRowKey, trackedColumns);
+    pending = { rows: next, records: nextRecords, settled: false };
+    // rows の変わらない描き直しが来ない場合(Solid 版は rows が変わらなければ update を呼ばない)に備えて、0ms 後にも見ます。
+    clearSettleTimer();
+    settleTimer = setTimeout(() => {
+      settleTimer = null;
+      if (pending !== null && args?.rows !== pending.rows) {
+        pending.settled = true;
+      }
+    }, 0);
   };
 
   const getUnsavedCells = (rowKey: GridRowKey): UnsavedCells | undefined => {
-    const record = records.get(rowKey);
+    const record = current().records.get(rowKey);
     return record?.present ? record.saved : undefined;
   };
 
@@ -157,19 +221,20 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     return saved?.has(columnKey) ? { value: saved.get(columnKey) } : undefined;
   };
 
-  // 今の rows(グリッドが出したばかりでまだ描かれていなければそれ。onRowsChange の中で getChanges() を呼んでも新しい値)。
-  const currentRows = (): readonly T[] => pendingGridRows ?? args?.rows ?? [];
-
   const getChanges = (): GridChanges<T> => {
-    if (!isEnabled() || records.size === 0 || args === null) {
+    const view = current();
+    if (!isEnabled() || view.records.size === 0 || args === null) {
       return emptyChanges<T>();
     }
-    const rows = currentRows();
+    const { rows } = view;
     const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
     const locate = createRowLocator(rows, rowKeyGetter);
     const found: { index: number; entry: GridChangedRow<T> }[] = [];
     let cellCount = 0;
-    for (const [rowKey, record] of records) {
+    for (const [rowKey, record] of view.records) {
+      if (!record.present) {
+        continue;
+      }
       const index = locate(rowKey, record.index);
       const row = index === undefined ? undefined : rows[index];
       if (index === undefined || row === undefined) {
@@ -189,60 +254,69 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     return { rows: found.map((item) => item.entry), rowCount: found.length, cellCount };
   };
 
-  const markChangesSaved = (target?: MarkChangesSavedTarget<T>) => {
-    if (records.size === 0) {
-      return;
-    }
-    if (target === undefined) {
-      records.clear();
-    } else if (Array.isArray(target)) {
-      for (const rowKey of target as readonly GridRowKey[]) {
-        records.delete(rowKey);
-      }
-    } else {
-      // 保存に送った値を保存済みにします。送った後に打ち直したセルは、送った値を保存済みの値にして未保存のまま残します。
-      const sent = target as GridChanges<T>;
-      const rows = currentRows();
-      const locate =
-        args?.rowKeyGetter === undefined ? null : createRowLocator(rows, args.rowKeyGetter);
-      for (const entry of sent.rows) {
-        const record = records.get(entry.rowKey);
-        if (!record) {
+  // 保存に送った値を保存済みにします(1 つの控えへ)。今の値が送った値と同じなら控えを外し、違えば(送った後に打ち直した /
+  //   元に戻した)送った値を保存済みの値にして未保存のまま残します。
+  //   変更(1.8.0 の別視点のレビュー CT-R1): 送った後に元の値へ戻して控えが消えた列(と行)も、送った値と違えば控えを作り直します
+  //   (サーバーは送った値のままなのに、印も getChanges() も無くなっていた)。
+  const markSentSaved = (map: UnsavedRecords, rows: readonly T[], sent: GridChanges<T>) => {
+    const rowKeyGetter = args?.rowKeyGetter;
+    const locate = rowKeyGetter === undefined ? null : createRowLocator(rows, rowKeyGetter);
+    for (const entry of sent.rows) {
+      const record = map.get(entry.rowKey);
+      const index = locate?.(entry.rowKey, record?.index ?? 0);
+      const row = index === undefined ? undefined : rows[index];
+      const saved = new Map(record?.saved);
+      for (const columnKey of entry.columnKeys) {
+        const column = trackedColumns.get(columnKey);
+        if (!column) {
           continue;
         }
-        const index = locate?.(entry.rowKey, record.index);
-        const current = index === undefined ? undefined : rows[index];
-        const saved = new Map(record.saved);
-        for (const columnKey of entry.columnKeys) {
-          const column = trackedColumns.get(columnKey);
-          if (!column || !saved.has(columnKey)) {
-            continue;
-          }
-          const sentValue = getCellValue(entry.row, column);
-          if (current === undefined || Object.is(getCellValue(current, column), sentValue)) {
-            saved.delete(columnKey);
-          } else {
-            saved.set(columnKey, sentValue);
-          }
-        }
-        if (saved.size === 0) {
-          records.delete(entry.rowKey);
+        const sentValue = getCellValue(entry.row, column);
+        if (row === undefined || Object.is(getCellValue(row, column), sentValue)) {
+          saved.delete(columnKey);
         } else {
-          records.set(entry.rowKey, { ...record, saved });
+          saved.set(columnKey, sentValue);
         }
+      }
+      if (saved.size === 0) {
+        map.delete(entry.rowKey);
+      } else {
+        map.set(entry.rowKey, { saved, index: index ?? record?.index ?? 0, present: record?.present ?? true });
+      }
+    }
+  };
+
+  const markChangesSaved = (target?: MarkChangesSavedTarget<T>) => {
+    if (records.size === 0 && pending === null && (target === undefined || Array.isArray(target))) {
+      return;
+    }
+    const maps: { map: UnsavedRecords; rows: readonly T[] }[] = [{ map: records, rows: args?.rows ?? [] }];
+    if (pending !== null) {
+      maps.push({ map: pending.records, rows: pending.rows });
+    }
+    for (const { map, rows } of maps) {
+      if (target === undefined) {
+        map.clear();
+      } else if (Array.isArray(target)) {
+        for (const rowKey of target as readonly GridRowKey[]) {
+          map.delete(rowKey);
+        }
+      } else {
+        markSentSaved(map, rows, target as GridChanges<T>);
       }
     }
     publish(true);
   };
 
   const revert = (targets: readonly RevertTarget[]) => {
-    if (!isEnabled() || args === null || !args.applyRows || records.size === 0 || targets.length === 0) {
+    const view = current();
+    if (!isEnabled() || args === null || !args.applyRows || view.records.size === 0 || targets.length === 0) {
       return;
     }
     const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
     const columnsByRow = new Map<GridRowKey, Set<string> | null>();
     for (const target of targets) {
-      if (!records.has(target.rowKey)) {
+      if (!view.records.has(target.rowKey)) {
         continue;
       }
       if (target.columnKey === undefined) {
@@ -256,12 +330,13 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     if (columnsByRow.size === 0) {
       return;
     }
+    const savedRecords = view.records;
     // 書き戻す値があるかを先に見ます(無ければ履歴を積まない)。
     const build = (prev: T[]): T[] | null => {
       const locate = createRowLocator(prev, rowKeyGetter);
       let next: T[] | null = null;
       for (const [rowKey, only] of columnsByRow) {
-        const record = records.get(rowKey);
+        const record = savedRecords.get(rowKey);
         if (!record) {
           continue;
         }
@@ -284,15 +359,14 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       }
       return next;
     };
-    const base = currentRows() as T[];
-    if (build(base) === null) {
+    if (build(view.rows as T[]) === null) {
       return;
     }
     args.applyRows((prev) => build(prev) ?? prev);
   };
 
   const revertChanges = (rowKeys?: readonly GridRowKey[]) => {
-    const keys = rowKeys ?? [...records.keys()];
+    const keys = rowKeys ?? [...current().records.keys()];
     revert(keys.map((rowKey) => ({ rowKey })));
   };
 
@@ -314,9 +388,31 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
         listeners.delete(listener);
       };
     },
-    // 外したとき(StrictMode の付け外しでも呼ばれる)。控えと購読者は残します(付け直すと update が来る)。
+    // 外したとき(StrictMode の付け外しでも呼ばれる)。控え・最後の rows と列・購読者は残します(付け直すと update が来る)。
+    //   変更(1.8.0 の別視点のレビュー CT-R4): 最後に渡された引数も残します(外したグリッドのハンドルの getChanges() は外した
+    //   ときの値を返す = ほかの読むメソッドと同じ。書き換えるメソッドはハンドルの側が止める)。
     dispose: () => {
-      args = null;
+      clearSettleTimer();
     },
   };
+};
+
+// 比べる列の表が同じか(キーの並びと、値の読み書きの関数が同じ。列のオブジェクトが描くたびに作り直されても、比べ方が
+//   同じなら描画に読み直させない)。
+const isSameTrackedColumns = <T,>(a: ReadonlyMap<string, GridColumn<T>>, b: ReadonlyMap<string, GridColumn<T>>): boolean => {
+  if (a.size !== b.size) {
+    return false;
+  }
+  const bEntries = b.entries();
+  for (const [key, column] of a) {
+    const next = bEntries.next();
+    if (next.done) {
+      return false;
+    }
+    const [otherKey, other] = next.value;
+    if (key !== otherKey || column.getValue !== other.getValue || column.setValue !== other.setValue) {
+      return false;
+    }
+  }
+  return true;
 };

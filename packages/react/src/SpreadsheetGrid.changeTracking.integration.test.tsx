@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { render, cleanup, act, fireEvent } from '@testing-library/react';
-import { createRef, useEffect, useState } from 'react';
+import { createRef, StrictMode, useEffect, useState } from 'react';
 import type { Ref } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
@@ -255,5 +255,66 @@ describe('trackChanges: 右クリックの params.revertItems', () => {
     // 保存済みのセル(ほかの行)では空。
     fireEvent.contextMenu(cellOf(utils.container, 3, 'name')!, { button: 2, clientX: 10, clientY: 10 });
     expect((received as GridContextMenuParams<Row> | null)?.revertItems).toEqual([]);
+  });
+});
+
+// 1.8.0 の別視点のレビュー(CT-R1〜R5)で直したところ。
+describe('trackChanges: 別視点のレビュー', () => {
+  it('親が rows を採らなかった変更は印も件数も出さず、getChanges() にも入れない(CT-R2)', () => {
+    const utils = setup({ onRowsChange: () => {} });
+    typeInto(utils, 1, 1, '20');
+    expect(currentRows[1]?.qty).toBe(12);
+    expect(unsavedCells(utils.container)).toEqual([]);
+    expect(barText(utils.container)).toBeNull();
+    expect(utils.ref.current?.getChanges().cellCount).toBe(0);
+  });
+
+  it('送った後に元に戻してから markChangesSaved(送ったもの) → 画面の値は送った値と違うので印が残る(CT-R1)', () => {
+    const utils = setup();
+    typeInto(utils, 0, 1, '9');
+    const sent = utils.ref.current!.getChanges();
+    fireEvent.keyDown(utils.shell, { key: 'z', ctrlKey: true });
+    expect(currentRows[0]?.qty).toBe(5);
+    expect(unsavedCells(utils.container)).toEqual([]);
+    act(() => {
+      utils.ref.current!.markChangesSaved(sent);
+    });
+    expect(unsavedCells(utils.container)).toEqual(['1:qty']);
+    expect(utils.ref.current!.getChanges().rows[0]?.original.qty).toBe(9);
+  });
+
+  it('readOnly の間は params.revertItems が空(CT-R5)', () => {
+    let received: GridContextMenuParams<Row> | null = null;
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const extra: Partial<SpreadsheetGridProps<Row>> = {
+      enableContextMenu: true,
+      getContextMenuItems: (params) => {
+        received = params;
+        return [...(params.revertItems ?? []), { label: '何か', onSelect: () => {} }];
+      },
+    };
+    const utils = render(<Harness gridRef={ref} extra={extra} />);
+    const shell = utils.container.querySelector<HTMLElement>('.ssg-shell')!;
+    typeInto({ ...utils, ref, shell }, 0, 0, 'A');
+    utils.rerender(<Harness gridRef={ref} extra={{ ...extra, readOnly: true }} />);
+    fireEvent.contextMenu(cellOf(utils.container, 1, 'name')!, { button: 2, clientX: 10, clientY: 10 });
+    expect((received as GridContextMenuParams<Row> | null)?.revertItems).toEqual([]);
+    expect(unsavedCells(utils.container)).toEqual(['1:name']);
+  });
+
+  it('StrictMode でも印と件数が出て、外したグリッドのハンドルの getChanges() は外したときの値(CT-R4)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const utils = render(
+      <StrictMode>
+        <Harness gridRef={ref} />
+      </StrictMode>,
+    );
+    const shell = utils.container.querySelector<HTMLElement>('.ssg-shell')!;
+    typeInto({ ...utils, ref, shell }, 0, 1, '9');
+    expect(unsavedCells(utils.container)).toEqual(['1:qty']);
+    expect(barText(utils.container)).toBe('未保存 1 行・1 セル');
+    const handle = ref.current!;
+    utils.unmount();
+    expect(handle.getChanges().rows.map((row) => row.columnKeys)).toEqual([['qty']]);
   });
 });

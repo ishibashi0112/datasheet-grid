@@ -617,9 +617,11 @@ const save = async () => {
 
 - **何を追うか**: グリッドが出した変更(セルの編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)。セルが最初に変わる前の値を保存済みの値として控え、今の値と違うセルを未保存にする(値は `Object.is` で比べる。打ち直して保存済みの値へ戻すと印が消える)。行の追加・削除・並べ替えは追わない(足した行は未保存に数えない)。計算列(`getValue` だけで `setValue` の無い列)は数えない。
 - **外からの `rows` の差し替え**: 外から `rows` を差し替えても(サーバーから届いた新しい値など)保存済みの値は変えない。未保存の行のうち変えていない列は外の値がそのまま見え、変えた列は保存済みの値と比べ続ける(外の値が保存済みの値と同じになれば印が消える)。`applyRows(next, { undoable: false })` も外からの変更として扱う。外から行を消すと、その行の控えも捨てる。
+- **親が受け取らなかった変更**: `onRowsChange` で渡した `rows` を親が描かなかったとき(検証で採らないなど)は、その変更を数えない(印も件数も `getChanges()` も)。受け取った `rows` の写し(`[...next]` や値を直したもの)を描いたときは数える。`onRowsChange` の中で呼んだ `getChanges()` はその変更を含む。
+- **列を外したとき**: `columns` の配列から消した列の未保存の値は数え続ける(行番号の点・件数・`getChanges()` の `columnKeys` に入る)。列を戻すとセルの印も戻る(`hidden` で隠した列も同じく数える)。
 - **印**: 未保存のセルの左上に 8px の三角(子要素 `.ssg-unsaved-mark`。色はトークン `--ssg-unsaved-indicator`、既定はアクセント色)、未保存のセルがある行の行番号の左に点(`.ssg-row-header-cell--unsaved`)、既定の下部バーに「未保存 2 行・3 セル」(`.ssg-bar-chip--unsaved`。0 のときは出さない)。セルには `.ssg-body-cell--unsaved` と、ツールチップと読み上げの説明「未保存(変更前: 120)」(変更前の値は `valueFormatter` を通した文字。入力エラーやメモがあれば「エラー → メモ → 未保存」の順)。行には `.ssg-body-row--unsaved`、行番号には読み上げの説明「未保存の変更あり」。文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow`。
 - **取り消す**: ハンドルの `revertChanges(rowKeys?)`(省略ですべて)か、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、無ければ `[]`)。メニューは利用側が組み立てるので、使うときは返す配列に入れる(`getContextMenuItems={(params) => [...(params.revertItems ?? []), ...自分の項目]}`)。取り消しは 1 回の変更として元に戻すの履歴に積むので、`Ctrl/Cmd+Z` で取り消す前に戻せる。文言は `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`。
-- **保存済みにする**: `markChangesSaved()` はすべて、`markChangesSaved(rowKeys)` はその行、`markChangesSaved(changes)`(保存に送った `getChanges()` の結果)は送った値だけを保存済みにする。値は変えないので履歴には積まない。保存済みにした後に元に戻すと、戻した値が保存済みの値と違えば、また未保存になる。
+- **保存済みにする**: `markChangesSaved()` はすべて、`markChangesSaved(rowKeys)` はその行、`markChangesSaved(changes)`(保存に送った `getChanges()` の結果)は送った値だけを保存済みにする。値は変えないので履歴には積まない。保存済みにした後に元に戻すと、戻した値が保存済みの値と違えば、また未保存になる。送ってから保存が終わるまでの間に打ち直した / 元に戻したセルも、今の値が送った値と違えば未保存のまま(送った値を保存済みの値にする)。
 - **自前のバー**: `slotContext.unsavedChanges`(`{ rowCount, cellCount }`。`trackChanges` が効いていなければ `null`)。
 - **効く条件**: clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるとき。serverSide(`dataSource`)と `rowKeyGetter` が無いときは何もせず、開発時に警告する。効いていないときにハンドルのメソッドを呼ぶと何もしない(`getChanges()` は空。開発時にグリッドごと・メソッドごとに 1 回警告)。
 - **`/lite`**: 機能の部品は `changeTrackingFeature`(`createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } })`)。無い構成では `trackChanges` / `onChangesChange` は効かず、開発時に 1 回警告する。
@@ -694,7 +696,7 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `selection` | `GridSelection` | 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 |
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
 | `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
-| `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないときは `[]`(グリッドはいつも入れる)。使うときは `getContextMenuItems` が返す配列に入れる。 |
+| `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。使うときは `getContextMenuItems` が返す配列に入れる。 |
 
 **`GridContextMenuItem`**(判別共用体)
 

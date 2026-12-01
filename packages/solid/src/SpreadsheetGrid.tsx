@@ -1758,10 +1758,10 @@ function GridShellBody<T extends object>(
       rowDescription: texts.unsavedRow,
     };
   });
-  // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
+  // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。readOnly の間も空(React 版と同じ)。
   const resolveRevertItems = (): ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined => {
     const parts = changeTrackingParts;
-    if (!untrack(changeTrackingActive) || !parts) {
+    if (!untrack(changeTrackingActive) || untrack(readOnly) || !parts) {
       return undefined;
     }
     const state = untrack(ui);

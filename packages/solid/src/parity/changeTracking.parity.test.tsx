@@ -216,6 +216,65 @@ describe('React 版と同じ変更の追跡', () => {
     });
   });
 
+  it('親が採らなかった変更は数えない・送った後に元に戻してから保存済みにする・列を外しても控えを残す(別視点のレビュー)', async () => {
+    // 親が rows を変えない(onRowsChange で受けても採らない)。
+    await expectParity({
+      features: ['changeTracking'],
+      controlledRows: false,
+      props: props({ onRowsChange: () => {} }),
+      steps: async (ctx) => {
+        await edit(ctx, 1, 'name', 'X');
+        ctx.snapshot('採らなかった(印も件数も無い)');
+        ctx.log('getChanges(採らなかった)', call(ctx, 'getChanges'));
+      },
+    });
+    await expectParity({
+      features: ['changeTracking'],
+      props: props(),
+      steps: async (ctx) => {
+        await edit(ctx, 1, 'qty', '25');
+        const sent = call(ctx, 'getChanges');
+        await pressInShell(ctx, 'z', { ctrlKey: true });
+        ctx.snapshot('送った後に元に戻した');
+        await ctx.act(() => {
+          call(ctx, 'markChangesSaved', sent);
+        });
+        ctx.snapshot('送った内容を保存済みにした(画面の値は送った値と違う)');
+        ctx.log('getChanges(送った値と違う)', call(ctx, 'getChanges'));
+        await edit(ctx, 2, 'name', 'Y');
+        await ctx.setProps({ columns: columns.filter((column) => column.key !== 'name') });
+        ctx.snapshot('品名の列を外した(点と件数は残る)');
+        await ctx.setProps({ columns });
+        ctx.snapshot('品名の列を戻した');
+        ctx.log('getChanges(列を戻した後)', call(ctx, 'getChanges'));
+      },
+    });
+  });
+
+  it('readOnly の間は右クリックに「変更を取り消す」を出さない', async () => {
+    await expectParity({
+      features: ['changeTracking', 'contextMenu'],
+      props: props({
+        enableContextMenu: true,
+        getContextMenuItems: (params: { revertItems?: unknown[] }) => [
+          ...(params.revertItems ?? []),
+          { kind: 'action', id: 'noop', label: 'ほかの項目', onSelect: () => {} },
+        ],
+      }),
+      steps: async (ctx) => {
+        await edit(ctx, 1, 'name', 'X');
+        await ctx.setProps({ readOnly: true });
+        await ctx.act(() => {
+          const cell = ctx.cell(1, 'name');
+          fireEvent.pointerDown(cell, pointer);
+          fireEvent.pointerUp(window, pointer);
+          fireEvent.contextMenu(cell, { button: 2, clientX: 20, clientY: 20 });
+        });
+        ctx.snapshot('readOnly の右クリック(ほかの項目だけ)');
+      },
+    });
+  });
+
   it('件数を出さないバー・英語の文言', async () => {
     await expectParity({
       features: ['changeTracking'],
