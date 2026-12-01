@@ -19,6 +19,9 @@ import type {
   CellCoord,
   CellDetailContext,
   EditorCommitDirection,
+  GridChangesSummary,
+  GridContextMenuItem,
+  GridContextMenuTarget,
   GridLabelRow,
   GridRowKey,
   GridSelectEditorOption,
@@ -157,6 +160,7 @@ import {
   type GridBodyLabelRowLayer,
   type GridBodyRowItem,
   type GridCellContentContext,
+  type GridUnsavedTracking,
 } from './view/GridBodyLayer';
 import type { GridLabelRowRenderContent } from './view/GridBodyLabelRow';
 import type { GridStickyLabelEntry } from './view/GridStickyLabelLayer';
@@ -231,6 +235,7 @@ const SLOT_CONTEXT_KEYS = Object.keys({
   globalFilterStatus: true,
   globalFilterProgress: true,
   selectionAggregates: true,
+  unsavedChanges: true,
 } satisfies Record<keyof SpreadsheetGridSlotContext<unknown>, true>) as (keyof SpreadsheetGridSlotContext<unknown>)[];
 // 追加(段 3-3 / S1-21): バーの文脈の derivedSummary も項目ごとに読んだときに引く(1 つの値のままだと、本体で並びの要約だけを
 //   読んでも、アクティブセルの番地など要約のどれかが変わるたびにバーを作り直していた)。
@@ -841,6 +846,16 @@ function GridShellBody<T extends object>(
     maxBodyPx: () => viewMaxBodyPx() ?? MAX_BODY_PX,
     globalFilterText,
     columnFilterCount: () => Object.keys(columnFilters()).length,
+    trackChangesUnavailable: () =>
+      !(props.trackChanges ?? false) || features.changeTracking === undefined
+        ? null
+        : isServerSide()
+          ? 'serverSide'
+          : props.rowKeyGetter === undefined
+            ? 'rowKeyGetter'
+            : props.onRowsChange == null
+              ? 'onRowsChange'
+              : null,
   });
   // ラベル行の縦スクロールの固定(labelRow.sticky)。scrollTop(論理)から今のセクションのラベル行と押し上げる量を求めて、各ペインの
   //   固定の層へ渡します。固定の帯がヘッダーの直下で行を隠す高さ(stickyTopInset)は、アクティブセルの追従と scrollToRow /
@@ -1666,6 +1681,21 @@ function GridShellBody<T extends object>(
     onGutterRowSelectDrag: rowSelectionCommands.handleGutterRowSelectDrag,
   }), 'render', 'pointer');
 
+  // ── 変更の追跡(trackChanges。1.8.0。React 版と同じ) ──
+  //   実体は engine.changeTracker(core controllers/changeTracker)。グリッドの変更は履歴のコントローラが onGridRowsChange で
+  //   知らせ(元に戻す / やり直す・applyRows も)、外からの rows の差し替えは控えません。clientSide + onRowsChange + rowKeyGetter
+  //   のときだけ効きます(行のキーで追うため。serverSide は 1.8.0 では対象外)。機能セットに無ければ代役(何も控えない)。
+  const changeTrackingParts = features.changeTracking;
+  const changeTracker = engine.changeTracker;
+  const changeTrackingActive = createMemo(
+    () =>
+      (props.trackChanges ?? false) &&
+      changeTrackingParts !== undefined &&
+      !isServerSide() &&
+      props.rowKeyGetter !== undefined &&
+      props.onRowsChange != null,
+  );
+
   // ── 元に戻す(履歴) ──
   const history = createHistoryController<T>();
   connectController(history, () => ({
@@ -1684,7 +1714,75 @@ function GridShellBody<T extends object>(
       }
     },
     rowKeyGetter: props.rowKeyGetter,
+    // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
+    onGridRowsChange: changeTrackingActive() ? changeTracker.noteGridRowsChange : undefined,
   }), 'render', 'history');
+  // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのは描画の段(件数のバーを描く前にそろえる)、利用側への
+  //   通知(onChangesChange)はふつうの effect(外部通知の決まり。React 版と同じ)。
+  connectController(changeTracker, () => ({
+    enabled: changeTrackingActive(),
+    rows: rows(),
+    columns: columns(),
+    rowKeyGetter: props.rowKeyGetter,
+    applyRows: props.onRowsChange ? history.applyRows : undefined,
+  }), 'render', 'changeTracker');
+  const changeSnapshot = createExternalStoreSignal(changeTracker, 'changeTrackerStore');
+  connectController(
+    { update: (args: { callback: ((summary: GridChangesSummary) => void) | undefined }) => changeTracker.notifyChanges(args.callback) },
+    () => {
+      changeSnapshot();
+      return { callback: inOwnTick(props.onChangesChange) };
+    },
+    'effect',
+    'changeNotifier',
+  );
+  // 下部バーと slotContext の件数(効いていなければ null)。
+  const unsavedChanges = createMemo(
+    (): GridChangesSummary | null =>
+      changeTrackingActive() ? { rowCount: changeSnapshot().rowCount, cellCount: changeSnapshot().cellCount } : null,
+    { equals: (a, b) => a === b || (a !== null && b !== null && a.rowCount === b.rowCount && a.cellCount === b.cellCount) },
+  );
+  type ChangeTrackingTexts = Parameters<NonNullable<typeof changeTrackingParts>['describeUnsavedCell']>[3];
+  // 本体の行の印(未保存のセルの三角・行番号の点・説明)。効いていなければ undefined(描かない)。控えが変わるたびに作り直す
+  //   (行が控えを読み直す)。
+  const unsavedTracking = createMemo((): GridUnsavedTracking<T> | undefined => {
+    const parts = changeTrackingParts;
+    if (!changeTrackingActive() || !parts) {
+      return undefined;
+    }
+    changeSnapshot();
+    const texts = localeTexts() as unknown as ChangeTrackingTexts;
+    return {
+      getUnsavedCells: changeTracker.getUnsavedCells,
+      trackedColumns: changeTracker.getTrackedColumns() as unknown as ReadonlyMap<string, GridColumn<T>>,
+      describeCell: (column, row, savedValue) =>
+        parts.describeUnsavedCell(column as unknown as UnboundGridColumn<T>, row, savedValue, texts),
+      rowDescription: texts.unsavedRow,
+    };
+  });
+  // 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。readOnly の間も空(React 版と同じ)。
+  const resolveRevertItems = (): ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined => {
+    const parts = changeTrackingParts;
+    if (!untrack(changeTrackingActive) || untrack(readOnly) || !parts) {
+      return undefined;
+    }
+    const state = untrack(ui);
+    const model = untrack(rowModel);
+    const ordered = untrack(orderedColumns);
+    const texts = untrack(localeTexts) as unknown as Parameters<typeof parts.buildRevertMenuItems>[0]['texts'];
+    return (target, isTargetSelected) =>
+      parts.buildRevertMenuItems<T>({
+        target,
+        isTargetSelected,
+        selection: state.selection,
+        rowModel: model,
+        orderedColumns: ordered,
+        getUnsavedCells: changeTracker.getUnsavedCells,
+        trackedColumns: changeTracker.getTrackedColumns(),
+        revert: changeTracker.revert,
+        texts,
+      }) as unknown as GridContextMenuItem[];
+  };
   // onRowsChange が無いときは書き込まない(React 版の useGridHistoryController と同じ)。
   const handleRowsChange = () => (props.onRowsChange ? history.handleRowsChange : undefined);
 
@@ -1954,6 +2052,7 @@ function GridShellBody<T extends object>(
       orderedColumns: columnsNow,
       selection: state.selection,
       activeCell: state.activeCell,
+      resolveRevertItems: resolveRevertItems(),
     });
     if (!params) {
       return false;
@@ -2024,6 +2123,7 @@ function GridShellBody<T extends object>(
       orderedColumns: untrack(orderedColumns),
       selection: state.selection,
       activeCell: state.activeCell,
+      resolveRevertItems: resolveRevertItems(),
     });
     if (!params) {
       return;
@@ -2603,6 +2703,9 @@ function GridShellBody<T extends object>(
     canRedoRows: history.canRedo,
     clearUndoHistory: history.clearHistory,
     applyRowsChange: props.onRowsChange ? history.applyRows : undefined,
+    // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
+    changeTracker,
+    changeTrackingActive: changeTrackingActive(),
     detailRowEnabled: detailRowEnabled(),
     detailIsExpandable: props.detailRow?.isExpandable,
     detailIndexCacheRef: engine.detailIndexCache,
@@ -2775,6 +2878,8 @@ function GridShellBody<T extends object>(
       globalFilterStatus: globalFilterStatus(),
       globalFilterProgress: globalFilterProgress(),
       selectionAggregates: selectionAggregates(),
+      // 追加(1.8.0): 変更の追跡の件数(効いていなければ null)。
+      unsavedChanges: unsavedChanges(),
     };
   });
   // 利用側のバー(renderTopBar / renderBottomBar)へ渡す文脈。値は読んだときに引く形にして、状態が変わるたびにはバーの関数を
@@ -2838,6 +2943,11 @@ function GridShellBody<T extends object>(
             showCounts={props.showBottomBarCounts ?? true}
             selectionAggregates={selectionAggregates()}
             SelectionAggregates={selectionAggregatesFeature?.SelectionAggregates}
+            unsavedText={
+              changeTrackingParts
+                ? changeTrackingParts.formatUnsavedSummary(unsavedChanges(), localeTexts() as unknown as ChangeTrackingTexts)
+                : null
+            }
           />
         }
       >
@@ -3455,6 +3565,7 @@ function GridShellBody<T extends object>(
             verticalAlign={props.verticalAlign}
             conditionalFormat={conditionalFormatFeature}
             conditionalFormatStats={conditionalFormatStats()}
+            unsavedTracking={unsavedTracking()}
             findIndex={findIndex()}
             findCurrentIndex={findCurrentIndex()}
             grouping={groupingFeature}

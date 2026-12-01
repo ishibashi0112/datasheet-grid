@@ -1,0 +1,30 @@
+const { open, gotoRoster, cell } = require('./lib.cjs');
+const { mk } = require('./common.cjs');
+const out = [];
+const { log, cmp } = mk(out);
+(async () => {
+  const { browser, page, logs } = await open();
+  await gotoRoster(page);
+  const tsv = Array.from({ length: 2000 }, (_, i) => `note ${i}\t0${i}-1111`).join('\n');
+  await page.evaluate((t) => navigator.clipboard.writeText(t), tsv);
+  // notes 列の前の phone 列から貼る
+  await (await cell(page, 'E00001', 'phone')).click();
+  const t0 = Date.now();
+  await page.keyboard.press('Control+v');
+  await page.waitForFunction(() => document.querySelector('.ssg-bar-chip--unsaved')?.textContent?.includes('2000'), null, { timeout: 30000 }).catch(() => {});
+  log('paste 2000x2 ms', Date.now() - t0, 'chip', await page.evaluate(() => document.querySelector('.ssg-bar-chip--unsaved')?.textContent));
+  const g = await page.evaluate(() => { const t = performance.now(); const c = window.__grid.getChanges(); return { ms: +(performance.now() - t).toFixed(1), rows: c.rowCount, cells: c.cellCount }; });
+  log('getChanges', g);
+  await cmp(page, 'after bulk paste');
+  const t1 = Date.now();
+  await page.click('#discard');
+  await page.waitForFunction(() => !document.querySelector('.ssg-bar-chip--unsaved'), null, { timeout: 30000 });
+  log('revertChanges() 2000 rows ms', Date.now() - t1);
+  await page.keyboard.press('Escape');
+  await page.click('#undo');
+  await page.waitForTimeout(500);
+  await cmp(page, 'undo revert all');
+  log('status', await page.textContent('#status'), 'save', await page.textContent('#save'));
+  log('LOGS', logs.filter((l) => l.type !== 'log' && l.type !== 'info'));
+  await browser.close();
+})();

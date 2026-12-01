@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import { render, cleanup, act, fireEvent } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { createSpreadsheetGrid } from './createSpreadsheetGrid';
 import { findFeature } from './features/find';
 import { fillHandleFeature } from './features/fillHandle';
@@ -19,6 +19,7 @@ import { pinnedRowsFeature } from './features/pinnedRows';
 import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
+import { changeTrackingFeature } from './features/changeTracking';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -67,6 +68,7 @@ const PinnedRowsOnlyGrid = createSpreadsheetGrid({ features: { pinnedRows: pinne
 const ColumnGroupsOnlyGrid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
 const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirectInputFeature } });
 const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
+const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -699,6 +701,47 @@ describe('差し込み式: selectSearch', () => {
     expect(document.querySelectorAll('.ssg-select-editor-popover [role="option"]')).toHaveLength(1);
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, kind: 'b', label: 'B' }]);
+  });
+});
+
+describe('差し込み式: changeTracking', () => {
+  // ハンドルの applyRows(履歴に積む = グリッドの変更)で 1 セル変えて、印と一覧を見ます。
+  const editFirst = (ref: { current: SpreadsheetGridHandle<Row> | null }) => {
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row) => (row.id === 1 ? { ...row, name: 'ALPHA' } : row)));
+    });
+  };
+  function Controlled({
+    Grid,
+    gridRef,
+  }: {
+    Grid: typeof MinimalGrid;
+    gridRef: { current: SpreadsheetGridHandle<Row> | null };
+  }) {
+    const [current, setCurrent] = useState(rows);
+    return (
+      <Grid ref={gridRef} rows={current} columns={columns} rowKeyGetter={(r) => r.id} onRowsChange={setCurrent} trackChanges />
+    );
+  }
+
+  it('機能セットに無ければ trackChanges を渡しても印も一覧も出ず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(<Controlled Grid={MinimalGrid} gridRef={ref} />);
+    editFirst(ref);
+    expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(0);
+    expect(container.querySelector('.ssg-bar-chip--unsaved')).toBeNull();
+    expect(ref.current?.getChanges().rowCount).toBe(0);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`trackChanges`'))).toHaveLength(1);
+  });
+
+  it('changeTracking だけを入れた構成では印・件数・一覧が出る', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(<Controlled Grid={ChangeTrackingOnlyGrid} gridRef={ref} />);
+    editFirst(ref);
+    expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(1);
+    expect(container.querySelector('.ssg-bar-chip--unsaved')?.textContent).toBe('未保存 1 行・1 セル');
+    expect(ref.current?.getChanges().rows[0]?.original).toEqual({ id: 1, name: 'alpha' });
   });
 });
 

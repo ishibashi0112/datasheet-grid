@@ -267,6 +267,9 @@ type Settings = {
   // 追加(1.7.0): 検索できる選択エディタ(select の search)。ON で状態の列を打って絞れるようにし、カテゴリの列を
   //   候補に無い文字も入れられる選択(search + allowFreeText)にする。
   selectSearch: boolean;
+  // 追加(1.8.0): 変更の追跡(trackChanges)。ON で直したセルに未保存の印を付け、上に保存済みにする / 取り消すのボタンと、
+  //   右クリックメニューに「変更を取り消す」を出す(params.revertItems)。
+  trackChanges: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -331,6 +334,7 @@ const DEFAULTS: Settings = {
   pinnedBottomRowsPlacement: 'aboveTotal',
   columnGroups: false,
   selectSearch: false,
+  trackChanges: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -372,6 +376,14 @@ function buildSnippet(s: Settings): string {
       ? [
           "  // columns の状態列: editor: { type: 'select', options: STATUSES, search: true }",
           "  // columns のカテゴリ列: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
+        ]
+      : []),
+    ...(s.trackChanges
+      ? [
+          '  trackChanges',
+          '  onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}',
+          '  enableContextMenu',
+          '  getContextMenuItems={(params) => params.revertItems ?? []}',
         ]
       : []),
     ...(s.find ? ['  find'] : []),
@@ -540,6 +552,8 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
     [settings.rowCount, settings.labelRow, settings.autoHeight],
   );
   const [rows, setRows] = useState<Row[]>(initialRows);
+  // 追加(1.8.0): 変更の追跡の未保存の件数(onChangesChange)。
+  const [unsaved, setUnsaved] = useState({ rowCount: 0, cellCount: 0 });
   const [columns, setColumns] = useState<GridColumn<Row>[]>(initialColumns);
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
@@ -796,6 +810,10 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           : undefined
       }
       popupContainer={settings.popupContainer}
+      trackChanges={settings.trackChanges}
+      onChangesChange={setUnsaved}
+      enableContextMenu={settings.trackChanges}
+      getContextMenuItems={settings.trackChanges ? (params) => params.revertItems ?? [] : undefined}
     />
   );
 
@@ -820,6 +838,46 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           <span className="text-fd-muted-foreground">
             編集・貼り付け・undo でも変わったセルが光ります。右のボタンは applyRows(…, {'{'} undoable: false {'}'}) で渡すので、先に直したセルを
             Ctrl+Z で戻せます。
+          </span>
+        </div>
+      ) : null}
+      {settings.trackChanges ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="font-medium">
+            未保存 {unsaved.rowCount} 行・{unsaved.cellCount} セル
+          </span>
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent disabled:opacity-40"
+            disabled={unsaved.rowCount === 0}
+            onClick={() => gridRef.current?.markChangesSaved()}
+          >
+            保存済みにする(markChangesSaved)
+          </button>
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent disabled:opacity-40"
+            disabled={unsaved.rowCount === 0}
+            onClick={() => gridRef.current?.revertChanges()}
+          >
+            すべて取り消す(revertChanges)
+          </button>
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+            onClick={applyExternalUpdate}
+          >
+            外部更新(先頭付近の 3 セルを書き換え)
+          </button>
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+            onClick={() => gridRef.current?.applyRows(externalUpdate, { asSaved: true })}
+          >
+            サーバーの値として取り込む(applyRows の asSaved)
+          </button>
+          <span className="text-fd-muted-foreground">
+            直したセルの左上に三角、行番号の左上に点が付きます。元の値へ打ち直すと消えます。右クリックでセル / 行 / 選択範囲の変更を取り消せます。「サーバーの値として取り込む」は書き換えた値を保存済みの値にします(直しているセルは自分の値のまま)。
           </span>
         </div>
       ) : null}
@@ -1151,6 +1209,11 @@ export function Playground() {
             label="search(状態・カテゴリを打って絞る選択に)"
             checked={settings.selectSearch}
             onChange={(v) => set('selectSearch', v)}
+          />
+          <Toggle
+            label="trackChanges(変更の追跡)"
+            checked={settings.trackChanges}
+            onChange={(v) => set('trackChanges', v)}
           />
           <Toggle label="find(Ctrl+F)" checked={settings.find} onChange={(v) => set('find', v)} />
           <Toggle label="fillHandle(フィルハンドル)" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />

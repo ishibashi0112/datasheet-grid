@@ -106,6 +106,7 @@ export function LabelRowDemo() {
         ref={gridRef}
         rows={data}
         columns={columns}
+        theme="class"
         onRowsChange={setData}
         rowKeyGetter={(row) => row.id}
         height={360}

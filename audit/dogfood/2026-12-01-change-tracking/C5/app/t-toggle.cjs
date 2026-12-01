@@ -1,0 +1,177 @@
+// trackChanges の付け外し・<Show> での出し入れ・右クリックの取り消し・外からの更新
+const L = require('./lib.cjs')
+const mode = process.argv[2] || 'signal'
+;(async () => {
+  const { browser, page, logs } = await L.launch()
+  await L.open(page, `?fail=none&rows=${mode}`)
+  const results = []
+  const expect = (name, cond, extra = '') => {
+    const s = `${cond ? 'OK' : 'NG'} ${name}${extra ? ' — ' + extra : ''}`
+    results.push(s)
+    console.log(s)
+  }
+  const saveLabel = () => page.textContent('.toolbar button.primary')
+  const domMarks = () => page.evaluate(() => ({ cells: document.querySelectorAll('.ssg-body-cell--unsaved').length, rows: document.querySelectorAll('.ssg-row-header-cell--unsaved').length, chip: document.querySelector('.ssg-bar-chip--unsaved')?.textContent ?? null }))
+
+  // --- trackChanges の付け外し
+  await L.pickShift(page, 2, 'd1', '夜')
+  await L.pickShift(page, 3, 'd2', '有')
+  let m = await L.checkMarks(page, '2 セル直した')
+  await page.click('text=変更の追跡') // 外す
+  await page.waitForTimeout(200)
+  let d = await domMarks()
+  expect('外すと印が消える', d.cells === 0 && d.rows === 0 && d.chip === null, JSON.stringify(d))
+  expect('外すと保存ボタンの数が 0 になる(onChangesChange)', (await saveLabel()).includes('0 人'), await saveLabel())
+  const offChanges = await page.evaluate(() => window.__app.grid.getChanges())
+  expect('外している間の getChanges は空', offChanges.rowCount === 0)
+  // 外している間に直す
+  await L.pickShift(page, 4, 'd3', '夜')
+  await page.click('text=変更の追跡') // 付け直す
+  await page.waitForTimeout(200)
+  m = await L.checkMarks(page, '付け直した')
+  expect('付け直すと 0 件から', m.rowCount === 0 && m.ok)
+  await L.pickShift(page, 5, 'd4', '有')
+  m = await L.checkMarks(page, '付け直して 1 セル直した')
+  expect('付け直した後の編集は数える', m.rowCount === 1 && m.ok)
+  // 付け直した後の Ctrl+Z(外している間の編集、付ける前の編集)
+  await L.clickCell(page, 1, 'code')
+  await page.keyboard.press('ControlOrMeta+Z') // 5/d4 を戻す
+  await page.waitForTimeout(100)
+  await page.keyboard.press('ControlOrMeta+Z') // 4/d3(外している間)を戻す
+  await page.waitForTimeout(100)
+  m = await L.checkMarks(page, '付け直した後に Ctrl+Z ×2')
+  const c1 = await L.changes(page)
+  console.log('   ', JSON.stringify(c1.rows))
+  expect('外している間の編集を Ctrl+Z で戻すと、付け直した時点の値と違うので未保存', c1.rows.some((r) => r.key === 4), JSON.stringify(c1.rows))
+  await page.keyboard.press('ControlOrMeta+Y')
+  await page.keyboard.press('ControlOrMeta+Y')
+  await page.waitForTimeout(150)
+  await L.checkMarks(page, 'Ctrl+Y ×2')
+
+  // --- <Show> で出し入れ
+  await page.evaluate(() => window.__app.grid.revertChanges())
+  await page.waitForTimeout(100)
+  await L.pickShift(page, 6, 'd5', '夜')
+  await L.pickShift(page, 7, 'd6', '有')
+  m = await L.checkMarks(page, 'Show の前')
+  const handleBefore = await page.evaluate(() => {
+    window.__oldGrid = window.__app.grid
+    return window.__app.grid.getChanges().rowCount
+  })
+  await page.click('text=表を表示') // 隠す
+  await page.waitForTimeout(200)
+  const hidden = await page.evaluate(() => ({ old: window.__oldGrid.getChanges().rowCount, label: document.querySelector('.toolbar button.primary').textContent }))
+  expect('隠した後も古いハンドルの getChanges は外したときの一覧', hidden.old === handleBefore, JSON.stringify(hidden))
+  // 隠した後に markChangesSaved / revertChanges を呼ぶ
+  await page.evaluate(() => { window.__oldGrid.markChangesSaved(); window.__oldGrid.revertChanges() })
+  await page.click('text=表を表示') // 出す
+  await page.waitForSelector('.ssg-body-cell')
+  await page.waitForTimeout(400)
+  m = await L.checkMarks(page, 'Show で出し直した')
+  const label = await saveLabel()
+  console.log('    出し直した後の保存ボタン:', label, ' 値は残っている?', await L.cellText(page, 6, 'd5'))
+  expect('出し直すと印は 0 件から(新しいグリッド)', m.rowCount === 0)
+  expect('出し直した後の保存ボタンの数が getChanges と合う', label.includes(`${m.rowCount} 人`), `ボタン「${label}」 / getChanges ${m.rowCount} 行`)
+
+  // --- 右クリックの取り消し
+  await page.evaluate(() => window.__app.grid.markChangesSaved())
+  await page.waitForTimeout(100)
+  await L.pickShift(page, 10, 'd2', '夜')
+  await L.pickShift(page, 10, 'd3', '明')
+  await L.pickShift(page, 11, 'd2', '休')
+  await L.pickShift(page, 12, 'd3', '有')
+  await L.checkMarks(page, '右クリックの前')
+  const menu = async () => page.evaluate(() => [...document.querySelectorAll('.ssg-menu-panel [role="menuitem"], .ssg-menu-panel .ssg-menu-item')].map((e) => e.textContent.trim()))
+  // セル
+  await L.clickCell(page, 10, 'd2', { button: 'right', noScroll: true })
+  await page.waitForTimeout(200)
+  let items = await menu()
+  console.log('    セルのメニュー:', items)
+  await page.locator('.ssg-menu-panel').getByText('このセルの変更を取り消す').click()
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, 'このセルの変更を取り消す')
+  let ch = await L.changes(page)
+  expect('セルの取り消しで 10/d2 だけ消える', !ch.rows.some((r) => r.key === 10 && r.cols.includes('d2')) && ch.rows.some((r) => r.key === 10 && r.cols.includes('d3')))
+  // 印の無いセル
+  await L.clickCell(page, 13, 'd2', { button: 'right', noScroll: true })
+  await page.waitForTimeout(200)
+  console.log('    印の無い行のメニュー:', await menu())
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(100)
+  // 同じ行の印の無いセル
+  await L.clickCell(page, 10, 'd5', { button: 'right', noScroll: true })
+  await page.waitForTimeout(200)
+  console.log('    印のある行の印の無いセルのメニュー:', await menu())
+  await page.keyboard.press('Escape')
+  // 行番号
+  const rh = await page.locator('.ssg-body-row[data-row-key="10"] .ssg-row-header-cell').first().boundingBox()
+  await page.mouse.click(rh.x + rh.width / 2, rh.y + rh.height / 2, { button: 'right' })
+  await page.waitForTimeout(200)
+  console.log('    行番号のメニュー:', await menu())
+  await page.locator('.ssg-menu-panel').getByText('この行の変更を取り消す').click()
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, 'この行の変更を取り消す(行番号)')
+  ch = await L.changes(page)
+  expect('行の取り消しで 10 行目が消える', !ch.rows.some((r) => r.key === 10))
+  // 範囲(11〜12 行の d2〜d3)
+  await L.clickCell(page, 11, 'd2', { noScroll: true })
+  await page.keyboard.press('Shift+ArrowDown')
+  await page.keyboard.press('Shift+ArrowRight')
+  await L.clickCell(page, 12, 'd2', { button: 'right', noScroll: true })
+  await page.waitForTimeout(200)
+  items = await menu()
+  console.log('    範囲の中のメニュー:', items)
+  await page.locator('.ssg-menu-panel').getByText('選択範囲の変更を取り消す').click()
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, '選択範囲の変更を取り消す')
+  expect('範囲の取り消しで 0 件', m.rowCount === 0 && m.ok)
+  // Shift+F10
+  await L.pickShift(page, 15, 'd4', '夜')
+  await page.keyboard.press('Shift+F10')
+  await page.waitForTimeout(200)
+  console.log('    Shift+F10 のメニュー:', await menu(), ' フォーカス:', await page.evaluate(() => document.activeElement?.textContent?.trim()))
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, 'Shift+F10 → Enter')
+  expect('Shift+F10 → Enter(先頭 = このセルの変更を取り消す)', m.rowCount === 0)
+  // 取り消しの Ctrl+Z
+  await page.keyboard.press('ControlOrMeta+Z')
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, '取り消しを Ctrl+Z')
+  expect('右クリックの取り消しも Ctrl+Z で戻る', m.rowCount === 1)
+  // 自分の項目(applyRows)
+  await L.clickCell(page, 16, 'd6', { button: 'right', noScroll: true })
+  await page.waitForTimeout(200)
+  await page.locator('.ssg-menu-panel').getByText('この日を休みにする').click()
+  await page.waitForTimeout(150)
+  m = await L.checkMarks(page, '自分の項目(applyRows)')
+  ch = await L.changes(page)
+  const r16 = ch.rows.find((r) => r.key === 16)
+  console.log('    16 行:', JSON.stringify(r16))
+
+  // --- 外からの更新
+  await page.evaluate(() => window.__app.grid.markChangesSaved())
+  await page.waitForTimeout(100)
+  await L.pickShift(page, 21, 'd3', '夜') // 21 = index 20 → 外の更新の対象(部署と d3)
+  await L.pickShift(page, 21, 'd5', '夜')
+  await L.pickShift(page, 31, 'd6', '有') // 31 = index 30 → 対象(d6 は外が触らない)
+  await L.pickShift(page, 22, 'd3', '夜') // 対象外
+  m = await L.checkMarks(page, '外の更新の前')
+  const undoBefore = await page.evaluate(() => window.__app.grid.canUndo())
+  await page.click('text=ほかの人の変更を取り込む')
+  await page.waitForTimeout(300)
+  m = await L.checkMarks(page, '外の更新の後')
+  ch = await L.changes(page)
+  console.log('   ', JSON.stringify(ch.rows))
+  const rows = await page.evaluate(() => window.__app.rows().filter((r) => [21, 31, 22].includes(r.id)).map((r) => ({ id: r.id, dept: r.dept, d3: r.d3, d5: r.d5, d6: r.d6 })))
+  console.log('    行:', JSON.stringify(rows))
+  const r21 = ch.rows.find((r) => r.key === 21)
+  expect('外から上書きされた直した列(21/d3 = 休)は保存済みの値と比べ続ける', !!r21, JSON.stringify(r21))
+  expect('直していない列(部署)は未保存にならない', !ch.rows.some((r) => r.cols.includes('dept')))
+  expect('31/d6 は自分の値のまま印も残る', ch.rows.some((r) => r.key === 31 && r.cols.includes('d6')))
+  console.log('    外の更新の前の canUndo:', undoBefore, ' 後:', await page.evaluate(() => window.__app.grid.canUndo()))
+
+  console.log('\n== まとめ', results.filter((r) => r.startsWith('NG')).length, 'NG /', results.length)
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

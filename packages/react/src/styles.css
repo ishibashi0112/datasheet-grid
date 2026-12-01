@@ -141,6 +141,8 @@
     --ssg-invalid-contrast: #ffffff;
     /* 追加(G-3): セルのメモ(cellNote)の右上の印 */
     --ssg-note-indicator: #f59e0b;
+    /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
+    --ssg-unsaved-indicator: var(--ssg-accent);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
     --ssg-save-pending: var(--ssg-accent);
     --ssg-save-ok: #16a34a;
@@ -1875,8 +1877,10 @@
   /* ── バリデーション(validation) ── */
   /* mark 表示: invalid セルの背景 + 右上三角マーカー(表示時導出のため常に rows と整合)。
      メッセージはカスタムツールチップ(data-ssg-tooltip)で hover 表示。 */
+  /* 変更(1.8.0 の実アプリでの点検 C3-09 / C5-06): 半透明の色はセルの不透明な背景(セル / 行のホバー / 読み取り専用の色)の
+     上に重ねます。背景色を置き換えていたので、左右に固定した列のセルでは、下へ潜った中央の列の文字が透けていました。 */
   .ssg-body-cell--invalid {
-    background-color: var(--ssg-invalid-bg);
+    background-image: linear-gradient(var(--ssg-invalid-bg), var(--ssg-invalid-bg));
   }
   .ssg-body-cell--invalid::after {
     content: '';
@@ -1899,6 +1903,43 @@
     border-left: 10px solid transparent;
     pointer-events: none;
   }
+  /* 追加(1.8.0 / 変更の追跡): 未保存のセルの左上の 8px の三角(セルの最後の子。右上の入力エラー / メモの印と重ならない)と、
+     未保存のセルがある行の行番号の左上の点。色は --ssg-unsaved-indicator(既定はアクセント色)。 */
+  .ssg-unsaved-mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border-top: 8px solid var(--ssg-unsaved-indicator);
+    border-right: 8px solid transparent;
+    /* 変更(1.8.0 の実アプリでの点検 C6-03): 斜めの辺にセルの地の色の縁を付けます(条件付き書式の濃い色やアクティブセルの
+       枠の上でも三角の形が見える)。 */
+    filter: drop-shadow(1px 1px 0 var(--ssg-cell-bg));
+    pointer-events: none;
+  }
+  /* 変更(1.8.0 の実アプリの点検 C2-06): 点は行番号の左上に置きます(縦の真ん中だと 5 桁の行番号の先頭の数字に重なった。
+     セルの三角と同じく左上 = 未保存)。 */
+  .ssg-row-header-cell--unsaved::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--ssg-unsaved-indicator);
+    pointer-events: none;
+  }
+  .ssg-bar-chip--unsaved::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background-color: var(--ssg-unsaved-indicator);
+  }
   /* 追加(1.0.2 / 2026-11-09 実アプリの総点検 L-14): Windows のハイコントラスト(forced-colors)では、背景と枠の色がシステムの
      色に置き換わり、検査 NG の桃色の背景が消えて右上の印も四角(透明の辺まで塗られる)になり、メモの印と区別できません
      でした。検査 NG のセルには内側に点線の枠を引き、右上の印はシステムの色の三角で描きます(NG は強調色、メモは文字色)。 */
@@ -1917,6 +1958,18 @@
     }
     .ssg-body-cell--has-note::before {
       border-top-color: CanvasText;
+    }
+    /* 追加(1.8.0): 未保存の三角と点もシステムの色で描きます(塗りが消えないように)。 */
+    .ssg-unsaved-mark {
+      forced-color-adjust: none;
+      border-top-color: Highlight;
+      border-right-color: transparent;
+      filter: none;
+    }
+    .ssg-row-header-cell--unsaved::before,
+    .ssg-bar-chip--unsaved::before {
+      forced-color-adjust: none;
+      background-color: Highlight;
     }
     /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
        候補と区別できなかった)。 */

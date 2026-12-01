@@ -154,6 +154,6 @@ Tailwind CSS だけのときは配色の変数が無いので、グリッドの�
 
 ## 注意
 
-- 確認した版: `@astryxdesign/core` 0.7(ベータ)/ `@mantine/core` 9.7 / `@heroui/react` 3.2 / `shadcn` 4.22。変数名が変わったときはテーマの側で追従します。
+- 確認した版: `@astryxdesign/core` 0.7(ベータ)/ `@mantine/core` 9.7(8.3 にもテーマが使う変数があることを確認)/ `@heroui/react` 3.2 / `shadcn` 4.22。変数名が変わったときはテーマの側で追従します。
 - HeroUI と shadcn/ui の変数には目印の属性が無いため、そのテーマは読み込んだページのすべてのグリッドに効きます。それぞれの変数が無いページで読み込むと色が抜けます。
 - StyleX の出力をレイヤーに入れていて(`useLayers`)、そのクラスでグリッドの基底を上書きしたいときは `style.layer.css` を使います([StyleX との併用](/docs/guides/theming#stylex-との併用))。

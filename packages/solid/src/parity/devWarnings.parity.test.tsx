@@ -13,8 +13,14 @@ import { expectParity, type ParityContext } from './harness';
 let warnings: string[] = [];
 let warnSpy: MockInstance<typeof console.warn>;
 
-beforeAll(() => {
+beforeAll(async () => {
   installJsdomLayoutStubs({ width: 800, height: 400 });
+  // React 版の後から読み込むポップアップ(ツールパネル)を先に読む(Solid 版は vitest.setup.ts で読む)。読む前に開いた場面の
+  //   結果が、モジュールを読む速さで変わらないように(1.8.0 でモジュールが増えて React 版の読み込みが間に合わなくなった)。
+  const reactLite = (await import(/* @vite-ignore */ new URL('../../../react/src/lite.ts', import.meta.url).pathname)) as {
+    preloadGridPopups: () => Promise<void>;
+  };
+  await reactLite.preloadGridPopups();
   warnSpy = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
     const message = String(args[0]);
     // グリッドの警告だけを控える(Solid の開発ビルドの性能の知らせなどは比べない)。行を store で持つときだけの Solid 版の
@@ -108,6 +114,8 @@ describe('開発時の警告', () => {
           showSaveStatus: true,
           autoHeight: true,
           labelRow: { isLabelRow: (row: Row) => row.kind === 'label', getLabel: (row: Row) => row.name },
+          trackChanges: true,
+          onChangesChange: () => {},
         };
       },
       steps: async (ctx) => {
@@ -168,6 +176,46 @@ describe('開発時の警告', () => {
           call(ctx, 'openFilterManager');
         });
         logWarnings(ctx, '2 回目');
+      },
+    });
+  }, 20000);
+
+  // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange なし)の警告と、効いていないときのメソッドの警告。
+  it('trackChanges が効かないとき(サーバーサイド・rowKeyGetter なし)とメソッド', async () => {
+    const columns = [
+      { key: 'id', title: 'ID', width: 60 },
+      { key: 'name', title: '品名', width: 140 },
+    ];
+    await expectParity({
+      features: ['changeTracking', 'serverSide'],
+      props: () => {
+        resetWarnings();
+        return { dataSource: pendingDataSource(6), columns, rowKeyGetter: (row: Row) => row.id, height: 300, trackChanges: true, motion: 'off' };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '描いたとき');
+        await ctx.act(() => {
+          ctx.log('getChanges', call(ctx, 'getChanges'));
+          call(ctx, 'markChangesSaved');
+          call(ctx, 'revertChanges');
+          call(ctx, 'getChanges');
+        });
+        logWarnings(ctx, 'メソッド(1 つにつき 1 回)');
+      },
+    });
+    await expectParity({
+      features: ['changeTracking'],
+      props: () => {
+        resetWarnings();
+        return { rows: makeRows(4), columns, height: 300, trackChanges: true, motion: 'off' };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '描いたとき');
+        await ctx.setProps({ trackChanges: false });
+        await ctx.setProps({ trackChanges: true });
+        logWarnings(ctx, '付け直した(2 回目は出さない)');
+        await ctx.setProps({ rowKeyGetter: (row: Row) => row.id });
+        logWarnings(ctx, 'rowKeyGetter を足した(onRowsChange が無い)');
       },
     });
   }, 20000);

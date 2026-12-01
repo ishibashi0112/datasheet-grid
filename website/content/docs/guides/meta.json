@@ -12,6 +12,7 @@
     "editing",
     "select-search",
     "validation",
+    "change-tracking",
     "fill-handle",
     "row-drag",
     "cell-events",

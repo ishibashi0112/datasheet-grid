@@ -33,7 +33,8 @@
   --ssg-ds-accent-contrast: var(--mantine-primary-color-contrast);
   --ssg-ds-danger: var(--mantine-color-error);
   --ssg-ds-danger-contrast: #fff;
-  --ssg-ds-success: var(--mantine-color-success);
+  /* 変更(1.8.0 の実アプリでの点検 C1-08): Mantine 8 には --mantine-color-success が無いので、9 と同じ色(teal-8)を代わりに。 */
+  --ssg-ds-success: var(--mantine-color-success, var(--mantine-color-teal-8));
   --ssg-ds-success-contrast: #fff;
   --ssg-ds-warning: var(--mantine-color-yellow-filled);
   --ssg-ds-radius: var(--mantine-radius-default);

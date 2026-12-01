@@ -1,0 +1,11 @@
+const { open, typeInCell } = require('./helpers.cjs')
+;(async () => {
+  const { browser, page } = await open({ query: '?fail=0' })
+  await typeInCell(page, 'INS-0002', 'pressure', '300')
+  await typeInCell(page, 'INS-0003', 'vibration', '1.1')
+  console.log('before', await page.locator('.toolbar button').first().textContent(), JSON.stringify(await page.evaluate(() => window.__summaries.at(-1))))
+  await page.evaluate(() => window.__grid.applyRows(window.__rows().map((r) => (r.id === 'INS-0003' ? { ...r, vibration: 6.7 } : r)), { undoable: false }))
+  await page.waitForTimeout(300)
+  console.log('after external (applyRows undoable:false)', await page.locator('.toolbar button').first().textContent(), JSON.stringify(await page.evaluate(() => window.__summaries.at(-1))), await page.locator('main .app-bottom-bar').textContent())
+  await browser.close()
+})()

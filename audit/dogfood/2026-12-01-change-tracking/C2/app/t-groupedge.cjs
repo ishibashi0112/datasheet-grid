@@ -1,0 +1,42 @@
+const { open, checkMarks, cell, SHOTS } = require('./lib.cjs');
+const BASE = process.env.BASE ?? 'http://localhost:5622/';
+const out = (...a) => console.log(...a);
+(async () => {
+  const { browser, page, logs } = await open(BASE + '?auto=0&fail=0&group=1&mode=applyRows&overlay=1');
+  const ev = (fn, a) => page.evaluate(fn, a);
+  const ch = () => ev(() => window.__c2.grid().getChanges().rows.map(r => `${r.rowKey}:${r.columnKeys.join('+')}`).join(' '));
+  await ev(() => window.__c2.grid().applyRows((p) => p.map((r, i) => (i >= 4997 && i <= 5002 ? { ...r, countQty: 7, note: 'n' } : r))));
+  await page.waitForTimeout(300);
+  out('seeded', await ch());
+  // TK1-P014997 の行が見える所へ
+  const vr = await ev(() => window.__c2.grid().getViewRowIndex('TK1-P014997'));
+  out('view row', vr);
+  await ev((vr) => window.__c2.grid().scrollToRow(vr, { align: 'start' }), vr);
+  await page.waitForTimeout(400);
+  const a = await cell(page, 'TK1-P014997', 'countQty');
+  const b = await cell(page, 'TK2-P010002', 'countQty');
+  await a.click();
+  await b.click({ modifiers: ['Shift'] });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: SHOTS + 'group-edge.png', clip: { x: 0, y: 130, width: 1500, height: 360 } });
+  out(JSON.stringify(await checkMarks(page, 'edge')));
+  await b.click({ button: 'right' });
+  await page.waitForTimeout(300);
+  out('menu', await ev(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(e => e.textContent)));
+  await page.getByRole('menuitem', { name: '選択範囲の変更を取り消す' }).click();
+  await page.waitForTimeout(300);
+  out('after revert selection', await ch());
+  // 範囲の Delete(グループ行をまたぐ)
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  out('after undo', await ch());
+  const na = await cell(page, 'TK1-P014997', 'note');
+  const nb = await cell(page, 'TK2-P010002', 'note');
+  await na.click(); await nb.click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(300);
+  out('after Delete notes', await ch());
+  out(JSON.stringify(await checkMarks(page, 'edge2')));
+  if (logs.length) out('logs', logs.join('\n'));
+  await browser.close();
+})();

@@ -16,6 +16,11 @@ import type {
   resolveTotalRowCaption,
   resolveTotalRowLabelColumnKey,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
+import type {
+  buildRevertMenuItems,
+  describeUnsavedCell,
+  formatUnsavedSummary,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
 import type { GridTotalRow } from '../view/GridTotalRow';
@@ -100,6 +105,16 @@ export type SolidGridFeatures = {
   pinnedRows?: (FeatureLocaleDefaults & { PinnedRows: typeof GridPinnedRows }) | undefined;
   // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
   selectSearch?: (FeatureLocaleDefaults & { SearchSelectCellEditor: typeof SearchSelectCellEditor }) | undefined;
+  // 変更の追跡(1.8.0 / trackChanges): 保存済みの値の控え(core)+ セルの説明・バーの件数・右クリックの「取り消す」の項目。
+  //   セルの印と行番号の点は本体の行が描く(この機能が無ければ控えが無いので描かない。React 版と同じ)。
+  changeTracking?:
+    | (NonNullable<GridCoreFeatures['changeTracking']> &
+        FeatureLocaleDefaults & {
+          describeUnsavedCell: typeof describeUnsavedCell;
+          formatUnsavedSummary: typeof formatUnsavedSummary;
+          buildRevertMenuItems: typeof buildRevertMenuItems;
+        })
+    | undefined;
   // 列のグループ(1.6.0 / columnGroups): 定義の木・開閉で隠す列・段の区切り・列を置ける所の判定(core)+ 段の見出しの部品。
   columnGroups?:
     | (FeatureLocaleDefaults &

@@ -1,0 +1,21 @@
+const L = require('./lib.cjs')
+const mode = process.argv[2] || 'store'
+;(async () => {
+  const { browser, page, logs } = await L.launch()
+  await L.open(page, `?fail=none&rows=${mode}`)
+  const step = async (name, fn) => { const n = logs.length; await fn(); await page.waitForTimeout(300); console.log(name, logs.slice(n).map((s) => s.slice(0, 140))) }
+  await step('edit row1 d2', () => L.pickShift(page, 1, 'd2', '夜'))
+  await step('edit row1 d3', () => L.pickShift(page, 1, 'd3', '夜'))
+  await step('edit row2 name', () => L.typeText(page, 2, 'name', 'テスト'))
+  await step('pullOthers (direct mutate)', () => page.evaluate(() => window.__app.pullOthers()))
+  await step('edit row1 d4 after mutate', () => L.pickShift(page, 1, 'd4', '有'))
+  await step('edit row11 d4 after mutate', () => L.pickShift(page, 11, 'd4', '有'))
+  await step('edit row12 d4', () => L.pickShift(page, 12, 'd4', '有'))
+  await step('addRowExternal', () => page.evaluate(() => window.__app.addRowExternal({ ...window.__app.rows()[0], id: 9001, code: 'N9001', name: '新人' })))
+  await step('edit new row', () => L.pickShift(page, 9001, 'd2', '夜'))
+  await step('edit new row again', () => L.pickShift(page, 9001, 'd3', '夜'))
+  await step('paste 3x3 at row 5', async () => { await L.clickCell(page, 5, 'd5'); await page.evaluate(() => navigator.clipboard.writeText('夜\t明\t休\n夜\t明\t休\n早\t早\t早')); await page.keyboard.press('ControlOrMeta+V') })
+  await step('undo', () => page.keyboard.press('ControlOrMeta+Z'))
+  await step('revert all', () => page.evaluate(() => window.__app.grid.revertChanges()))
+  await browser.close()
+})()

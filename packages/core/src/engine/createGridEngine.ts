@@ -26,8 +26,10 @@ import { createActiveRowFollowController, type ActiveRowFollowController } from 
 import type { ChangeHighlightController } from '../controllers/changeHighlightController';
 import type { SaveStatusController } from '../controllers/saveStatusController';
 import type { FindController } from '../controllers/findController';
+import type { ChangeTracker } from '../controllers/changeTracker';
 import {
   createInertAutoHeightMeasurer,
+  createInertChangeTracker,
   createInertChangeHighlightController,
   createInertConditionalFormatStatsResolver,
   createInertDateRolloverStore,
@@ -130,6 +132,8 @@ export type GridEngine<T> = {
   saveStatus: SaveStatusController;
   // 追加(F-2): セル内検索(開閉 / クエリ / ヒット / カレント。走査は時間分割)。
   find: FindController<T>;
+  // 追加(1.8.0 / 変更の追跡 trackChanges): 保存済みの値の控え(履歴のコントローラがグリッドの変更を知らせる)。
+  changeTracker: ChangeTracker<T>;
   // 追加(F-3): 条件付き書式の列ごとの min / max(ビュー行から集計。内容が同じなら前回の参照)。
   resolveConditionalFormatStats: ConditionalFormatStatsResolver<T>;
   // 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行から集計。内容が同じなら前回の参照)。
@@ -321,6 +325,8 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 変更(差し込み式 段階 5): 機能セットに serverSide が無ければ代役(保存状態を表示しない)。
   const saveStatus = (init.features.serverSide?.createSaveStatusController ?? createInertSaveStatusController)();
   const find = init.features.find?.createFindController<T>() ?? createInertFindController<T>();
+  // 追加(1.8.0): 機能セットに changeTracking が無ければ代役(何も控えない)。
+  const changeTracker = init.features.changeTracking?.createChangeTracker<T>() ?? createInertChangeTracker<T>();
   const autoSizeOnData = createAutoSizeOnDataTrigger<T>();
   // 変更(差し込み式 段階 2): 機能セットに imeDirectInput が無ければ代役(何もしない)。
   const imeInput = init.features.imeDirectInput?.createImeInputController() ?? createInertImeInputController();
@@ -347,6 +353,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     changeHighlight,
     saveStatus,
     find,
+    changeTracker,
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??
@@ -367,6 +374,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     changeHighlight.dispose();
     saveStatus.dispose();
     find.dispose();
+    changeTracker.dispose();
       serverSideQueryStore.dispose();
       dateRollover.dispose();
       imeInput.dispose();

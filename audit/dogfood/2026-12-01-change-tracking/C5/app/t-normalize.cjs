@@ -1,0 +1,30 @@
+// サーバーが値を直して返すとき(ドキュメント: markChangesSaved(changes) → rows の差し替えの順)
+const L = require('./lib.cjs')
+const mode = process.argv[2] || 'signal'
+;(async () => {
+  const { browser, page, logs } = await L.launch()
+  await L.open(page, `?fail=none&rows=${mode}`)
+  await L.typeText(page, 2, 'note', '  研修  ')
+  await L.typeText(page, 3, 'note', '  出張  ')
+  await L.checkMarks(page, '前後に空白')
+  const r = await page.evaluate(async () => {
+    const a = window.__app, g = a.grid
+    // 順 1: markChangesSaved(changes) → 差し替え(行 2)
+    let ch = g.getChanges()
+    const c2 = { ...ch, rows: ch.rows.filter((r) => r.rowKey === 2), rowCount: 1, cellCount: 1 }
+    g.markChangesSaved(c2)
+    a.externalUpdate((row) => (row.id === 2 ? { note: row.note.trim() } : null))
+    await new Promise((r) => setTimeout(r, 100))
+    // 順 2: 差し替え → markChangesSaved(changes)(行 3)
+    ch = g.getChanges()
+    a.externalUpdate((row) => (row.id === 3 ? { note: row.note.trim() } : null))
+    await new Promise((r) => setTimeout(r, 0))
+    g.markChangesSaved(ch)
+    await new Promise((r) => setTimeout(r, 100))
+    return g.getChanges().rows.map((r) => ({ key: r.rowKey, cols: r.columnKeys, orig: r.original.note, now: r.row.note }))
+  })
+  console.log('   ', JSON.stringify(r))
+  await L.checkMarks(page, '差し替えた後')
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

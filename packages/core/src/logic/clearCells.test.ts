@@ -158,6 +158,25 @@ describe('clearCellsInSelection', () => {
     expect(result.nextRows).toBe(rows);
   });
 
+  // 追加(1.8.0 の実アプリでの点検 C5-05): select 列(クリア値 '')の null / 未設定のセルも変更なし。
+  it('クリア値が空文字の列で null / 未設定のセルは変更なしとみなす', () => {
+    const selectColumns: GridColumn<Row>[] = [
+      { key: 'name', title: 'Name', width: 100, editor: { type: 'select', options: [{ value: 'a', label: 'A' }] } },
+    ];
+    const rows = [{ id: 1, name: null } as unknown as Row, { id: 2 } as Row];
+    const result = clearCellsInSelection({
+      rows,
+      resolveSourceIndex: identity,
+      columns: selectColumns,
+      selection: { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } },
+      activeCell: { row: 0, col: 0 },
+      viewRowCount: 2,
+      canWriteCell: allowAll,
+    });
+    expect(result.changed).toBe(false);
+    expect(result.nextRows).toBe(rows);
+  });
+
   it('view→source 解決を通してソート/フィルター後のビュー座標で正しい行をクリアする', () => {
     const rows = makeRows();
     // ビューは逆順(view 0 = source 2)という想定です。

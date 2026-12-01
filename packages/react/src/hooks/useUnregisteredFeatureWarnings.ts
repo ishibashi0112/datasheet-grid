@@ -39,6 +39,11 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
       isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
     },
   ],
+  // 追加(1.8.0 / 変更の追跡)
+  changeTracking: [
+    { prop: 'trackChanges', isUsed: (props) => props.trackChanges === true },
+    { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
+  ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

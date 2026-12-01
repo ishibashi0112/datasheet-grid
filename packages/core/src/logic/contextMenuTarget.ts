@@ -7,6 +7,7 @@ import { getCellValue } from '../utils/permissions';
 import type {
   CellCoord,
   GridColumn,
+  GridContextMenuItem,
   GridContextMenuParams,
   GridContextMenuTarget,
   GridSelection,
@@ -86,6 +87,8 @@ export type CellContextMenuInput<T> = {
   orderedColumns: readonly GridColumn<T>[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems)。trackChanges が効いていないときは省略(空)。
+  resolveRevertItems?: ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined;
 };
 
 export type BodyContextMenuInput<T> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
@@ -101,6 +104,7 @@ export const buildCellContextMenuParams = <T,>({
   orderedColumns,
   selection,
   activeCell,
+  resolveRevertItems,
 }: CellContextMenuInput<T>): GridContextMenuParams<T> | null => {
   const rowIndex = cell.row;
   const colIndex = cell.col;
@@ -110,21 +114,24 @@ export const buildCellContextMenuParams = <T,>({
     return null;
   }
   const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+  const target: GridContextMenuTarget<T> = {
+    type: 'cell',
+    rowIndex,
+    colIndex,
+    rowKey,
+    row,
+    column,
+    value: getCellValue(row, column),
+  };
+  const isTargetSelected = isContextMenuCellSelected(selection, rowIndex, colIndex);
   return {
-    target: {
-      type: 'cell',
-      rowIndex,
-      colIndex,
-      rowKey,
-      row,
-      column,
-      value: getCellValue(row, column),
-    },
+    target,
     clientX,
     clientY,
     selection,
     activeCell,
-    isTargetSelected: isContextMenuCellSelected(selection, rowIndex, colIndex),
+    isTargetSelected,
+    revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
   };
 };
 
@@ -134,6 +141,7 @@ export const buildBodyContextMenuParams = <T,>({
   orderedColumns,
   selection,
   activeCell,
+  resolveRevertItems,
 }: BodyContextMenuInput<T>): GridContextMenuParams<T> | null => {
   const targetEl = event.target as HTMLElement | null;
   if (!targetEl || typeof targetEl.closest !== 'function') {
@@ -174,15 +182,18 @@ export const buildBodyContextMenuParams = <T,>({
       orderedColumns,
       selection,
       activeCell,
+      resolveRevertItems,
     });
   }
   const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex, rowKey, row };
+  const isTargetSelected = isContextMenuRowSelected(selection, rowIndex);
   return {
     target,
     clientX: event.clientX,
     clientY: event.clientY,
     selection,
     activeCell,
-    isTargetSelected: isContextMenuRowSelected(selection, rowIndex),
+    isTargetSelected,
+    revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
   };
 };

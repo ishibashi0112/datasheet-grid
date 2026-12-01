@@ -21,6 +21,8 @@ type DefaultGridBottomBarProps = {
   // 追加(段階 2 DU-18): 文言。変更(英語対応の見直し): 必須に(集計の部品へそのまま渡すため。シェルが機能の文言を
   //   重ねたものを渡す)。
   localeTexts: ResolvedGridLocaleText;
+  // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数の文字(「未保存 2 行・3 セル」。無ければ null = 出さない)。
+  unsavedText?: string | null;
 };
 
 // 追加: Grid 下部の既定ステータスバーです。
@@ -40,7 +42,11 @@ export function DefaultGridBottomBar({
   slot,
   SelectionAggregates,
   localeTexts,
+  unsavedText = null,
 }: DefaultGridBottomBarProps) {
+  // 追加(1.8.0): 未保存の件数のチップ(件数のグループの後ろ。件数を出さないときは右のグループの先頭)。
+  const unsavedChip =
+    unsavedText !== null ? <span className="ssg-bar-chip ssg-bar-chip--unsaved">{unsavedText}</span> : null;
   const aggregates = SelectionAggregates ? (
     <SelectionAggregates aggregates={selectionAggregates} trailing={!showCounts} localeTexts={localeTexts} />
   ) : null;
@@ -54,11 +60,13 @@ export function DefaultGridBottomBar({
             <span className="ssg-bar-chip">
               {derivedSummary.columnSummaryText}
             </span>
+            {unsavedChip}
           </div>
         ) : null}
         {showCounts ? aggregates : null}
 
         <div className="ssg-bar-group">
+          {showCounts ? null : unsavedChip}
           {/* 変更(段階 2 DU-18): 文言を localeText から(既定は「セル B3」「範囲 B3:D5」「9 セル / 3 行」「3 列」)。 */}
           <span className="ssg-bar-chip">
             {formatLocaleText(localeTexts.activeCell, { cell: derivedSummary.activeCellLabel })}

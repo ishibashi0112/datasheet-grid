@@ -14,6 +14,7 @@ import { createExportCommands } from './exportCommands';
 import { createColumnFilterStage } from './columnFilterStage';
 import { createDateRolloverStore } from '../controllers/dateRolloverStore';
 import { createSaveStatusController } from '../controllers/saveStatusController';
+import { createChangeTracker } from '../controllers/changeTracker';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import { resolveRelativeDateFilterKey } from '../logic/filtering';
 import {
@@ -45,4 +46,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
     resolveStickyLabel,
   },
   grouping: { buildGroupTree, flattenGroupTree },
+  changeTracking: { createChangeTracker },
 };

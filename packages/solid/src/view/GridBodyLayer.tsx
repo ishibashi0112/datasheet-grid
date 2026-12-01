@@ -29,6 +29,7 @@ import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
 import type { FindIndex, FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
+import type { UnsavedCells } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { SolidGridFeatures } from '../features/types';
 import type {
   GridColumn,
@@ -56,6 +57,35 @@ export type GridBodyLabelRowLayer<T> = {
   contentWidth: number;
   // labelRow.className を行ごとに解決したもの。
   resolveRowSlot: (labelRow: GridLabelRow<T>) => GridSlotProps | undefined;
+};
+
+// 追加(1.8.0 / 変更の追跡): 未保存の印の描き方(trackChanges が効いているときだけ。控えが変わるたびにシェルが作り直す)。
+export type GridUnsavedTracking<T> = {
+  // 行の控え(列のキー → 保存済みの値。無ければ undefined)。
+  getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
+  // 比べる列(列のキー → 列)。
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>;
+  // 未保存のセルの説明(ツールチップと読み上げ。「未保存(変更前: 120)」)。
+  describeCell: (column: GridColumn<T>, row: T, savedValue: unknown) => string;
+  // 行番号の読み上げの説明(「未保存の変更あり」)。
+  rowDescription: string;
+};
+
+// 行の未保存のセル(列のキー → 説明)。中身が同じなら同じとみなす(控えの変化のたびに行のセルへ伝えない)。
+type UnsavedTexts = ReadonlyMap<string, string> | undefined;
+const sameUnsavedTexts = (a: UnsavedTexts, b: UnsavedTexts): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.size !== b.size) {
+    return false;
+  }
+  for (const [key, text] of a) {
+    if (b.get(key) !== text) {
+      return false;
+    }
+  }
+  return true;
 };
 
 // 描く行(core の縦のレイアウトの virtualRows のうち描くもの + 対応に使う rowKey)。
@@ -130,6 +160,8 @@ type GridBodyLayerProps<T> = {
   // 条件付き書式の機能(無ければ conditionalFormat を指定した列も素の表示)と、列ごとの min / max。
   conditionalFormat: SolidGridFeatures['conditionalFormat'];
   conditionalFormatStats: ConditionalFormatStatsMap;
+  // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
+  unsavedTracking?: GridUnsavedTracking<T> | undefined;
   // セル内検索のヒット(rowIndex → colIndex → 範囲。検索の機能が無い / 閉じているときは空)とカレントのヒットの番号。
   findIndex: FindIndex;
   findCurrentIndex: number | null;
@@ -239,6 +271,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
       return { state: assignRowSlots(prev?.state, props.rows, slotKindOf, prev?.model === model), model };
     },
   );
+  // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
+  //   出さない)。印を描かないときは、セルに印の挿し込みを作らない(遠くへ飛ぶたびに見えているセルを作り直す手間を増やさない)。
+  const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
   return (
     <For each={slotted().state.items} keyed={(item) => item.slot}>
       {(item) => {
@@ -417,6 +452,41 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 );
                 const rowNumber = () =>
                   props.labelViewIndexes ? resolveDataRowNumber(props.labelViewIndexes, rowIndex()) : rowIndex() + 1;
+                // 追加(1.8.0 / 変更の追跡): この行の未保存のセル(控えのある列で、今の値が保存済みの値と違う = 打ち直して元の値へ
+                //   戻したセルは入らない。React 版と同じく値で決める)と、その説明。印を描かない間は memo を作らない。
+                const rowUnsavedTexts = createMemoWhen(
+                  trackingOn,
+                  (): UnsavedTexts => {
+                    const marks = props.unsavedTracking;
+                    const saved = marks?.getUnsavedCells(rowKey());
+                    if (!marks || !saved) {
+                      return undefined;
+                    }
+                    const current = currentRow();
+                    let texts: Map<string, string> | undefined;
+                    for (const [columnKey, savedValue] of saved) {
+                      const trackedColumn = marks.trackedColumns.get(columnKey);
+                      if (
+                        trackedColumn &&
+                        !Object.is(getCellValue(current, trackedColumn as unknown as PaneColumnEntry<T>['column']), savedValue)
+                      ) {
+                        (texts ??= new Map()).set(columnKey, marks.describeCell(trackedColumn, current, savedValue));
+                      }
+                    }
+                    return texts;
+                  },
+                  undefined,
+                  sameUnsavedTexts,
+                );
+                const rowUnsaved = () => rowUnsavedTexts() !== undefined;
+                // セルの未保存の説明と左上の三角(最後の子。既定セルの文字の span を先頭のままにする = 数値トゥイーン)。印を描くかは
+                //   セルを作ったときに決める(切り替わるとセルを作り直す。下の Show)。
+                const unsavedTextOf = (columnKey: string): (() => string | null) =>
+                  untrack(trackingOn) ? () => rowUnsavedTexts()?.get(columnKey) ?? null : NO_VALUE;
+                const unsavedMarkOf = (unsavedText: () => string | null) =>
+                  untrack(trackingOn)
+                    ? () => (unsavedText() !== null ? <span class="ssg-unsaved-mark" aria-hidden="true" /> : null)
+                    : null;
                 // 追加(Solid 版の速さ): 飾りが無く中身が既定の文字だけの列のセル(下の cellShapeOf が 'text')。下の一般のセルと
                 //   同じ DOM を、少ない部品で作ります(位置の memo・中身を作り直す式・使わない機能の値を持たない。遠くへ横に
                 //   飛ぶと見えているセルをすべて作り直すので、セルごとの部品の数がそのまま手間になる)。
@@ -465,15 +535,19 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     undefined,
                   );
                   const cell = () => ({ row: rowIndex(), col: colIndex() });
+                  const unsavedText = unsavedTextOf(untrack(unbound).key);
+                  const unsavedMark = unsavedMarkOf(unsavedText);
                   return (
                     <div
                       role="gridcell"
                       aria-colindex={colIndex() + 2}
                       aria-selected={isSelected() ? 'true' : 'false'}
                       aria-readonly={readOnlyCell() ? 'true' : undefined}
+                      aria-description={unsavedText() ?? undefined}
                       id={isActive() ? props.activeCellDomId : undefined}
                       aria-owns={editingCol() === colIndex() ? props.cellEditorDomId : undefined}
                       data-ssg-col-key={column().key}
+                      data-ssg-tooltip={unsavedText() ?? undefined}
                       data-ssg-tooltip-overflow={cellEnv().showCellOverflowTooltip ? '' : undefined}
                       class={joinClasses(
                         textCellBase().className,
@@ -481,6 +555,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         column().align === 'right' && 'ssg-body-cell--align-right',
                         alignTop() && 'ssg-body-cell--valign-top',
                         readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
+                        unsavedText() !== null && 'ssg-body-cell--unsaved',
                         isHovered() && 'ssg-body-cell--row-hovered',
                       )}
                       onPointerDown={(event) => props.onCellPointerDown(cell(), event)}
@@ -502,9 +577,298 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <span class="ssg-cell-value">
                         {props.cellText(currentRow(), column(), findRanges(), rowFindCurrent)}
                       </span>
+                      {unsavedMark}
                     </div>
                   );
                 };
+                // 行のセル(列の key と形で対応させる)。
+                const cells = () => (
+                  <For each={props.entries} keyed={cellKey}>
+                    {(entry) => {
+                      // 飾りの無い列のセル(下の isPlainCellColumn)は、書式・メモ・検査の印・データバー・auto-height の器の
+                      //   部品を作りません(段 3-4 / S12-03。遠くへスクロールするたびに見えているセルを作り直すので、セルごとの
+                      //   memo と Show の数がそのまま手間になる)。列の指定が変わって形が変わったときは、キー(cellKey)が変わって
+                      //   セルを作り直します。中身が既定の文字だけならさらに部品の少ないセル(上の renderTextCell)。
+                      const shape = untrack(() => cellShapeOf(entry().column));
+                      if (shape === 'text') {
+                        return renderTextCell(entry);
+                      }
+                      const plain = shape === 'plain';
+                      const unbound = createMemo(() => entry().column);
+                      const column = () => unbound() as unknown as GridColumn<T>;
+                      const colIndex = createMemo(() => entry().logicalIndex);
+                      const size = () => entry().paneLocalSize;
+                      const isActive = () => activeCol() === colIndex();
+                      const isEditing = () => editingCol() === colIndex();
+                      const isSelected = () =>
+                        isRowSelected() ||
+                        (selectedColStart() >= 0 && colIndex() >= selectedColStart() && colIndex() <= selectedColEnd());
+                      // 編集できないセルか。memo にしません(読むのは箱の属性の計算と、中身が ctx.readOnly を読んだ式だけ。
+                      //   セルを作るたびの memo の手間を減らす。段 3-4)。変更(Solid 版の速さ): グリッドの readOnly と列で
+                      //   決まるとき(canEditCell が無いときも)は、行や位置を読まない(読むと、行の値や位置が変わるたびに箱の
+                      //   属性を計算し直す)。
+                      const readOnlyCell = (): boolean => {
+                        const env = editPermission();
+                        return (
+                          !isColumnEditable(env.readOnly, unbound()) ||
+                          (env.canEditCell !== undefined &&
+                            !isCellEditable(env, rowIndex(), colIndex(), currentRow(), unbound(), {
+                              sourceRowIndex: sourceRowIndex(),
+                              rowKey: rowKey(),
+                            }))
+                        );
+                      };
+                      const value = () => getCellValue(currentRow(), unbound());
+                      // 省略できる機能の値は、その機能を使う列(行)のセルだけ memo にします(primitives/memoWhen。遠くへスクロール
+                      //   するたびに見えているセルを作り直すので、使わない機能の memo を作らない)。
+                      const findRanges = createMemoWhen(
+                        () => rowFindHits()?.has(colIndex()) === true,
+                        () => rowFindHits()?.get(colIndex()),
+                        undefined,
+                      );
+                      // セルの中身へ渡す位置と操作の状態は、読んだときに引く形にする(中身を作る式が読まないように)。
+                      //   クリックの pointerdown でアクティブセルが変わるたびに中身を作り直すと、pointerup が別の要素に落ちて
+                      //   click が起きない(チェックボックスのセルや renderCell のボタンが押せない)。並べ替えで行の位置が
+                      //   変わるたびに作り直すと、renderCell の中の入力欄のフォーカスが外れる。React は同じ要素を使い回す。
+                      const cellState: GridCellContentContext = {
+                        get rowIndex() {
+                          return rowIndex();
+                        },
+                        get colIndex() {
+                          return colIndex();
+                        },
+                        get sourceRowIndex() {
+                          return sourceRowIndex();
+                        },
+                        get rowKey() {
+                          return rowKey();
+                        },
+                        get findRanges() {
+                          return findRanges();
+                        },
+                        get findCurrentIndex() {
+                          return rowFindCurrent();
+                        },
+                        get isActive() {
+                          return isActive();
+                        },
+                        get isSelected() {
+                          return isSelected();
+                        },
+                        get isEditing() {
+                          return isEditing();
+                        },
+                        get readOnly() {
+                          return readOnlyCell();
+                        },
+                      };
+                      // セルの書式とメモに渡す文脈(どちらも無い列では作らない。React 版と同じ)。
+                      const needsStyleContext = () => typeof column().cellClassName === 'function' || !!column().cellNote;
+                      const styleContext = plain ? NO_VALUE : createMemoWhen(
+                        needsStyleContext,
+                        (): CellStyleContext<T, SolidGridTypes> | null => ({
+                          row: currentRow(),
+                          rowIndex: rowIndex(),
+                          sourceRowIndex: sourceRowIndex(),
+                          rowKey: rowKey(),
+                          colIndex: colIndex(),
+                          value: value(),
+                          column: column(),
+                          isActive: isActive(),
+                          isSelected: isSelected(),
+                          isEditing: isEditing(),
+                          readOnly: readOnlyCell(),
+                        }),
+                        null,
+                      );
+                      const conditionalCell = plain ? NO_SLOT : createMemoWhen(
+                        () => column().cellClassName !== undefined,
+                        () => {
+                          const cellClassName = column().cellClassName;
+                          const context = styleContext();
+                          return resolveSlotProps<JSX.CSSProperties>(
+                            typeof cellClassName === 'function' ? (context ? cellClassName(context) : undefined) : cellClassName,
+                          );
+                        },
+                        resolveSlotProps<JSX.CSSProperties>(undefined),
+                      );
+                      // 条件付き書式(データバー / カラースケール)。指定のある列だけ値と集計を読みます(React 版と同じ)。
+                      //   帯は .ssg-cf-bar(絶対配置・文字の下)、背景色は inline の color-mix()(文字色は変えない)。
+                      const formatRules = () => (props.conditionalFormat ? column().conditionalFormat : undefined);
+                      const dataBar = plain ? NO_VALUE : createMemoWhen(
+                        () => formatRules()?.dataBar !== undefined,
+                        () => {
+                          const feature = props.conditionalFormat;
+                          const rules = formatRules();
+                          return feature && rules?.dataBar
+                            ? feature.resolveDataBar(rules.dataBar, value(), props.conditionalFormatStats.get(column().key))
+                            : null;
+                        },
+                        null,
+                      );
+                      const scaleBackground = plain ? NO_VALUE : createMemoWhen(
+                        () => formatRules()?.colorScale !== undefined,
+                        () => {
+                          const feature = props.conditionalFormat;
+                          const rules = formatRules();
+                          return feature && rules?.colorScale
+                            ? feature.resolveColorScaleBackground(
+                                rules.colorScale,
+                                value(),
+                                props.conditionalFormatStats.get(column().key),
+                              )
+                            : null;
+                        },
+                        null,
+                      );
+                      const dataBarColor = () => {
+                        const bar = dataBar();
+                        const rules = formatRules()?.dataBar;
+                        return bar ? (bar.negative ? rules?.negativeColor : rules?.color) : undefined;
+                      };
+                      const invalidMessage = plain ? NO_VALUE : createMemoWhen(
+                        () => !!props.showValidationMarks && hasCellValidation(unbound()),
+                        () => getInvalidMessage(unbound(), currentRow(), value(), texts()),
+                        null,
+                      );
+                      const cellNote = plain ? NO_VALUE : createMemoWhen(
+                        () => !!column().cellNote,
+                        () => {
+                          const note = column().cellNote;
+                          const context = styleContext();
+                          return note && context ? normalizeCellNote(note(context)) : null;
+                        },
+                        null,
+                      );
+                      const unsavedText = unsavedTextOf(untrack(unbound).key);
+                      const unsavedMark = unsavedMarkOf(unsavedText);
+                      const tooltipText = () => resolveCellTooltipText(invalidMessage(), cellNote(), unsavedText());
+                      // auto-height の列のセルは、箱はほかのセルと同じく行の高さで、中身を器(data-autoheight-content)に
+                      //   入れて器の高さを測ります(React 版 DU-32)。背の高い行での揃えは、未指定なら auto-height の列が上、
+                      //   ほかの列は真ん中(1 行の行ではどれも真ん中)。
+                      //   2 つの真偽値は 1 つの値(1 = auto-height のセル、2 = 上にそろえる)にまとめます。auto-height を使わない
+                      //   ときは memo を作らず、行ごとの rowAutoHeight だけを読みます。
+                      const autoHeightFlags = createMemoWhen(
+                        rowAutoHeight,
+                        () => {
+                          const content = column().autoHeight === true;
+                          const top =
+                            rowSize() > props.rowHeight &&
+                            (column().verticalAlign ?? props.verticalAlign ?? (content ? 'top' : 'center')) === 'top';
+                          return (content ? 1 : 0) | (top ? 2 : 0);
+                        },
+                        0,
+                      );
+                      const isAutoHeightCell = () => (autoHeightFlags() & 1) !== 0;
+                      const alignTop = () => (autoHeightFlags() & 2) !== 0;
+                      const markOverflowTooltip = () =>
+                        shouldMarkCellOverflowTooltip({
+                          enabled: cellEnv().showCellOverflowTooltip,
+                          isAutoHeightCell: isAutoHeightCell(),
+                          hasRenderCell: column().renderCell !== undefined,
+                        });
+                      const cell = () => ({ row: rowIndex(), col: colIndex() });
+                      // 利用側の renderCell(と合成列)の中身は行ごとに作ります(要素を別の行に使い回したときに、中の signal や
+                      //   入力欄の状態が別の行へ持ち越されないように。React 版は行ごとに別の要素)。行のキーを読んだ式の中で作るので、
+                      //   キーが変わると作り直す(renderCell の有無はセルのキー cellKey に入っている)。
+                      const keyedContent = untrack(() => entry().column.renderCell !== undefined);
+                      // セルの中身。飾りの無い列は中身だけ(中身を作る式が読んだ値 = 行の値などが変わったときに作り直す)。
+                      const cellChildren = plain
+                        ? () => props.renderCellContent(currentRow, column(), cellState)
+                        : () => (
+                            <>
+                              <Show when={dataBar()}>
+                                {(bar) => (
+                                  <span
+                                    class={['ssg-cf-bar', { 'ssg-cf-bar--negative': bar().negative }]}
+                                    style={{
+                                      left: `${bar().start}%`,
+                                      width: `${bar().end - bar().start}%`,
+                                      ...(dataBarColor() ? { 'background-color': dataBarColor() } : null),
+                                    }}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                              </Show>
+                              <Show
+                                when={isAutoHeightCell()}
+                                fallback={props.renderCellContent(currentRow, column(), cellState)}
+                              >
+                                <div class="ssg-autoheight-content" data-autoheight-content="">
+                                  {props.renderCellContent(currentRow, column(), cellState)}
+                                </div>
+                              </Show>
+                            </>
+                          );
+                      const cellContent = keyedContent
+                        ? () => {
+                            rowKey();
+                            return cellChildren();
+                          }
+                        : cellChildren;
+                      return (
+                        <div
+                          role="gridcell"
+                          aria-colindex={colIndex() + 2}
+                          aria-selected={isSelected() ? 'true' : 'false'}
+                          aria-readonly={readOnlyCell() ? 'true' : undefined}
+                          aria-invalid={invalidMessage() !== null ? 'true' : undefined}
+                          aria-description={tooltipText() ?? undefined}
+                          id={isActive() ? props.activeCellDomId : undefined}
+                          aria-owns={isEditing() ? props.cellEditorDomId : undefined}
+                          data-ssg-col-key={column().key}
+                          data-autoheight-cell={isAutoHeightCell() ? '' : undefined}
+                          data-ssg-tooltip={tooltipText() ?? undefined}
+                          data-ssg-tooltip-overflow={markOverflowTooltip() ? '' : undefined}
+                          class={joinClasses(
+                            'ssg-body-cell',
+                            rowSlot().className,
+                            conditionalCell().className,
+                            cellEnv().bodyCellSlot?.className,
+                            column().align === 'center' && 'ssg-body-cell--align-center',
+                            column().align === 'right' && 'ssg-body-cell--align-right',
+                            dataBar() !== null && 'ssg-body-cell--cf-bar',
+                            scaleBackground() !== null && 'ssg-body-cell--cf-scale',
+                            formatRules()?.chips !== undefined && size() < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
+                            isAutoHeightCell() && 'ssg-body-cell--autoheight',
+                            alignTop() && 'ssg-body-cell--valign-top',
+                            readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
+                            invalidMessage() !== null && 'ssg-body-cell--invalid',
+                            cellNote() !== null && 'ssg-body-cell--has-note',
+                            unsavedText() !== null && 'ssg-body-cell--unsaved',
+                            isHovered() && 'ssg-body-cell--row-hovered',
+                          )}
+                          onPointerDown={(event) => {
+                            if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle')) {
+                              return;
+                            }
+                            props.onCellPointerDown(cell(), event);
+                          }}
+                          onPointerEnter={(event) => props.onCellPointerEnter(cell(), event)}
+                          onClick={(event) => props.onCellClick(cell(), event)}
+                          onDblClick={(event) => props.onCellDoubleClick(cell(), event)}
+                          ref={markClickTarget}
+                          style={{
+                            ...cellEnv().bodyCellSlot?.style,
+                            ...(scaleBackground() !== null ? { 'background-color': scaleBackground() as string } : null),
+                            ...rowSlot().style,
+                            ...conditionalCell().style,
+                            left: px(cellEnv().leadingWidth + entry().paneLocalStart),
+                            width: px(size()),
+                            'min-width': px(size()),
+                            height: px(rowSize()),
+                            'word-break': column().wordBreak,
+                            'line-break': column().lineBreak,
+                            'z-index': isActive() ? 3 : 1,
+                          }}
+                        >
+                          {cellContent()}
+                          {unsavedMark}
+                        </div>
+                      );
+                    }}
+                  </For>
+                );
                 return (
                   <div
                     ref={(element) => {
@@ -521,6 +885,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       rowSlot().className,
                       props.slots.bodyRow?.className,
                       isRowChecked() && 'ssg-body-row--checked',
+                      rowUnsaved() && 'ssg-body-row--unsaved',
                     )}
                     style={{
                       ...props.slots.bodyRow?.style,
@@ -533,6 +898,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <div
                         role="rowheader"
                         aria-colindex={1}
+                        aria-description={rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined}
                         onPointerDown={(event) => props.onRowHeaderPointerDown(rowIndex(), event)}
                         onPointerEnter={(event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
                         onPointerLeave={() => props.onRowHeaderPointerLeave(rowIndex())}
@@ -541,6 +907,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           rowSlot().className,
                           props.slots.rowHeaderCell?.className,
                           props.enableRowSelection && 'ssg-row-header-cell--checkbox',
+                          rowUnsaved() && 'ssg-row-header-cell--unsaved',
                           (props.isWholeGridSelected || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}
@@ -561,287 +928,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         </Show>
                       </div>
                     </Show>
-                    <For each={props.entries} keyed={cellKey}>
-                      {(entry) => {
-                        // 飾りの無い列のセル(下の isPlainCellColumn)は、書式・メモ・検査の印・データバー・auto-height の器の
-                        //   部品を作りません(段 3-4 / S12-03。遠くへスクロールするたびに見えているセルを作り直すので、セルごとの
-                        //   memo と Show の数がそのまま手間になる)。列の指定が変わって形が変わったときは、キー(cellKey)が変わって
-                        //   セルを作り直します。中身が既定の文字だけならさらに部品の少ないセル(上の renderTextCell)。
-                        const shape = untrack(() => cellShapeOf(entry().column));
-                        if (shape === 'text') {
-                          return renderTextCell(entry);
-                        }
-                        const plain = shape === 'plain';
-                        const unbound = createMemo(() => entry().column);
-                        const column = () => unbound() as unknown as GridColumn<T>;
-                        const colIndex = createMemo(() => entry().logicalIndex);
-                        const size = () => entry().paneLocalSize;
-                        const isActive = () => activeCol() === colIndex();
-                        const isEditing = () => editingCol() === colIndex();
-                        const isSelected = () =>
-                          isRowSelected() ||
-                          (selectedColStart() >= 0 && colIndex() >= selectedColStart() && colIndex() <= selectedColEnd());
-                        // 編集できないセルか。memo にしません(読むのは箱の属性の計算と、中身が ctx.readOnly を読んだ式だけ。
-                        //   セルを作るたびの memo の手間を減らす。段 3-4)。変更(Solid 版の速さ): グリッドの readOnly と列で
-                        //   決まるとき(canEditCell が無いときも)は、行や位置を読まない(読むと、行の値や位置が変わるたびに箱の
-                        //   属性を計算し直す)。
-                        const readOnlyCell = (): boolean => {
-                          const env = editPermission();
-                          return (
-                            !isColumnEditable(env.readOnly, unbound()) ||
-                            (env.canEditCell !== undefined &&
-                              !isCellEditable(env, rowIndex(), colIndex(), currentRow(), unbound(), {
-                                sourceRowIndex: sourceRowIndex(),
-                                rowKey: rowKey(),
-                              }))
-                          );
-                        };
-                        const value = () => getCellValue(currentRow(), unbound());
-                        // 省略できる機能の値は、その機能を使う列(行)のセルだけ memo にします(primitives/memoWhen。遠くへスクロール
-                        //   するたびに見えているセルを作り直すので、使わない機能の memo を作らない)。
-                        const findRanges = createMemoWhen(
-                          () => rowFindHits()?.has(colIndex()) === true,
-                          () => rowFindHits()?.get(colIndex()),
-                          undefined,
-                        );
-                        // セルの中身へ渡す位置と操作の状態は、読んだときに引く形にする(中身を作る式が読まないように)。
-                        //   クリックの pointerdown でアクティブセルが変わるたびに中身を作り直すと、pointerup が別の要素に落ちて
-                        //   click が起きない(チェックボックスのセルや renderCell のボタンが押せない)。並べ替えで行の位置が
-                        //   変わるたびに作り直すと、renderCell の中の入力欄のフォーカスが外れる。React は同じ要素を使い回す。
-                        const cellState: GridCellContentContext = {
-                          get rowIndex() {
-                            return rowIndex();
-                          },
-                          get colIndex() {
-                            return colIndex();
-                          },
-                          get sourceRowIndex() {
-                            return sourceRowIndex();
-                          },
-                          get rowKey() {
-                            return rowKey();
-                          },
-                          get findRanges() {
-                            return findRanges();
-                          },
-                          get findCurrentIndex() {
-                            return rowFindCurrent();
-                          },
-                          get isActive() {
-                            return isActive();
-                          },
-                          get isSelected() {
-                            return isSelected();
-                          },
-                          get isEditing() {
-                            return isEditing();
-                          },
-                          get readOnly() {
-                            return readOnlyCell();
-                          },
-                        };
-                        // セルの書式とメモに渡す文脈(どちらも無い列では作らない。React 版と同じ)。
-                        const needsStyleContext = () => typeof column().cellClassName === 'function' || !!column().cellNote;
-                        const styleContext = plain ? NO_VALUE : createMemoWhen(
-                          needsStyleContext,
-                          (): CellStyleContext<T, SolidGridTypes> | null => ({
-                            row: currentRow(),
-                            rowIndex: rowIndex(),
-                            sourceRowIndex: sourceRowIndex(),
-                            rowKey: rowKey(),
-                            colIndex: colIndex(),
-                            value: value(),
-                            column: column(),
-                            isActive: isActive(),
-                            isSelected: isSelected(),
-                            isEditing: isEditing(),
-                            readOnly: readOnlyCell(),
-                          }),
-                          null,
-                        );
-                        const conditionalCell = plain ? NO_SLOT : createMemoWhen(
-                          () => column().cellClassName !== undefined,
-                          () => {
-                            const cellClassName = column().cellClassName;
-                            const context = styleContext();
-                            return resolveSlotProps<JSX.CSSProperties>(
-                              typeof cellClassName === 'function' ? (context ? cellClassName(context) : undefined) : cellClassName,
-                            );
-                          },
-                          resolveSlotProps<JSX.CSSProperties>(undefined),
-                        );
-                        // 条件付き書式(データバー / カラースケール)。指定のある列だけ値と集計を読みます(React 版と同じ)。
-                        //   帯は .ssg-cf-bar(絶対配置・文字の下)、背景色は inline の color-mix()(文字色は変えない)。
-                        const formatRules = () => (props.conditionalFormat ? column().conditionalFormat : undefined);
-                        const dataBar = plain ? NO_VALUE : createMemoWhen(
-                          () => formatRules()?.dataBar !== undefined,
-                          () => {
-                            const feature = props.conditionalFormat;
-                            const rules = formatRules();
-                            return feature && rules?.dataBar
-                              ? feature.resolveDataBar(rules.dataBar, value(), props.conditionalFormatStats.get(column().key))
-                              : null;
-                          },
-                          null,
-                        );
-                        const scaleBackground = plain ? NO_VALUE : createMemoWhen(
-                          () => formatRules()?.colorScale !== undefined,
-                          () => {
-                            const feature = props.conditionalFormat;
-                            const rules = formatRules();
-                            return feature && rules?.colorScale
-                              ? feature.resolveColorScaleBackground(
-                                  rules.colorScale,
-                                  value(),
-                                  props.conditionalFormatStats.get(column().key),
-                                )
-                              : null;
-                          },
-                          null,
-                        );
-                        const dataBarColor = () => {
-                          const bar = dataBar();
-                          const rules = formatRules()?.dataBar;
-                          return bar ? (bar.negative ? rules?.negativeColor : rules?.color) : undefined;
-                        };
-                        const invalidMessage = plain ? NO_VALUE : createMemoWhen(
-                          () => !!props.showValidationMarks && hasCellValidation(unbound()),
-                          () => getInvalidMessage(unbound(), currentRow(), value(), texts()),
-                          null,
-                        );
-                        const cellNote = plain ? NO_VALUE : createMemoWhen(
-                          () => !!column().cellNote,
-                          () => {
-                            const note = column().cellNote;
-                            const context = styleContext();
-                            return note && context ? normalizeCellNote(note(context)) : null;
-                          },
-                          null,
-                        );
-                        const tooltipText = () => resolveCellTooltipText(invalidMessage(), cellNote());
-                        // auto-height の列のセルは、箱はほかのセルと同じく行の高さで、中身を器(data-autoheight-content)に
-                        //   入れて器の高さを測ります(React 版 DU-32)。背の高い行での揃えは、未指定なら auto-height の列が上、
-                        //   ほかの列は真ん中(1 行の行ではどれも真ん中)。
-                        //   2 つの真偽値は 1 つの値(1 = auto-height のセル、2 = 上にそろえる)にまとめます。auto-height を使わない
-                        //   ときは memo を作らず、行ごとの rowAutoHeight だけを読みます。
-                        const autoHeightFlags = createMemoWhen(
-                          rowAutoHeight,
-                          () => {
-                            const content = column().autoHeight === true;
-                            const top =
-                              rowSize() > props.rowHeight &&
-                              (column().verticalAlign ?? props.verticalAlign ?? (content ? 'top' : 'center')) === 'top';
-                            return (content ? 1 : 0) | (top ? 2 : 0);
-                          },
-                          0,
-                        );
-                        const isAutoHeightCell = () => (autoHeightFlags() & 1) !== 0;
-                        const alignTop = () => (autoHeightFlags() & 2) !== 0;
-                        const markOverflowTooltip = () =>
-                          shouldMarkCellOverflowTooltip({
-                            enabled: cellEnv().showCellOverflowTooltip,
-                            isAutoHeightCell: isAutoHeightCell(),
-                            hasRenderCell: column().renderCell !== undefined,
-                          });
-                        const cell = () => ({ row: rowIndex(), col: colIndex() });
-                        // 利用側の renderCell(と合成列)の中身は行ごとに作ります(要素を別の行に使い回したときに、中の signal や
-                        //   入力欄の状態が別の行へ持ち越されないように。React 版は行ごとに別の要素)。行のキーを読んだ式の中で作るので、
-                        //   キーが変わると作り直す(renderCell の有無はセルのキー cellKey に入っている)。
-                        const keyedContent = untrack(() => entry().column.renderCell !== undefined);
-                        // セルの中身。飾りの無い列は中身だけ(中身を作る式が読んだ値 = 行の値などが変わったときに作り直す)。
-                        const cellChildren = plain
-                          ? () => props.renderCellContent(currentRow, column(), cellState)
-                          : () => (
-                              <>
-                                <Show when={dataBar()}>
-                                  {(bar) => (
-                                    <span
-                                      class={['ssg-cf-bar', { 'ssg-cf-bar--negative': bar().negative }]}
-                                      style={{
-                                        left: `${bar().start}%`,
-                                        width: `${bar().end - bar().start}%`,
-                                        ...(dataBarColor() ? { 'background-color': dataBarColor() } : null),
-                                      }}
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                </Show>
-                                <Show
-                                  when={isAutoHeightCell()}
-                                  fallback={props.renderCellContent(currentRow, column(), cellState)}
-                                >
-                                  <div class="ssg-autoheight-content" data-autoheight-content="">
-                                    {props.renderCellContent(currentRow, column(), cellState)}
-                                  </div>
-                                </Show>
-                              </>
-                            );
-                        const cellContent = keyedContent
-                          ? () => {
-                              rowKey();
-                              return cellChildren();
-                            }
-                          : cellChildren;
-                        return (
-                          <div
-                            role="gridcell"
-                            aria-colindex={colIndex() + 2}
-                            aria-selected={isSelected() ? 'true' : 'false'}
-                            aria-readonly={readOnlyCell() ? 'true' : undefined}
-                            aria-invalid={invalidMessage() !== null ? 'true' : undefined}
-                            aria-description={tooltipText() ?? undefined}
-                            id={isActive() ? props.activeCellDomId : undefined}
-                            aria-owns={isEditing() ? props.cellEditorDomId : undefined}
-                            data-ssg-col-key={column().key}
-                            data-autoheight-cell={isAutoHeightCell() ? '' : undefined}
-                            data-ssg-tooltip={tooltipText() ?? undefined}
-                            data-ssg-tooltip-overflow={markOverflowTooltip() ? '' : undefined}
-                            class={joinClasses(
-                              'ssg-body-cell',
-                              rowSlot().className,
-                              conditionalCell().className,
-                              cellEnv().bodyCellSlot?.className,
-                              column().align === 'center' && 'ssg-body-cell--align-center',
-                              column().align === 'right' && 'ssg-body-cell--align-right',
-                              dataBar() !== null && 'ssg-body-cell--cf-bar',
-                              scaleBackground() !== null && 'ssg-body-cell--cf-scale',
-                              formatRules()?.chips !== undefined && size() < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
-                              isAutoHeightCell() && 'ssg-body-cell--autoheight',
-                              alignTop() && 'ssg-body-cell--valign-top',
-                              readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
-                              invalidMessage() !== null && 'ssg-body-cell--invalid',
-                              cellNote() !== null && 'ssg-body-cell--has-note',
-                              isHovered() && 'ssg-body-cell--row-hovered',
-                            )}
-                            onPointerDown={(event) => {
-                              if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle')) {
-                                return;
-                              }
-                              props.onCellPointerDown(cell(), event);
-                            }}
-                            onPointerEnter={(event) => props.onCellPointerEnter(cell(), event)}
-                            onClick={(event) => props.onCellClick(cell(), event)}
-                            onDblClick={(event) => props.onCellDoubleClick(cell(), event)}
-                            ref={markClickTarget}
-                            style={{
-                              ...cellEnv().bodyCellSlot?.style,
-                              ...(scaleBackground() !== null ? { 'background-color': scaleBackground() as string } : null),
-                              ...rowSlot().style,
-                              ...conditionalCell().style,
-                              left: px(cellEnv().leadingWidth + entry().paneLocalStart),
-                              width: px(size()),
-                              'min-width': px(size()),
-                              height: px(rowSize()),
-                              'word-break': column().wordBreak,
-                              'line-break': column().lineBreak,
-                              'z-index': isActive() ? 3 : 1,
-                            }}
-                          >
-                            {cellContent()}
-                          </div>
-                        );
-                      }}
-                    </For>
+                    <Show when={trackingOn()} fallback={cells()}>
+                      {cells()}
+                    </Show>
                   </div>
                 );
               }}

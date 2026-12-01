@@ -56,6 +56,7 @@ const PRESET_KEPT = [
   '--ssg-checkbox-checked-bg',
   '--ssg-checkbox-hover-border',
   '--ssg-save-pending',
+  '--ssg-unsaved-indicator',
   '--ssg-save-failed',
   '--ssg-fill-line',
   '--ssg-fill-handle-ring',

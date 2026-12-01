@@ -28,7 +28,7 @@ import {
   type FillRequest,
 } from './fillSeries';
 import { decideCellWrite } from './validation';
-import { getCellValue, setCellValue } from '../utils/permissions';
+import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 
 export type FillRange = {
   startRow: number;
@@ -531,16 +531,26 @@ export const applyFillEditsToRows = <T,>(
     return rows as T[];
   }
   const nextRows = [...rows];
+  // 変更(1.8.0 の実アプリでの点検 C6-07): 行ごとの下書きへ書き、行を写すのは 1 回だけ(セルごとに写すと幅の広い行で遅い)。
+  const drafts = new Map<number, CellWriteDraft<T>>();
   for (const { viewIndex, column, value } of edits) {
     const sourceIndex = rowModel.getSourceIndex(viewIndex);
     if (sourceIndex === undefined) {
       continue;
     }
-    const current = nextRows[sourceIndex];
-    if (current === undefined) {
-      continue;
+    let draft = drafts.get(sourceIndex);
+    if (draft === undefined) {
+      const current = nextRows[sourceIndex];
+      if (current === undefined) {
+        continue;
+      }
+      draft = createCellWriteDraft(current);
+      drafts.set(sourceIndex, draft);
     }
-    nextRows[sourceIndex] = setCellValue(current, column, value);
+    writeCellValue(draft, column, value);
+  }
+  for (const [sourceIndex, draft] of drafts) {
+    nextRows[sourceIndex] = draft.row;
   }
   return nextRows;
 };

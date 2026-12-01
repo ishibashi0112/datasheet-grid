@@ -65,6 +65,37 @@ describe('外したグリッドのハンドル(S4-22)', () => {
   });
 });
 
+describe('変更の追跡の件数(1.8.0 の実アプリでの点検 C1-03)', () => {
+  it('外したら onChangesChange に 0 件を知らせる(作り直したグリッドは 0 件から)', async () => {
+    const [rows, setRows] = createSignal(makeRows(3));
+    const [shown, setShown] = createSignal(true);
+    const onChangesChange = vi.fn();
+    let grid!: SpreadsheetGridHandle<Row>;
+    render(() => (
+      <Show when={shown()}>
+        <SpreadsheetGrid<Row>
+          ref={(handle) => (grid = handle)}
+          rows={rows()}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          onRowsChange={setRows}
+          trackChanges
+          onChangesChange={onChangesChange}
+        />
+      </Show>
+    ));
+    flush();
+    grid.applyRows((prev) => prev.map((row) => (row.id === 2 ? { ...row, name: '直した' } : row)));
+    flush();
+    await Promise.resolve();
+    expect(onChangesChange.mock.calls).toEqual([[{ rowCount: 1, cellCount: 1 }]]);
+    setShown(false);
+    flush();
+    await Promise.resolve();
+    expect(onChangesChange.mock.calls).toEqual([[{ rowCount: 1, cellCount: 1 }], [{ rowCount: 0, cellCount: 0 }]]);
+  });
+});
+
 describe('消した行の選択(S4-09)', () => {
   it('選んだ行を消すと選択から外し、数・キー・データがそろう(セルの編集では外さない)', async () => {
     const [rows, setRows] = createSignal(makeRows(4));

@@ -8,10 +8,17 @@
 //   memo の中でも needed() を見るので、memo を作った後に偽になれば empty(compute が needed() を見直さなくてよい)。
 import { createMemo, getOwner, isDisposed, runWithOwner, untrack } from 'solid-js';
 
-export function createMemoWhen<V>(needed: () => boolean, compute: () => V, empty: V): () => V {
+//   equals(省略可)は memo の値の比べ方(既定は ===)。
+export function createMemoWhen<V>(
+  needed: () => boolean,
+  compute: () => V,
+  empty: V,
+  equals?: (previous: V, next: V) => boolean,
+): () => V {
   const guarded = () => (needed() ? compute() : empty);
+  const options = equals ? { equals } : undefined;
   if (untrack(needed)) {
-    return createMemo(guarded);
+    return createMemo(guarded, options);
   }
   const owner = getOwner();
   let memo: (() => V) | undefined;
@@ -25,7 +32,7 @@ export function createMemoWhen<V>(needed: () => boolean, compute: () => V, empty
     if (!owner || isDisposed(owner)) {
       return compute();
     }
-    memo = runWithOwner(owner, () => createMemo(guarded));
+    memo = runWithOwner(owner, () => createMemo(guarded, options));
     return memo();
   };
 }

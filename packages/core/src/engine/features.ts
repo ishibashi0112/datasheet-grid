@@ -20,6 +20,8 @@ import type { ColumnFilterStage } from './columnFilterStage';
 import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import type { resolveRelativeDateFilterKey } from '../logic/filtering';
 import type { SaveStatusController } from '../controllers/saveStatusController';
+import type { ChangeTracker, ChangeTrackerSnapshot } from '../controllers/changeTracker';
+import type { GridChanges } from '../model/gridTypes.unbound';
 import type { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import type {
   buildLabelDisplay,
@@ -84,6 +86,11 @@ export type GridCoreFeatures = {
   //   controllers/serverSideRowModel は描画側の機能が作る)。
   serverSide?: {
     createSaveStatusController: () => SaveStatusController;
+  };
+  // 追加(1.8.0 / 変更の追跡 trackChanges): 保存済みの値の控え・未保存の印と一覧・保存済みにする・元に戻す。
+  //   無ければ控えない(trackChanges は効かず、getChanges() は空)。
+  changeTracking?: {
+    createChangeTracker: <T>() => ChangeTracker<T>;
   };
 };
 
@@ -194,5 +201,24 @@ export const createInertDateRolloverStore = (): DateRolloverStore => ({
 export const createInertSaveStatusController = (): SaveStatusController => ({
   update: noop,
   handle: noop,
+  dispose: noop,
+});
+
+// 追加(1.8.0 / 変更の追跡): changeTracking が無いときの代役: 何も控えない(印も一覧も無い)。
+const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = { version: 0, rowCount: 0, cellCount: 0 };
+export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
+  update: noop,
+  noteGridRowsChange: noop,
+  getUnsavedCells: () => undefined,
+  getSavedValue: () => undefined,
+  getChanges: (): GridChanges<T> => ({ rows: [], rowCount: 0, cellCount: 0 }),
+  markChangesSaved: noop,
+  revertChanges: noop,
+  revert: noop,
+  absorbSavedRows: (_current, saved) => saved,
+  notifyChanges: noop,
+  getTrackedColumns: () => new Map(),
+  getSnapshot: () => INERT_CHANGE_TRACKER_SNAPSHOT,
+  subscribe: unsubscribeNoop,
   dispose: noop,
 });
