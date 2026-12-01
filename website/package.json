@@ -20,6 +20,7 @@
     "@mantine/hooks": "^9.7.3",
     "@solidjs/web": "2.0.0",
     "@stylexjs/stylex": "^0.19.1",
+    "@vercel/analytics": "^2.0.1",
     "cnfast": "^0.0.8",
     "fumadocs-core": "16.11.5",
     "fumadocs-mdx": "15.2.0",

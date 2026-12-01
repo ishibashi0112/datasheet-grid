@@ -34,3 +34,4 @@ cd website && vp exec next start
 - Vercel デプロイ: Root Directory を `website` に設定。install / build コマンドは `website/vercel.json` で固定済み(ダッシュボードの Build Command 上書きは不要。vercel.json が優先される)。
   - **`devEngines` は root package.json から削除済み(2026-07-18)**。pnpm 11 は devEngines があると lockfile の先頭へ `packageManagerDependencies` ドキュメントを追記して複数ドキュメント YAML になり、**Vercel CLI がこれを解釈できずデプロイが失敗する**ため。pnpm のピンは `packageManager` フィールド + vercel.json の `npx pnpm@11.12.0` で維持(3 者は揃えること)。devEngines を復活させると lockfile が複数ドキュメントに戻るので注意。
   - Vercel は CI モードで frozen-lockfile 既定。ロックファイル同期は `vp install --frozen-lockfile` でローカル検証できる。
+  - Web Analytics(2026-12-01): Vercel のプロジェクトで有効にし、`@vercel/analytics` の `<Analytics />` を `components/site-provider.tsx` で全ページに入れている。デザインシステムのデモの iframe の中身(`/ds-frame/*`)では入れない(タブを替えるたびに iframe のページが別の閲覧に数えられるため)。スクリプトは本番のビルドで `/_vercel/insights/script.js` を読む(Vercel 以外の `next start` では 404 になるだけ)。
