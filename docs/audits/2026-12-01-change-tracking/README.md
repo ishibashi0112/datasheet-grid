@@ -36,7 +36,7 @@
 | 0 | ベースライン(tsc 0 / eslint 0 / test 全緑) | 済み |
 | 1 | core・React 版・Solid 版・API リファレンス | 済み(a5906b0。core のテスト 28 本、React 版の結合 8 本 + 機能なし / その機能だけの構成 2 本、Solid 版の比較 `src/parity/changeTracking.parity.test.tsx` 6 場面と `devWarnings` の比較) |
 | 2 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト | 済み(types:check 21 通り ok、examples:check 4 つ ok、サイトの本番ビルド ok。ガイド `guides/change-tracking` とデモ、プレイグラウンドのトグル `trackChanges`、Skill(両版)、README(英語 / 日本語)、CHANGELOG の「未リリース」、型テスト `type-tests/src/changeTracking.tsx` / `type-tests/solid/src/changeTracking.tsx`) |
-| 3 | ハーネス | `audit/harness/t-change-tracking.mjs`(59 項目。`?tc=1`)。React 版・Solid 版とも Chromium 59 / 59、Firefox(geckodriver)と WebKitGTK 58 / 58(ハイコントラストの 1 項目は Playwright の Chromium だけなので SKIP)。最初の回で `columnKeys` が変えた順だったのを見つけて `columns` の順に直した | 済み |
+| 3 | ハーネス | 済み(`audit/harness/t-change-tracking.mjs`(59 項目。`?tc=1`)。React 版・Solid 版とも Chromium 59 / 59、Firefox(geckodriver)と WebKitGTK 58 / 58(ハイコントラストの 1 項目は Playwright の Chromium だけなので SKIP)。最初の回で `columnKeys` が変えた順だったのを見つけて `columns` の順に直した) |
 | 4 | 大きさ | 1.7.0 → 今: full 167.50 → 171.10KB(+3.60)、lite 94.57 → 95.49KB(+0.92。本体の配線・セルの印の描画・バーのチップ・ハンドルのメソッド)、standard 118.61 → 119.58KB、solid-full 184.79 → 188.54KB、solid-lite 101.11 → 102.36KB、solid-standard 129.14 → 130.40KB。`changeTrackingFeature` は lite +2.8KB(Solid 版 +2.5KB)。上限は最後にユーザーに聞く | 測った |
 | 5 | 別視点のレビューと修正 | 進行中 |
 | 6 | アプリを作っての確認と修正 | まだ |
