@@ -4,8 +4,8 @@
 //     求めた値と同じ(縦のスクロールの後も。Solid 版の行の使い回しで前の行の深さが残らない)。
 //   - 印のクリック・Alt+Shift+↓ / ↑・閉じて隠れた行のアクティブセルは親へ・onTreeRowOpenChange・getState().closedTreeRows。
 //   - 子を持つ行の集計のセルは編集を始めない・末端の行を直すと親の集計が変わる・コピーは集計値・エディタは字下げの右から。
-//   - 並べ替えはきょうだいの中(getExportData の treeLevels で確かめる)・全体フィルターは当たった行とそこまでの親(当たって
-//     いない親は薄い文字)・外すと前の開閉に戻る・検索は閉じた親を開く・列幅の自動調整は字下げのぶん広い・CSV の treeIndent。
+//   - 並べ替えはきょうだいの中(getExportData の treeLevels で確かめる)・全体フィルターは当たった行とその下の行・そこまでの親(当たって
+//     いない親は薄い文字。子を持つ行が当たったらその下も = 点検の後の Q1)・集計のセルの目印(Q2)・閉じた親の未保存の点(Q3)・外すと前の開閉に戻る・検索は閉じた親を開く・列幅の自動調整は字下げのぶん広い・CSV の treeIndent。
 //   - 100 万行(1,000 の一番上の行から 4 段)で最初の描画・全部開く / 閉じる・revealRow の時間と、末尾の行まで見せられること。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/tree-data-<版>-<ブラウザ>.png。
 import { open, check, summary, waitIdle, unexpectedPageErrors, events, clearEvents, scrollTo, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
@@ -270,6 +270,94 @@ await clearEvents(page);
   check('絞り込みを外すと前の開閉に戻る(11 は閉じたまま)', !(await visibleKeys(page)).includes(12) && JSON.stringify(await closedRows(page)) === '[11]', await closedRows(page));
   await page.evaluate(() => window.__grid.expandAllTreeRows());
   await waitIdle(page, 300);
+  await clearEvents(page);
+}
+
+// ── 全体フィルター(実アプリの点検の後 Q1 = 案 A): 子を持つ行が当たると、その下の行もすべて当たった行として出す ──
+{
+  await page.evaluate(() => window.__grid.applyState({ filters: { globalText: 'item-000121', columnFilters: {} } }));
+  await page.waitForFunction(() => document.querySelectorAll('.ssg-center-pane .ssg-body-row[data-row-key]').length === 12, null, { timeout: 5000 }).catch(() => {});
+  await waitIdle(page, 200);
+  const info = await page.evaluate(() =>
+    [...document.querySelectorAll('.ssg-center-pane .ssg-body-row[data-row-key]')].map((row) => ({
+      key: Number(row.getAttribute('data-row-key')),
+      unmatched: row.classList.contains('ssg-body-row--tree-unmatched'),
+      qty: row.querySelector('.ssg-body-cell[data-ssg-col-key="qty"]')?.textContent?.replace(/[,\s]/g, '') ?? '',
+    })),
+  );
+  const keys = info.map((entry) => entry.key).join(',');
+  check('「item-000121」で絞る: 1 → 101 → 121 と、121 の下の 122〜130 も出す', keys === '1,101,121,122,123,124,125,126,127,128,129,130', keys);
+  check(
+    '当たった親の下の行は当たった行(薄い文字は当たっていない 1 と 101 だけ)',
+    info.filter((entry) => entry.unmatched).map((entry) => entry.key).join(',') === '1,101',
+    info.map((entry) => [entry.key, entry.unmatched]),
+  );
+  const leafSum = info.filter((entry) => entry.key > 121).reduce((sum, entry) => sum + Number(entry.qty || 0), 0);
+  const byKey = new Map(info.map((entry) => [entry.key, entry.qty]));
+  check(
+    '当たった親(121)の集計は下の行の合計のまま、上の親(101 / 1)も同じ値',
+    byKey.get(121) === String(leafSum) && byKey.get(101) === String(leafSum) && byKey.get(1) === String(leafSum),
+    { leafSum, q121: byKey.get(121), q101: byKey.get(101), q1: byKey.get(1) },
+  );
+  const filtered = await page.evaluate(() => window.__grid.getExportData({ scope: 'view' }).rows.length);
+  check('絞り込んだ行のエクスポート(view)も 12 行', filtered === 12, filtered);
+  await page.evaluate(() => window.__grid.applyState({ filters: { globalText: '', columnFilters: {} } }));
+  await page.waitForFunction(() => document.querySelectorAll('.ssg-center-pane .ssg-body-row[data-row-key="21"]').length > 0, null, { timeout: 5000 }).catch(() => {});
+  await waitIdle(page, 200);
+  await clearEvents(page);
+}
+
+// ── 集計のセルの目印(Q2 = 案 A): 子を持つ行の aggFunc の列だけに .ssg-body-cell--tree-aggregate ──
+{
+  await scrollTo(page, 0);
+  await waitIdle(page, 200);
+  const marks = await page.evaluate(() => {
+    const cell = (key, column) => document.querySelector(`.ssg-center-pane .ssg-body-row[data-row-key="${key}"] .ssg-body-cell[data-ssg-col-key="${column}"]`);
+    const has = (key, column) => cell(key, column)?.classList.contains('ssg-body-cell--tree-aggregate') ?? null;
+    return { parentQty: has(1, 'qty'), parentName: has(1, 'name'), leafQty: has(2, 'qty'), bg: [getComputedStyle(cell(1, 'qty')).backgroundColor, getComputedStyle(cell(2, 'qty')).backgroundColor] };
+  });
+  check(
+    '集計のセルに目印のクラス(木の列と末端の行には付けない。見た目は変えない)',
+    marks.parentQty === true && marks.parentName === false && marks.leafQty === false,
+    marks,
+  );
+}
+
+// ── 閉じた親の中の未保存(Q3 = 案 A): 閉じた親の行番号にも点と読み上げ、開くと直した行へ戻る ──
+{
+  await page.evaluate(() => window.__setProps({ trackChanges: true }));
+  await waitIdle(page, 200);
+  await page.evaluate(() => window.__grid.applyRows((rows) => rows.map((row) => (row.id === 13 ? { ...row, qty: (row.qty ?? 0) + 7 } : row))));
+  await waitIdle(page, 200);
+  const headers = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.ssg-body-row[data-row-key] .ssg-row-header-cell--unsaved')].map((element) => ({
+        key: Number(element.closest('.ssg-body-row')?.getAttribute('data-row-key')),
+        desc: element.getAttribute('aria-description') ?? '',
+      })),
+    );
+  const open = await headers();
+  check('直した行(13)の行番号に点', open.length === 1 && open[0]?.key === 13, open);
+  await page.evaluate(() => window.__grid.setTreeRowOpen(11, false));
+  await waitIdle(page, 200);
+  const closed121 = await headers();
+  check(
+    '11 を閉じる: 閉じた親(11)の行番号に点と「閉じた中に未保存の変更あり」',
+    closed121.length === 1 && closed121[0]?.key === 11 && closed121[0].desc.includes('閉じた中に未保存の変更あり'),
+    closed121,
+  );
+  await page.evaluate(() => window.__grid.setTreeRowOpen(1, false));
+  await waitIdle(page, 200);
+  const closed101 = await headers();
+  check('上の 1 も閉じる: 見えている一番上の閉じた親(1)に点', closed101.length === 1 && closed101[0]?.key === 1, closed101);
+  await page.evaluate(() => window.__grid.expandAllTreeRows());
+  await waitIdle(page, 200);
+  const reopened = await headers();
+  check('開くと点は直した行(13)へ戻る', reopened.length === 1 && reopened[0]?.key === 13 && !reopened[0].desc.includes('閉じた中'), reopened);
+  await page.evaluate(() => window.__grid.revertChanges());
+  await page.evaluate(() => window.__setProps({ trackChanges: false }));
+  await waitIdle(page, 200);
+  check('取り消して trackChanges を外すと点は無い', (await headers()).length === 0, await headers());
   await clearEvents(page);
 }
 

@@ -2,7 +2,7 @@
 
 // ツリーデータのデモ(1.9.0): 部署の階層(本社 > 本部 > 部 > 課)と予算・人数。平らな rows を parentId で木にし、
 //   予算と人数は aggFunc: 'sum' で子を持つ行に下の課の合計を出す。すべて開く / 閉じる・revealRow・全体フィルター
-//   (当たった行とそこまでの親)・CSV(treeIndent で字下げ)・開閉の通知のログ。
+//   (当たった行とその下の行・そこまでの親)・CSV(treeIndent で字下げ)・開閉の通知のログ。
 import { useRef, useState } from 'react';
 import {
   SpreadsheetGrid,

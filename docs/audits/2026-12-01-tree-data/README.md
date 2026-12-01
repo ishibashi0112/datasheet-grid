@@ -160,8 +160,8 @@
 | 2 | React 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルの配線・`SpreadsheetGrid.treeData.integration` 16 件・差し込み式 2 件。`vp test` 3,213 件・305 ファイル) |
 | 3 | Solid 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルと本体の配線・比較テスト `parity/treeData` 8 場面と `devWarnings` 1 場面・SSR とハイドレーション 2 件) |
 | 4 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト・API リファレンス | 済み(ガイド `guides/tree-data`・デモ `tree-data-demo`・プレイグラウンドの `treeData`・型テスト React / Solid。大きさの数字は段 6) |
-| 5 | ハーネス(3 つのブラウザ × 2 つの版) | 済み(`t-tree-data.mjs` 43 項目 = React 版・Solid 版 × Chromium 158 / Firefox 161 / WebKitGTK 2.52 で 43 / 43。100 万行の全部開く / 閉じる / `revealRow` は 0.1〜0.3 秒(開発ビルド)。見つけた不具合 1 件 = TD-H1 を直した) |
+| 5 | ハーネス(3 つのブラウザ × 2 つの版) | 済み(`t-tree-data.mjs` 43 項目 = React 版・Solid 版 × Chromium 158 / Firefox 161 / WebKitGTK 2.52 で 43 / 43。100 万行の全部開く / 閉じる / `revealRow` は 0.1〜0.3 秒(開発ビルド)。見つけた不具合 1 件 = TD-H1 を直した。点検の後に Q1〜Q3 の 10 項目を足して 53 項目、両方の版 × 3 つのブラウザで 53 / 53) |
 | 6 | 大きさ | 済み(上限は実測 + 0.5KB。full 180.9 / lite 99.3 / standard 123.9 / solid-full 198.7 / solid-lite 106.3 / solid-standard 134.9KB。木の段を core `engine/treeStage` へまとめて /lite で約 1KB 減らした) |
 | 7 | 別視点のレビューと修正 | 済み(TDA-1〜5・TDB-1〜2。上の「別視点のレビュー」) |
 | 8 | アプリを作っての確認と修正 | 済み(6 本、上の「実アプリでの点検」。前半の修正 931a1e2、後半 = Q1〜Q3 と小さな修正・ドキュメント) |
-| 9 | ゲート全部・`audit:test` 全体・PR | |
+| 9 | ゲート全部・`audit:test` 全体・PR | 済み(tsc ×2 / eslint 0 / `vp test` 3,246 本・306 ファイル / Solid 版 459 本・test:ssr 13 本 / build:lib / size:check(上限は実測 + 0.5KB = full 183.8 / lite 100.5 / standard 125.3 / solid-full 201.8 / solid-lite 107.7 / solid-standard 136.4KB)/ types:check 21 通り / examples:check 4 つ / サイトの本番ビルド。`audit:test` 全体は Chromium で React 版・Solid 版とも 1,224 / 1,224(`t-v130` の 1 項目は SKIP)) |
