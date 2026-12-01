@@ -64,6 +64,16 @@ describe('buildTreeStructure', () => {
     expect(s.missingParentCount).toBe(1);
   });
 
+  it('親のキーが空の文字列の行は親なし(見つからない親に数えない。点検 T6-04)', () => {
+    const rows: Row[] = [
+      { id: 'a', parent: '', name: 'a' },
+      { id: 'b', parent: 'a', name: 'b' },
+    ];
+    const s = buildTreeStructure(rows, keyOf, parentOf);
+    expect(Array.from(s.parent)).toEqual([-1, 0]);
+    expect(s.missingParentCount).toBe(0);
+  });
+
   it('循環は rows のいちばん前の行で切って一番上に置く', () => {
     const rows: Row[] = [
       { id: 'x', parent: null, name: 'x' },
@@ -123,6 +133,17 @@ describe('buildTreeStructure', () => {
     expect(s2.parent).not.toBe(s1.parent);
     expect(s2.parent[6]).toBe(0);
     expect(s2.childCount[5]).toBe(0);
+  });
+
+  it('行のオブジェクトを書き換えて配列だけ作り直しても親の変化を見つける(TDA-5)', () => {
+    const rows = sample();
+    const s1 = buildTreeStructure(rows, keyOf, parentOf);
+    // 同じオブジェクトの親を書き換え、配列だけ写す。
+    rows[6].parent = 'A';
+    const next = [...rows];
+    const s2 = buildTreeStructure(next, keyOf, parentOf, s1);
+    expect(s2.parent).not.toBe(s1.parent);
+    expect(s2.parent[6]).toBe(0);
   });
 
   it('深い木(10 万段)でも積み上げで回る', () => {

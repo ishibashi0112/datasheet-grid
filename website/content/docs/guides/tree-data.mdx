@@ -63,7 +63,7 @@ const [rows, setRows] = createSignal<Dept[]>(initialRows);
 
 | 項目 | 中身 |
 | --- | --- |
-| `getParentKey` | 親の行のキー(`rowKeyGetter` の値)を返す関数。`null` / `undefined` は一番上の行 |
+| `getParentKey` | 親の行のキー(`rowKeyGetter` の値)を返す関数。`null` / `undefined` は一番上の行。木の形は `rows` の配列が変わったときに調べ直すので、`getParentKey` だけを替えたときや行の親をその場で書き換えたときは `rows` も新しい配列で渡す |
 | `column` | 字下げと開閉の印を出す列の `key` |
 | `defaultOpenDepth` | 最初に開く深さ。既定 `'all'`(全部開く)。`1` なら一番上の行だけを開き(2 段目まで見える)、`0` なら一番上の行だけが見える |
 
@@ -158,13 +158,23 @@ grid.exportCsv({ treeIndent: '- ' });
 
 ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, setOpen }` が入ります(`hasChildren` は見えている子があるか)。子を持つ行の集計のセルでは `ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
 
-```tsx
+```tsx tab="React"
 {
   key: 'name',
   title: '部署',
   width: 240,
   renderCell: ({ value, tree }) => (
     <span style={{ fontWeight: tree?.hasChildren ? 600 : 400 }}>{String(value)}</span>
+  ),
+}
+```
+```tsx tab="Solid"
+{
+  key: 'name',
+  title: '部署',
+  width: 240,
+  renderCell: (ctx) => (
+    <span style={{ 'font-weight': ctx.tree?.hasChildren ? 600 : 400 }}>{String(ctx.value)}</span>
   ),
 }
 ```

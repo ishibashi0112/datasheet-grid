@@ -236,6 +236,9 @@ export type GridApiTreeData<T> = {
   getClosedRowKeys: (treeOpen: GridTreeOpenState | undefined) => GridRowKey[] | null;
   // 全部開いた表示の順(エクスポート / 検索)。
   getAllOpenDisplay: () => TreeDisplay<T> | null;
+  // 開閉の状態から行の開閉を答える関数(store の今の開閉で読む。描いた段の display.open は同じ act の中の開閉の後や、
+  //   閉じた親の中の行では今と違うため。TDA-1 / TDA-4)。省略可(無ければ描いた段の display.open)。
+  getOpenResolver?: ((treeOpen: GridTreeOpenState | undefined) => ((index: number) => boolean) | null) | undefined;
   // 開閉を知らせる(onTreeRowOpenChange。passive で呼ぶ)。
   notifyOpenChange: (rowKey: GridRowKey, open: boolean) => void;
 };
@@ -253,8 +256,13 @@ export type GridApi<T> = {
   // 追加(Solid 版 段階 3-2): deferBottomPin のときの末尾への合わせ直し(M-05)。最後の update から総高が変わっていて、
   //   末尾固定中なら末尾へ合わせ直します。変わっていなければ何もしません。
   settleBottomPin: () => void;
+  // 追加(1.9.0 の点検 T5-04): revealRow で親を開いた後のスクロール / セルの選択(開いた後の行を描いた後)。deferBottomPin のときに
+  //   呼び出し側が呼びます(それ以外は update の中)。
+  flushPendingReveal: () => void;
   // 追加(1.9.0 / ツリーデータ): 行の親を開き(閉じた中なら)、そのセルを選んで見える所へ(検索の移動)。
-  revealCell: (rowKey: GridRowKey, colIndex: number) => void;
+  // 変更(1.9.0 の実アプリの点検 T3-02 / T6-09): transient = 打っている途中の検索の移動。前の transient の移動で開いた親を、その後に
+  //   開閉が変わっていなければ閉じ直します(新しい行の親は除く)。打ち終わりの結果の親だけが開いて残る。
+  revealCell: (rowKey: GridRowKey, colIndex: number, transient?: boolean | undefined) => void;
   // 追加(1.9.0): 木の列のセルのキー(Alt+Shift+↓ / ↑)の開閉。木の列のセルなら true(子が無い行でもキーを使う)。
   toggleTreeCell: (cell: { row: number; col: number }, open: boolean) => boolean;
   // 追加(1.3.0 / S4-22): グリッドを外したとき(アンマウント。React は useControllerLifecycle、Solid は connectController が
@@ -295,6 +303,12 @@ export const createGridApi = <T,>(
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
   let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
+  // 追加(1.9.0 の実アプリの点検 T6-07): まだ無いキーの revealRow。行が変わった次の描画で 1 度だけやり直します(applyRows や
+  //   setRows の直後に同じ処理で呼ぶと、新しい行がまだ描かれておらず何もしなかった)。1 秒たったら捨てます。
+  let unknownReveal: { rowKey: GridRowKey; colIndex: number | null; rowModel: RowModel<T>; until: number } | null = null;
+  const UNKNOWN_REVEAL_MS = 1000;
+  // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
+  let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
   const warnedTreeMethods = new Set<string>();
   const warnTreeMethod = (name: string) => {
     if (process.env.NODE_ENV === 'production' || warnedTreeMethods.has(name)) {
@@ -308,7 +322,16 @@ export const createGridApi = <T,>(
         'and needs treeData: treeDataFeature in /lite).',
     );
   };
-  // 子のある行の開閉(行のキーの並び。見せる子が無い行・無いキーは外す)。
+  // 行の開閉を答える関数(store の今の開閉で。同じ act の中で閉じた直後も今の状態で読む。TDA-1)。
+  const resolveTreeOpen = (s: GridApiArgs<T>, tree: GridApiTreeData<T>): ((index: number) => boolean) => {
+    const resolver = tree.getOpenResolver?.(currentUi(s).treeOpen);
+    if (resolver) {
+      return resolver;
+    }
+    const open = tree.stage.display.open;
+    return (index) => open[index] === 1;
+  };
+  // 子のある行の開閉(行のキーの並び。見せる子が無い行・無いキー・今と同じ開閉の行は外す)。
   const setTreeRowsOpen = (rowKeys: readonly GridRowKey[], open: boolean): GridRowKey[] => {
     const s = args;
     const tree = s?.treeData;
@@ -316,9 +339,11 @@ export const createGridApi = <T,>(
       return [];
     }
     const { structure, layout } = tree.stage;
+    // 今の開閉と同じになる行は外します(開いている行をまた開いても知らせない。TDA-4)。
+    const isOpen = resolveTreeOpen(s, tree);
     const targets = rowKeys.filter((key) => {
       const index = structure.keyToIndex.get(key);
-      return index !== undefined && layout.childStart[index + 1] > layout.childStart[index];
+      return index !== undefined && layout.childStart[index + 1] > layout.childStart[index] && isOpen(index) !== open;
     });
     if (targets.length === 0) {
       return [];
@@ -330,6 +355,12 @@ export const createGridApi = <T,>(
     }
     return targets;
   };
+  const deferUnknownReveal = (rowKey: GridRowKey, colIndex: number | null) => {
+    const s = args;
+    if (s) {
+      unknownReveal = { rowKey, colIndex, rowModel: s.rowModel, until: Date.now() + UNKNOWN_REVEAL_MS };
+    }
+  };
   const flushPendingReveal = () => {
     const s = args;
     const target = pendingReveal;
@@ -339,6 +370,7 @@ export const createGridApi = <T,>(
     pendingReveal = null;
     const viewIndex = findViewRowIndexByKey(s.rowModel, target.rowKey, new Map());
     if (viewIndex < 0) {
+      deferUnknownReveal(target.rowKey, target.colIndex);
       return;
     }
     if (target.colIndex !== null) {
@@ -350,22 +382,28 @@ export const createGridApi = <T,>(
   };
   // 親を開いて(閉じた中なら)その行(colIndex があればそのセルを選ぶ)を見える所へ。開いたときは次の描画で。
   //   ツリーデータでない表でも、見えている行ならスクロールします。絞り込みで外れた行・無いキーでは何もしません。
-  const reveal = (rowKey: GridRowKey, colIndex: number | null) => {
+  const reveal = (rowKey: GridRowKey, colIndex: number | null): GridRowKey[] => {
     const s = args;
     if (!s) {
-      return;
+      return [];
     }
     const tree = s.treeData;
     if (tree && features.treeData) {
       const index = tree.stage.structure.keyToIndex.get(rowKey);
-      if (index === undefined || (tree.stage.visibility.included !== null && tree.stage.visibility.included[index] !== 1)) {
-        return;
+      if (index === undefined) {
+        deferUnknownReveal(rowKey, colIndex);
+        return [];
       }
-      // 上の親から順に開きます(知らせる順も上から)。
+      if (tree.stage.visibility.included !== null && tree.stage.visibility.included[index] !== 1) {
+        return [];
+      }
+      // 上の親から順に開きます(知らせる順も上から)。閉じているかは store の今の開閉で決めます(同じ act の中で閉じた
+      //   直後でも開く。閉じた親の中の開いている親は開かない = 知らせない。TDA-1 / TDA-4)。
+      const isOpen = resolveTreeOpen(s, tree);
       const closedAncestors = features.treeData
         .collectTreeAncestors(tree.stage.structure, index)
         .reverse()
-        .filter((ancestor) => tree.stage.display.open[ancestor] !== 1)
+        .filter((ancestor) => !isOpen(ancestor))
         .map((ancestor) => tree.stage.structure.keys[ancestor]);
       const opened = setTreeRowsOpen(closedAncestors, true);
       for (const key of opened) {
@@ -373,11 +411,12 @@ export const createGridApi = <T,>(
       }
       if (opened.length > 0) {
         pendingReveal = { rowKey, colIndex };
-        return;
+        return opened;
       }
     }
     pendingReveal = { rowKey, colIndex };
     flushPendingReveal();
+    return [];
   };
   // 追加(監査 M-05): 行高を実測するモードでは、scrollToBottom() で末尾へ飛んだ直後に新しく描画された行が
   //   計測されて総高が伸び、1 回では末尾に届きませんでした。呼び出し直後の BOTTOM_PIN_MS の間だけ「末尾固定」を
@@ -919,8 +958,11 @@ export const createGridApi = <T,>(
     },
     // 親を開いてその行までスクロールします(ツリーデータでない表でも、見えている行ならスクロールする)。絞り込みで外れた行・
     //   無いキーでは何もしません。
-    revealRow: (rowKey) => {
-      reveal(rowKey, null);
+    revealRow: (rowKey, options) => {
+      // 追加(1.9.0 の点検 T1-01 / T4-07): columnKey があれば見せた後にそのセルを選ぶ(開閉は次の描画で並びに入るので、
+      //   利用側が続けて getViewRowIndex / selectCell を呼ぶと前の並びで答えていた)。
+      const colIndex = options?.columnKey === undefined ? -1 : handle.getColIndex(options.columnKey);
+      reveal(rowKey, colIndex >= 0 ? colIndex : null);
     },
 
     // ── 行選択(チェックボックス選択)──
@@ -1155,7 +1197,21 @@ export const createGridApi = <T,>(
         return [];
       }
       // 変更(dogfood DF-03): ラベル行は検査しません。
-      return scanInvalidCells(s.rows, s.columns, s.resolvedRowKeyGetter, s.labelRowExport?.isLabelRow, s.localeTexts);
+      // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値。読み取り専用)も検査しません。
+      const tree = s.treeData;
+      const childCount = tree?.stage.structure.childCount;
+      const treeColumnKey = tree?.columnKey;
+      return scanInvalidCells(
+        s.rows,
+        s.columns,
+        s.resolvedRowKeyGetter,
+        s.labelRowExport?.isLabelRow,
+        s.localeTexts,
+        childCount
+          ? (sourceRowIndex, column) =>
+              column.aggFunc != null && column.key !== treeColumnKey && (childCount[sourceRowIndex] ?? 0) > 0
+          : undefined,
+      );
     },
 
     // ── serverSide(SSRM)──
@@ -1231,8 +1287,6 @@ export const createGridApi = <T,>(
   // 追加(監査 M-05): 末尾固定中に総高が変わったら末尾へ合わせ直します。
   //   変更(Solid 版 段階 3-2): update から切り出し(deferBottomPin のときは利用側が DOM を書き終えた後に呼ぶ)。
   const settleBottomPin = () => {
-    // 追加(1.9.0 / ツリーデータ): revealRow で親を開いた後のスクロール(開いた後の行の数で描いた後)。
-    flushPendingReveal();
     if (!bottomPinHeightChanged) {
       return;
     }
@@ -1285,7 +1339,23 @@ export const createGridApi = <T,>(
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }
+      const retry = unknownReveal;
+      if (retry !== null && retry.rowModel !== next.rowModel) {
+        unknownReveal = null;
+        if (Date.now() <= retry.until) {
+          reveal(retry.rowKey, retry.colIndex);
+          // やり直しでも無いキーなら、もう待たない(reveal の中で控え直したもの。TS は reveal の中の代入を追わない)。
+          const again = unknownReveal as typeof retry | null;
+          if (again !== null && again.rowKey === retry.rowKey && again.rowModel === next.rowModel) {
+            unknownReveal = null;
+          }
+        }
+      }
       if (!next.deferBottomPin) {
+        // 追加(1.9.0 / ツリーデータ): revealRow で親を開いた後のスクロール(開いた後の行の数で描いた後)。deferBottomPin の
+        //   とき(Solid 版)は呼び出し側が行モデルの変わった後に flushPendingReveal を呼ぶ(末尾の合わせ直しの effect の中で
+        //   セルを選ぶと、選択の書き込みでその effect が走り直していた。点検 T5-04)。
+        flushPendingReveal();
         settleBottomPin();
       }
     },
@@ -1295,8 +1365,29 @@ export const createGridApi = <T,>(
     horizontalTargetFor,
     scrollToCellInternal,
     settleBottomPin,
-    revealCell: (rowKey, colIndex) => {
-      reveal(rowKey, colIndex);
+    flushPendingReveal,
+    revealCell: (rowKey, colIndex, transient) => {
+      const s = args;
+      const previous = transientOpened;
+      transientOpened = null;
+      const tree = s?.treeData;
+      if (transient === true && s && tree && features.treeData && previous && currentUi(s).treeOpen === previous.state) {
+        const index = tree.stage.structure.keyToIndex.get(rowKey);
+        const keep = new Set<GridRowKey>(
+          index === undefined
+            ? []
+            : features.treeData.collectTreeAncestors(tree.stage.structure, index).map((a) => tree.stage.structure.keys[a]),
+        );
+        // 下の親から閉じます(知らせる順も)。
+        const closing = previous.keys.filter((key) => !keep.has(key)).reverse();
+        for (const key of setTreeRowsOpen(closing, false)) {
+          tree.notifyOpenChange(key, false);
+        }
+      }
+      const opened = reveal(rowKey, colIndex);
+      if (transient === true && s && opened.length > 0) {
+        transientOpened = { keys: opened, state: currentUi(s).treeOpen };
+      }
     },
     toggleTreeCell: (cell, open) => {
       const s = args;

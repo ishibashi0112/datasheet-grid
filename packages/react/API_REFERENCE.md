@@ -1802,7 +1802,7 @@ const columns: GridColumn<Dept>[] = [
 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。 |
+| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。木の形は `rows` の配列が変わったときに調べ直す(`getParentKey` だけを替えたときや、行のオブジェクトの親をその場で書き換えたときは、`rows` も新しい配列で渡す)。 |
 | `column` | `string` | (required) | 字下げと開閉の印を出す列の `key`。その列は今までどおり編集でき、`renderCell` の列でもグリッドが字下げと印を描く(`renderCell` が描くのは印の右の中身)。 |
 | `defaultOpenDepth` | `number \| 'all'` | `'all'` | 最初に開く深さ。`'all'` は全部開く、`n` は深さ `n` 未満の行を開く(`0` なら一番上の行だけが見える)。 |
 
@@ -2098,7 +2098,7 @@ const addRow = () => {
 | `setTreeRowOpen(rowKey, open)` | 指定した行を開く(`true`)/ 閉じる(`false`。1.9.0 から)。見えている子が無い行・無いキーのときは何もしない。開閉が変わったら `onTreeRowOpenChange` を呼ぶ。 |
 | `expandAllTreeRows()` | すべての行を開く(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
 | `collapseAllTreeRows()` | すべての行を閉じる(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
-| `revealRow(rowKey)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、見えている行ならスクロールする。 |
+| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
 
 ### 展開行(Master/Detail)
 

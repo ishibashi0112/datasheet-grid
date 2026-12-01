@@ -5,7 +5,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { render, cleanup, act, fireEvent, waitFor } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
 import type { CellRenderContext, GridColumn, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
@@ -325,14 +325,351 @@ describe('treeData: 編集の入力欄', () => {
     });
     fireEvent.keyDown(shell, { key: 'F2' });
     const editor = container.querySelector<HTMLElement>('.ssg-cell-editor')!;
-    expect(editor.style.left).toContain('var(--ssg-tree-indent) * 2');
+    // 枠はセルの左の余白 + 字下げ + 印の右から(印を隠さない。中の文字は余白なしで印の右。点検 T1-05)。
+    expect(editor.style.left).toContain('var(--ssg-cell-pad-x) + var(--ssg-tree-indent) * 2 + 18px');
     expect(editor.style.width).toContain('calc(');
+    expect(editor.classList.contains('ssg-cell-editor--tree-inset')).toBe(true);
     fireEvent.keyDown(container.querySelector('.ssg-cell-editor-input')!, { key: 'Escape' });
     act(() => {
       ref.current?.setActiveCell({ row: 2, col: 1 });
     });
     fireEvent.keyDown(shell, { key: 'F2' });
     expect(container.querySelector<HTMLElement>('.ssg-cell-editor')!.style.left).not.toContain('--ssg-tree-indent');
+  });
+});
+
+describe('treeData: 見直しで直したもの', () => {
+  it('今と同じ開閉では知らせない(開いている行の setTreeRowOpen(key, true)・Alt+Shift+↓。TDA-4)', () => {
+    const onTreeRowOpenChange = vi.fn();
+    const { ref, shell } = setup({ onTreeRowOpenChange });
+    act(() => {
+      ref.current?.setTreeRowOpen('a', true);
+    });
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: 0 });
+    });
+    fireEvent.keyDown(shell, { key: 'ArrowDown', altKey: true, shiftKey: true });
+    expect(onTreeRowOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('revealRow は閉じている親だけを開いて知らせる(閉じた親の下で開いたまま隠れていた親は知らせない。TDA-4)', () => {
+    const onTreeRowOpenChange = vi.fn();
+    const { container, ref } = setup({ onTreeRowOpenChange });
+    act(() => {
+      ref.current?.setTreeRowOpen('a', false);
+    });
+    onTreeRowOpenChange.mockClear();
+    act(() => {
+      ref.current?.revealRow('b1');
+    });
+    expect(visibleKeys(container)).toContain('b1');
+    expect(onTreeRowOpenChange.mock.calls.map(([params]) => params)).toEqual([{ rowKey: 'a', open: true }]);
+  });
+
+  it('同じ操作の中で閉じた直後の revealRow でもその行が見える(TDA-1)', () => {
+    const { container, ref } = setup();
+    act(() => {
+      ref.current?.collapseAllTreeRows();
+      ref.current?.revealRow('b1');
+    });
+    expect(visibleKeys(container)).toContain('b1');
+    act(() => {
+      ref.current?.setTreeRowOpen('a', false);
+      ref.current?.revealRow('c1');
+    });
+    expect(visibleKeys(container)).toContain('c1');
+    act(() => {
+      ref.current?.applyState({ closedTreeRows: ['a', 'b'] });
+      ref.current?.revealRow('b2');
+    });
+    expect(visibleKeys(container)).toContain('b2');
+  });
+
+  it('子を持つ行の集計のセルには入力の検査の印・条件付き書式を付けず、cellClassName の value は集計値(TDA-2)', () => {
+    const seen = new Map<string, unknown>();
+    // 親の自分の値(5000)は見えないので、データバーの最大にも数えない。
+    const cfRows = rows.map((row) => (row.id === 'a' ? { ...row, budget: 5000 } : row));
+    const { container, ref } = setup({
+      rows: cfRows,
+      columns: [
+        columns[0]!,
+        {
+          ...columns[1]!,
+          editor: { type: 'number', max: 1000 },
+          conditionalFormat: { dataBar: { color: 'red' }, colorScale: {} },
+          cellClassName: (ctx) => {
+            seen.set(String(ctx.rowKey), ctx.value);
+            return undefined;
+          },
+        },
+      ],
+    });
+    const parentCell = cellOf(container, 'a', 'budget')!;
+    expect(parentCell.textContent).toContain('600');
+    expect(parentCell.classList.contains('ssg-body-cell--invalid')).toBe(false);
+    expect(parentCell.querySelector('.ssg-cf-bar')).toBeNull();
+    expect(parentCell.getAttribute('style') ?? '').not.toContain('color-mix');
+    // 葉で一番大きい c1(300)が帯いっぱい。
+    expect(cellOf(container, 'c1', 'budget')!.querySelector<HTMLElement>('.ssg-cf-bar')!.style.width).toBe('100%');
+    expect(seen.get('a')).toBe(600);
+    expect(seen.get('c1')).toBe(300);
+    expect((ref.current?.getInvalidCells() ?? []).map((cell) => cell.rowKey)).not.toContain('a');
+  });
+
+  it('行のオブジェクトの親を書き換えて新しい配列で渡すと木が付け替わる(TDA-5)', () => {
+    const local = rows.map((row) => ({ ...row }));
+    const view = (list: Dept[]) => (
+      <SpreadsheetGrid<Dept> rows={list} columns={columns} rowKeyGetter={(row) => row.id} treeData={treeData} />
+    );
+    const { container, rerender } = render(view(local));
+    expect(rowOf(container, 'd')!.getAttribute('aria-level')).toBe('1');
+    local[6]!.parentId = 'c';
+    rerender(view([...local]));
+    expect(rowOf(container, 'd')!.getAttribute('aria-level')).toBe('3');
+  });
+
+  it('閉じた親の中の行の変更を元に戻すと、アクティブセルは閉じた親へ(閉じた後にその位置へ来た別の行ではない。点検 T1-03 / T4-01)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Dept>>();
+    function Harness() {
+      const [list, setList] = useState(rows);
+      return (
+        <SpreadsheetGrid<Dept>
+          ref={ref}
+          rows={list}
+          onRowsChange={setList}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          treeData={treeData}
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    const shell = container.querySelector<HTMLElement>('.ssg-shell')!;
+    // 第二課(表示 3 行目)の予算を 999 にする。
+    act(() => {
+      ref.current?.setActiveCell({ row: 3, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input')!;
+    fireEvent.change(input, { target: { value: '999' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(cellOf(container, 'b2', 'budget')!.textContent).toBe('999');
+    // 営業部を閉じ、ほかのセル(監査室)を選んでから元に戻す。
+    act(() => {
+      ref.current?.setTreeRowOpen('b', false);
+    });
+    act(() => {
+      ref.current?.setActiveCell({ row: 4, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true });
+    // 表示 3 行目は閉じた後の基盤課。アクティブセルは閉じた営業部(表示 1 行目)へ。
+    expect(ref.current?.getState().closedTreeRows).toEqual(['b']);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
+    // やり直すと、元に戻したときにいたセル(監査室)へ。
+    fireEvent.keyDown(shell, { key: 'z', ctrlKey: true, shiftKey: true });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 4, col: 1 });
+    act(() => {
+      ref.current?.setTreeRowOpen('b', true);
+    });
+    expect(cellOf(container, 'b2', 'budget')!.textContent).toBe('999');
+  });
+
+  it('getParentKey を替えたときは rows の配列も作り直すと木が付け替わる(同じ配列のままでは作り直さない。TDA-3)', () => {
+    type Alt = Dept & { altParent: string | null };
+    const altRows: Alt[] = rows.map((row) => ({ ...row, altParent: row.id === 'c1' ? 'b' : row.parentId }));
+    const altColumns: GridColumn<Alt>[] = [
+      { key: 'name', title: '部署', width: 200 },
+      { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
+    ];
+    const view = (list: Alt[], getParentKey: (row: Alt) => string | null) => (
+      <SpreadsheetGrid<Alt>
+        rows={list}
+        columns={altColumns}
+        rowKeyGetter={(row) => row.id}
+        treeData={{ getParentKey, column: 'name' }}
+      />
+    );
+    const { container, rerender } = render(view(altRows, (row) => row.parentId));
+    expect(rowOf(container, 'c1')!.getAttribute('aria-level')).toBe('3');
+    rerender(view([...altRows], (row) => row.altParent));
+    // altParent では c1 の親は b(営業部)。
+    expect(visibleKeys(container).indexOf('c1')).toBe(visibleKeys(container).indexOf('b2') + 1);
+  });
+});
+
+describe('treeData: 実アプリの点検で直したもの', () => {
+  // 本社(a)の下に 40 行、その後ろに監査室(d)。すべて閉じると a・d の 2 行。
+  const tallRows: Dept[] = [
+    { id: 'a', parentId: null, name: '本社', budget: 0 },
+    ...Array.from({ length: 40 }, (_, i) => ({ id: `a${i}`, parentId: 'a', name: `課${i}`, budget: i })),
+    { id: 'd', parentId: null, name: '監査室', budget: 50 },
+    ...Array.from({ length: 60 }, (_, i) => ({ id: `z${i}`, parentId: null, name: `支店${i}`, budget: i })),
+  ];
+  // スクロール要素への書き込み(scrollTop の代入と scrollTo)を記録します(jsdom は書いても 0 のまま)。
+  const spyScroll = (container: HTMLElement) => {
+    const scroller = container.querySelector<HTMLElement>('[role="treegrid"]')!;
+    const writes: number[] = [];
+    let top = 0;
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, get: () => 100_000 });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (value: number) => {
+        top = value;
+        writes.push(value);
+      },
+    });
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      top = options.top ?? top;
+      writes.push(top);
+    }) as typeof scroller.scrollTo;
+    return writes;
+  };
+
+  it('開閉の印を押しても、下にあるアクティブセルの行まで表をスクロールしない(T2-01)', () => {
+    const { container, ref } = setup({ rows: tallRows, treeData: { ...treeData, defaultOpenDepth: 0 } });
+    act(() => {
+      ref.current?.setActiveCell({ row: 1, col: 1 });
+    });
+    const writes = spyScroll(container);
+    const toggle = rowOf(container, 'a')!.querySelector<HTMLElement>('.ssg-tree-toggle')!;
+    fireEvent.click(toggle);
+    // アクティブセルは監査室に付いていく(41 行下)が、表は動かない。
+    expect(ref.current?.getActiveCell()).toEqual({ row: 41, col: 1 });
+    expect(writes.filter((value) => value > 0)).toEqual([]);
+  });
+
+  it('アクティブセルが開く親より下にあっても、revealRow はその行までスクロールする(T2-02)', () => {
+    const { container, ref } = setup({ rows: tallRows, treeData: { ...treeData, defaultOpenDepth: 0 } });
+    act(() => {
+      ref.current?.setActiveCell({ row: 1, col: 1 });
+    });
+    const writes = spyScroll(container);
+    act(() => {
+      ref.current?.revealRow('a30');
+    });
+    expect(ref.current?.getViewRowIndex('a30')).toBe(31);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 41, col: 1 });
+    // 最後の書き込みは課30 が見える位置(監査室の行まで行かない)。
+    const rowHeight = rowOf(container, 'a')!.getBoundingClientRect().height || 32;
+    const last = writes.at(-1) ?? 0;
+    expect(last).toBeGreaterThan(0);
+    expect(last).toBeLessThan(31 * Math.max(rowHeight, 32));
+  });
+
+  it('行を別の親へ移しても、defaultOpenDepth で決まった開閉はその行に残る(移した先の深さで開閉しない。T6-01)', () => {
+    const view = (list: Dept[]) => (
+      <SpreadsheetGrid<Dept>
+        rows={list}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        treeData={{ ...treeData, defaultOpenDepth: 1 }}
+      />
+    );
+    const { container, rerender } = render(view(rows));
+    expect(visibleKeys(container)).toEqual(['a', 'b', 'c', 'd']);
+    // 閉じていた開発部(深さ 1)を根へ移しても閉じたまま。
+    const moved = rows.map((row) => (row.id === 'c' ? { ...row, parentId: null } : row));
+    rerender(view(moved));
+    expect(visibleKeys(container)).toEqual(['a', 'b', 'c', 'd']);
+    // 開いていた本社を監査室の下へ移しても開いたまま(子を持つ行になった監査室は今の深さ 0 で開く)。
+    rerender(view(moved.map((row) => (row.id === 'a' ? { ...row, parentId: 'd' } : row))));
+    expect(visibleKeys(container)).toEqual(['c', 'd', 'a', 'b']);
+  });
+
+  it('絞り込みの間に閉じた行は、絞り込みを外して同じ条件をもう一度入れたときには開いて出る(T6-03)', async () => {
+    const { container, ref } = setup({ enableGlobalFilter: true });
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '第二' } });
+    });
+    await waitFor(() => {
+      expect(visibleKeys(container)).toEqual(['a', 'b', 'b2']);
+    });
+    act(() => {
+      ref.current?.setTreeRowOpen('b', false);
+    });
+    expect(visibleKeys(container)).toEqual(['a', 'b']);
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '' } });
+    });
+    await waitFor(() => {
+      expect(visibleKeys(container)).toHaveLength(7);
+    });
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '第二' } });
+    });
+    await waitFor(() => {
+      expect(visibleKeys(container)).toEqual(['a', 'b', 'b2']);
+    });
+  });
+
+  it('行を足したのと同じ処理の revealRow でも、足した行を見せて選ぶ(T6-07)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Dept>>();
+    let setList: (next: Dept[]) => void = () => {};
+    function Harness() {
+      const [list, set] = useState(rows);
+      setList = set;
+      return (
+        <SpreadsheetGrid<Dept>
+          ref={ref}
+          rows={list}
+          onRowsChange={set}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          treeData={{ ...treeData, defaultOpenDepth: 0 }}
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    expect(visibleKeys(container)).toEqual(['a', 'd']);
+    act(() => {
+      setList([...rows, { id: 'b3', parentId: 'b', name: '第三課', budget: 10 }]);
+      ref.current?.revealRow('b3', { columnKey: 'name' });
+    });
+    expect(visibleKeys(container)).toEqual(['a', 'b', 'b1', 'b2', 'b3', 'c', 'd']);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 4, col: 0 });
+    // 足していないキーは何もしない(1 度やり直して終わり)。
+    act(() => {
+      ref.current?.revealRow('nope');
+    });
+    act(() => {
+      setList([...rows]);
+    });
+    expect(ref.current?.getActiveCell()).toEqual({ row: 4, col: 0 });
+  });
+
+  it('revealRow の columnKey: 親を開いてからそのセルを選ぶ(T1-01)', () => {
+    const { ref } = setup({ treeData: { ...treeData, defaultOpenDepth: 0 } });
+    act(() => {
+      ref.current?.revealRow('c1', { columnKey: 'budget' });
+    });
+    // 本社・開発部を開いて a, b, c, c1, d。
+    expect(ref.current?.getViewRowIndex('c1')).toBe(3);
+    expect(ref.current?.getActiveCell()).toEqual({ row: 3, col: 1 });
+  });
+
+  it("activeCellFollows: 'row' でも、上の親を開いたときにアクティブセルは同じ行のまま(二重にずれない。T2-03)", () => {
+    const { ref } = setup({
+      rows: tallRows,
+      activeCellFollows: 'row',
+      treeData: { ...treeData, defaultOpenDepth: 0 },
+    });
+    // 閉じた表の 5 行目 = 支店2。
+    act(() => {
+      ref.current?.setActiveCell({ row: 4, col: 1 });
+    });
+    act(() => {
+      ref.current?.setTreeRowOpen('a', true);
+    });
+    expect(ref.current?.getActiveCell()?.row).toBe(ref.current?.getViewRowIndex('z2'));
+    act(() => {
+      ref.current?.setTreeRowOpen('a', false);
+    });
+    expect(ref.current?.getActiveCell()?.row).toBe(4);
+    act(() => {
+      ref.current?.revealRow('a3');
+    });
+    expect(ref.current?.getActiveCell()?.row).toBe(ref.current?.getViewRowIndex('z2'));
   });
 });
 

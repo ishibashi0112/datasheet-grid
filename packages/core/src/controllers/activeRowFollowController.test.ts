@@ -44,6 +44,31 @@ describe('createActiveRowFollowController', () => {
     expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it('noteFollowMove: ほかの仕組みが付いていかせた先は、並びが同時に変わってもその行を覚え直すだけ(1.9.0 の点検 T2-01〜03)', () => {
+    const controller = createActiveRowFollowController<Row>();
+    const dispatch = vi.fn();
+    controller.update(makeArgs({ row: 1, col: 0 }, model(['a', 'b', 'c', 'd']), dispatch));
+    // 上に 2 行が出て b が 3 行目へ(ツリーデータの開閉の付け替え)。
+    controller.noteFollowMove({ row: 3, col: 0 });
+    expect(controller.isFollowMove({ row: 3, col: 0 })).toBe(true);
+    controller.update(makeArgs({ row: 3, col: 0 }, model(['a', 'x', 'y', 'b', 'c', 'd']), dispatch));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(controller.isFollowMove({ row: 3, col: 0 })).toBe(true);
+    // その後も b を追う。
+    controller.update(makeArgs({ row: 3, col: 0 }, model(['b', 'a', 'x', 'y', 'c', 'd']), dispatch));
+    expect(dispatch).toHaveBeenCalledWith({ type: 'selection/followActiveRow', row: 0, rowCount: 6 });
+  });
+
+  it("noteFollowMove は 'position'(enabled: false)のときも isFollowMove を true にする", () => {
+    const controller = createActiveRowFollowController<Row>();
+    const dispatch = vi.fn();
+    controller.update(makeArgs({ row: 1, col: 0 }, model(['a', 'b']), dispatch, { enabled: false }));
+    controller.noteFollowMove({ row: 3, col: 0 });
+    controller.update(makeArgs({ row: 3, col: 0 }, model(['a', 'x', 'y', 'b']), dispatch, { enabled: false }));
+    expect(controller.isFollowMove({ row: 3, col: 0 })).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it('isFollowMove: 動かした先は、アクティブセルがほかの所へ動くまで true(viewportSync がスクロールしないため)', () => {
     const controller = createActiveRowFollowController<Row>();
     const dispatch = vi.fn();

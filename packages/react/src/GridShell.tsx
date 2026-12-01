@@ -62,6 +62,8 @@ import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model
 import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 // 変更(Solid 版 段階 1-3): 展開行の開閉と、カードと Tab の順番(最終列 → その行のカード → 表の外。Shift+Tab は逆順)。
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
+import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -1901,6 +1903,11 @@ export function useGridShell<T extends object>({
     () => rowPipeline.resolveTreeAutosizeLeadingWidth(treeStage, treeColumnKey),
     [rowPipeline, treeStage, treeColumnKey],
   );
+  // 子を持つ行の集計のセルは、自分の値ではなく集計の文字で測ります(合計が切れないように)。
+  const autosizeAggregateTextOf = useMemo(
+    () => rowPipeline.resolveTreeAutosizeAggregateText(treeStage, localeTexts),
+    [rowPipeline, treeStage, localeTexts],
+  );
   const columnAutosize = features.columnAutosize.useColumnAutosize<T>({
     rowModel,
     gridRootRef,
@@ -1911,6 +1918,7 @@ export function useGridShell<T extends object>({
     // 追加(1.1.0 / 固定行): 固定行の値も測ります(本体の行の後)。
     pinnedRows: pinnedAutosizeRows,
     cellLeadingWidth: autosizeCellLeadingWidth,
+    aggregateTextOf: autosizeAggregateTextOf,
   });
   const { isAutosizing, runAutosize } = columnAutosize;
 
@@ -2815,6 +2823,9 @@ export function useGridShell<T extends object>({
   //   (onRowsChange 未指定時は undefined のままで、各所の `if (!onRowsChange)` ガード挙動は不変)。
   //   serverSide は rows 配列を持たず undo の適用先がないため無効です。
   const undoRedoEnabled = enableUndoRedo && !readOnly && !isServerSide;
+  // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した後のアクティブセルと選択を行のキーで今の並びへ付け替えるための位置の引き方
+  //   (ツリーデータで閉じた親の中の行はその親)。
+  const historyRowLocator = useMemo(() => createHistoryRowLocator(rowModel, treeStage), [rowModel, treeStage]);
   const {
     handleRowsChange,
     // 追加(フィルハンドル 1A): 埋めたあとの選び直し(履歴を積まない差し替え)。
@@ -2844,6 +2855,9 @@ export function useGridShell<T extends object>({
     rowKeyGetter,
     // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
     onGridRowsChange: changeTrackingActive ? changeTracker.noteGridRowsChange : undefined,
+    rowLocator: historyRowLocator,
+    // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
+    noteFollowMove: engine.activeRowFollow.noteFollowMove,
   });
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
@@ -3055,11 +3069,12 @@ export function useGridShell<T extends object>({
     conditionalFormat: features.conditionalFormat !== undefined,
     toViewRow: findToViewRow,
     // カレントのヒットへ: クリック相当の単一選択 + 可視化スクロール(命令的 API と同じ経路)。
-    onNavigate: (rowIndex: number, colIndex: number) => {
+    // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す。
+    onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => {
       if (findTreeRowModel) {
         const rowKey = findTreeRowModel.getRowKey(rowIndex);
         if (rowKey !== undefined) {
-          gridApi.revealCell(rowKey, colIndex);
+          gridApi.revealCell(rowKey, colIndex, cause === 'query');
         }
         return;
       }
@@ -3298,8 +3313,12 @@ export function useGridShell<T extends object>({
     treeStage && uiState.editingCell && editingColumn !== undefined && editingColumn.key === treeColumnKey
       ? rowModel.getTreeRow?.(uiState.editingCell.row)?.level
       : undefined;
+  // 変更(1.9.0 の点検 T1-05): 枠はセルの左の余白 + 字下げ + 印(18px)の右から。中の文字は余白なしで印の 2px 右から始まり、
+  //   セルの文字と同じ位置です(枠をセルの左から字下げ + 20px にしていたので、子を持つ行の印の右半分を枠が隠していた)。
   const editorLeadingInset =
-    editingTreeLevel !== undefined ? `calc(var(--ssg-tree-indent) * ${editingTreeLevel} + 20px)` : undefined;
+    editingTreeLevel !== undefined
+      ? `calc(var(--ssg-cell-pad-x) + var(--ssg-tree-indent) * ${editingTreeLevel} + 18px)`
+      : undefined;
 
   // 追加(editor: select): 編集中セルのセッション情報(行 / ビュー座標 / 生値)です。
   //   CellEditorLayer へ渡し、select の動的 options 解決・初期ハイライトに使います(編集中のみ非 null)。
@@ -4732,6 +4751,7 @@ export function useGridShell<T extends object>({
             columnKey: treeColumnKey,
             filterSignature: treeFilterSignature,
             getClosedRowKeys: rowPipeline.getClosedTreeRowKeys,
+            getOpenResolver: rowPipeline.getTreeOpenResolver,
             getAllOpenDisplay: rowPipeline.getTreeAllOpenDisplay,
             notifyOpenChange: engine.treeRowOpenNotifier.push,
           }

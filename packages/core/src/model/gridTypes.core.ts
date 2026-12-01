@@ -3692,10 +3692,20 @@ export type SpreadsheetGridHandle<T> = {
   collapseAllTreeRows: () => void;
   /**
    * 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。
+   * `options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。
+   * キーボードで続けて操作するなら続けて `focus()`)。
    * 絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、
-   * 見えている行ならスクロールする。
+   * 見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて
+   * `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey`
+   * を使う)。
    */
-  revealRow: (rowKey: GridRowKey) => void;
+  revealRow: (rowKey: GridRowKey, options?: GridRevealRowOptions | undefined) => void;
+};
+
+// 追加(1.9.0 の点検 T1-01 / T4-07): revealRow のオプション。
+export type GridRevealRowOptions = {
+  // 見せた後にその行のこの列のセルを選ぶ(アクティブセルにする。無い列のキーなら選ばずにスクロールだけ)。
+  columnKey?: string | undefined;
 };
 
 // 追加(THEME-2): グリッド全体の密度プリセットです。'standard' が従来既定と同値。

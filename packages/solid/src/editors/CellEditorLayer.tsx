@@ -306,7 +306,7 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
     <Show when={props.rect !== null ? props.sessionId : null} keyed>
       {(sessionId) => (
         <div
-          class={['ssg-cell-editor', props.slots.cellEditor?.className]}
+          class={['ssg-cell-editor', props.leadingInset && 'ssg-cell-editor--tree-inset', props.slots.cellEditor?.className]}
           // エディタは行の外に重ねて描くので、どの列を編集しているかを名前で伝えます。
           role={props.session ? 'group' : undefined}
           aria-label={props.session ? editLabel() : undefined}

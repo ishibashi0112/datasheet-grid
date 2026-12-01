@@ -101,12 +101,16 @@ export type TreeOpenInputs = {
 
 const EMPTY_AGGREGATES: TreeAggregates = new Map();
 
+// 変更(1.9.0 の実アプリの点検 T6-04): 空の文字列も親なし(親の列を Delete で消すと '' が書かれ、無いキーの親 = 根の行になっていた
+//   のは同じだが、開発時の「親が見つからない」の警告が出ていた)。
 const normalizeParentKey = (value: GridRowKey | null | undefined): GridRowKey | null =>
-  value === undefined || value === null ? null : value;
+  value === undefined || value === null || value === '' ? null : value;
 
-// 1. 木の形を作ります。prev(前の形)があって行の数が同じなら、行のオブジェクトが変わった位置だけキーと親のキーを調べ、
+// 1. 木の形を作ります。prev(前の形)があって行の数が同じなら、すべての行のキーと親のキーを前の形と比べ、
 //   どれも同じなら前の形の配列をそのまま使います(rows だけ差し替えた新しいオブジェクトを返す)。
-//   変わった行があれば作り直します(行の付け替え・足した行・消した行)。
+//   同じオブジェクトの行も調べます(行のオブジェクトを書き換えてから rows の配列だけ作り直す書き方 = TDA-5)。
+//   変わった行があれば作り直します(行の付け替え・足した行・消した行)。rows の配列が前と同じなら調べません
+//   (親の決め方 getParentKey だけを変えたときは rows の配列も作り直す。TDA-3)。
 export const buildTreeStructure = <T,>(
   rows: readonly T[],
   rowKeyGetter: (row: T, index: number) => GridRowKey,
@@ -121,9 +125,6 @@ export const buildTreeStructure = <T,>(
     let same = true;
     for (let index = 0; index < rowCount; index += 1) {
       const row = rows[index];
-      if (row === prev.rows[index]) {
-        continue;
-      }
       if (
         rowKeyGetter(row, index) !== prev.keys[index] ||
         normalizeParentKey(getParentKey(row)) !== prev.parentKeys[index]
@@ -370,7 +371,8 @@ export const resolveTreeAggregates = <T,>(
   }
   const result = new Map<number, Record<string, unknown>>();
   for (const [index, node] of nodes) {
-    const aggregates: Record<string, unknown> = {};
+    // 原型の無いオブジェクト(列のキーが constructor / toString でも `key in aggregates` が原型の名前に当たらない)。
+    const aggregates = Object.create(null) as Record<string, unknown>;
     for (let j = 0; j < aggCount; j += 1) {
       const column = aggColumns[j];
       if (customFlags[j]) {
@@ -534,7 +536,7 @@ export const hasTreeChildren = <T,>(layout: TreeLayout<T>, index: number): boole
 
 // 閉じている親のキー(GridState.closedTreeRows。絞り込みに関係なく、絞り込みの無いときの開閉で、形の上の子のある行)。
 export const collectClosedTreeRowKeys = <T,>(
-  structure: TreeStructure<T>,
+  structure: Pick<TreeStructure<T>, 'keys' | 'depth' | 'childCount'>,
   inputs: Omit<TreeOpenInputs, 'filterSignature'>,
 ): GridRowKey[] => {
   const isOpen = createTreeOpenResolver(structure, { ...inputs, filterSignature: null });

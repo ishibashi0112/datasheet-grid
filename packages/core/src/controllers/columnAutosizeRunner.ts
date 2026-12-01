@@ -10,6 +10,7 @@
 import {
   canMeasureAutosize,
   createColumnWidthAccumulator,
+  type AutosizeAggregateTextOf,
   type AutosizeCellLeadingWidth,
   type AutosizeChipOf,
   type AutosizeTotalRowTexts,
@@ -39,6 +40,8 @@ export type ColumnAutosizeRunnerArgs<T> = {
   pinnedRows?: readonly T[] | undefined;
   // 追加(1.9.0 / ツリーデータ): 文字の左に置く要素の幅(木の列の字下げと開閉の印)。
   cellLeadingWidth?: AutosizeCellLeadingWidth<T> | undefined;
+  // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセルの中身(集計の文字で測る)。
+  aggregateTextOf?: AutosizeAggregateTextOf<T> | undefined;
 };
 
 export type ColumnAutosizeRunner<T> = {
@@ -72,14 +75,23 @@ export const createColumnAutosizeRunner = <T,>(): ColumnAutosizeRunner<T> => {
     if (args === null || columns.length === 0 || !canMeasureAutosize()) {
       return;
     }
-    const { rowModel, gridRootRef, columnWidths: currentWidths, dispatch, totalRowTexts, chipOf, pinnedRows, cellLeadingWidth } =
-      args;
+    const {
+      rowModel,
+      gridRootRef,
+      columnWidths: currentWidths,
+      dispatch,
+      totalRowTexts,
+      chipOf,
+      pinnedRows,
+      cellLeadingWidth,
+      aggregateTextOf,
+    } = args;
     const myGeneration = (runGeneration += 1);
     clearOverlayTimer();
 
     const viewRowCount = rowModel.getRowCount();
     const gridRoot = gridRootRef.current;
-    const accumulator = createColumnWidthAccumulator(columns, chipOf);
+    const accumulator = createColumnWidthAccumulator(columns, chipOf, aggregateTextOf);
 
     overlayTimer = setTimeout(() => {
       if (runGeneration === myGeneration) {

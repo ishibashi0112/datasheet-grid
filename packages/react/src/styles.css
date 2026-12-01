@@ -1682,6 +1682,11 @@
     background-color: var(--ssg-cell-bg);
     pointer-events: auto;
   }
+  /* 追加(1.9.0 / ツリーデータ。点検 T1-05): 木の列のセルのエディタ。枠は開閉の印の右から始まるので、左の余白を無くして
+     中の文字をセルの文字と同じ位置にします(枠の左はセルの余白 + 字下げ + 印。CellEditorLayer の leadingInset)。 */
+  .ssg-cell-editor--tree-inset .ssg-cell-editor-input {
+    padding-left: 0;
+  }
   /* 変更(1.0.2 / H-08・レビュー QA-4): 変換中の入力受けの文字の大きさもセルと同じ(受け継いで、密度で拡縮)。すぐ下の密度の規則と
      特異度が同じなので、その前に置きます(後ろの `.ssg-ime-input--composing` の規則に書くと密度の拡縮を打ち消していた)。 */
   .ssg-ime-input--composing {

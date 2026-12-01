@@ -277,6 +277,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     return resolveColumnsBase(inputs);
   };
   const rowPipeline = createRowPipelineResolver<T>(init.features);
+  const activeRowFollow = createActiveRowFollowController<T>();
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
   const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
     const next = gridUiReducer(state, action);
@@ -285,7 +286,12 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     if (next.treeOpen !== state.treeOpen && init.features.treeData) {
       const before = rowPipeline.previewTreeDisplay(state.treeOpen);
       const after = rowPipeline.previewTreeDisplay(next.treeOpen);
-      return before && after ? init.features.treeData.followTreeRowsAfterToggle(next, before, after) : next;
+      const followed = before && after ? init.features.treeData.followTreeRowsAfterToggle(next, before, after) : next;
+      // 追加(1.9.0 の実アプリの点検 T2-01〜03): 付いていって動いたアクティブセルへはスクロールしない('row' でも付いていき直さない)。
+      if (followed.activeCell !== null && followed.activeCell !== next.activeCell) {
+        activeRowFollow.noteFollowMove(followed.activeCell);
+      }
+      return followed;
     }
     const inputs = lastColumnInputs;
     const follow = inputs?.columnGroupFollow;
@@ -362,7 +368,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     treeRowOpenNotifier: createTreeRowOpenNotifier(),
     cellEventNotifier: createCellEventNotifier<T>(),
     activeCellNotifier: createActiveCellNotifier<T>(),
-    activeRowFollow: createActiveRowFollowController<T>(),
+    activeRowFollow,
     autoHeightMeasurer,
     scrollSync,
     rowEnter,

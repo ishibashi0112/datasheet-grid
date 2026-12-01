@@ -40,7 +40,8 @@ import {
 } from '../logic/grouping';
 import { buildServerSideQuery, serializeServerSideQuery } from '../logic/serverSideQuery';
 import { isSameOrder, type LabelDisplay, type LabelRowLayout } from '../logic/labelRows';
-import type { AutosizeCellLeadingWidth } from '../logic/columnAutosize';
+import type { AutosizeAggregateTextOf, AutosizeCellLeadingWidth } from '../logic/columnAutosize';
+import type { TotalRowCaptionLocaleText } from '../logic/totalRow';
 import { createMemo } from './memo';
 import type { GridCoreFeatures } from './features';
 import type { TreeStageInputs, TreeStageResolution } from './treeStage';
@@ -380,6 +381,9 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     // 開閉の状態を変えたときの表示の順(描く前に付け替えを決めるため)。
     previewTreeDisplay: (treeOpen: GridTreeOpenState | undefined): TreeDisplay<T> | null =>
       treeStage?.previewDisplay(treeOpen) ?? null,
+    // 開閉の状態から行の開閉を答える関数(ハンドルが store の今の開閉で読む)。
+    getTreeOpenResolver: (treeOpen: GridTreeOpenState | undefined): ((index: number) => boolean) | null =>
+      treeStage?.getOpenResolver(treeOpen) ?? null,
     // 全部開いた表示の順(エクスポート / 検索)と行モデル(検索)。
     getTreeAllOpenDisplay: (): TreeDisplay<T> | null => treeStage?.getAllOpenDisplay() ?? null,
     getTreeAllOpenRowModel: (): RowModel<T> | null => treeStage?.getAllOpenRowModel() ?? null,
@@ -389,6 +393,11 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     // 子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
     resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined =>
       treeStage ? treeStage.resolveCanEditCell(canEditCell) : canEditCell,
+    // 列幅の自動調整で子を持つ行の集計のセルを測る中身(無ければ undefined)。
+    resolveTreeAutosizeAggregateText: (
+      tree: TreeStageResolution<T> | null,
+      texts: TotalRowCaptionLocaleText,
+    ): AutosizeAggregateTextOf<T> | undefined => (treeStage ? treeStage.resolveAutosizeAggregateText(tree, texts) : undefined),
     // 列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
     resolveTreeAutosizeLeadingWidth: (
       tree: TreeStageResolution<T> | null,

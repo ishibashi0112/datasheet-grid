@@ -72,6 +72,19 @@
 
 - **TD-H1(中・直した)**: 下が少し隠れた行の開閉の印を押しても開閉しなかった(1 回目。2 回目は効く)。印の `pointerdown` がセルへ伝わってアクティブセルを動かし、アクティブセルを見せるスクロール(16px)で離す前に印がずれ、`click` が印に届かなかった。印は展開行の印(dogfood DF-16)と同じく開閉だけにした: セルの `pointerdown` は印から始まったものを無視し、印はフォーカスをグリッドへ置いて開いたままの custom エディタを終える(`onPress` = `endEditLeftOpen`)。React 版・Solid 版とも。行グルーピングの印(`.ssg-group-toggle`)もセルの `pointerdown` を止めていないので同じことが起こりうるが、実ブラウザでは再現できる位置を作れず確かめていない(1.9.0 では変えない。グループ行のセルを押すとアクティブセルになるのは 0.62.0 からの仕様)。
 
+## 別視点のレビュー
+
+2 系統(TDA = core と React 版、TDB = Solid 版とドキュメント)。どちらもコードを見ていない別のセッションが、レビュー用の一時テストで再現してから報告した(テストはリポジトリに残していない)。高は無し。
+
+- **TDA-1(中・直した)**: 同じ操作(1 回の act / 1 つのイベント)の中で閉じた直後の `revealRow` と検索の移動が、閉じた親を開かなかった(`collapseAllTreeRows()` の直後の `revealRow(key)`・`setTreeRowOpen(a, false)` の直後・`applyState({ closedTreeRows })` の直後)。描いた段の `display.open` で閉じているかを決めていたため。ハンドルは store の今の開閉から開閉を答える関数(木の段の `getOpenResolver`。memo を通さない = 描画の控えを置き換えない)で決める。
+- **TDA-2(中・直した)**: 子を持つ行の集計のセルに、自分の値(見えない)で入力の検査の印・条件付き書式(データバー / カラースケール)を付け、`cellClassName` / `cellNote` の `value` も自分の値、`getInvalidCells()` にも入れていた。条件付き書式の自動の最小 / 最大にも親の自分の値を数えていた。決めたこと(集計のセルに条件付き書式は付けない)どおり、集計のセルは検査の印と条件付き書式を付けず、文脈の `value` は集計値、`getInvalidCells()` と条件付き書式の集計から外す(React 版・Solid 版)。
+- **TDA-3(中・文書で)**: `rows` を同じ配列のまま `getParentKey` だけを替えても木を作り直さない。インラインの関数(描くたびに新しい参照)で毎回 O(n) の調べ直しをしないための決まりとして残し、API リファレンスとガイドに「`getParentKey` だけを替えたときは `rows` も新しい配列で」と書いた。
+- **TDA-4 / TDB-2(低・直した)**: 開閉が変わらない行でも `onTreeRowOpenChange` を呼んでいた(開いている行の `setTreeRowOpen(key, true)`・`Alt+Shift+↓`、`revealRow` と検索の移動で閉じた親の下に隠れていたが開いていた親)。今の開閉と同じになる行を外す。
+- **TDA-5(低・直した)**: 行のオブジェクトの親をその場で書き換えて `[...rows]` で渡すと、木が付け替わらなかった(前と同じオブジェクトの行を調べていなかった)。`rows` の配列が変わったらすべての行のキーと親のキーを前の形と比べる。
+- **TDA の未確定から直したもの**: 列幅の自動調整が、子を持つ行の集計のセルを自分の値で測っていた(合計が切れる)。集計の文字(種類 + 値。セルと同じクラスの計測ノード)で測る(core `AutosizeAggregateTextOf`、木の段の `resolveAutosizeAggregateText`)。集計のオブジェクトは原型の無いオブジェクトにした(列のキーが `constructor` などでも `key in aggregates` が原型の名前に当たらない)。
+- **TDB-1(低・直した)**: ガイドの「`renderCell` で木の情報を使う」の例が React の書き方だけで、Solid では `fontWeight` が型エラー。React / Solid のタブに分けた。
+- 見送り(TDA の未確定): 全体フィルターを時間分割で当てている途中の 1 フレームの見え方、`setRows` と `revealRow` を同じ操作で呼んだときの順番、`aggFunc` の打ち間違い(集計しないだけで警告は無し)。
+
 ## 進み具合
 
 | 段 | 中身 | 状況 |
@@ -82,7 +95,7 @@
 | 3 | Solid 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルと本体の配線・比較テスト `parity/treeData` 8 場面と `devWarnings` 1 場面・SSR とハイドレーション 2 件) |
 | 4 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト・API リファレンス | 済み(ガイド `guides/tree-data`・デモ `tree-data-demo`・プレイグラウンドの `treeData`・型テスト React / Solid。大きさの数字は段 6) |
 | 5 | ハーネス(3 つのブラウザ × 2 つの版) | 済み(`t-tree-data.mjs` 43 項目 = React 版・Solid 版 × Chromium 158 / Firefox 161 / WebKitGTK 2.52 で 43 / 43。100 万行の全部開く / 閉じる / `revealRow` は 0.1〜0.3 秒(開発ビルド)。見つけた不具合 1 件 = TD-H1 を直した) |
-| 6 | 大きさ | |
-| 7 | 別視点のレビューと修正 | |
+| 6 | 大きさ | 済み(上限は実測 + 0.5KB。full 180.9 / lite 99.3 / standard 123.9 / solid-full 198.7 / solid-lite 106.3 / solid-standard 134.9KB。木の段を core `engine/treeStage` へまとめて /lite で約 1KB 減らした) |
+| 7 | 別視点のレビューと修正 | 済み(TDA-1〜5・TDB-1〜2。上の「別視点のレビュー」) |
 | 8 | アプリを作っての確認と修正 | |
 | 9 | ゲート全部・`audit:test` 全体・PR | |

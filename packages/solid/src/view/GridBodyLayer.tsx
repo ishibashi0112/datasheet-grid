@@ -655,6 +655,18 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         );
                       };
                       const value = () => getCellValue(currentRow(), unbound());
+                      // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値)。入力の検査の印と条件付き書式を
+                      //   付けず、書式とメモの文脈の value は集計値にします(React 版と同じ)。
+                      const treeAggregates = () => {
+                        const aggregates = treeRow()?.aggregates;
+                        return aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column().key)
+                          ? aggregates
+                          : undefined;
+                      };
+                      const shownValue = () => {
+                        const aggregates = treeAggregates();
+                        return aggregates !== undefined ? aggregates[column().key] : value();
+                      };
                       // 省略できる機能の値は、その機能を使う列(行)のセルだけ memo にします(primitives/memoWhen。遠くへスクロール
                       //   するたびに見えているセルを作り直すので、使わない機能の memo を作らない)。
                       const findRanges = createMemoWhen(
@@ -711,7 +723,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           sourceRowIndex: sourceRowIndex(),
                           rowKey: rowKey(),
                           colIndex: colIndex(),
-                          value: value(),
+                          value: shownValue(),
                           column: column(),
                           isActive: isActive(),
                           isSelected: isSelected(),
@@ -739,7 +751,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => {
                           const feature = props.conditionalFormat;
                           const rules = formatRules();
-                          return feature && rules?.dataBar
+                          return feature && rules?.dataBar && treeAggregates() === undefined
                             ? feature.resolveDataBar(rules.dataBar, value(), props.conditionalFormatStats.get(column().key))
                             : null;
                         },
@@ -750,7 +762,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => {
                           const feature = props.conditionalFormat;
                           const rules = formatRules();
-                          return feature && rules?.colorScale
+                          return feature && rules?.colorScale && treeAggregates() === undefined
                             ? feature.resolveColorScaleBackground(
                                 rules.colorScale,
                                 value(),
@@ -767,7 +779,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       };
                       const invalidMessage = plain ? NO_VALUE : createMemoWhen(
                         () => !!props.showValidationMarks && hasCellValidation(unbound()),
-                        () => getInvalidMessage(unbound(), currentRow(), value(), texts()),
+                        () => (treeAggregates() !== undefined ? null : getInvalidMessage(unbound(), currentRow(), value(), texts())),
                         null,
                       );
                       const cellNote = plain ? NO_VALUE : createMemoWhen(

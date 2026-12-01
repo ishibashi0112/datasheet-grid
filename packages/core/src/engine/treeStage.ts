@@ -32,7 +32,12 @@ import {
 } from '../logic/treeData';
 import type { RowOrder } from '../logic/filtering';
 import { buildServerSideQuery, serializeServerSideQuery } from '../logic/serverSideQuery';
-import type { AutosizeCellLeadingWidth } from '../logic/columnAutosize';
+import type { AutosizeAggregateTextOf, AutosizeCellLeadingWidth } from '../logic/columnAutosize';
+import {
+  formatTotalRowCellText,
+  resolveTotalRowCaption,
+  type TotalRowCaptionLocaleText,
+} from '../logic/totalRow';
 import { createMemo } from './memo';
 import { createSortedOrderResolver } from './rowPipeline';
 
@@ -121,10 +126,50 @@ export const createTreeStage = <T,>() => {
   const memoClosedTreeRowKeys = createMemo(
     (
       structure: TreeStructure<T>,
+      openDepth: Int32Array,
       state: GridTreeOpenState | undefined,
       defaultOpenDepth: number | 'all',
-    ): GridRowKey[] => collectClosedTreeRowKeys(structure, { state, defaultOpenDepth }),
+    ): GridRowKey[] =>
+      collectClosedTreeRowKeys(
+        { keys: structure.keys, depth: openDepth, childCount: structure.childCount },
+        { state, defaultOpenDepth },
+      ),
   );
+  // 追加(1.9.0 の実アプリの点検 T6-01): defaultOpenDepth で開くかを決める深さ。子を持つ行は、子を持つ行として初めて出たときの
+  //   深さを覚えます(移した行が、移した先の深さで勝手に開いたり閉じたりしていた。開閉は行に付く)。子の無い行は今の深さ。
+  //   形(rows)が変わったときだけ前の形のキーから引き直します。
+  let openDepthCache: { structure: TreeStructure<T>; openDepth: Int32Array } | null = null;
+  const resolveOpenDepth = (structure: TreeStructure<T>): Int32Array => {
+    const previous = openDepthCache;
+    if (previous?.structure === structure) {
+      return previous.openDepth;
+    }
+    const { keys, depth, childCount } = structure;
+    let openDepth = depth;
+    if (previous) {
+      const previousIndex = previous.structure.keyToIndex;
+      const previousDepth = previous.openDepth;
+      const previousChildCount = previous.structure.childCount;
+      let copied: Int32Array | null = null;
+      for (let index = 0; index < keys.length; index += 1) {
+        if (childCount[index] === 0) {
+          continue;
+        }
+        const before = previousIndex.get(keys[index]);
+        if (before === undefined || previousChildCount[before] === 0) {
+          continue;
+        }
+        const remembered = previousDepth[before];
+        if (remembered !== depth[index]) {
+          copied ??= Int32Array.from(depth);
+          copied[index] = remembered;
+        }
+      }
+      openDepth = copied ?? depth;
+    }
+    openDepthCache = { structure, openDepth };
+    return openDepth;
+  };
   // 追加(1.9.0): 子を持つ行の集計のセルを読み取り専用にする canEditCell と、列幅の自動調整で木の列に足す幅(シェルが渡す)。
   //   機能の部品をシェルの useMemo の中で呼ぶと React Compiler の memo の保存が外れるため、ここで memo にします。
   const memoTreeCanEditCell = createMemo(
@@ -134,6 +179,24 @@ export const createTreeStage = <T,>() => {
   const memoTreeAutosizeLeadingWidth = createMemo(
     (display: TreeDisplay<T>, columnKey: string): AutosizeCellLeadingWidth<T> =>
       createTreeAutosizeLeadingWidth<T>(display, columnKey),
+  );
+  // 列幅の自動調整で、子を持つ行の集計のセルを集計の文字で測るための中身(セルの描画 GridTreeAggregateValue と同じ書式)。
+  const memoTreeAutosizeAggregateText = createMemo(
+    (display: TreeDisplay<T>, aggregates: TreeAggregates, texts: TotalRowCaptionLocaleText): AutosizeAggregateTextOf<T> | undefined => {
+      if (aggregates.size === 0) {
+        return undefined;
+      }
+      const { order } = display;
+      return (column, viewIndex) => {
+        const values = aggregates.get(order[viewIndex]);
+        if (values === undefined || !Object.prototype.hasOwnProperty.call(values, column.key)) {
+          return undefined;
+        }
+        const kind = typeof column.aggFunc === 'string' ? column.aggFunc : 'custom';
+        const text = formatTotalRowCellText(column, { value: values[column.key], kind });
+        return { text, caption: text !== '' ? resolveTotalRowCaption(kind, texts) : undefined };
+      };
+    },
   );
   const buildTreeRowModel = (display: TreeDisplay<T>, rows: readonly T[], aggregates: TreeAggregates): RowModel<T> => {
     const { order, open, layout } = display;
@@ -210,7 +273,7 @@ export const createTreeStage = <T,>() => {
     const layout = memoTreeLayout(structure.parent, visibility, siblingOrder, structure);
     const isOpen = memoTreeOpenResolver(
       structure.keys,
-      structure.depth,
+      resolveOpenDepth(structure),
       inputs.treeOpen,
       inputs.defaultOpenDepth,
       inputs.filterSignature,
@@ -234,6 +297,8 @@ export const createTreeStage = <T,>() => {
 
   // 追加(1.9.0 / ツリーデータ): 絞り込みの条件の文字列(条件が無ければ null)。絞り込みの間の開閉の控えを条件ごとに分けるため。
   let lastTreeFilterSignature: string | null | undefined;
+  let lastRawFilterSignature: string | null = null;
+  let filterSignatureEpoch = 0;
   const memoTreeFilterSignature = createMemo(
     (
       manualFiltering: boolean,
@@ -285,12 +350,19 @@ export const createTreeStage = <T,>() => {
       if (inputs.pending === true && lastTreeFilterSignature !== undefined) {
         return lastTreeFilterSignature;
       }
-      lastTreeFilterSignature = memoTreeFilterSignature(
+      const raw = memoTreeFilterSignature(
         inputs.manualFiltering,
         inputs.globalText,
         inputs.columnFilters,
         inputs.relativeDateKey ?? '',
       );
+      // 追加(1.9.0 の実アプリの点検 T6-03): 条件が変わるたびに番号を足します(別の条件や絞り込みなしを挟んで同じ条件へ戻ったとき、
+      //   前にその条件の間で閉じた行が閉じたまま出ていた。絞り込みの間の開閉は、その絞り込みが続いている間だけ)。
+      if (raw !== lastRawFilterSignature) {
+        lastRawFilterSignature = raw;
+        filterSignatureEpoch += 1;
+      }
+      lastTreeFilterSignature = raw === null ? null : `${raw}${SIGNATURE_SEPARATOR}${filterSignatureEpoch}`;
       return lastTreeFilterSignature;
     },
     // 追加(1.9.0 / ツリーデータ): 最後に解決したツリーデータの段(無効なら null)。
@@ -304,12 +376,27 @@ export const createTreeStage = <T,>() => {
       const { structure, layout } = last.resolution;
       const isOpen = memoTreeOpenResolver(
         structure.keys,
-        structure.depth,
+        resolveOpenDepth(structure),
         treeOpen,
         last.inputs.defaultOpenDepth,
         last.inputs.filterSignature,
       );
       return memoTreeDisplay(layout, isOpen);
+    },
+    // 開閉の状態から行の開閉を答える関数(最後の段の形のまま。ハンドルが store の今の開閉で読む。TDA-1 / TDA-4)。
+    //   描いた段の display.open は、同じ act の中で閉じた直後や、閉じた親の中の(描いていない)行では今の開閉と違います。
+    //   memo を通さないのは、描画の memo の控えを置き換えないため(作るのは数行)。
+    getOpenResolver: (treeOpen: GridTreeOpenState | undefined): ((index: number) => boolean) | null => {
+      const last = lastTree;
+      if (!last) {
+        return null;
+      }
+      const { structure } = last.resolution;
+      return createTreeOpenResolver({ keys: structure.keys, depth: resolveOpenDepth(structure) }, {
+        state: treeOpen,
+        defaultOpenDepth: last.inputs.defaultOpenDepth,
+        filterSignature: last.inputs.filterSignature,
+      });
     },
     // 全部開いた表示の順(閉じた中の行も入る。エクスポート / 検索)。
     getAllOpenDisplay: (): TreeDisplay<T> | null => {
@@ -330,7 +417,14 @@ export const createTreeStage = <T,>() => {
     // 閉じている親のキー(GridState.closedTreeRows。絞り込みの間の開閉は入れない)。
     getClosedRowKeys: (treeOpen: GridTreeOpenState | undefined): GridRowKey[] | null => {
       const last = lastTree;
-      return last ? memoClosedTreeRowKeys(last.resolution.structure, treeOpen, last.inputs.defaultOpenDepth) : null;
+      return last
+        ? memoClosedTreeRowKeys(
+            last.resolution.structure,
+            resolveOpenDepth(last.resolution.structure),
+            treeOpen,
+            last.inputs.defaultOpenDepth,
+          )
+        : null;
     },
     // 最後に解決したツリーデータの段で、子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
     //   段は引数で受けません(シェルの useMemo で段から取った値を関数へ渡すと React Compiler の memo の保存が外れるため。
@@ -342,6 +436,11 @@ export const createTreeStage = <T,>() => {
         : canEditCell;
     },
     // ツリーデータの段があるとき、列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
+    resolveAutosizeAggregateText: (
+      tree: TreeStageResolution<T> | null,
+      texts: TotalRowCaptionLocaleText,
+    ): AutosizeAggregateTextOf<T> | undefined =>
+      tree ? memoTreeAutosizeAggregateText(tree.display, tree.aggregates, texts) : undefined,
     resolveAutosizeLeadingWidth: (
       tree: TreeStageResolution<T> | null,
       columnKey: string | undefined,

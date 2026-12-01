@@ -2,7 +2,7 @@
 //   開閉の印・行の読み上げ(treegrid / aria-level ほか)・印とキーとハンドルの開閉・onTreeRowOpenChange / onStateChange・
 //   子を持つ行の集計のセル(読み取り専用・renderCell の ctx)・絞り込み(当たっていない親は薄く)・並べ替え・検索の移動で
 //   親を開く・エディタの字下げ・合計行・エクスポート。
-import { beforeAll, describe, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { expectParity, type ParityContext } from './harness';
@@ -270,6 +270,61 @@ describe('React 版と同じツリーデータ', () => {
         ctx.snapshot('本社の部署で F2(開く)');
       },
     });
+  });
+
+  it('見直しで直したもの: 今と同じ開閉は知らせない・閉じた直後の revealRow・集計のセルの検査の印と条件付き書式', async () => {
+    await expectParity({
+      features: ['treeData'],
+      props: props(),
+      watch: ['onTreeRowOpenChange'],
+      steps: async (ctx) => {
+        // 開いている行をまた開いても知らせない(TDA-4)。
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 'a', true);
+        });
+        // 本社だけ閉じて基盤課を見せる: 知らせるのは本社だけ(開発部は開いたまま隠れていた。TDA-4 / TDB-2)。
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 'a', false);
+        });
+        await ctx.act(() => {
+          call(ctx, 'revealRow', 'c1');
+        });
+        ctx.snapshot('本社を閉じてから基盤課を見せた');
+        // 同じ操作の中で全部閉じた直後でも見せる(TDA-1)。
+        await ctx.act(() => {
+          call(ctx, 'collapseAllTreeRows');
+          call(ctx, 'revealRow', 'b2');
+        });
+        ctx.snapshot('全部閉じた直後に第二課を見せた');
+      },
+    });
+    const seen: Record<string, Record<string, unknown>> = { react: {}, solid: {} };
+    await expectParity({
+      features: ['treeData', 'conditionalFormat'],
+      props: (framework) => ({
+        ...props()(),
+        rows: makeRows().map((row) => (row.id === 'a' ? { ...row, budget: 5000 } : row)),
+        columns: [
+          columns[0],
+          {
+            ...columns[1],
+            editor: { type: 'number', max: 1000 },
+            conditionalFormat: { dataBar: { color: 'red' }, colorScale: {} },
+            cellClassName: (ctx: { rowKey: unknown; value: unknown }) => {
+              seen[framework][String(ctx.rowKey)] = ctx.value;
+              return undefined;
+            },
+          },
+          columns[2],
+        ],
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('集計のセルに検査の印と条件付き書式を付けない(TDA-2)');
+        ctx.log('getInvalidCells', call(ctx, 'getInvalidCells'));
+      },
+    });
+    expect(seen.react.a).toBe(600);
+    expect(seen.solid.a).toBe(600);
   });
 
   it('rows の差し替え・treeData の付け外し', async () => {

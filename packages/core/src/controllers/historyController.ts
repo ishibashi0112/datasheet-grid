@@ -10,9 +10,12 @@
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
+  GridRowKey,
   GridSelection,
+  RowModel,
   UndoRedoState,
 } from '../model/gridTypes.unbound';
+import { findViewRowIndexByKey } from '../logic/detailRow';
 import { revertRowsChange } from '../logic/historyRebase';
 import {
   canRedoHistory,
@@ -32,6 +35,55 @@ export type GridHistoryEntry<T> = {
   after: T[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.9.0 の点検 T1-03 / T4-01): アクティブセルと選択の行のキー(rowLocator があるときだけ)。元に戻す / やり直しの後、
+  //   記録した表示の位置ではなく行のキーで今の並びへ付け替えます(閉じた親の中の行を直して閉じてから戻すと、閉じた後に
+  //   その位置へ来た別の行へアクティブセルが飛んでいた)。
+  rowKeys?: HistoryRowKeys | undefined;
+};
+
+type HistoryRowKeys = {
+  active: GridRowKey | undefined;
+  start: GridRowKey | undefined;
+  end: GridRowKey | undefined;
+};
+
+// 追加(1.9.0 の点検 T1-03 / T4-01): 今の並びの行のキーと位置(シェルが描いた行モデルから作る)。
+export type HistoryRowLocator = {
+  getRowKey: (viewIndex: number) => GridRowKey | undefined;
+  // 行のキーの今の位置(ツリーデータで閉じた親の中ならその親。見えなければ -1)。
+  viewIndexOf: (rowKey: GridRowKey) => number;
+};
+
+// ツリーデータの段のうち、閉じた親をたどるのに使う部分(engine/treeStage の TreeStageResolution)。
+type HistoryTreeLookup = {
+  structure: { keyToIndex: ReadonlyMap<GridRowKey, number>; parent: Int32Array };
+  display: { viewIndexOf: Int32Array };
+};
+
+export const createHistoryRowLocator = <T,>(
+  rowModel: RowModel<T>,
+  tree?: HistoryTreeLookup | null | undefined,
+): HistoryRowLocator => {
+  const cache = new Map<GridRowKey, number>();
+  return {
+    // 範囲の外(絞り込みで行が減った直後の位置など)は undefined。
+    getRowKey: (viewIndex) =>
+      viewIndex >= 0 && viewIndex < rowModel.getRowCount() ? rowModel.getRowKey(viewIndex) : undefined,
+    viewIndexOf: (rowKey) => {
+      if (tree) {
+        let index = tree.structure.keyToIndex.get(rowKey);
+        while (index !== undefined && index >= 0) {
+          const view = tree.display.viewIndexOf[index];
+          if (view >= 0) {
+            return view;
+          }
+          index = tree.structure.parent[index];
+        }
+        return -1;
+      }
+      return findViewRowIndexByKey(rowModel, rowKey, cache);
+    },
+  };
 };
 
 // 追加(1.1.0 / AP-14): applyRows のオプション(公開の型は GridApplyRowsOptions)。
@@ -52,6 +104,12 @@ export type HistoryControllerArgs<T> = {
   // 追加(1.8.0 / 変更の追跡): グリッドが出す変更(編集・貼り付け・フィル・元に戻す / やり直す・applyRows)の前後の rows。
   //   onRowsChange の直前に呼びます。外からの更新(applyRows の undoable: false)では呼びません(controllers/changeTracker)。
   onGridRowsChange?: ((prevRows: T[], nextRows: T[]) => void) | undefined;
+  // 追加(1.9.0 の点検 T1-03 / T4-01): 今の並びの行のキーと位置(無ければ記録した表示の位置のまま戻す = これまでどおり)。
+  rowLocator?: HistoryRowLocator | undefined;
+  // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替える(上の rowLocator)ので、並びに付いていく仕組み
+  //   (activeCellFollows: 'row' = controllers/activeRowFollowController の noteFollowMove)にそう教えます。教えないと、戻した
+  //   描画で「アクティブセルと並びが同時に変わった」とみなし、前の並びでその位置にあった別の行へ付いていっていた(1.8.0 から)。
+  noteFollowMove?: ((cell: CellCoord) => void) | undefined;
 };
 
 export type HistoryController<T> = {
@@ -83,6 +141,8 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   // 追加(1.1.0 / AP-14): 履歴を消さずに外からの更新(undoable: false)を入れたか。入れていない間の元に戻す / やり直しは
   //   これまでどおり履歴の rows をそのまま戻す(1.0 と同じ)。
   let rebaseNeeded = false;
+  // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した rows が描かれたら、アクティブセルと選択を行のキーで付け替える。
+  let pendingFollow: { rows: T[]; entry: GridHistoryEntry<T> } | null = null;
 
   const isActive = () =>
     args !== null && args.enabled && args.onRowsChange != null;
@@ -103,6 +163,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   };
 
   const update = (next: HistoryControllerArgs<T>) => {
+    const rowsChanged = lastRows !== null && next.rows !== lastRows;
     args = next;
     // 変更(1.1.0 / AP-14 の見直し): 最後に渡した行(pendingRows)は、親が新しい rows を描いたときだけ消します。rows の
     //   変わらない描き直し(スクロールなどでグリッドだけが先に描かれる)で消すと、続く関数の形の prev / 元に戻すが古い rows を
@@ -127,6 +188,70 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     // enabled / onRowsChange / onUndoRedoStateChange の変化やリセットを反映(変化時のみ通知)。
     notifyUndoRedoState();
+    // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した rows が描かれたら行のキーで付け替えてから見える所へ。親が別の rows を
+    //   渡したら(元に戻した rows を採らなかった)やめます。前の rows のままの描き直し(親が描く前)は待ちます。
+    const follow = pendingFollow;
+    if (follow !== null) {
+      if (next.rows === follow.rows) {
+        pendingFollow = null;
+        next.onAfterRestore?.(followRestoredRows(follow.entry));
+      } else if (rowsChanged) {
+        pendingFollow = null;
+      }
+    }
+  };
+
+  // 今のアクティブセルと選択の行のキー(rowLocator が無ければ undefined)。
+  const captureRowKeys = (
+    selection: GridSelection,
+    activeCell: CellCoord | null,
+  ): HistoryRowKeys | undefined => {
+    const locator = args?.rowLocator;
+    if (!locator) {
+      return undefined;
+    }
+    const keyAt = (row: number | undefined) => (row === undefined || row < 0 ? undefined : locator.getRowKey(row));
+    const range =
+      selection?.type === 'cell'
+        ? [selection.range.start.row, selection.range.end.row]
+        : selection?.type === 'row'
+          ? [selection.startRow, selection.endRow]
+          : [undefined, undefined];
+    return { active: keyAt(activeCell?.row), start: keyAt(range[0]), end: keyAt(range[1]) };
+  };
+
+  // 元に戻した rows を描いた後: 記録した行のキーの今の位置へアクティブセルと選択を付け替えます(キーで見つからない行 = 絞り込みで
+  //   外れた行などは記録した位置のまま)。位置が記録と同じでも入れ直します(同じ描画でほかの仕組みが動かしていても、ここが最後)。
+  const followRestoredRows = (entry: GridHistoryEntry<T>): CellCoord | null => {
+    const locator = args?.rowLocator;
+    const keys = entry.rowKeys;
+    if (!args || !locator || !keys) {
+      return entry.activeCell;
+    }
+    const { dispatch } = args;
+    const viewOf = (key: GridRowKey | undefined) => (key === undefined ? -1 : locator.viewIndexOf(key));
+    let active = entry.activeCell;
+    const activeRow = viewOf(keys.active);
+    if (active && activeRow >= 0 && activeRow !== active.row) {
+      active = { row: activeRow, col: active.col };
+    }
+    const selection = entry.selection;
+    const start = viewOf(keys.start);
+    const end = viewOf(keys.end);
+    if (selection?.type === 'cell' && start >= 0 && end >= 0) {
+      dispatch(gridActions.startSelection({ row: start, col: selection.range.start.col }));
+      dispatch(gridActions.updateSelection({ row: end, col: selection.range.end.col }));
+      dispatch(gridActions.endSelection());
+    } else if (selection?.type === 'row' && start >= 0 && end >= 0) {
+      dispatch(gridActions.startRowSelection(start));
+      dispatch(gridActions.updateRowSelection(end));
+      dispatch(gridActions.endSelection());
+    }
+    if (active !== null) {
+      args.noteFollowMove?.(active);
+    }
+    dispatch(gridActions.activateCell(active));
+    return active;
   };
 
   const restoreUiSnapshot = (entry: GridHistoryEntry<T>) => {
@@ -160,7 +285,13 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     if (args.enabled) {
       stack = pushHistory(
         stack,
-        { rows: prevRows, after: nextRows, selection: args.selection, activeCell: args.activeCell },
+        {
+          rows: prevRows,
+          after: nextRows,
+          selection: args.selection,
+          activeCell: args.activeCell,
+          rowKeys: captureRowKeys(args.selection, args.activeCell),
+        },
         args.limit,
       );
       selfEmittedRows = nextRows;
@@ -242,8 +373,16 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     pendingRows = result.snapshot.rows;
     args.onGridRowsChange?.(currentRows, result.snapshot.rows);
     args.onRowsChange(result.snapshot.rows);
+    if (result.snapshot.rowKeys && args.rowLocator && result.snapshot.activeCell !== null) {
+      args.noteFollowMove?.(result.snapshot.activeCell);
+    }
     restoreUiSnapshot(result.snapshot);
-    args.onAfterRestore?.(result.snapshot.activeCell);
+    if (result.snapshot.rowKeys && args.rowLocator) {
+      // 描いた後に行のキーで付け替えてから見える所へ(update)。
+      pendingFollow = { rows: result.snapshot.rows, entry: result.snapshot };
+    } else {
+      args.onAfterRestore?.(result.snapshot.activeCell);
+    }
     notifyUndoRedoState();
   };
 
@@ -252,7 +391,13 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   const currentSnapshot = (current: T[], after: T[]): GridHistoryEntry<T> | null =>
     args === null
       ? null
-      : { rows: current, after, selection: args.selection, activeCell: args.activeCell };
+      : {
+          rows: current,
+          after,
+          selection: args.selection,
+          activeCell: args.activeCell,
+          rowKeys: captureRowKeys(args.selection, args.activeCell),
+        };
 
   const restoreWith = (
     entry: GridHistoryEntry<T> | undefined,

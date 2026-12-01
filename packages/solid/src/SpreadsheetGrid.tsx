@@ -116,7 +116,10 @@ import {
   createClipboardController,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
 import { createPointerInteractionsController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/pointerInteractionsController';
-import { createHistoryController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+import {
+  createHistoryController,
+  createHistoryRowLocator,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import {
   createScrollScaleAnchor,
   createViewportSyncController,
@@ -1100,6 +1103,8 @@ function GridShellBody<T extends object>(
     pinnedRows: pinnedAutosizeRows(),
     // 追加(1.9.0 / ツリーデータ): 木の列は字下げと開閉の印の幅も足します(見えている行の一番深い字下げ)。
     cellLeadingWidth: engine.rowPipeline.resolveTreeAutosizeLeadingWidth(treeStage(), treeColumnKey()),
+    // 子を持つ行の集計のセルは集計の文字で測ります(React 版と同じ)。
+    aggregateTextOf: engine.rowPipeline.resolveTreeAutosizeAggregateText(treeStage(), localeTexts()),
   }));
   const isAutosizing = () => columnAutosize?.isAutosizing() ?? false;
   // データを入れたときの列幅の自動調整(autoSizeColumns × rows の変化。core の宣言的なトリガー。React 版と同じくコミットの
@@ -1380,7 +1385,8 @@ function GridShellBody<T extends object>(
       return undefined;
     }
     const level = rowModel().getTreeRow?.(editing.row)?.level;
-    return level !== undefined ? `calc(var(--ssg-tree-indent) * ${level} + 20px)` : undefined;
+    // セルの左の余白 + 字下げ + 印(18px)の右から(中の文字は余白なしで、セルの文字と同じ位置。React 版と同じ。点検 T1-05)。
+    return level !== undefined ? `calc(var(--ssg-cell-pad-x) + var(--ssg-tree-indent) * ${level} + 18px)` : undefined;
   });
   const selectionExtents = createMemo(() => resolveSelectionExtents(ui().selection, paneLayout(), viewRowCount()));
   const selectionBand = createMemo(() =>
@@ -1794,6 +1800,7 @@ function GridShellBody<T extends object>(
 
   // ── 元に戻す(履歴) ──
   const history = createHistoryController<T>();
+  const historyRowLocator = createMemo(() => createHistoryRowLocator(rowModel(), treeStage()));
   connectController(history, () => ({
     rows: rows(),
     selection: ui().selection,
@@ -1812,6 +1819,10 @@ function GridShellBody<T extends object>(
     rowKeyGetter: props.rowKeyGetter,
     // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
     onGridRowsChange: changeTrackingActive() ? changeTracker.noteGridRowsChange : undefined,
+    // 追加(1.9.0 の点検): 元に戻した後のアクティブセルと選択を行のキーで付け替える(React 版と同じ)。
+    rowLocator: historyRowLocator(),
+    // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える(React 版と同じ)。
+    noteFollowMove: engine.activeRowFollow.noteFollowMove,
   }), 'render', 'history');
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのは描画の段(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)はふつうの effect(外部通知の決まり。React 版と同じ)。
@@ -2003,11 +2014,12 @@ function GridShellBody<T extends object>(
       conditionalFormat: conditionalFormatFeature !== undefined,
       toViewRow: findToViewRow(),
       // カレントのヒットへ: クリックと同じ 1 セルの選択 + 見える位置へのスクロール(命令的 API と同じ経路)。
-      onNavigate: (rowIndex: number, colIndex: number) => {
+      // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す(React 版と同じ)。
+      onNavigate: (rowIndex: number, colIndex: number, cause: 'query' | 'step') => {
         if (treeRowModel) {
           const rowKey = treeRowModel.getRowKey(rowIndex);
           if (rowKey !== undefined) {
-            engine.gridApi.revealCell(rowKey, colIndex);
+            engine.gridApi.revealCell(rowKey, colIndex, cause === 'query');
           }
           return;
         }
@@ -2782,6 +2794,7 @@ function GridShellBody<T extends object>(
           columnKey,
           filterSignature: treeFilterSignature(),
           getClosedRowKeys: engine.rowPipeline.getClosedTreeRowKeys,
+          getOpenResolver: engine.rowPipeline.getTreeOpenResolver,
           getAllOpenDisplay: engine.rowPipeline.getTreeAllOpenDisplay,
           notifyOpenChange: engine.treeRowOpenNotifier.push,
         }
@@ -2862,6 +2875,15 @@ function GridShellBody<T extends object>(
       engine.gridApi.settleBottomPin();
     },
     { name: 'gridApiBottomPin' },
+  );
+  // 追加(1.9.0 の点検 T5-04): revealRow / 検索の移動で親を開いた後のスクロールとセルの選択(開いた後の行モデルで)。末尾の合わせ直しの
+  //   effect の中で選ぶと、選択の書き込みでその effect が走り直し、開発ビルドで EFFECT_WRITES_OWN_SOURCE が出ていた。
+  createEffect(
+    () => rowModel(),
+    outsideGraphApply(() => {
+      engine.gridApi.flushPendingReveal();
+    }),
+    { name: 'gridApiReveal' },
   );
   // 変更(0.1.0 の前の実アプリ点検 S5-01): ハンドルは部品を作った時点で ref へ渡します(DOM の ref と同じく、利用者の最初の
   //   createEffect / onSettled より前に入る。これまでは onSettled で渡していたので、そこでは undefined だった)。ハンドルの

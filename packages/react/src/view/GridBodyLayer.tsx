@@ -228,6 +228,9 @@ type GridBodyRowProps<T> = {
   treePosInSet?: number | undefined;
   treeSetSize?: number | undefined;
   treeUnmatched?: boolean | undefined;
+  // 子を持つ行の集計(列のキー → 集計値。参照は集計を作り直すまで同じ)。集計のセルは入力の検査の印と条件付き書式を付けず、
+  //   書式とメモの文脈の value は集計値(TDA-2)。
+  treeAggregates?: Record<string, unknown> | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -295,6 +298,7 @@ function GridBodyRowInner<T>({
   treePosInSet,
   treeSetSize,
   treeUnmatched = false,
+  treeAggregates,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -444,6 +448,9 @@ function GridBodyRowInner<T>({
         //   1 回組み立てます(未指定列は従来どおり無コスト)。
         const columnCellClassName = column.cellClassName;
         const columnCellNote = column.cellNote;
+        // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値)。
+        const isTreeAggregateCell =
+          treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, column.key);
         const styleContext: CellStyleContext<T> | null =
           typeof columnCellClassName === 'function' || columnCellNote
             ? {
@@ -453,7 +460,7 @@ function GridBodyRowInner<T>({
                 sourceRowIndex,
                 rowKey,
                 colIndex,
-                value: getCellValue(row, column),
+                value: isTreeAggregateCell ? treeAggregates[column.key] : getCellValue(row, column),
                 column,
                 isActive,
                 isSelected,
@@ -473,7 +480,12 @@ function GridBodyRowInner<T>({
         const conditionalFormat = conditionalFormatResolvers ? column.conditionalFormat : undefined;
         let dataBar: DataBarGeometry | null = null;
         let scaleBackground: string | null = null;
-        if (conditionalFormatResolvers && conditionalFormat && (conditionalFormat.dataBar || conditionalFormat.colorScale)) {
+        if (
+          conditionalFormatResolvers &&
+          conditionalFormat &&
+          !isTreeAggregateCell &&
+          (conditionalFormat.dataBar || conditionalFormat.colorScale)
+        ) {
           const stats = conditionalFormatStats.get(column.key);
           const cellValue = styleContext ? styleContext.value : getCellValue(row, column);
           if (conditionalFormat.dataBar) {
@@ -500,7 +512,7 @@ function GridBodyRowInner<T>({
         //   評価自体をスキップします(reject の write ゲート / getInvalidCells は別経路で不変)。
         // 変更(数値の検査): validate の無い number 列でも min / max / integer があれば評価します。
         const invalidMessage =
-          showValidationMarks && hasCellValidation(column)
+          showValidationMarks && !isTreeAggregateCell && hasCellValidation(column)
             ? getInvalidMessage(column, row, getCellValue(row, column), texts)
             : null;
         // 追加(G-3): セルのメモ(右上の印 + ツールチップ)。ツールチップは入力エラーと同じ data-ssg-tooltip を
@@ -1230,6 +1242,7 @@ export function GridBodyLayer<T>({
             treePosInSet={treeRow?.posInSet}
             treeSetSize={treeRow?.setSize}
             treeUnmatched={treeRow ? !treeRow.matched : false}
+            treeAggregates={treeRow?.aggregates}
           />
         );
       })}

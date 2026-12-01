@@ -849,7 +849,7 @@ const columns: GridColumn<Dept>[] = [
 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。 |
+| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。木の形は `rows` の配列が変わったときに調べ直す(`getParentKey` だけを替えたときや、行のオブジェクトの親をその場で書き換えたときは、`rows` も新しい配列で渡す)。 |
 | `column` | `string` | (required) | 字下げと開閉の印を出す列の `key`。その列は今までどおり編集でき、`renderCell` の列でもグリッドが字下げと印を描く(`renderCell` が描くのは印の右の中身)。 |
 | `defaultOpenDepth` | `number \| 'all'` | `'all'` | 最初に開く深さ。`'all'` は全部開く、`n` は深さ `n` 未満の行を開く(`0` なら一番上の行だけが見える)。 |
 

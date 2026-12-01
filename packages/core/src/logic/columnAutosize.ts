@@ -253,6 +253,28 @@ const createTotalRowMeasuringNode = (text: AutosizeTotalRowText): HTMLElement =>
   return node;
 };
 
+// 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセル 1 つぶんの計測ノード(実際のセルと同じクラス = 種類は小さい文字)。
+const createAggregateMeasuringNode = (text: AutosizeTotalRowText): HTMLElement => {
+  const node = createMeasuringNode('');
+  const value = document.createElement('span');
+  value.className = 'ssg-group-value ssg-tree-aggregate';
+  if (text.caption !== undefined && text.caption !== '') {
+    const caption = document.createElement('span');
+    caption.className = 'ssg-group-caption';
+    caption.textContent = text.caption;
+    value.appendChild(caption);
+  }
+  value.appendChild(document.createTextNode(text.text));
+  node.appendChild(value);
+  return node;
+};
+const resolveCandidateAggregate = <T,>(
+  aggregateTextOf: AutosizeAggregateTextOf<T> | undefined,
+  column: GridColumn<T>,
+  viewIndex: number,
+): AutosizeTotalRowText | undefined =>
+  aggregateTextOf !== undefined && viewIndex >= 0 ? aggregateTextOf(column, viewIndex) : undefined;
+
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 D-02): 状態チップのセル 1 つぶんの計測ノードです。実際のチップと同じクラス
 //   (.ssg-chip / .ssg-chip-icon / .ssg-chip-label)で組み、余白・アイコン・文字の大きさ(0.92em)ごと測ります。
 const createChipMeasuringNode = (label: string, icon: boolean): HTMLElement => {
@@ -289,6 +311,11 @@ export type AutosizeTotalRowTexts = ReadonlyMap<string, AutosizeTotalRowText>;
 //   (余白とアイコン)ごと測ります(これまでは文字だけを測り、調整した直後でもチップの文字が切れていた)。
 //   label が無ければ表示文字列。チップを出さないセルは null。条件付き書式の機能があるときだけシェルが渡します。
 export type AutosizeCellChip = { label: string | undefined; icon: boolean };
+// 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセルの中身(列とビュー行の index → 集計の文字と種類。集計のセルでなければ
+//   undefined)。セルは自分の値ではなく集計を出すので、集計の文字で測ります(自分の値で測ると合計が切れていた)。
+export type AutosizeAggregateTextOf<T> = (column: GridColumn<T>, viewIndex: number) => AutosizeTotalRowText | undefined;
+const aggregateLabelOf = (text: AutosizeTotalRowText): string =>
+  text.text === '' ? '' : text.caption ? `${text.caption} ${text.text}` : text.text;
 export type AutosizeChipOf<T> = (row: T, column: GridColumn<T>, viewIndex: number) => AutosizeCellChip | null;
 
 export type ColumnAutosizeParams<T> = {
@@ -353,6 +380,7 @@ export function createColumnWidthAccumulator<T>(
   //   chipOf)。これまでは生の値の幅で上位 16 行を選んでいたので、値は短いが label の長い行(`A` → 'Approved by the
   //   manager')が候補から外れ、チップが切れていました。
   chipOf?: AutosizeChipOf<T> | undefined,
+  aggregateTextOf?: AutosizeAggregateTextOf<T> | undefined,
 ): ColumnWidthAccumulator<T> {
   // ── 候補状態(1 パス × 全列同時) ──
   //   変更(②-S1): 候補に「元の行」を保持します(candidateRow)。Phase 2 でその行から表示テキスト
@@ -410,11 +438,12 @@ export function createColumnWidthAccumulator<T>(
         }
         continue;
       }
-      const rawText = String(getCellValue(row, columns[ci]) ?? '');
+      const aggregate = aggregateTextOf !== undefined && viewIndex >= 0 ? aggregateTextOf(columns[ci], viewIndex) : undefined;
+      const rawText = aggregate !== undefined ? aggregateLabelOf(aggregate) : String(getCellValue(row, columns[ci]) ?? '');
       if (rawText === '') {
         continue;
       }
-      const text = chipEstimateText(ci, row, viewIndex, rawText);
+      const text = aggregate !== undefined ? rawText : chipEstimateText(ci, row, viewIndex, rawText);
       const rows = candidateRow[ci];
       const indexList = candidateIndex[ci];
       const estList = candidateEst[ci];
@@ -519,6 +548,15 @@ export function createColumnWidthAccumulator<T>(
           const rows = candidateRow[ci];
           const nodes: HTMLElement[] = [];
           for (let j = 0; j < rows.length; j += 1) {
+            const aggregate = resolveCandidateAggregate(aggregateTextOf, columns[ci], candidateIndex[ci][j]);
+            if (aggregate !== undefined) {
+              if (aggregate.text !== '') {
+                const node = createAggregateMeasuringNode(aggregate);
+                container.appendChild(node);
+                nodes.push(node);
+              }
+              continue;
+            }
             const text = resolveCellDisplayText(rows[j], columns[ci]);
             const chip = resolveCandidateChip(chipOf, rows[j], columns[ci], candidateIndex[ci][j]);
             const shown = chip?.label ?? text;
@@ -579,8 +617,9 @@ export function createColumnWidthAccumulator<T>(
           let maxCellTextWidth = 0;
           const rows = candidateRow[ci];
           for (let j = 0; j < rows.length; j += 1) {
-            const text = resolveCellDisplayText(rows[j], column);
-            const chip = resolveCandidateChip(chipOf, rows[j], column, candidateIndex[ci][j]);
+            const aggregate = resolveCandidateAggregate(aggregateTextOf, column, candidateIndex[ci][j]);
+            const text = aggregate !== undefined ? aggregateLabelOf(aggregate) : resolveCellDisplayText(rows[j], column);
+            const chip = aggregate !== undefined ? null : resolveCandidateChip(chipOf, rows[j], column, candidateIndex[ci][j]);
             const shown = chip?.label ?? text;
             if (shown === '') {
               continue;

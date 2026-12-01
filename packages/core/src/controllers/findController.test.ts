@@ -41,12 +41,12 @@ describe('findController', () => {
     ]);
     expect(s.currentIndex).toBe(0);
     expect(s.index.get(1)?.get(0)?.[0]).toEqual({ start: 5, length: 5, matchIndex: 1 });
-    expect(onNavigate).toHaveBeenLastCalledWith(0, 0);
+    expect(onNavigate).toHaveBeenLastCalledWith(0, 0, 'query');
     expect(onChange).toHaveBeenLastCalledWith({ query: 'alpha', matchCount: 2, currentIndex: 0, open: true, truncated: false });
     // 順送り(循環)。
     controller.next();
     expect(controller.getSnapshot().currentIndex).toBe(1);
-    expect(onNavigate).toHaveBeenLastCalledWith(1, 0);
+    expect(onNavigate).toHaveBeenLastCalledWith(1, 0, 'step');
     controller.next();
     expect(controller.getSnapshot().currentIndex).toBe(0);
     controller.prev();
@@ -256,7 +256,7 @@ describe('findController', () => {
     controller.open('gamma');
     controller.update({ ...base, rowModel: makeRowModel([...rows, { id: 4, name: 'delta', qty: 1 }]) });
     await flush();
-    expect(onNavigate).toHaveBeenCalledWith(2, 0);
+    expect(onNavigate).toHaveBeenCalledWith(2, 0, 'query');
     controller.dispose();
   });
 
@@ -335,7 +335,7 @@ describe('findController', () => {
     expect(s.matches.map((m) => m.rowIndex)).toEqual([0, 0, 1, 1, 1, 2, 2]);
     expect([...s.index.keys()]).toEqual([0]);
     // ナビゲーションの番号は探した行モデルの番号のまま(シェルが親を開いて選ぶ)。
-    expect(onNavigate).toHaveBeenLastCalledWith(0, 0);
+    expect(onNavigate).toHaveBeenLastCalledWith(0, 0, 'query');
     const opened = (i: number) => i;
     controller.update({ enabled: true, rowModel: searchModel, columns, caseSensitive: false, onNavigate, toViewRow: opened });
     expect(controller.getSnapshot().matches).toBe(s.matches);

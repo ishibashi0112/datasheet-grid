@@ -137,6 +137,28 @@ describe('並びが変わったときのアクティブセル(activeCellFollows�
     expect(onActiveCellChange).toHaveBeenCalledTimes(1);
   });
 
+  it("'row' で並びの変わる値を変えてから元に戻す / やり直すと、アクティブセルはその行のまま(1.9.0 の点検 T6-02)", () => {
+    const { grid, nameAt } = setup({ activeCellFollows: 'row' });
+    act(() => {
+      grid().selectCell(1, 1);
+    });
+    expect(nameAt(1)).toBe('B');
+    act(() => {
+      grid().applyRows(withRows(initialRows.map((row) => (row.name === 'B' ? { ...row, change: 10 } : row))));
+    });
+    expect(grid().getActiveCell()).toEqual({ row: 0, col: 1 });
+    act(() => {
+      grid().undo();
+    });
+    expect(nameAt(1)).toBe('B');
+    expect(grid().getActiveCell()).toEqual({ row: 1, col: 1 });
+    act(() => {
+      grid().redo();
+    });
+    expect(nameAt(0)).toBe('B');
+    expect(grid().getActiveCell()).toEqual({ row: 0, col: 1 });
+  });
+
   it("'row' の選択: 行の中の範囲は一緒に動き、何行かの範囲は 1 セルに、列選択はそのまま", () => {
     const { grid, setRows, nameAt } = setup({ activeCellFollows: 'row' });
     // 同じ行の 2 列(アクティブセルは左上)。

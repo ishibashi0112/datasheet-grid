@@ -8,6 +8,9 @@
 //     スクロール)。ヒット数は MAX_MATCHES で打ち切り(truncated = true)。
 //   - SSRM の未ロード行(getRow が undefined)は読み飛ばします(ロード済み範囲だけが対象)。
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
+
+// 追加(1.9.0 の実アプリの点検 T3-02 / T6-09): カレントへ移る理由(ツリーデータで、打っている途中に開いた親を次の文字で閉じ直すため)。
+export type FindNavigateCause = 'query' | 'step';
 import { runChunked } from '../logic/chunkedLoop';
 import {
   buildFindIndex,
@@ -38,7 +41,8 @@ export type FindArgs<T> = {
   // 走査する列(視覚順の論理列。合成列は読み飛ばす。colIndex はこの配列の index)。
   columns: readonly GridColumn<T>[];
   caseSensitive: boolean;
-  onNavigate: (rowIndex: number, colIndex: number) => void;
+  // 変更(1.9.0 の実アプリの点検 T3-02 / T6-09): cause = 'query'(打った文字で探し直した結果へ)/ 'step'(次へ / 前へ)。
+  onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => void;
   onChange?: (params: FindChangeParams) => void;
   // 追加(1.0.2 / レビュー QB-1): 条件付き書式(状態チップ / データバー)を描くか(既定 true)。描かない構成(`/lite` で
   //   条件付き書式の機能が無い)では、画面に出ていないチップの label ではなく値の文字を探し、データバーの
@@ -160,14 +164,14 @@ export const createFindController = <T,>(): FindController<T> => {
     args?.onChange?.(params);
   };
 
-  const navigateToCurrent = () => {
+  const navigateToCurrent = (cause: FindNavigateCause) => {
     const s = store.getSnapshot();
     if (s.currentIndex === null) {
       return;
     }
     const match = s.matches[s.currentIndex];
     if (match) {
-      args?.onNavigate(match.rowIndex, match.colIndex);
+      args?.onNavigate(match.rowIndex, match.colIndex, cause);
     }
   };
 
@@ -298,7 +302,7 @@ export const createFindController = <T,>(): FindController<T> => {
       indexedToViewRow = args?.toViewRow;
       notify();
       if (shouldNavigate) {
-        navigateToCurrent();
+        navigateToCurrent('query');
       }
       if (!fresh && cacheHits > 0) {
         rescan(false, true);
@@ -382,14 +386,14 @@ export const createFindController = <T,>(): FindController<T> => {
       const currentIndex = stepFindIndex(s.currentIndex, s.matches.length, 1);
       patch({ currentIndex });
       notify();
-      navigateToCurrent();
+      navigateToCurrent('step');
     },
     prev: () => {
       const s = store.getSnapshot();
       const currentIndex = stepFindIndex(s.currentIndex, s.matches.length, -1);
       patch({ currentIndex });
       notify();
-      navigateToCurrent();
+      navigateToCurrent('step');
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,

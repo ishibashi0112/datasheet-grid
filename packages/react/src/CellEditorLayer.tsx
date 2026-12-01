@@ -376,7 +376,7 @@ export function CellEditorLayer<T>({
 
   return (
     <div
-      className={cx('ssg-cell-editor', slots?.cellEditor?.className)}
+      className={cx('ssg-cell-editor', leadingInset && 'ssg-cell-editor--tree-inset', slots?.cellEditor?.className)}
       style={{ ...slots?.cellEditor?.style, ...wrapperStyle }}
       // 追加(audit V-05): エディタは行の外に重ねて描画するため、どの列を編集しているかを名前で伝えます。
       {...(editorSession

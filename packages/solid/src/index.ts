@@ -83,6 +83,7 @@ export type {
   GridTreeRow,
   CellTreeContext,
   TreeRowOpenChangeParams,
+  GridRevealRowOptions,
   // 行キー。
   GridRowKey,
   // 追加(grouping ①): 行グルーピング(GridColumn.rowGroup / aggFunc)の公開型族です。
