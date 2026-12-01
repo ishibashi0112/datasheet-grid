@@ -97,6 +97,8 @@ const GRID_LOCALE_TEXT_EN = {
   expandColumnGroup: 'Expand {group}',
   collapseColumnGroup: 'Collapse {group}',
   dragColumnGroup: 'Drag to move {group}',
+  expandTreeRow: 'Expand {row}',
+  collapseTreeRow: 'Collapse {row}',
   selectSearchLoading: 'Loading options…',
   selectSearchFailed: 'Couldn\'t load the options',
   selectSearchNoMatch: 'No matching options',

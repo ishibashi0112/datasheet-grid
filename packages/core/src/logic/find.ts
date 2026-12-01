@@ -84,13 +84,22 @@ export const findRangesInText = (
   return ranges;
 };
 
-export const buildFindIndex = (matches: readonly FindMatch[]): FindIndex => {
+// 変更(1.9.0 / ツリーデータ): toViewRow があれば、ヒットの行(探した行モデルの番号)を描いている表のビューの行へ写します
+//   (負 = 閉じた中の行で描かれていないので索引に入れない)。
+export const buildFindIndex = (
+  matches: readonly FindMatch[],
+  toViewRow?: ((rowIndex: number) => number) | undefined,
+): FindIndex => {
   const index = new Map<number, Map<number, FindRange[]>>();
   matches.forEach((match, matchIndex) => {
-    let row = index.get(match.rowIndex);
+    const rowIndex = toViewRow ? toViewRow(match.rowIndex) : match.rowIndex;
+    if (rowIndex < 0) {
+      return;
+    }
+    let row = index.get(rowIndex);
     if (!row) {
       row = new Map();
-      index.set(match.rowIndex, row);
+      index.set(rowIndex, row);
     }
     let ranges = row.get(match.colIndex);
     if (!ranges) {

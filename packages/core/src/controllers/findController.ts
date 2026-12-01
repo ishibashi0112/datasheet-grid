@@ -44,6 +44,10 @@ export type FindArgs<T> = {
   //   条件付き書式の機能が無い)では、画面に出ていないチップの label ではなく値の文字を探し、データバーの
   //   showValue: false の列も(値の文字が出るので)探します。
   conditionalFormat?: boolean | undefined;
+  // 追加(1.9.0 / ツリーデータ): rowModel が描いている表と別(全部開いた木 = 閉じた中の行も探す)のとき、ヒットの行を描いている
+  //   表のビューの行へ写す関数(閉じた中の行は -1)。ヒットの rowIndex と onNavigate の rowIndex は rowModel の番号のまま。
+  //   写しが変わったら(開閉)印の索引だけを作り直し、探し直しません。
+  toViewRow?: ((rowIndex: number) => number) | undefined;
 };
 
 export type FindSnapshot = {
@@ -106,6 +110,8 @@ export const createFindController = <T,>(): FindController<T> => {
   } | null = null;
   // 追加(1.0.1 / AP-19): 打った直後の走査(最初のヒットへ移る)が、行の変化によるやり直しで取り消されても移動を忘れない。
   let pendingNavigate = false;
+  // 追加(1.9.0): 印の索引を作ったときの写し(ツリーデータの開閉で変わったら索引だけ作り直す)。
+  let indexedToViewRow: ((rowIndex: number) => number) | undefined;
   let scanned: {
     rowModel: RowModel<T>;
     columns: readonly GridColumn<T>[];
@@ -252,6 +258,8 @@ export const createFindController = <T,>(): FindController<T> => {
         if (row === undefined) {
           return;
         }
+        // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(画面は集計値)は探しません。
+        const treeAggregates = rowModel.getTreeRow?.(rowIndex)?.aggregates;
         let hits: readonly RowFindHit[] | undefined;
         if (useCache && typeof row === 'object' && row !== null) {
           hits = byRow.get(row);
@@ -265,6 +273,9 @@ export const createFindController = <T,>(): FindController<T> => {
           hits = hitsOf(row, rowIndex);
         }
         for (const hit of hits) {
+          if (treeAggregates !== undefined && hit.columnKey in treeAggregates) {
+            continue;
+          }
           if (matches.length >= MAX_FIND_MATCHES) {
             truncated = true;
             return;
@@ -283,7 +294,8 @@ export const createFindController = <T,>(): FindController<T> => {
         return;
       }
       const currentIndex = resolveCurrentAfterRescan(matches, previousCurrent);
-      patch({ matches, index: buildFindIndex(matches), currentIndex, scanning: false, truncated });
+      patch({ matches, index: buildFindIndex(matches, args?.toViewRow), currentIndex, scanning: false, truncated });
+      indexedToViewRow = args?.toViewRow;
       notify();
       if (shouldNavigate) {
         navigateToCurrent();
@@ -324,6 +336,15 @@ export const createFindController = <T,>(): FindController<T> => {
       // rowModel / 列 / 大文字小文字の変化で再走査(開いていてクエリがあるときだけ)。カレントの移動はしない。
       if (previous !== next && needsRescan()) {
         rescan(false);
+        return;
+      }
+      // 追加(1.9.0 / ツリーデータ): 写し(開閉)だけが変わったら、印の索引を作り直します。
+      const s = store.getSnapshot();
+      if (next.toViewRow !== indexedToViewRow && !s.scanning) {
+        indexedToViewRow = next.toViewRow;
+        if (s.matches.length > 0) {
+          patch({ index: buildFindIndex(s.matches, next.toViewRow) });
+        }
       }
     },
     open: (query) => {

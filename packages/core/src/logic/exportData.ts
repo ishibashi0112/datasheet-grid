@@ -2,7 +2,13 @@ import type { GridColumn, GridExportData } from '../model/gridTypes.unbound';
 import type { GroupSubtotalLine } from './groupExport';
 import { getCellValue } from '../utils/permissions';
 import { formatCellClipboardText } from './selectLabels';
-import { labelExportCellText, totalExportCellText, type LabelExportLine } from './exportCsv';
+import {
+  labelExportCellText,
+  totalExportCellText,
+  treeExportCellValue,
+  type LabelExportLine,
+  type TreeExportCell,
+} from './exportCsv';
 
 // 追加(imperative API: getExportData): エクスポート用「整形済みデータ」の純ロジックです。ハンドル
 //   (SpreadsheetGridHandle の getExportData)から呼ばれ、DOM や副作用には一切触れません(列メタ +
@@ -35,6 +41,8 @@ export type BuildGridExportDataParams<T> = {
   pinnedBottom?: readonly T[] | undefined;
   // 追加(1.2.0 / RV3-要望): 下の固定行を合計行の後に出すか(pinnedBottomRowsPlacement: 'belowTotal')。
   pinnedBottomAfterTotal?: boolean | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の行の深さと集計値(serializeRowsToCsv と同じ契約)。指定時は treeLevels も返します。
+  getTreeCell?: ((rowIndex: number) => TreeExportCell | undefined) | undefined;
 };
 
 // 行レンジ × 列集合から、列メタ(key / title)と 2 次元セル(value / text)を生成します。
@@ -50,6 +58,7 @@ export const buildGridExportData = <T,>({
   pinnedTop,
   pinnedBottom,
   pinnedBottomAfterTotal,
+  getTreeCell,
 }: BuildGridExportDataParams<T>): GridExportData => {
   // 列メタは key(オブジェクト系ライブラリ用)と title(ヘッダー表示用)の双方を持たせます。
   const exportColumns = columns.map((column) => ({
@@ -64,9 +73,11 @@ export const buildGridExportData = <T,>({
   //   追加(段階 2 DU-10): 小計の行を出すとき(getGroupLine)も付けます。
   const rowKinds: NonNullable<GridExportData['rowKinds']> | undefined =
     getLabelLine || totalLine || getGroupLine || pinnedTop || pinnedBottom ? [] : undefined;
-  const dataCells = (row: T) =>
+  // 追加(1.9.0 / ツリーデータ): rows と同じ長さの木の深さ(データの行でない行は null)。
+  const treeLevels: (number | null)[] | undefined = getTreeCell ? [] : undefined;
+  const dataCells = (row: T, tree?: TreeExportCell) =>
     columns.map((column) => {
-      const value = getCellValue(row, column);
+      const value = tree ? treeExportCellValue(row, column, tree) : getCellValue(row, column);
       return { value, text: formatCellClipboardText(column, value, row) };
     });
   // 追加(1.1.0 / 固定行): 固定行は本体の行と同じ規則のセル(行種は 'pinned')。
@@ -74,6 +85,7 @@ export const buildGridExportData = <T,>({
     for (const row of pinnedRows ?? []) {
       rows.push(dataCells(row));
       rowKinds?.push('pinned');
+      treeLevels?.push(null);
     }
   };
   pushPinned(pinnedTop);
@@ -88,6 +100,7 @@ export const buildGridExportData = <T,>({
           columns.map((_, index) => ({ value: groupLine.values[index] ?? null, text: groupLine.texts[index] ?? '' })),
         );
         rowKinds?.push('group');
+        treeLevels?.push(null);
         continue;
       }
       const line = getLabelLine?.(rowIndex);
@@ -99,6 +112,7 @@ export const buildGridExportData = <T,>({
           }),
         );
         rowKinds?.push('label');
+        treeLevels?.push(null);
       }
       continue;
     }
@@ -107,6 +121,12 @@ export const buildGridExportData = <T,>({
       continue;
     }
     rowKinds?.push('data');
+    if (getTreeCell) {
+      const tree = getTreeCell(rowIndex);
+      rows.push(dataCells(row, tree));
+      treeLevels?.push(tree ? tree.level : null);
+      continue;
+    }
     rows.push(dataCells(row));
   }
   if (pinnedBottomAfterTotal !== true) {
@@ -122,11 +142,13 @@ export const buildGridExportData = <T,>({
       }),
     );
     rowKinds?.push('total');
+    treeLevels?.push(null);
   }
   // 追加(1.2.0 / RV3-要望): 下の固定行を合計行の下に置くときは、合計行の後へ。
   if (pinnedBottomAfterTotal === true) {
     pushPinned(pinnedBottom);
   }
 
-  return rowKinds ? { columns: exportColumns, rows, rowKinds } : { columns: exportColumns, rows };
+  const data: GridExportData = rowKinds ? { columns: exportColumns, rows, rowKinds } : { columns: exportColumns, rows };
+  return treeLevels ? { ...data, treeLevels } : data;
 };

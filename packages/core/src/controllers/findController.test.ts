@@ -315,4 +315,34 @@ describe('findController', () => {
     expect(controller.getSnapshot().matches.map((m) => m.rowIndex)).toEqual([7]);
     controller.dispose();
   });
+  it('ツリーデータ: 全部開いた行モデルを探し、印は描いている表の行へ写す(閉じた中は印なし)。写しだけ変われば探し直さない(1.9.0)', async () => {
+    const controller = createFindController<Row>();
+    const onNavigate = vi.fn();
+    // 子を持つ行(0)の qty は集計値なので探さない。
+    const searchModel: RowModel<Row> = {
+      ...makeRowModel(rows),
+      getTreeRow: (i) =>
+        i === 0
+          ? { level: 0, hasChildren: true, open: false, posInSet: 1, setSize: 2, matched: true, aggregates: { qty: 102 } }
+          : { level: 1, hasChildren: false, open: false, posInSet: i, setSize: 2, matched: true },
+    };
+    const closed = (i: number) => (i === 0 ? 0 : -1);
+    controller.update({ enabled: true, rowModel: searchModel, columns, caseSensitive: false, onNavigate, toViewRow: closed });
+    controller.open('a');
+    await flush();
+    const s = controller.getSnapshot();
+    // Alpha / beta alpha / gamma の名前に当たる(閉じた中の行も数える)。
+    expect(s.matches.map((m) => m.rowIndex)).toEqual([0, 0, 1, 1, 1, 2, 2]);
+    expect([...s.index.keys()]).toEqual([0]);
+    // ナビゲーションの番号は探した行モデルの番号のまま(シェルが親を開いて選ぶ)。
+    expect(onNavigate).toHaveBeenLastCalledWith(0, 0);
+    const opened = (i: number) => i;
+    controller.update({ enabled: true, rowModel: searchModel, columns, caseSensitive: false, onNavigate, toViewRow: opened });
+    expect(controller.getSnapshot().matches).toBe(s.matches);
+    expect([...controller.getSnapshot().index.keys()]).toEqual([0, 1, 2]);
+    // 集計値の列(行 0 の qty = 102 → 「0個」)は探さない。
+    controller.setQuery('0個');
+    await flush();
+    expect(controller.getSnapshot().matches.map((m) => [m.rowIndex, m.colIndex])).toEqual([[2, 1]]);
+  });
 });

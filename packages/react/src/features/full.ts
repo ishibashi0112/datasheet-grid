@@ -26,6 +26,7 @@ import { selectionAggregatesFeature } from './selectionAggregates';
 import { serverSideFeature } from './serverSide';
 import { toolPanelFeature } from './toolPanel';
 import { totalRowFeature } from './totalRow';
+import { treeDataFeature } from './treeData';
 import type { GridFeatures, ReactGridFeatures } from './types';
 
 export const fullGridFeatures = {
@@ -53,4 +54,5 @@ export const fullGridFeatures = {
   serverSide: serverSideFeature,
   labelRow: labelRowFeature,
   grouping: groupingFeature,
+  treeData: treeDataFeature,
 } satisfies Required<GridFeatures> as unknown as Required<ReactGridFeatures>;

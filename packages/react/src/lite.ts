@@ -35,5 +35,6 @@ export { filteringFeature } from './features/filtering';
 export { serverSideFeature } from './features/serverSide';
 export { labelRowFeature } from './features/labelRow';
 export { groupingFeature } from './features/grouping';
+export { treeDataFeature } from './features/treeData';
 // コンポーネント以外の公開物(関数と型)は全部入りの入口と共通です。
 export * from './common';

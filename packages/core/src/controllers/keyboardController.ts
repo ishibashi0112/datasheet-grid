@@ -59,6 +59,9 @@ export type KeyboardControllerArgs<T> = {
   onToggleDetailRow?: (cell: CellCoord) => boolean;
   // 追加(dogfood DU-01): PageUp / PageDown の移動先の行(見えている高さ 1 画面ぶん先の行)。未指定なら 10 行。
   resolvePageRow?: (fromRow: number, direction: 1 | -1) => number;
+  // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓(開く)/ Alt+Shift+↑(閉じる)。木の列のセルなら true(キーを使う)。
+  //   ツリーデータが無い構成は未指定。
+  onToggleTreeRow?: ((cell: CellCoord, open: boolean) => boolean) | undefined;
   // 追加(別視点のレビュー): Alt+↓ でアクティブセルの列の列メニューを開く。開いたら true(列メニューが無い構成は未指定)。
   openColumnMenu?: (col: number) => boolean;
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): Shift+F10 / メニューキーでアクティブセルの右クリックメニューを開く。
@@ -359,6 +362,19 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       !event.altKey &&
       uiState.activeCell &&
       args.openContextMenu?.(uiState.activeCell)
+    ) {
+      event.preventDefault();
+      return;
+    }
+    // 追加(1.9.0 / ツリーデータ): 木の列のセルで Alt+Shift+↓ が開く・Alt+Shift+↑ が閉じる(Mac は Option。Enter は編集なので
+    //   使わない)。
+    if (
+      (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
+      event.altKey &&
+      event.shiftKey &&
+      !ctrlOrMeta &&
+      uiState.activeCell &&
+      args.onToggleTreeRow?.(uiState.activeCell, event.key === 'ArrowDown')
     ) {
       event.preventDefault();
       return;

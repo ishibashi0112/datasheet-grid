@@ -23,6 +23,7 @@ import type {
   GridState,
   GridUiState,
   RowModel,
+  TreeRowOpenChangeParams,
 } from '../model/gridTypes.unbound';
 import { isSameGridCellRef, resolveGridCellRef } from '../logic/cellRef';
 import {
@@ -126,6 +127,8 @@ export type StateChangeNotifierArgs<T> = {
   // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループと、列のグループの定義(開閉できるグループがあれば状態に入れる)。
   closedColumnGroupKeys?: GridUiState['closedColumnGroupKeys'];
   columnGroupTree?: ColumnGroupTree | null | undefined;
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ。行パイプラインの memo なので開閉が変わらなければ同じ参照)。
+  closedTreeRows?: GridRowKey[] | null | undefined;
   onStateChange: ((state: GridState) => void) | undefined;
   // 追加(change-callbacks): フィルター / ソートのスライスだけを追う通知です(onStateChange は列幅 / 列メタでも
   //   呼ばれるため)。直前の update 引数と構造比較し、実際に変化したときだけ複製を渡します。初回は非発火。
@@ -150,7 +153,8 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
     Object.is(a.collapsedGroupKeys, b.collapsedGroupKeys) &&
     a.includeGroupingInState === b.includeGroupingInState &&
     Object.is(a.closedColumnGroupKeys, b.closedColumnGroupKeys) &&
-    Object.is(a.columnGroupTree, b.columnGroupTree);
+    Object.is(a.columnGroupTree, b.columnGroupTree) &&
+    Object.is(a.closedTreeRows, b.closedTreeRows);
   return {
     update: (next) => {
       const prev = last;
@@ -181,11 +185,43 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
         undefined,
         includeGrouping ? (next.collapsedGroupKeys ?? []) : undefined,
         resolveClosedColumnGroupsForState(next.columnGroupTree, next.closedColumnGroupKeys),
+        next.closedTreeRows ?? undefined,
       );
       const decision = decideStateChangeEmit(lastEmitted, current, next.dragState !== null);
       lastEmitted = decision.nextLast;
       if (decision.emit) {
         next.onStateChange(current);
+      }
+    },
+  };
+};
+
+// ── ツリーデータの行の開閉 ── 追加(1.9.0)
+//   開閉した行を積んでおき、描いた後(passive)に onTreeRowOpenChange へ順に渡します。開閉の印・キー・setTreeRowOpen・revealRow・検索の
+//   移動で開いた行を積みます(すべて開く / 閉じると applyState では呼ばない。行の数だけ呼ぶことになるため)。
+
+export type TreeRowOpenNotifier = {
+  push: (rowKey: GridRowKey, open: boolean) => void;
+  update: (args: { onTreeRowOpenChange: ((params: TreeRowOpenChangeParams) => void) | undefined }) => void;
+};
+
+export const createTreeRowOpenNotifier = (): TreeRowOpenNotifier => {
+  let queue: TreeRowOpenChangeParams[] = [];
+  return {
+    push: (rowKey, open) => {
+      queue.push({ rowKey, open });
+    },
+    update: ({ onTreeRowOpenChange }) => {
+      if (queue.length === 0) {
+        return;
+      }
+      const pending = queue;
+      queue = [];
+      if (!onTreeRowOpenChange) {
+        return;
+      }
+      for (const params of pending) {
+        onTreeRowOpenChange(params);
       }
     },
   };

@@ -15,7 +15,7 @@ import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import { collectGroupingColumns, flattenGroupTree, isGroupOrderValue } from '../logic/grouping';
 import { createGroupSubtotalLineGetter, type GroupSubtotalLine } from '../logic/groupExport';
-import { serializeRowsToCsv, type LabelExportLine } from '../logic/exportCsv';
+import { serializeRowsToCsv, type LabelExportLine, type TreeExportCell } from '../logic/exportCsv';
 import { buildGridExportData } from '../logic/exportData';
 import { buildTotalRowExportLine } from '../logic/totalRow';
 import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
@@ -52,6 +52,8 @@ type ExportResolution<T> = {
     groupColumnKeys: readonly string[];
     getSourceRow: (sourceIndex: number) => T | undefined;
   };
+  // 追加(1.9.0 / ツリーデータ): 木の行の深さと集計値(getRow と同じ index 空間)。
+  getTreeCell?: (rowIndex: number) => TreeExportCell | undefined;
 };
 
 // エクスポート用の「全展開」開閉状態(行グルーピングの 'view' 出力で使用)。
@@ -92,6 +94,15 @@ export const createExportCommands = <T,>(
       return null;
     }
     const getViewRow = (index: number) => s.rowModel.getRow(index);
+    // 追加(1.9.0 / ツリーデータ): ビューの行の深さと集計値。
+    const tree = s.treeData;
+    const getViewTreeCell =
+      tree && s.rowModel.getTreeRow
+        ? (index: number): TreeExportCell | undefined => {
+            const treeRow = s.rowModel.getTreeRow?.(index);
+            return treeRow ? { level: treeRow.level, aggregates: treeRow.aggregates } : undefined;
+          }
+        : undefined;
     // 追加(label-row ④): ラベル行の出力値(includeLabelRows 時)。文字列は先頭列へ、配列は列順にそのまま。
     const labelExport = s.labelRowExport;
     const toLabelLine = (row: T): LabelExportLine => {
@@ -161,6 +172,13 @@ export const createExportCommands = <T,>(
           includeLabelRows && labelExport
             ? (index: number) => (isRawLabel(index) ? toLabelLine(s.rows[index]) : undefined)
             : undefined,
+        // 'raw' は rows の順と元の値(親の集計は出さない)。深さだけ添えます。
+        getTreeCell: tree
+          ? (index: number): TreeExportCell | undefined => {
+              const level = tree.stage.structure.depth[index];
+              return level === undefined ? undefined : { level, aggregates: undefined };
+            }
+          : undefined,
       };
     }
     if (scope === 'rendered') {
@@ -171,6 +189,7 @@ export const createExportCommands = <T,>(
         columns: withGroupColumns(s.orderedColumns),
         isRowIncluded: isRowIncludedView,
         getLabelLine: getViewLabelLine,
+        getTreeCell: getViewTreeCell,
       };
     }
     if (scope === 'selection') {
@@ -189,6 +208,7 @@ export const createExportCommands = <T,>(
           columns: s.orderedColumns.slice(r.start.col, r.end.col + 1),
           isRowIncluded: isRowIncludedView,
           getLabelLine: getViewLabelLine,
+          getTreeCell: getViewTreeCell,
         };
       }
       if (sel.type === 'row') {
@@ -200,6 +220,7 @@ export const createExportCommands = <T,>(
           columns: withGroupColumns(s.orderedColumns),
           isRowIncluded: isRowIncludedView,
           getLabelLine: getViewLabelLine,
+          getTreeCell: getViewTreeCell,
         };
       }
       const r = normalizeColumnRange(sel.startCol, sel.endCol);
@@ -210,12 +231,45 @@ export const createExportCommands = <T,>(
         columns: s.orderedColumns.slice(r.startCol, r.endCol + 1),
         isRowIncluded: isRowIncludedView,
         getLabelLine: getViewLabelLine,
+        getTreeCell: getViewTreeCell,
       };
     }
     // 'view' + 行グルーピング: 開閉状態に関わらず、フィルター / ソート後の leaf 行をすべて出力します
     //   (折りたたみは見た目の操作で、出力を減らしません。件数表示(leaf 基準)とも揃えます)。
     //   全展開した表示順で走査し、グループ行(負値)は undefined としてスキップします。
     //   isRowExportable の viewRowIndex は「全展開時のビュー行 index」です。
+    // 追加(1.9.0 / ツリーデータ): 'view' のツリーデータは、開閉に関わらず見せる行(絞り込みで当たった行とそこまでの親)を
+    //   親から順に(全部開いた表示の順で)出します(行グルーピングと同じ)。isRowExportable の viewRowIndex は全部開いたときの
+    //   ビューの行の番号です。
+    const allOpen = tree?.getAllOpenDisplay() ?? null;
+    if (tree && allOpen) {
+      const { order } = allOpen;
+      const { structure } = tree.stage;
+      const aggregates = tree.stage.aggregates;
+      return {
+        getRow: (index: number) => s.rows[order[index]],
+        startRow: 0,
+        endRow: order.length,
+        columns: s.orderedColumns,
+        isRowIncluded: isRowExportableProp
+          ? (row: T, index: number) =>
+              isRowExportableProp(row, {
+                viewRowIndex: index,
+                rowKey: structure.keys[order[index]],
+              })
+          : undefined,
+        getTreeCell: (index: number): TreeExportCell | undefined => {
+          const sourceIndex = order[index];
+          if (sourceIndex === undefined) {
+            return undefined;
+          }
+          return {
+            level: structure.depth[sourceIndex],
+            aggregates: structure.childCount[sourceIndex] > 0 ? aggregates.get(sourceIndex) : undefined,
+          };
+        },
+      };
+    }
     if (s.groupTree) {
       const expanded = flattenGroupTree(s.groupTree, NO_COLLAPSED_GROUPS);
       let expandedOrder = expanded.displayOrder;
@@ -284,6 +338,7 @@ export const createExportCommands = <T,>(
       columns: s.orderedColumns,
       isRowIncluded: isRowIncludedView,
       getLabelLine: getViewLabelLine,
+      getTreeCell: getViewTreeCell,
     };
   };
 
@@ -334,6 +389,17 @@ export const createExportCommands = <T,>(
     return buildColumnGroupExportRows(tree, exportColumns.map((column) => column.key));
   };
 
+  // 追加(1.9.0 / ツリーデータ): CSV の木の列の字下げ(true = 深さ 1 つに全角の空白 1 つ)。
+  const resolveTreeIndent = (
+    treeIndent: CsvExportOptions['treeIndent'],
+  ): { columnKey: string; unit: string } | undefined => {
+    const tree = getArgs()?.treeData;
+    if (!tree || treeIndent === undefined || treeIndent === false || treeIndent === '') {
+      return undefined;
+    }
+    return { columnKey: tree.columnKey, unit: treeIndent === true ? '\u3000' : treeIndent };
+  };
+
   const buildCsv = (options?: CsvExportOptions): string => {
     const scope = toKnownExportScope(options?.scope);
     const resolved = resolveExportScope(scope, options?.includeLabelRows === true, options?.includeGroupRows === true);
@@ -359,6 +425,8 @@ export const createExportCommands = <T,>(
       pinnedTop: pinned?.top,
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
+      getTreeCell: resolved.getTreeCell,
+      treeIndent: resolveTreeIndent(options?.treeIndent),
       headerGroupLines: groupRows?.map((row) => {
         const line: string[] = exportColumns.map(() => '');
         for (const cell of row) {
@@ -390,6 +458,7 @@ export const createExportCommands = <T,>(
       pinnedTop: pinned?.top,
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
+      getTreeCell: resolved.getTreeCell,
     });
     return groupRows ? { ...data, columnGroups: groupRows } : data;
   };

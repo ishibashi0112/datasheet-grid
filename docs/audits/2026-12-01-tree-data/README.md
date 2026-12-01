@@ -55,14 +55,24 @@
 - 開閉の後のアクティブセルと選択: エンジンの reducer の包みで、開閉の前と後の表示の順を求めて行のキーで付け替える(1.6.0 の列のグループと同じ置き方)。
 - 親の集計のセルは読み取り専用: シェルが `canEditCell` を包む(ビューの行の番号 → 元の行 → 子があるか)。
 - 検索: ツリーのときは閉じた中の行も含む「全部開いた順」の行モデルで探し、印はビューの番号へ写す。移動するときは親を開く。
+- 「子を持つ行」は形の子の数(`childCount > 0`)で決める。絞り込みで子が全部外れた親も、集計のセル(当たった行が無ければ空)と読み取り専用は変えない。開閉の印は見えている子があるときだけ出す(`hasChildren`)。
+- `onTreeRowOpenChange` は 1 行ずつの操作(印・キー・`setTreeRowOpen`・`revealRow`・検索の移動)だけで呼び、`expandAllTreeRows` / `collapseAllTreeRows` / `applyState` では呼ばない。`revealRow` は上の親から順に知らせる。`revealRow` はツリーデータでない表でもスクロールする。
+- 親の集計のセル: コピーとエクスポートは集計値、検索は当てない、選択範囲の集計はその値を足さない(セルの数には入れる)、条件付き書式は付けない。フィルハンドルの元にしたときの扱いは最初の版では決めない(書き込み先としては読み取り専用なので書かない)。
+- 重なったとき: ツリーデータが `rowGroup` / `labelRow` / `enableRowDrag` に勝つ(開発時に警告)。serverSide と `rowKeyGetter` の無いときはツリーデータが効かない(平らな表、開発時に警告)。
+- 行選択の全選択は絞り込みで当たった行の全部(閉じた中の行も入れ、当たっていない親は入れない)。
+- AG Grid の既定(当たった親の子も出す)は、後で選べる指定の候補。
+- `renderCell`: ツリーデータの行のどのセルにも `ctx.tree` を入れ、子を持つ行の集計のセルでは `ctx.value` を集計値にする。木の列は `renderCell` があってもグリッドが字下げと印を描く(印は `aria-label` と `data-ssg-tooltip`、子の無い行は同じ幅の空き `.ssg-tree-spacer` = 内部のクラス)。
+- 木の列のセルのエディタは字下げと印の右から始める(`CellEditorLayer` の `leadingInset`)。列幅の自動調整は、木の列に見えている行の一番深い字下げ × `--ssg-tree-indent` + 印の 20px を足す(core `createTreeAutosizeLeadingWidth`)。
+- 絞り込みの条件の文字列は、全体フィルターの遅れた文字(`useDeferredValue`)を使い、時間分割で絞り込んでいる間(`pending`)は前の文字列のまま(打つたびに木が一瞬全部開くのを防ぐ)。
+- シェルの `canEditCell` と列幅の自動調整の部品は core `rowPipeline` の `resolveTreeCanEditCell` / `resolveTreeAutosizeLeadingWidth` で memo にする(機能の部品や木の段から取った値をシェルの `useMemo` の中で関数へ渡すと、React Compiler の lint が「memo を保てない」になったため)。
 
 ## 進み具合
 
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 0 | ベースライン(tsc 0 / eslint 0 / test 全緑) | 済み(`vp test` 3,155 件・302 ファイル) |
-| 1 | core(木の組み立て・開閉・並べ替え・絞り込み・集計・状態・ハンドル・検索・エクスポート・キー) | |
-| 2 | React 版 | |
+| 1 | core(木の組み立て・開閉・並べ替え・絞り込み・集計・状態・ハンドル・検索・エクスポート・キー) | 済み(`logic/treeData` 26 件・`engine/treeData.integration` 13 件) |
+| 2 | React 版 | 済み(`features/treeData`・`view/GridTreeCell`・シェルの配線・`SpreadsheetGrid.treeData.integration` 16 件・差し込み式 2 件。`vp test` 3,213 件・305 ファイル) |
 | 3 | Solid 版 | |
 | 4 | ガイド・デモ・プレイグラウンド・README・Skill・CHANGELOG・型テスト・API リファレンス | |
 | 5 | ハーネス(3 つのブラウザ × 2 つの版) | |

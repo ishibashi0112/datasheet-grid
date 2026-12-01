@@ -328,8 +328,13 @@ export type ColumnWidthAccumulator<T> = {
     totalRowTexts?: AutosizeTotalRowTexts;
     // 追加(1.0.2 / D-02): 状態チップのセルの中身(省略時は文字だけを測る)。
     chipOf?: AutosizeChipOf<T> | undefined;
+    // 追加(1.9.0 / ツリーデータ): 文字の左に置く要素の幅(木の列の字下げと開閉の印。px。省略 = 0)。
+    cellLeadingWidth?: AutosizeCellLeadingWidth<T> | undefined;
   }) => Record<string, number>;
 };
+
+// 追加(1.9.0 / ツリーデータ): セルの文字の左に置く要素の幅(列ごと。gridRoot はトークンを読むため)。
+export type AutosizeCellLeadingWidth<T> = (column: GridColumn<T>, gridRoot: HTMLElement | null) => number;
 
 // 追加(②-S3): autoSize の計測対象外にする列の判定です。
 //   - suppressAutoSize(②-S1): consumer が固定幅を明示した列。
@@ -466,11 +471,13 @@ export function createColumnWidthAccumulator<T>(
     currentWidths,
     totalRowTexts,
     chipOf,
+    cellLeadingWidth,
   }: {
     gridRoot: HTMLElement | null;
     currentWidths: Record<string, number>;
     totalRowTexts?: AutosizeTotalRowTexts;
     chipOf?: AutosizeChipOf<T> | undefined;
+    cellLeadingWidth?: AutosizeCellLeadingWidth<T> | undefined;
   }): Record<string, number> => {
     const context = getSharedContext();
     if (!context || columns.length === 0) {
@@ -587,6 +594,12 @@ export function createColumnWidthAccumulator<T>(
             maxCellTextWidth > 0
               ? maxCellTextWidth + TEXT_SAFETY + CELL_HORIZONTAL_FRAME
               : 0;
+        }
+
+        // 追加(1.9.0 / ツリーデータ): 文字の左の字下げと開閉の印の幅を足します(文字が空でも印は出る)。
+        const leading = cellLeadingWidth ? cellLeadingWidth(column, gridRoot) : 0;
+        if (leading > 0) {
+          cellRequired = cellRequired > 0 ? cellRequired + leading : leading + CELL_HORIZONTAL_FRAME;
         }
 
         // 追加(見直し): 合計行の表示も収めます(DOM 経路は実寸、フォールバックは canvas 計測 + 補正定数)。

@@ -82,6 +82,12 @@ export type GridUiAction =
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉です(setOpen は 1 つ、setClosedKeys は丸ごと置き換え)。
   | { type: 'columnGroup/setOpen'; groupKey: string; open: boolean }
   | { type: 'columnGroup/setClosedKeys'; keys: ReadonlySet<string> }
+  // 追加(1.9.0 / ツリーデータ): 木の行の開閉です。setOpen は何行か(revealRow は祖先をまとめて開く)、setAll はすべて開く / 閉じる、
+  //   setClosedKeys は initialState / applyState の closedTreeRows(ほかは開く)。filterSignature は絞り込みの条件の文字列(絞り込みの
+  //   間は控えへ。無ければ null)。
+  | { type: 'tree/setOpen'; rowKeys: readonly GridRowKey[]; open: boolean; filterSignature: string | null }
+  | { type: 'tree/setAll'; open: boolean; filterSignature: string | null }
+  | { type: 'tree/setClosedKeys'; keys: readonly GridRowKey[] }
   | { type: 'detail/toggle'; rowKey: GridRowKey }
   | { type: 'detail/setExpanded'; rowKey: GridRowKey; expanded: boolean }
   | { type: 'detail/setKeys'; keys: ReadonlySet<GridRowKey> };
@@ -244,6 +250,22 @@ export const gridActions = {
   }),
   setClosedColumnGroupKeys: (keys: ReadonlySet<string>): GridUiAction => ({
     type: 'columnGroup/setClosedKeys',
+    keys,
+  }),
+  // 追加(1.9.0 / ツリーデータ): 木の行の開閉 / すべて開く・閉じる / 閉じた行のキーで置き換え。
+  setTreeRowsOpen: (rowKeys: readonly GridRowKey[], open: boolean, filterSignature: string | null): GridUiAction => ({
+    type: 'tree/setOpen',
+    rowKeys,
+    open,
+    filterSignature,
+  }),
+  setAllTreeRowsOpen: (open: boolean, filterSignature: string | null): GridUiAction => ({
+    type: 'tree/setAll',
+    open,
+    filterSignature,
+  }),
+  setClosedTreeRowKeys: (keys: readonly GridRowKey[]): GridUiAction => ({
+    type: 'tree/setClosedKeys',
     keys,
   }),
   // 追加(detail ②): 展開行の反転 / 明示開閉 / 丸ごと置換です。

@@ -218,6 +218,16 @@ type GridBodyRowProps<T> = {
   unsavedTrackedColumns?: ReadonlyMap<string, GridColumn<T>> | undefined;
   describeUnsavedCell?: ((column: GridColumn<T>, row: T, savedValue: unknown) => string) | undefined;
   unsavedRowDescription?: string | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の行の情報(ツリーデータのときだけ。プリミティブ = memo 安全)。treeColumnKey は字下げと
+  //   開閉の印を出す列(セルに .ssg-tree-cell)、treeLevel は深さ(一番上 = 0)、treeExpanded は見えている子がある行の開閉
+  //   (子が無ければ undefined)、treePosInSet / treeSetSize はきょうだいの中の位置と数、treeUnmatched は絞り込みで当たって
+  //   いない親の行。
+  treeColumnKey?: string | undefined;
+  treeLevel?: number | undefined;
+  treeExpanded?: boolean | undefined;
+  treePosInSet?: number | undefined;
+  treeSetSize?: number | undefined;
+  treeUnmatched?: boolean | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -279,6 +289,12 @@ function GridBodyRowInner<T>({
   unsavedTrackedColumns,
   describeUnsavedCell,
   unsavedRowDescription,
+  treeColumnKey,
+  treeLevel,
+  treeExpanded,
+  treePosInSet,
+  treeSetSize,
+  treeUnmatched = false,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -305,12 +321,20 @@ function GridBodyRowInner<T>({
       role="row"
       aria-rowindex={rowIndex + 2 + ariaRowOffset}
       aria-selected={showRowCheckbox ? isRowChecked : undefined}
+      // 追加(1.9.0 / ツリーデータ): treegrid の行(深さは 1 から)・開閉・きょうだいの中の位置と数。
+      aria-level={treeLevel !== undefined ? treeLevel + 1 : undefined}
+      aria-expanded={treeExpanded}
+      aria-posinset={treePosInSet}
+      aria-setsize={treeSetSize}
+      data-ssg-tree-level={treeLevel}
       // 追加(motion-6 / M-2): 変更セルのフラッシュ(changeHighlightController)が rowKey で行を探すための目印。
       data-row-key={rowKey}
       className={cx(
         'ssg-body-row',
         // 追加(行選択): チェック選択された行のハイライト。
         isRowChecked && 'ssg-body-row--checked',
+        // 追加(1.9.0 / ツリーデータ): 絞り込みで当たっていない親(当たった行までの親。薄い文字)。
+        treeUnmatched && 'ssg-body-row--tree-unmatched',
         // 追加(1.8.0): 未保存のセルがある行(行番号の点は行番号のセル)。
         rowUnsaved && 'ssg-body-row--unsaved',
         rowClassName,
@@ -495,6 +519,8 @@ function GridBodyRowInner<T>({
 
         const cellClassName = cx(
           'ssg-body-cell',
+          // 追加(1.9.0 / ツリーデータ): 木の列のセル(字下げと開閉の印)。
+          treeLevel !== undefined && column.key === treeColumnKey && 'ssg-tree-cell',
           // 追加(③): セル内容の水平寄せ(align)。未指定は従来どおり左。
           column.align === 'center' && 'ssg-body-cell--align-center',
           column.align === 'right' && 'ssg-body-cell--align-right',
@@ -841,6 +867,8 @@ type GridBodyLayerProps<T> = {
   conditionalFormatResolvers?: ConditionalFormatCellResolvers;
   // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
   unsavedMarks?: GridUnsavedMarks<T> | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の列の key(ツリーデータのときだけ。行の木の情報は rowModel.getTreeRow から)。
+  treeColumnKey?: string | undefined;
   // 追加(①-4): serverSide(SSRM)モードか。true のとき未ロード行をスケルトン描画します。
   //   未指定時 false(clientSide は従来どおり未ロード=OOB を null 返し)。
   isServerSide?: boolean;
@@ -934,6 +962,7 @@ export function GridBodyLayer<T>({
   conditionalFormatStats = EMPTY_CONDITIONAL_FORMAT_STATS,
   conditionalFormatResolvers,
   unsavedMarks,
+  treeColumnKey,
   isServerSide = false,
   collapsedGroupKeys,
   onGroupToggle,
@@ -1130,6 +1159,9 @@ export function GridBodyLayer<T>({
         //   チェックボックス行選択状態)を渡します。
         // 変更(slot-props): 返り値(string | { className, style })を解決し、className は文字列、
         //   style はオブジェクトとして渡します(後者は memo 側で内容比較)。
+        // 追加(1.9.0 / ツリーデータ): 行の木の情報(プリミティブへ分けて渡す)。
+        const treeRow = treeColumnKey !== undefined ? rowModel.getTreeRow?.(rowIndex) : undefined;
+
         const rowSlot = resolveSlotProps<CSSProperties>(
           getRowClassName?.(row, rowIndex, {
             row,
@@ -1191,6 +1223,12 @@ export function GridBodyLayer<T>({
             unsavedTrackedColumns={unsavedMarks?.trackedColumns}
             describeUnsavedCell={unsavedMarks?.describeCell}
             unsavedRowDescription={unsavedMarks?.rowDescription}
+            treeColumnKey={treeRow ? treeColumnKey : undefined}
+            treeLevel={treeRow?.level}
+            treeExpanded={treeRow?.hasChildren ? treeRow.open : undefined}
+            treePosInSet={treeRow?.posInSet}
+            treeSetSize={treeRow?.setSize}
+            treeUnmatched={treeRow ? !treeRow.matched : false}
           />
         );
       })}

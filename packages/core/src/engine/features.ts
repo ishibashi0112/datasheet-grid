@@ -24,6 +24,23 @@ import type { ChangeTracker, ChangeTrackerSnapshot } from '../controllers/change
 import type { GridChanges } from '../model/gridTypes.unbound';
 import type { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import type {
+  buildTreeStructure,
+  collectClosedTreeRowKeys,
+  collectTreeAncestors,
+  createTreeOpenResolver,
+  flattenTree,
+  followTreeRowsAfterToggle,
+  createTreeCanEditCell,
+  createTreeAutosizeLeadingWidth,
+  resolveTreeDataProblems,
+  describeTreeDataProblem,
+  describeTreeStructureProblems,
+  layoutTree,
+  mapTreeViewRow,
+  resolveTreeAggregates,
+  resolveTreeVisibility,
+} from '../logic/treeData';
+import type {
   buildLabelDisplay,
   createLabelFreeOrder,
   createLabelRowModel,
@@ -82,6 +99,9 @@ export type GridCoreFeatures = {
   // 行グルーピング(rowGroup / aggFunc): グループツリーの構築(集計込み)と開閉の適用。無ければ列の解決が行グルーピングを
   //   無効にする(自動グループ列を作らず、rowGroup 列もそのまま表示)。
   grouping?: GroupingFeature;
+  // 追加(1.9.0 / ツリーデータ treeData): 木の形・見せる行・親の集計・きょうだいの並び・開閉の適用と、開閉の後の付け替え・
+  //   閉じた行のキー・祖先。無ければツリーデータは無効(treeData を渡しても平らな表)。
+  treeData?: TreeDataFeature;
   // サーバーサイド行モデル(SSRM): エンジンが持つのは書き戻しのセル単位の保存状態の表示だけ(行モデル本体
   //   controllers/serverSideRowModel は描画側の機能が作る)。
   serverSide?: {
@@ -97,6 +117,24 @@ export type GridCoreFeatures = {
 export type GroupingFeature = {
   buildGroupTree: typeof buildGroupTree;
   flattenGroupTree: typeof flattenGroupTree;
+};
+
+export type TreeDataFeature = {
+  buildTreeStructure: typeof buildTreeStructure;
+  resolveTreeVisibility: typeof resolveTreeVisibility;
+  resolveTreeAggregates: typeof resolveTreeAggregates;
+  layoutTree: typeof layoutTree;
+  createTreeOpenResolver: typeof createTreeOpenResolver;
+  flattenTree: typeof flattenTree;
+  mapTreeViewRow: typeof mapTreeViewRow;
+  collectClosedTreeRowKeys: typeof collectClosedTreeRowKeys;
+  collectTreeAncestors: typeof collectTreeAncestors;
+  followTreeRowsAfterToggle: typeof followTreeRowsAfterToggle;
+  createTreeCanEditCell: typeof createTreeCanEditCell;
+  createTreeAutosizeLeadingWidth: typeof createTreeAutosizeLeadingWidth;
+  resolveTreeDataProblems: typeof resolveTreeDataProblems;
+  describeTreeDataProblem: typeof describeTreeDataProblem;
+  describeTreeStructureProblems: typeof describeTreeStructureProblems;
 };
 
 export type LabelRowFeature = {

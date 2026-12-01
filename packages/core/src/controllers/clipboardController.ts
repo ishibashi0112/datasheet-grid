@@ -18,6 +18,7 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
 import { normalizeCellRange } from '../model/gridSelectors';
+import { formatCellClipboardText } from '../logic/selectLabels';
 import { clamp } from '../logic/geometry';
 import { shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { isCellEditable, isViewCellEditable } from '../utils/permissions';
@@ -213,7 +214,17 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       if (isRowIncluded && !isRowIncluded(row, viewIndex)) {
         continue;
       }
-      lines.push(joinTsvRow(copyColumns.map((column) => formatClipboardCell(row, column))));
+      // 変更(1.9.0 / ツリーデータ): 子を持つ行の集計のある列は集計値(画面と同じ)。
+      const aggregates = rowModel.getTreeRow?.(viewIndex)?.aggregates;
+      lines.push(
+        joinTsvRow(
+          copyColumns.map((column) =>
+            aggregates !== undefined && column.key in aggregates
+              ? formatCellClipboardText(column, aggregates[column.key], row)
+              : formatClipboardCell(row, column),
+          ),
+        ),
+      );
     }
     // 変更(1.0.2 / レビュー QA-10): 範囲のコピーと同じく、最後の行がすべて空なら末尾に改行を足します(RV-C1。1 列の表で
     //   全体を選んでコピーすると、貼り付けで最後の空の行が消えていた)。
@@ -246,6 +257,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
           visibleColumns,
           selection,
           rowIncludedFilter(current),
+          rowModel.getTreeRow ? (viewIndex) => rowModel.getTreeRow?.(viewIndex)?.aggregates : undefined,
         );
     if (!text) {
       return;

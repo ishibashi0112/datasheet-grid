@@ -69,12 +69,14 @@ import {
   createHoverRowNotifier,
   createStateChangeNotifier,
   createColumnGroupOpenNotifier,
+  createTreeRowOpenNotifier,
   type ActiveCellNotifier,
   type CellEventNotifier,
   type DetailKeysNotifier,
   type HoverRowNotifier,
   type StateChangeNotifier,
   type ColumnGroupOpenNotifier,
+  type TreeRowOpenNotifier,
 } from './notifiers';
 
 // serverSide query の debounce(キーストロークごとのキャッシュ破棄 + block 0 取り直しを抑止)。
@@ -116,6 +118,8 @@ export type GridEngine<T> = {
   stateChangeNotifier: StateChangeNotifier<T>;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(onColumnGroupOpenChange。passive)。
   columnGroupOpenNotifier: ColumnGroupOpenNotifier;
+  // 追加(1.9.0 / ツリーデータ): 木の行の開閉の通知(onTreeRowOpenChange。passive)。
+  treeRowOpenNotifier: TreeRowOpenNotifier;
   // 追加(G-1): セル操作の通知(クリック / ダブルクリック = レイアウト effect で接続、アクティブセル = passive)。
   cellEventNotifier: CellEventNotifier<T>;
   activeCellNotifier: ActiveCellNotifier<T>;
@@ -255,6 +259,10 @@ const resolveInitialUiState = (
   if (patch.closedColumnGroups) {
     state = gridUiReducer(state, gridActions.setClosedColumnGroupKeys(new Set(patch.closedColumnGroups)));
   }
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行(ほかの行は開く)。
+  if (patch.closedTreeRows) {
+    state = gridUiReducer(state, gridActions.setClosedTreeRowKeys(patch.closedTreeRows));
+  }
   return state;
 };
 
@@ -268,9 +276,17 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     lastColumnInputs = inputs;
     return resolveColumnsBase(inputs);
   };
+  const rowPipeline = createRowPipelineResolver<T>(init.features);
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
   const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
     const next = gridUiReducer(state, action);
+    // 追加(1.9.0 / ツリーデータ): 木の開閉が変わったら、開閉の前と後の表示の順で、アクティブセルと選択を行で付け替えます(閉じて
+    //   隠れた行にあったものは閉じた親へ)。後の表示の順は行パイプラインの memo に残るので、次の描画はそれをそのまま使います。
+    if (next.treeOpen !== state.treeOpen && init.features.treeData) {
+      const before = rowPipeline.previewTreeDisplay(state.treeOpen);
+      const after = rowPipeline.previewTreeDisplay(next.treeOpen);
+      return before && after ? init.features.treeData.followTreeRowsAfterToggle(next, before, after) : next;
+    }
     const inputs = lastColumnInputs;
     const follow = inputs?.columnGroupFollow;
     if (next.closedColumnGroupKeys === state.closedColumnGroupKeys || !follow || !inputs) {
@@ -283,7 +299,6 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     return follow.remap(next, keysFor(state.closedColumnGroupKeys), keysFor(next.closedColumnGroupKeys));
   };
   const resolvePaneLayout = createPaneLayoutResolver<T>();
-  const rowPipeline = createRowPipelineResolver<T>(init.features);
   const resolveVerticalLayout = createVerticalLayoutResolver<T>(init.features.autoHeight);
 
   // 変更(監査 RD-5 / M-03): 初期 state は列に依存しなくなりました(列幅 state は空で始まる)。
@@ -344,6 +359,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),
     columnGroupOpenNotifier: createColumnGroupOpenNotifier(),
+    treeRowOpenNotifier: createTreeRowOpenNotifier(),
     cellEventNotifier: createCellEventNotifier<T>(),
     activeCellNotifier: createActiveCellNotifier<T>(),
     activeRowFollow: createActiveRowFollowController<T>(),
