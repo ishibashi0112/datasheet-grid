@@ -18,12 +18,13 @@ const columns: GridColumn<Dept>[] = [
   {
     key: 'name',
     title: '部署',
+    width: 220,
     renderCell: (ctx) => {
       assertType<Equal<typeof ctx.tree, CellTreeContext | undefined>>();
       return String(ctx.value);
     },
   },
-  { key: 'budget', title: '予算', aggFunc: 'sum' },
+  { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
 ];
 
 export const treeData: GridTreeDataOptions<Dept> = {

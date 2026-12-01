@@ -15,20 +15,11 @@ import type {
   GridRowKey,
   GridSortState,
   GridTreeOpenState,
-  GridTreeRow,
   LabelRowSortMode,
   RowModel,
   ServerSideQuery,
 } from '../model/gridTypes.unbound';
-import { getCellValue } from '../utils/permissions';
-import type {
-  TreeAggregates,
-  TreeCanEditCell,
-  TreeDisplay,
-  TreeLayout,
-  TreeStructure,
-  TreeVisibility,
-} from '../logic/treeData';
+import type { TreeCanEditCell, TreeDisplay } from '../logic/treeData';
 import { createSourceOrder, type RowOrder } from '../logic/filtering';
 import {
   decorateSortKeys,
@@ -52,6 +43,10 @@ import { isSameOrder, type LabelDisplay, type LabelRowLayout } from '../logic/la
 import type { AutosizeCellLeadingWidth } from '../logic/columnAutosize';
 import { createMemo } from './memo';
 import type { GridCoreFeatures } from './features';
+import type { TreeStageInputs, TreeStageResolution } from './treeStage';
+
+// 追加(1.9.0 / ツリーデータ): 段の入力と結果の型は engine/treeStage(機能の部品が作る段)に置き、ここからも公開します。
+export type { TreeStageInputs, TreeStageResolution } from './treeStage';
 
 const EMPTY_SERVER_QUERY: ServerSideQuery = {};
 const EMPTY_COLUMN_FILTERS: Record<string, ColumnFilterValue> = {};
@@ -123,28 +118,6 @@ export type ClientSideRowModelInputs<T> = {
   tree?: TreeStageInputs<T> | null;
 };
 
-// 追加(1.9.0 / ツリーデータ): ツリーデータの段の入力です。
-export type TreeStageInputs<T> = {
-  getParentKey: (row: T) => GridRowKey | null | undefined;
-  // 木の列の key(その列は aggFunc があっても親の集計を出さない = 子を持つ行も自分の値。合計行では集計する)。
-  column: string;
-  defaultOpenDepth: number | 'all';
-  // 絞り込みの条件の文字列(条件が無ければ null = 全部の行を見せる)。
-  filterSignature: string | null;
-  // きょうだいの中の並べ替えに使う列(filterSortColumns と同じ)。
-  sortColumns: GridColumn<T>[];
-  treeOpen: GridTreeOpenState | undefined;
-};
-
-// 追加(1.9.0 / ツリーデータ): ツリーデータの段の結果です。
-export type TreeStageResolution<T> = {
-  structure: TreeStructure<T>;
-  visibility: TreeVisibility;
-  aggregates: TreeAggregates;
-  layout: TreeLayout<T>;
-  display: TreeDisplay<T>;
-};
-
 export type ClientSideRowModelResolution<T> = {
   groupTree: GroupTree<T> | null;
   groupedDisplay: GroupedDisplay | null;
@@ -186,7 +159,8 @@ export type ServerSideQueryResolution = {
 //   変更(1.9.0 / ツリーデータ): 行パイプラインごとに 2 つ作れるよう、作る関数にしました(通常のソートと、ツリーデータの
 //   きょうだいの並べ替え)。valueAt / valueKey はツリーデータの親の行の集計値で比べるため(valueKey が変わったらキャッシュの
 //   早道を使わない。キーの差分の経路は値で比べるのでそのまま使える)。
-const createSortedOrderResolver = <T,>() => {
+// 変更(1.9.0): ツリーデータの段(engine/treeStage)のきょうだいの並べ替えでも使うため公開します。
+export const createSortedOrderResolver = <T,>() => {
   let sortCache: {
     rows: T[];
     input: RowOrder;
@@ -257,7 +231,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   const filterColumns = features.filtering?.createColumnFilterStage<T>();
   const labelRowFeature = features.labelRow;
   const groupingFeature = features.grouping;
-  const treeFeature = features.treeData;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータの段(機能セットに treeData があるときだけ。engine/treeStage)。
+  const treeStage = features.treeData?.createTreeStage<T>() ?? null;
   const memoBaseOrder = createMemo((rowCount: number) => createSourceOrder(rowCount));
   // 追加(label-row ①): ラベル行の配置(rows / 述語が変わったときだけ 1 パス)と、ラベル行を除いた恒等 order。
   //   (ラベル行を除いた恒等 order は配置があるとき = 機能セットに labelRow があるときだけ作る。)
@@ -270,8 +245,6 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   );
 
   const resolveSorted = createSortedOrderResolver<T>();
-  // 追加(1.9.0 / ツリーデータ): きょうだいの並べ替え用(見せる行を全体にソートし、その順に親ごとの子の列へ配る)。キャッシュは別。
-  const resolveTreeSorted = createSortedOrderResolver<T>();
   const memoIdentity = createMemo((rowDragAvailable: boolean, order: RowOrder, rowCount: number) =>
     rowDragAvailable && isIdentityOrder(order, rowCount),
   );
@@ -360,177 +333,6 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     },
   );
 
-  // ── 追加(1.9.0 / ツリーデータ): ツリーデータの段(logic/treeData の 5 段を別々に覚える) ──
-  // 1. 木の形。rows が変わったら前の形を渡して差分で調べる(キーと親のキーが同じなら前の配列のまま)。getParentKey /
-  //   rowKeyGetter の参照だけが変わったとき(利用側がインラインで渡す)は作り直しません(中身を変えたら rows も作り直す前提)。
-  let treeStructureCache: TreeStructure<T> | null = null;
-  const resolveTreeStructure = (
-    rows: T[],
-    rowKeyGetter: (row: T, index: number) => GridRowKey,
-    getParentKey: (row: T) => GridRowKey | null | undefined,
-  ): TreeStructure<T> | null => {
-    if (!treeFeature) {
-      return null;
-    }
-    const next = treeFeature.buildTreeStructure(rows, rowKeyGetter, getParentKey, treeStructureCache);
-    treeStructureCache = next;
-    return next;
-  };
-  // 2. 見せる行(形の配列 parent が同じなら、rows が変わっても作り直さない)。
-  const memoTreeVisibility = createMemo(
-    (_parent: Int32Array, matchedOrder: RowOrder | null, structure: TreeStructure<T>): TreeVisibility =>
-      treeFeature!.resolveTreeVisibility(structure, matchedOrder),
-    // 3 つ目(structure)は比べない(parent が同じなら形は同じ)。
-    2,
-  );
-  // 3. 親の集計(行の値が変わるたびに作り直す。集計のある列が無ければ空の定数)。木の列は除きます(合計行の個数のために
-  //   木の列へ aggFunc を書いても、子を持つ行の名前が集計に置き換わらない)。
-  const memoTreeAggColumns = createMemo((aggColumns: GridColumn<T>[], treeColumnKey: string): GridColumn<T>[] =>
-    aggColumns.some((column) => column.key === treeColumnKey)
-      ? aggColumns.filter((column) => column.key !== treeColumnKey)
-      : aggColumns,
-  );
-  const memoTreeAggregates = createMemo(
-    (structure: TreeStructure<T>, visibility: TreeVisibility, aggColumns: GridColumn<T>[]): TreeAggregates =>
-      treeFeature!.resolveTreeAggregates(structure, visibility, aggColumns),
-  );
-  // 4. きょうだいの並び(並べ替えの結果の順が同じなら作り直さない)。
-  const memoTreeLayout = createMemo(
-    (_parent: Int32Array, visibility: TreeVisibility, siblingOrder: RowOrder, structure: TreeStructure<T>): TreeLayout<T> =>
-      treeFeature!.layoutTree(structure, visibility, siblingOrder),
-    3,
-  );
-  // 5. 開閉の当て方と表示の順(開閉ではここだけ)。
-  const memoTreeOpenResolver = createMemo(
-    (
-      keys: GridRowKey[],
-      depth: Int32Array,
-      state: GridTreeOpenState | undefined,
-      defaultOpenDepth: number | 'all',
-      filterSignature: string | null,
-    ) => treeFeature!.createTreeOpenResolver({ keys, depth }, { state, defaultOpenDepth, filterSignature }),
-  );
-  const memoTreeDisplay = createMemo(
-    (layout: TreeLayout<T>, isOpen: (index: number) => boolean): TreeDisplay<T> => treeFeature!.flattenTree(layout, isOpen),
-  );
-  // 全部開いた表示の順(エクスポート / 検索)。
-  const memoTreeAllOpen = createMemo(
-    (layout: TreeLayout<T>): TreeDisplay<T> => treeFeature!.flattenTree(layout, () => true),
-  );
-  const memoClosedTreeRowKeys = createMemo(
-    (
-      structure: TreeStructure<T>,
-      state: GridTreeOpenState | undefined,
-      defaultOpenDepth: number | 'all',
-    ): GridRowKey[] => treeFeature!.collectClosedTreeRowKeys(structure, { state, defaultOpenDepth }),
-  );
-  // 追加(1.9.0): 子を持つ行の集計のセルを読み取り専用にする canEditCell と、列幅の自動調整で木の列に足す幅(シェルが渡す)。
-  //   機能の部品をシェルの useMemo の中で呼ぶと React Compiler の memo の保存が外れるため、ここで memo にします。
-  const memoTreeCanEditCell = createMemo(
-    (childCount: Int32Array, canEditCell: TreeCanEditCell<T> | undefined, treeColumnKey: string): TreeCanEditCell<T> =>
-      treeFeature!.createTreeCanEditCell<T>({ childCount }, canEditCell, treeColumnKey),
-  );
-  const memoTreeAutosizeLeadingWidth = createMemo(
-    (display: TreeDisplay<T>, columnKey: string): AutosizeCellLeadingWidth<T> =>
-      treeFeature!.createTreeAutosizeLeadingWidth<T>(display, columnKey),
-  );
-  const buildTreeRowModel = (display: TreeDisplay<T>, rows: readonly T[], aggregates: TreeAggregates): RowModel<T> => {
-    const { order, open, layout } = display;
-    const { structure, visibility, childStart, posInSet, setSize } = layout;
-    const { keys, depth, childCount } = structure;
-    const matched = visibility.matched;
-    const hasAggregates = aggregates.size > 0;
-    return {
-      getRowCount: () => order.length,
-      getRow: (viewIndex) => rows[order[viewIndex]],
-      getSourceIndex: (viewIndex) => order[viewIndex],
-      getRowKey: (viewIndex) => keys[order[viewIndex]],
-      getTreeRow: (viewIndex): GridTreeRow | undefined => {
-        const index = order[viewIndex];
-        if (index === undefined) {
-          return undefined;
-        }
-        const hasChildren = childStart[index + 1] > childStart[index];
-        return {
-          level: depth[index],
-          hasChildren,
-          open: hasChildren && open[index] === 1,
-          posInSet: posInSet[index],
-          setSize: setSize[index],
-          matched: matched === null || matched[index] === 1,
-          aggregates: hasAggregates && childCount[index] > 0 ? aggregates.get(index) : undefined,
-        };
-      },
-    };
-  };
-  const memoTreeRowModel = createMemo(buildTreeRowModel);
-  // 全部開いた行モデル(検索が閉じた中の行も探す)。
-  const memoTreeAllOpenRowModel = createMemo(buildTreeRowModel);
-  // 開閉の後の付け替え(エンジンの reducer の包み)と、ハンドル(getState / revealRow / エクスポート / 検索)が読む最後の段。
-  let lastTree: { resolution: TreeStageResolution<T>; inputs: TreeStageInputs<T> } | null = null;
-  const resolveTreeStage = (
-    rows: T[],
-    order: RowOrder,
-    aggColumns: GridColumn<T>[],
-    sort: GridSortState,
-    rowKeyGetter: (row: T, index: number) => GridRowKey,
-    inputs: TreeStageInputs<T>,
-  ): TreeStageResolution<T> | null => {
-    const structure = resolveTreeStructure(rows, rowKeyGetter, inputs.getParentKey);
-    if (structure === null) {
-      lastTree = null;
-      return null;
-    }
-    const visibility = memoTreeVisibility(
-      structure.parent,
-      inputs.filterSignature === null ? null : order,
-      structure,
-    );
-    const treeAggColumns = memoTreeAggColumns(aggColumns, inputs.column);
-    const aggregates = memoTreeAggregates(structure, visibility, treeAggColumns);
-    // きょうだいの並べ替え: 集計のある列で並べるときは、親の行を集計値で比べます(木の列は自分の値)。
-    const sortsByAggregate =
-      aggregates.size > 0 &&
-      sort.some((entry) => treeAggColumns.some((column) => column.key === entry.columnKey));
-    const { childCount } = structure;
-    const siblingOrder = resolveTreeSorted(
-      rows,
-      visibility.includedOrder,
-      inputs.sortColumns,
-      sort,
-      sortsByAggregate
-        ? (index, column) =>
-            childCount[index] > 0 && column.aggFunc != null && column.key !== inputs.column
-              ? aggregates.get(index)?.[column.key]
-              : getCellValue(rows[index], column)
-        : undefined,
-      sortsByAggregate ? aggregates : undefined,
-    );
-    const layout = memoTreeLayout(structure.parent, visibility, siblingOrder, structure);
-    const isOpen = memoTreeOpenResolver(
-      structure.keys,
-      structure.depth,
-      inputs.treeOpen,
-      inputs.defaultOpenDepth,
-      inputs.filterSignature,
-    );
-    const display = memoTreeDisplay(layout, isOpen);
-    // 段のどれも変わらなければ前と同じオブジェクトを返します(Solid 版は選択などの状態が変わるたびにこの関数を呼ぶので、
-    //   段を読む計算を同じ値で走らせ直さない)。
-    const previous = lastTree?.resolution;
-    const resolution: TreeStageResolution<T> =
-      previous &&
-      previous.structure === structure &&
-      previous.visibility === visibility &&
-      previous.aggregates === aggregates &&
-      previous.layout === layout &&
-      previous.display === display
-        ? previous
-        : { structure, visibility, aggregates, layout, display };
-    lastTree = { resolution, inputs };
-    return resolution;
-  };
-
   const memoServerQuery = createMemo(
     (
       isServerSide: boolean,
@@ -562,49 +364,38 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     (query: ServerSideQuery, queryKey: string): ServerSideQueryResolution => ({ query, queryKey }),
   );
 
-  // 追加(1.9.0 / ツリーデータ): 絞り込みの条件の文字列(条件が無ければ null)。絞り込みの間の開閉の控えを条件ごとに分けるため。
-  let lastTreeFilterSignature: string | null | undefined;
-  const memoTreeFilterSignature = createMemo(
-    (
-      manualFiltering: boolean,
-      globalText: string,
-      columnFilters: Record<string, ColumnFilterValue>,
-      relativeDateKey: string,
-    ): string | null => {
-      if (manualFiltering) {
-        return null;
-      }
-      const query = buildServerSideQuery({ globalText, columnFilters, sort: EMPTY_SORT });
-      if (query.globalText === undefined && query.columnFilters === undefined) {
-        return null;
-      }
-      const key = serializeServerSideQuery(query);
-      return relativeDateKey === '' ? key : `${key}${SIGNATURE_SEPARATOR}${relativeDateKey}`;
-    },
-  );
-
   return {
-    // 追加(1.9.0): ツリーデータの絞り込みの条件の文字列(シェルが絞り込みに使った値 = 遅延した値を渡す)。
-    //   pending(全体フィルターを時間分割で当てている途中 = 行の並びはまだ前の条件)の間は前の文字列のままにします(条件だけ先に
-    //   変わると、前の並びの行が全部「当たった行」になり、木が一瞬全部開いていた)。
+    // 追加(1.9.0 / ツリーデータ): ツリーデータの段(engine/treeStage)の読み出し。段が無い構成(機能セットに treeData が
+    //   無い)では、どれもツリーデータの無い値を返します。
+    // 絞り込みの条件の文字列(シェルが絞り込みに使った値 = 遅延した値を渡す。pending の間は前の文字列)。
     resolveTreeFilterSignature: (inputs: {
       manualFiltering: boolean;
       globalText: string;
       columnFilters: Record<string, ColumnFilterValue>;
       relativeDateKey?: string | undefined;
       pending?: boolean | undefined;
-    }): string | null => {
-      if (inputs.pending === true && lastTreeFilterSignature !== undefined) {
-        return lastTreeFilterSignature;
-      }
-      lastTreeFilterSignature = memoTreeFilterSignature(
-        inputs.manualFiltering,
-        inputs.globalText,
-        inputs.columnFilters,
-        inputs.relativeDateKey ?? '',
-      );
-      return lastTreeFilterSignature;
-    },
+    }): string | null => treeStage?.resolveFilterSignature(inputs) ?? null,
+    // 最後に解決したツリーデータの段(無効なら null)。
+    getTreeStage: (): TreeStageResolution<T> | null => treeStage?.getStage() ?? null,
+    // 開閉の状態を変えたときの表示の順(描く前に付け替えを決めるため)。
+    previewTreeDisplay: (treeOpen: GridTreeOpenState | undefined): TreeDisplay<T> | null =>
+      treeStage?.previewDisplay(treeOpen) ?? null,
+    // 全部開いた表示の順(エクスポート / 検索)と行モデル(検索)。
+    getTreeAllOpenDisplay: (): TreeDisplay<T> | null => treeStage?.getAllOpenDisplay() ?? null,
+    getTreeAllOpenRowModel: (): RowModel<T> | null => treeStage?.getAllOpenRowModel() ?? null,
+    // 閉じている親のキー(GridState.closedTreeRows)。
+    getClosedTreeRowKeys: (treeOpen: GridTreeOpenState | undefined): GridRowKey[] | null =>
+      treeStage?.getClosedRowKeys(treeOpen) ?? null,
+    // 子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
+    resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined =>
+      treeStage ? treeStage.resolveCanEditCell(canEditCell) : canEditCell,
+    // 列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
+    resolveTreeAutosizeLeadingWidth: (
+      tree: TreeStageResolution<T> | null,
+      columnKey: string | undefined,
+    ): AutosizeCellLeadingWidth<T> | undefined => treeStage?.resolveAutosizeLeadingWidth(tree, columnKey),
+    // 今の絞り込みの条件の文字列(開閉の action に入れる。ツリーデータが無効なら null)。
+    getTreeFilterSignature: (): string | null => treeStage?.getFilterSignature() ?? null,
     // 追加(label-row ①): ラベル行の配置(述語なしなら null)。
     resolveLabelRowLayout: (
       rows: T[],
@@ -650,14 +441,13 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       } = inputs;
       const groupSort = inputs.manualSorting ? EMPTY_SORT : (inputs.sort ?? EMPTY_SORT);
       // 追加(1.9.0 / ツリーデータ): ツリーデータのときは行グルーピングとラベル行の段を通しません(併用しない)。
-      const tree = inputs.tree && treeFeature
-        ? resolveTreeStage(rows, order, aggColumns, groupSort, rowKeyGetter, inputs.tree)
+      const tree = inputs.tree && treeStage
+        ? treeStage.resolve(rows, order, aggColumns, groupSort, rowKeyGetter, inputs.tree)
         : null;
       if (tree === null) {
-        lastTree = null;
+        treeStage?.reset();
       } else {
-        const rowModel = memoTreeRowModel(tree.display, rows, tree.aggregates);
-        return { groupTree: null, groupedDisplay: null, labelDisplay: null, tree, rowModel };
+        return { groupTree: null, groupedDisplay: null, labelDisplay: null, tree: tree.resolution, rowModel: tree.rowModel };
       }
       const groupTree = memoGroupTree(rowGroupingActive, rows, order, groupColumns, aggColumns, groupSort);
       const groupedDisplay = memoGroupedDisplay(groupTree, collapsedGroupKeys);
@@ -674,62 +464,6 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       const rowModel = memoRowModel(groupedDisplay, labelDisplay, order, rows, rowKeyGetter);
       return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel };
     },
-    // 追加(1.9.0 / ツリーデータ): 最後に解決したツリーデータの段(無効なら null)。
-    getTreeStage: (): TreeStageResolution<T> | null => lastTree?.resolution ?? null,
-    // 開閉の状態を変えたときの表示の順(最後の段の形のまま。描く前に付け替えを決めるため。同じ状態で描くと memo がそのまま使う)。
-    previewTreeDisplay: (treeOpen: GridTreeOpenState | undefined): TreeDisplay<T> | null => {
-      const last = lastTree;
-      if (!last) {
-        return null;
-      }
-      const { structure, layout } = last.resolution;
-      const isOpen = memoTreeOpenResolver(
-        structure.keys,
-        structure.depth,
-        treeOpen,
-        last.inputs.defaultOpenDepth,
-        last.inputs.filterSignature,
-      );
-      return memoTreeDisplay(layout, isOpen);
-    },
-    // 全部開いた表示の順(閉じた中の行も入る。エクスポート / 検索)。
-    getTreeAllOpenDisplay: (): TreeDisplay<T> | null => {
-      const last = lastTree;
-      return last ? memoTreeAllOpen(last.resolution.layout) : null;
-    },
-    // 全部開いた行モデル(検索。開閉では作り直さない)。
-    getTreeAllOpenRowModel: (): RowModel<T> | null => {
-      const last = lastTree;
-      return last
-        ? memoTreeAllOpenRowModel(
-            memoTreeAllOpen(last.resolution.layout),
-            last.resolution.structure.rows,
-            last.resolution.aggregates,
-          )
-        : null;
-    },
-    // 閉じている親のキー(GridState.closedTreeRows。絞り込みの間の開閉は入れない)。
-    getClosedTreeRowKeys: (treeOpen: GridTreeOpenState | undefined): GridRowKey[] | null => {
-      const last = lastTree;
-      return last ? memoClosedTreeRowKeys(last.resolution.structure, treeOpen, last.inputs.defaultOpenDepth) : null;
-    },
-    // 最後に解決したツリーデータの段で、子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
-    //   段は引数で受けません(シェルの useMemo で段から取った値を関数へ渡すと React Compiler の memo の保存が外れるため。
-    //   シェルは段の子の数の配列を依存に入れ、集計の列があって段があるときだけ呼びます)。
-    resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined => {
-      const last = lastTree;
-      return last && treeFeature
-        ? memoTreeCanEditCell(last.resolution.structure.childCount, canEditCell, last.inputs.column)
-        : canEditCell;
-    },
-    // ツリーデータの段があるとき、列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
-    resolveTreeAutosizeLeadingWidth: (
-      tree: TreeStageResolution<T> | null,
-      columnKey: string | undefined,
-    ): AutosizeCellLeadingWidth<T> | undefined =>
-      tree && columnKey !== undefined && treeFeature ? memoTreeAutosizeLeadingWidth(tree.display, columnKey) : undefined,
-    // 今の絞り込みの条件の文字列(開閉の action に入れる。ツリーデータが無効なら null)。
-    getTreeFilterSignature: (): string | null => lastTree?.inputs.filterSignature ?? null,
     resolveServerSideQuery: (inputs: ServerSideQueryInputs): ServerSideQueryResolution => {
       const { isServerSide, globalFilterEnabled, globalText, columnFilterEnabled, columnFilters, sortingEnabled, sort } =
         inputs;

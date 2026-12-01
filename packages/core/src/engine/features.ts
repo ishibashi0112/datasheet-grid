@@ -24,22 +24,13 @@ import type { ChangeTracker, ChangeTrackerSnapshot } from '../controllers/change
 import type { GridChanges } from '../model/gridTypes.unbound';
 import type { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import type {
-  buildTreeStructure,
-  collectClosedTreeRowKeys,
   collectTreeAncestors,
-  createTreeOpenResolver,
-  flattenTree,
   followTreeRowsAfterToggle,
-  createTreeCanEditCell,
-  createTreeAutosizeLeadingWidth,
   resolveTreeDataProblems,
   describeTreeDataProblem,
   describeTreeStructureProblems,
-  layoutTree,
-  mapTreeViewRow,
-  resolveTreeAggregates,
-  resolveTreeVisibility,
 } from '../logic/treeData';
+import type { TreeStage } from './treeStage';
 import type {
   buildLabelDisplay,
   createLabelFreeOrder,
@@ -120,18 +111,10 @@ export type GroupingFeature = {
 };
 
 export type TreeDataFeature = {
-  buildTreeStructure: typeof buildTreeStructure;
-  resolveTreeVisibility: typeof resolveTreeVisibility;
-  resolveTreeAggregates: typeof resolveTreeAggregates;
-  layoutTree: typeof layoutTree;
-  createTreeOpenResolver: typeof createTreeOpenResolver;
-  flattenTree: typeof flattenTree;
-  mapTreeViewRow: typeof mapTreeViewRow;
-  collectClosedTreeRowKeys: typeof collectClosedTreeRowKeys;
+  // 行パイプラインのツリーデータの段(engine/treeStage。木の形・見せる行・親の集計・きょうだいの並び・開閉の適用)。
+  createTreeStage: <T>() => TreeStage<T>;
   collectTreeAncestors: typeof collectTreeAncestors;
   followTreeRowsAfterToggle: typeof followTreeRowsAfterToggle;
-  createTreeCanEditCell: typeof createTreeCanEditCell;
-  createTreeAutosizeLeadingWidth: typeof createTreeAutosizeLeadingWidth;
   resolveTreeDataProblems: typeof resolveTreeDataProblems;
   describeTreeDataProblem: typeof describeTreeDataProblem;
   describeTreeStructureProblems: typeof describeTreeStructureProblems;

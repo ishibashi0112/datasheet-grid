@@ -25,6 +25,7 @@ const columns: GridColumn<Dept>[] = [
   {
     key: 'name',
     title: '部署',
+    width: 220,
     renderCell: (ctx) => {
       assertType<Equal<typeof ctx.tree, CellTreeContext | undefined>>();
       if (ctx.tree) {
@@ -35,7 +36,7 @@ const columns: GridColumn<Dept>[] = [
       return String(ctx.value);
     },
   },
-  { key: 'budget', title: '予算', aggFunc: 'sum' },
+  { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
 ];
 
 // 親のキーは null / undefined も返せる。defaultOpenDepth は数か 'all'(undefined も渡せる)。
