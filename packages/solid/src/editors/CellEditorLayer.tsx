@@ -17,6 +17,7 @@ import type {
 import { toDateInputValue } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
 import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorStart';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import type { LateEditCommitReceiver } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import type { GridColumn, GridResolvedSlots, SolidGridTypes } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
@@ -24,6 +25,7 @@ import { px } from '../primitives/style';
 import { TextCellEditor } from './TextCellEditor';
 import { NumberCellEditor } from './NumberCellEditor';
 import { SelectCellEditor } from './SelectCellEditor';
+import type { SearchSelectCellEditor } from './SearchSelectCellEditor';
 import { DateCellEditor } from './DateCellEditor';
 import { CustomCellEditor } from './CustomCellEditor';
 
@@ -59,8 +61,16 @@ type CellEditorLayerProps<T> = {
   session: CellEditorSession<T> | null;
   themeClassName?: string | undefined;
   slots: GridResolvedSlots;
-  onCommit: (value: unknown, direction?: EditorCommitDirection) => EditorCommitResult | void;
+  // 変更(1.7.0): select で候補を選んだ確定は、その候補を添えます(fillRow)。
+  onCommit: (
+    value: unknown,
+    direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
+  ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.7.0 / 検索できる選択エディタ): 機能 selectSearch のエディタ(無ければ search の列も今までの select で開く)。
+  SearchSelectEditor?: typeof SearchSelectCellEditor | undefined;
   // 打ちかけを確定する関数を預ける先(core editController の registerDraftFlush。1.3.0 / S7-03 / S8-04)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   // custom エディタの、遅れて届く ctx.commit の受け取り口を登録する先(core editController の registerLateCommitReceiver。
@@ -175,12 +185,18 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
       get alignTop() {
         return props.alignTop;
       },
-      onCommit: (value: unknown, direction?: EditorCommitDirection) => props.onCommit(value, direction),
+      onCommit: (
+        value: unknown,
+        direction?: EditorCommitDirection,
+        option?: GridSelectEditorOption,
+        forwardText?: string,
+      ) => props.onCommit(value, direction, option, forwardText),
       onCancel: () => props.onCancel(),
       onRegisterFlush: (flush: (() => void) | null) => props.onRegisterFlush?.(flush),
     };
     const initialValue = untrack(props.initialValue);
-    // select / custom は打ちかけを預けません(前のエディタの関数を残さない。React 版と同じ)。
+    // select / custom は打ちかけを預けません(前のエディタの関数を残さない。React 版と同じ)。検索できる select は自分で預ける
+    //   (自由入力の列だけ)ので、ここで外した後にエディタが登録し直します。
     if (type === 'select' || type === 'custom') {
       props.onRegisterFlush?.(null);
     }
@@ -213,6 +229,35 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
       }
       case 'select': {
         const session = untrack(() => props.session);
+        const current = untrack(editor);
+        const SearchSelectEditor = props.SearchSelectEditor;
+        const initialText = session ? resolveTypedStartText(initialValue, session.value) : undefined;
+        // 追加(1.7.0 / 検索できる選択エディタ): search の列は打って絞り込むエディタで開きます(機能が無ければ今までの select)。
+        if (SearchSelectEditor && current?.type === 'select' && isSearchSelectEditor(current)) {
+          const loadOptions = current.loadOptions;
+          return (
+            <SearchSelectEditor
+              {...common}
+              popoverSlot={props.slots.popover}
+              themeClassName={props.themeClassName}
+              options={selectOptions()}
+              value={session?.value}
+              displayText={
+                session ? session.column.valueFormatter?.({ value: session.value, row: session.row, column: session.column }) : undefined
+              }
+              allowFreeText={current.allowFreeText === true}
+              load={
+                loadOptions && session
+                  ? (query: string, signal: AbortSignal) =>
+                      loadOptions({ query, row: session.row, rowKey: session.rowKey, column: session.column, signal })
+                  : undefined
+              }
+              initialText={initialText}
+              cellTop={props.rect?.top ?? 0}
+              cellLeft={props.rect?.left ?? 0}
+            />
+          );
+        }
         return (
           <SelectCellEditor
             {...common}
@@ -223,7 +268,7 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
             cellTop={props.rect?.top ?? 0}
             cellLeft={props.rect?.left ?? 0}
             // 印字キー / IME 確定での開始(初期値がセルの値の文字列と違う)ならタイプアヘッドに使います。
-            initialText={session ? resolveTypedStartText(initialValue, session.value) : undefined}
+            initialText={initialText}
           />
         );
       }

@@ -33,7 +33,10 @@ import {
   resolveInitialHighlight,
   typeaheadJump,
   type SelectPopoverPlacement,
+  createPointerMoveFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
+import { revealOverflowTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/overflowTitle';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
@@ -48,9 +51,11 @@ type SelectCellEditorProps = {
   options: readonly GridSelectEditorOption[];
   // 編集開始時のセル生値です(初期ハイライトの解決に使用)。
   value: unknown;
+  // 変更(1.7.0): 選んだ候補を添えます(列の fillRow)。
   onCommit: (
     value: unknown,
     direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   // 追加(1.3.0 / S7-03 / S8-04): 打ちかけを確定する関数を預ける先。select は預けません(null。前のエディタの関数を残さない)。
@@ -115,6 +120,8 @@ export function SelectCellEditor({
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   // 追加(1.2.0 の見直し QH-1): 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
   const [optionRowHeight] = useState(resolveSelectOptionRowHeight);
+  // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
+  const [pointerMoved] = useState(createPointerMoveFilter);
   // 追加(DevBI の報告): 表で決まったトークン(--ssg-*)を候補のリストへ写します(body 直下のため継承で届かない)。
   usePortalTokens(listRef, placement !== null, themeClassName, { layout: placement });
   // 追加(1.1.0 / AP-07): 候補を描く場所(既定はグリッドを囲むダイアログの中、無ければ body)。
@@ -133,12 +140,15 @@ export function SelectCellEditor({
       if (element) {
         element.focus();
         setPlacement(
-          computeSelectPopoverPlacement(
-            element.getBoundingClientRect(),
-            options.length,
-            window.innerWidth,
-            window.innerHeight,
-            optionRowHeight,
+          withAnchorVisibility(
+            element,
+            computeSelectPopoverPlacement(
+              element.getBoundingClientRect(),
+              options.length,
+              window.innerWidth,
+              window.innerHeight,
+              optionRowHeight,
+            ),
           ),
         );
       }
@@ -154,12 +164,15 @@ export function SelectCellEditor({
         return;
       }
       setPlacement(
-        computeSelectPopoverPlacement(
-          element.getBoundingClientRect(),
-          options.length,
-          window.innerWidth,
-          window.innerHeight,
-          optionRowHeight,
+        withAnchorVisibility(
+          element,
+          computeSelectPopoverPlacement(
+            element.getBoundingClientRect(),
+            options.length,
+            window.innerWidth,
+            window.innerHeight,
+            optionRowHeight,
+          ),
         ),
       );
     };
@@ -184,12 +197,15 @@ export function SelectCellEditor({
       return;
     }
     setPlacement(
-      computeSelectPopoverPlacement(
-        element.getBoundingClientRect(),
-        options.length,
-        window.innerWidth,
-        window.innerHeight,
-        optionRowHeight,
+      withAnchorVisibility(
+        element,
+        computeSelectPopoverPlacement(
+          element.getBoundingClientRect(),
+          options.length,
+          window.innerWidth,
+          window.innerHeight,
+          optionRowHeight,
+        ),
       ),
     );
   }, [cellTop, cellLeft, options.length, optionRowHeight]);
@@ -206,8 +222,8 @@ export function SelectCellEditor({
   }, [highlight]);
 
   // 追加(validation): rejected はエラーバブルを表示して選択を継続します。
-  const commitValue = (optionValue: string, direction?: EditorCommitDirection) => {
-    const result = onCommit(optionValue, direction);
+  const commitValue = (option: GridSelectEditorOption, direction?: EditorCommitDirection) => {
+    const result = onCommit(option.value, direction, option);
     if (result && result.status === 'rejected') {
       setErrorMessage(result.message);
     }
@@ -219,7 +235,7 @@ export function SelectCellEditor({
       onCancel();
       return;
     }
-    commitValue(option.value, direction);
+    commitValue(option, direction);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -374,6 +390,7 @@ export function SelectCellEditor({
                 top: placement.top,
                 width: placement.width,
                 maxHeight: placement.maxHeight,
+                visibility: placement.hidden ? 'hidden' : undefined,
               }}
               // 候補クリックでインセル input の blur(= cancel)が先行しないよう、
               //   ポップオーバー内の pointerdown はフォーカス移動を抑止します
@@ -394,8 +411,13 @@ export function SelectCellEditor({
                       index === highlight &&
                         'ssg-select-editor-option--highlighted',
                     )}
-                    onClick={() => commitValue(option.value)}
-                    onPointerEnter={() => setHighlight(index)}
+                    onClick={() => commitValue(option)}
+                    onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
+                    onPointerMove={(event) => {
+                      if (pointerMoved(event)) {
+                        setHighlight(index);
+                      }
+                    }}
                   >
                     {option.label}
                   </div>

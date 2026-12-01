@@ -24,6 +24,7 @@ import { LabelRowDemo } from '@/components/demo/label-row-demo';
 import { TotalRowDemo } from '@/components/demo/total-row-demo';
 import { PinnedRowsDemo } from '@/components/demo/pinned-rows-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
+import { SelectSearchDemo } from '@/components/demo/select-search-demo';
 import { SizingDemo } from '@/components/demo/sizing-demo';
 import { CellEventsDemo } from '@/components/demo/cell-events-demo';
 import { MotionDemo } from '@/components/demo/motion-demo';
@@ -73,6 +74,7 @@ export function getMDXComponents(components?: MDXComponents) {
     TotalRowDemo,
     PinnedRowsDemo,
     FillHandleDemo,
+    SelectSearchDemo,
     SizingDemo,
     CellEventsDemo,
     MotionDemo,

@@ -1,0 +1,21 @@
+{
+  "name": "s5-react-cmp",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": { "build": "vite build" },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ss/pack/ishibashi0112-spreadsheet-grid-1.6.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ss/pack/ishibashi0112-spreadsheet-grid-core-1.6.0.tgz",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "overrides": { "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core" },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.0"
+  }
+}

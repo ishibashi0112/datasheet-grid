@@ -1,0 +1,32 @@
+const { open, clickCell, cellText, sleep, listboxState, stats, resetStats } = require('./lib.cjs')
+const rowText = async (page, id) => {
+  const out = []
+  for (const k of ['supplierId', 'paymentTerms', 'currency', 'itemCode', 'itemName']) out.push(k + '=' + (await cellText(page, id, k)).replace(/\n/g, ''))
+  return out.join(' | ')
+}
+;(async () => {
+  const { browser, page, logs } = await open()
+  await page.evaluate(() => { window.__s2.config.optionDelayFor = () => 200; window.__s2.config.writeDelay = [1500, 1500] })
+  console.log('before', await rowText(page, 2))
+  // 仕入先の保存だけ失敗させる
+  await page.evaluate(() => { window.__s2.config.writeFailRate = 1 })
+  await clickCell(page, 2, 'supplierId')
+  await page.keyboard.type('S-0030', { delay: 0 })
+  await sleep(400)
+  await page.keyboard.press('Tab')
+  await sleep(50)
+  await page.evaluate(() => { window.__s2.config.writeFailRate = 0 })
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('F2')
+  await sleep(500)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await sleep(2500)
+  console.log('after', await rowText(page, 2))
+  const s = await stats(page)
+  console.log('writes', JSON.stringify(s.updateRows.map((u) => [u.updates, u.result])))
+  console.log('server', JSON.stringify(await page.evaluate(() => { const o = window.__s2.orders[1]; return { supplierId: o.supplierId, itemCode: o.itemCode, itemName: o.itemName } })))
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

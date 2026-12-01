@@ -1,0 +1,20 @@
+const { open, shot, cellLocator, editorState } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('http://localhost:5616/');
+  await (await cellLocator(page, 'r2', 'partCode')).click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(400);
+  const menu = await page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].slice(0, 2).map(e => e.textContent.trim()));
+  console.log('Alt+↓ on cell → menu', JSON.stringify(menu));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  await page.keyboard.type('m8'); await page.waitForTimeout(200);
+  const a = await editorState(page);
+  await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(300);
+  const b = await editorState(page);
+  const menu2 = await page.evaluate(() => [...document.querySelectorAll('[role=menuitem]')].length);
+  console.log('Alt+↓ in editor', a.ad, '→', b.ad, b.open, 'menus', menu2);
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(100);
+  console.log('↑ at top in editor', (await editorState(page)).ad);
+  console.log(logs.filter(l => !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

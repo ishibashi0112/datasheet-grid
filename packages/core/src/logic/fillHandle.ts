@@ -24,6 +24,7 @@ import {
   analyzeFillLine,
   createFillLineValues,
   resolveFillLineKind,
+  type FillLineAnalysis,
   type FillRequest,
 } from './fillSeries';
 import { decideCellWrite } from './validation';
@@ -255,6 +256,12 @@ export type FillEditsResult<T> = {
   seriesAvailable: boolean;
 };
 
+// 変更(1.7.0 / 実アプリの点検 S1-04・S5-03): select の列を上下へ引いたときは既定をコピーにします(値の末尾の数字を進めると、
+//   別の候補(別の得意先)や候補に無いコードになっていた。1.6.0 から)。連続データは `Ctrl` / `⌘` と埋めたあとのボタンで選べます。
+const isSelectFillColumn = <T,>(column: GridColumn<T>): boolean => column.editor?.type === 'select';
+const withCopyByDefault = (analysis: FillLineAnalysis, copyByDefault: boolean): FillLineAnalysis =>
+  copyByDefault && analysis.defaultKind === 'series' ? { ...analysis, defaultKind: 'copy' } : analysis;
+
 // 埋める位置(元の範囲の直後から、埋める向きの順)。縦はラベル行 / グループ行を、横は合成列を除きます。
 const fillPositions = (from: number, to: number, step: 1 | -1, include: (index: number) => boolean): number[] => {
   const positions: number[] = [];
@@ -289,11 +296,12 @@ export const buildFillEdits = <T,>({
     sourceValues: unknown[],
     positions: number[],
     cellAt: (position: number) => { viewIndex: number; colIndex: number; row: T | undefined; column: GridColumn<T> },
+    copyByDefault = false,
   ) => {
     if (sourceValues.length === 0 || positions.length === 0) {
       return;
     }
-    const analysis = analyzeFillLine(sourceValues, { backward: !forward });
+    const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), copyByDefault);
     const lineKind = resolveFillLineKind(analysis, request);
     if (analysis.series !== null) {
       seriesAvailable = true;
@@ -354,12 +362,17 @@ export const buildFillEdits = <T,>({
       if (!complete) {
         continue;
       }
-      fillLine(sourceValues, targetRows, (viewIndex) => ({
-        viewIndex,
-        colIndex,
-        row: rowModel.getRow(viewIndex) as T | undefined,
-        column,
-      }));
+      fillLine(
+        sourceValues,
+        targetRows,
+        (viewIndex) => ({
+          viewIndex,
+          colIndex,
+          row: rowModel.getRow(viewIndex) as T | undefined,
+          column,
+        }),
+        isSelectFillColumn(column),
+      );
     }
   } else {
     const isDataColumn = (colIndex: number) => {
@@ -486,7 +499,7 @@ export const previewFillValue = <T,>({
     viewIndex = firstRow;
     row = sourceRow;
   }
-  const analysis = analyzeFillLine(sourceValues, { backward: !forward });
+  const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), vertical && isSelectFillColumn(column));
   const kind = resolveFillLineKind(analysis, request);
   const defaultValue = createFillLineValues(sourceValues, analysis, kind)(lastIndex);
   const value =

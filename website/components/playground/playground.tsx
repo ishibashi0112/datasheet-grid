@@ -264,6 +264,9 @@ type Settings = {
   pinnedBottomRowsPlacement: 'aboveTotal' | 'belowTotal';
   // 追加(1.6.0): 列のグループ(多段の列見出し。columnGroups)。
   columnGroups: boolean;
+  // 追加(1.7.0): 検索できる選択エディタ(select の search)。ON で状態の列を打って絞れるようにし、カテゴリの列を
+  //   候補に無い文字も入れられる選択(search + allowFreeText)にする。
+  selectSearch: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -327,6 +330,7 @@ const DEFAULTS: Settings = {
   liveUpdates: false,
   pinnedBottomRowsPlacement: 'aboveTotal',
   columnGroups: false,
+  selectSearch: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -364,6 +368,12 @@ function buildSnippet(s: Settings): string {
     `  dimReadOnlyCells={${s.dimReadOnlyCells}}`,
     `  showValidationMarks={${s.showValidationMarks}}`,
     ...(s.imeDirectInput ? ['  imeDirectInput'] : []),
+    ...(s.selectSearch
+      ? [
+          "  // columns の状態列: editor: { type: 'select', options: STATUSES, search: true }",
+          "  // columns のカテゴリ列: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
+        ]
+      : []),
     ...(s.find ? ['  find'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
@@ -550,9 +560,28 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
                 : { type: 'text', multiline: true, enterKey: settings.multilineEditor },
           };
         }
+        if (column.key === 'category') {
+          // 追加(1.7.0): selectSearch ON で、候補に無い文字も入れられる検索の選択に(OFF は編集不可のまま)。
+          return settings.selectSearch
+            ? {
+                ...column,
+                editable: true,
+                editor: {
+                  type: 'select',
+                  options: CATEGORIES.map((v) => ({ label: v, value: v })),
+                  search: true,
+                  allowFreeText: true,
+                },
+              }
+            : column;
+        }
         if (column.key === 'status') {
           return {
             ...column,
+            // 追加(1.7.0): selectSearch ON で打って絞れる選択に。
+            editor: settings.selectSearch
+              ? { type: 'select', options: STATUSES.map((v) => ({ label: v, value: v })), search: true }
+              : column.editor,
             conditionalFormat: settings.conditionalFormat
               ? { chips: { 受注: 'info', 出荷準備: 'warning', 出荷済: 'good', キャンセル: { tone: 'critical', icon: true } } }
               : undefined,
@@ -598,6 +627,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       settings.autoHeight,
       settings.multilineEditor,
       settings.strictEditors,
+      settings.selectSearch,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。
@@ -1117,6 +1147,11 @@ export function Playground() {
           <Toggle label="dimReadOnlyCells" checked={settings.dimReadOnlyCells} onChange={(v) => set('dimReadOnlyCells', v)} />
           <Toggle label="showValidationMarks" checked={settings.showValidationMarks} onChange={(v) => set('showValidationMarks', v)} />
           <Toggle label="imeDirectInput" checked={settings.imeDirectInput} onChange={(v) => set('imeDirectInput', v)} />
+          <Toggle
+            label="search(状態・カテゴリを打って絞る選択に)"
+            checked={settings.selectSearch}
+            onChange={(v) => set('selectSearch', v)}
+          />
           <Toggle label="find(Ctrl+F)" checked={settings.find} onChange={(v) => set('find', v)} />
           <Toggle label="fillHandle(フィルハンドル)" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle

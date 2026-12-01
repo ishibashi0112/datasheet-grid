@@ -42,7 +42,7 @@ description: キーボードだけでの操作、スクリーンリーダーへ�
 - **メニューとパネル**: 列メニューは `role="menu"`(名前は列名)で、項目は `menuitem`、並べ替えの昇順 / 降順と「列の固定」の項目は `menuitemradio` + `aria-checked` です。列見出しの `⋮` は `aria-haspopup="menu"` / `aria-expanded` を持ちます。右クリックメニューも `role="menu"` で、セルで開くと「セルのメニュー」、行番号で開くと「行のメニュー」という名前です(名前は 1.2.0 から)。ツールパネルと列フィルターのポップオーバーは名前の付いた `role="dialog"`(モーダルではない)です(列メニューとツールパネルの役割は 1.1.0 から)。
 - **状態**: 選択範囲のセルは `aria-selected`、編集できないセルは `aria-readonly`、並べ替えの第 1 キーの列見出しは `aria-sort`、読み込み中の行(serverSide)は `aria-busy` です。
 - **検査とメモ**: 検査に通らないセルは `aria-invalid` で、メッセージとメモ(`cellNote`)は `aria-description` で伝えます(ツールチップと同じ文)。`'reject'` の列で確定できないときのメッセージは `role="alert"` です([入力の検査](/docs/guides/validation))。
-- **エディタ**: 編集中のエディタは「`数量 を編集`」のような名前を持ち、編集中のセルの中にあるものとして伝わります(`aria-owns`)。select エディタは combobox と listbox です。
+- **エディタ**: 編集中のエディタは「`数量 を編集`」のような名前を持ち、編集中のセルの中にあるものとして伝わります(`aria-owns`)。select エディタは combobox と listbox です(`search` の select は入力欄が `aria-autocomplete="list"` の combobox で、候補は `aria-setsize` / `aria-posinset` で全体の数と位置を伝えます。[検索できる選択エディタ](/docs/guides/select-search#読み上げ))。
 - **ボタンの名前**: 列見出しの `⋮`(「`数量 の列メニュー`」)、行のチェックボックス(「行 3 を選択」)、展開行の開閉(「行 3 の詳細を開く」。行番号は 1.3.0 から)、グループの開閉(「`東京 を展開`」)など、グリッドが出すボタンにはすべて読み上げの名前があります。行ドラッグのハンドルと展開のトグルの列は、見出しの見た目は空のまま、読み上げでは「移動」「詳細」という名前です(1.3.0 から。文言の `rowDragColumnName` / `detailColumnName`)。英語の画面では [英語と文言](/docs/guides/localization) の `localeTextEn` を渡すと、読み上げの名前も英語になります。
 
 要素ごとの役割と属性の一覧は [SpreadsheetGrid props の「アクセシビリティ」](/docs/api/props#アクセシビリティ) にあります。

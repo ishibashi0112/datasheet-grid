@@ -1772,6 +1772,95 @@
     color: var(--ssg-panel-text-muted);
   }
 
+  /* ── 検索できる選択エディタ(1.7.0 / editor: select の search / loadOptions / allowFreeText) ── */
+  /* セルの入力欄は今までの text エディタと同じ(カーソルを出す)。一覧は見えている分だけ描くので、スクロールは中の
+     .ssg-select-editor-scroller が受け持ちます(行の高さは logic/selectEditorState.ts の SELECT_OPTION_ROW_HEIGHT と揃える)。 */
+  .ssg-cell-editor-input--search {
+    cursor: text;
+  }
+  .ssg-select-editor-popover--search {
+    overflow: hidden;
+  }
+  .ssg-select-editor-scroller {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .ssg-select-editor-rows {
+    position: relative;
+  }
+  .ssg-select-editor-popover--search .ssg-select-editor-option {
+    position: absolute;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  /* 変更(実アプリの点検 S1-02 / S4-01): 名前は縮めず(一覧の幅を超えるときだけ省く)、狭いときは補足から省きます(名前の末尾の
+     1〜2px で「…」になり、P-010 と P-013 を見分けられなかった)。切れた候補はポインタを乗せると全文を title で出します。 */
+  .ssg-select-editor-option-label {
+    flex: 0 0 auto;
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* 補足(候補の description)は右に寄せた薄い文字。狭いときは名前を優先して補足を省きます。 */
+  .ssg-select-editor-option-description {
+    flex: 0 10 auto;
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    color: var(--ssg-panel-text-muted);
+  }
+  /* 変更(実アプリの点検 S4-02): ハイライト中は名前と同じ色(薄くすると 4.5:1 に届かなかった)。 */
+  .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
+    color: inherit;
+  }
+  /* 打った文字に一致した所(太字。ブラウザの mark の黄色い背景は付けない)。 */
+  .ssg-select-editor-match {
+    background: none;
+    color: inherit;
+    font-weight: 700;
+  }
+  /* 打ち直して取り直している間は前の一覧を薄く見せます(Enter は届いた一覧で確定する)。 */
+  .ssg-select-editor-popover--loading .ssg-select-editor-rows {
+    opacity: 0.55;
+  }
+  .ssg-select-editor-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .ssg-select-editor-error-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    /* 変更(実アプリの点検 S4-02): 検査の印の色(--ssg-invalid)を文字色へ寄せて 4.5:1 以上に(赤のままだと白地で 3.76:1)。 */
+    color: color-mix(in srgb, var(--ssg-invalid) 70%, var(--ssg-panel-text));
+  }
+  .ssg-select-editor-retry {
+    flex: 0 0 auto;
+    height: 22px;
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ssg-panel-text);
+    font: inherit;
+    font-size: 12px;
+    line-height: 20px;
+    cursor: pointer;
+  }
+  .ssg-select-editor-retry:hover {
+    background-color: var(--ssg-panel-accent-bg);
+  }
+
   /* ── checkbox セル(editor: checkbox / 直接トグル) ── */
   /* glyph は行選択の .ssg-row-checkbox を再利用。wrapper はクリック領域と縦位置合わせのみ。 */
   .ssg-cell-checkbox {
@@ -1828,6 +1917,16 @@
     }
     .ssg-body-cell--has-note::before {
       border-top-color: CanvasText;
+    }
+    /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
+       候補と区別できなかった)。 */
+    .ssg-select-editor-option--highlighted {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
+      color: HighlightText;
     }
   }
   /* reject 表示: エディタ input の枠色 + 即時エラーバブル(hover 遅延のある tooltip は使わない)。
@@ -4916,6 +5015,11 @@
     .ssg-select-editor-empty {
       height: 44px;
       line-height: 44px;
+    }
+    /* 追加(1.7.0 の実アプリの点検 S4-06): 取得に失敗したときの「再試行」も 40px(知らせの行は 44px)。 */
+    .ssg-select-editor-retry {
+      height: 40px;
+      line-height: 38px;
     }
     .ssg-filter-selectall {
       height: 40px;

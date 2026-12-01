@@ -5,6 +5,8 @@ import { resolveEnterDirection } from './editorKeys';
 
 // ドロップダウンの配置定数です(行高は styles.css の .ssg-select-editor-option と揃えます)。
 export const SELECT_POPOVER_MIN_WIDTH = 180;
+// 追加(1.7.0): 検索できる選択エディタの一覧の幅の下限(名前の右に補足を並べるので広め)。
+export const SELECT_SEARCH_POPOVER_MIN_WIDTH = 240;
 export const SELECT_OPTION_ROW_HEIGHT = 28;
 export const SELECT_POPOVER_PADDING_Y = 4;
 // 追加(1.2.0 の見直し QH-1): 一覧の枠線(styles.css の .ssg-select-editor-popover は box-sizing: border-box なので、高さに枠線も
@@ -13,6 +15,29 @@ export const SELECT_POPOVER_BORDER_Y = 1;
 const SELECT_POPOVER_MAX_VISIBLE = 8;
 const VIEWPORT_MARGIN = 8;
 const OFFSET_Y = 2;
+
+// 追加(実アプリの点検 S5-01 / S1-06): 一覧の候補へのハイライトは、ポインタが本当に動いたときだけ移します(pointerenter では
+//   なく pointermove を見て、動きの無いものは捨てる)。止まったマウスの下に一覧が開いた・一覧が流れて候補がマウスの下へ来た、では
+//   移しません(F2 → Enter でマウスの下の候補を確定していた。PageDown が 8 件ずつ進まなかった)。movementX の無い環境(jsdom)は
+//   動いたとみなします。一覧ごとに 1 つ作ります。
+export type PointerMoveLike = {
+  clientX: number;
+  clientY: number;
+  movementX?: number | undefined;
+  movementY?: number | undefined;
+};
+export const createPointerMoveFilter = (): ((event: PointerMoveLike) => boolean) => {
+  let last: { x: number; y: number } | null = null;
+  return (event) => {
+    const moved =
+      typeof event.movementX !== 'number' ||
+      event.movementX !== 0 ||
+      event.movementY !== 0 ||
+      (last !== null && (last.x !== event.clientX || last.y !== event.clientY));
+    last = { x: event.clientX, y: event.clientY };
+    return moved;
+  };
+};
 
 // タイプアヘッドのバッファ維持時間(ms)。これを超える無入力でバッファをリセットします。
 export const SELECT_TYPEAHEAD_RESET_MS = 700;
@@ -82,6 +107,8 @@ export type SelectPopoverPlacement = {
   top: number;
   width: number;
   maxHeight: number;
+  // 追加(1.7.0 / 実アプリの点検 S6-07): エディタが見えている範囲から外れたら true(一覧を隠す。utils/editorVisibleBounds)。
+  hidden?: boolean | undefined;
 };
 
 // アンカー(編集セル input)の viewport rect からドロップダウンの fixed 配置を計算します。
@@ -100,8 +127,10 @@ export const computeSelectPopoverPlacement = (
   viewportWidth: number,
   viewportHeight: number,
   rowHeight: number = SELECT_OPTION_ROW_HEIGHT,
+  // 追加(1.7.0): 一覧の幅の下限(検索できる選択エディタは補足を並べるので広め)。
+  minWidth: number = SELECT_POPOVER_MIN_WIDTH,
 ): SelectPopoverPlacement => {
-  const width = Math.max(anchorRect.width, SELECT_POPOVER_MIN_WIDTH);
+  const width = Math.max(anchorRect.width, minWidth);
   const maxLeft = Math.max(VIEWPORT_MARGIN, viewportWidth - width - VIEWPORT_MARGIN);
   const left = Math.min(Math.max(anchorRect.left, VIEWPORT_MARGIN), maxLeft);
   const listHeight =
@@ -221,3 +250,9 @@ export const resolveSelectEditorStart = (
   const result = typeaheadJump(createTypeaheadState(), initialText, now, options);
   return { highlight: result.index ?? fallback, typeahead: result.state };
 };
+// 追加(1.7.0 / 検索できる選択エディタ): 検索できる選択エディタで開く select か(`search`。書いていなければ loadOptions か
+//   allowFreeText があるとき)。React 版 / Solid 版の CellEditorLayer と、機能が無いときの警告が使います。
+export const isSearchSelectEditor = (
+  editor: { type: string; search?: boolean | undefined; loadOptions?: unknown; allowFreeText?: boolean | undefined } | undefined,
+): boolean =>
+  editor?.type === 'select' && (editor.search ?? (editor.loadOptions !== undefined || editor.allowFreeText === true));

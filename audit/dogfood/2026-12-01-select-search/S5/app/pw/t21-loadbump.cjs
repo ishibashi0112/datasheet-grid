@@ -1,0 +1,23 @@
+// 応援先を開いている間に列を作り直す(3 秒ごとの取り直し)
+const { open, clickCell, listState, rowData } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('http://localhost:5615/')
+  const st = () => page.evaluate(() => ({ calls: window.__app.stats.calls, aborts: window.__app.stats.aborts }))
+  await page.locator('label:has-text("3 秒ごとに取り直す") input').check()
+  await clickCell(page, 10, 'support')
+  await page.keyboard.press('F2')
+  await page.waitForTimeout(100)
+  await page.evaluate(() => window.__app.bumpMaster()) // 読み込み中に列が変わる
+  await page.waitForTimeout(800)
+  console.log('after bump while loading', JSON.stringify(await st()), JSON.stringify(await listState(page)).slice(0, 160))
+  // 7 秒かけて 1 文字ずつ打つ(途中で 2 回取り直し)
+  for (const ch of ['S', '0', '3']) { await page.keyboard.type(ch); await page.waitForTimeout(2300) }
+  const s = await listState(page)
+  console.log('after slow typing', JSON.stringify(await st()), s.inputValue, s.activeText, s.count)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(200)
+  console.log('row10', (await rowData(page, 9)).support, (await rowData(page, 9)).supportName)
+  await page.locator('label:has-text("3 秒ごとに取り直す") input').uncheck()
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('EFFECT_RELAY')).map((l) => l.split('\n')[0].slice(0, 300)).join('\n'))
+  await browser.close()
+})()

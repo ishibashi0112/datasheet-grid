@@ -20,6 +20,7 @@ import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
+import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type {
   buildColumnGroupTree,
@@ -97,6 +98,8 @@ export type SolidGridFeatures = {
     | undefined;
   // 固定行(pinnedTopRows / pinnedBottomRows): 表示だけの行を各ペインに描く部品。
   pinnedRows?: (FeatureLocaleDefaults & { PinnedRows: typeof GridPinnedRows }) | undefined;
+  // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
+  selectSearch?: (FeatureLocaleDefaults & { SearchSelectCellEditor: typeof SearchSelectCellEditor }) | undefined;
   // 列のグループ(1.6.0 / columnGroups): 定義の木・開閉で隠す列・段の区切り・列を置ける所の判定(core)+ 段の見出しの部品。
   columnGroups?:
     | (FeatureLocaleDefaults &

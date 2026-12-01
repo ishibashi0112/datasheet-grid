@@ -1,0 +1,46 @@
+const { open, shot, cellLocator, rowOf, editorState } = require('./lib.cjs');
+const url = process.argv[2] ?? 'http://localhost:5616/';
+(async () => {
+  const { browser, page, logs } = await open(url);
+  const cdp = await page.context().newCDPSession(page);
+  const comp = async (t) => { for (let i = 1; i <= t.length; i++) { await cdp.send('Input.imeSetComposition', { text: t.slice(0, i), selectionStart: i, selectionEnd: i }); await page.waitForTimeout(30); } };
+  const out = {};
+  await (await cellLocator(page, 'r1', 'partCode')).click();
+  await comp('ろっかく');
+  out.duringFirst = await editorState(page);
+  await cdp.send('Input.insertText', { text: '六角' });
+  await page.waitForTimeout(150);
+  out.afterFirst = await editorState(page);
+  await comp('ぼると');
+  out.duringSecond = await editorState(page);
+  await cdp.send('Input.insertText', { text: 'ボルト' });
+  await page.waitForTimeout(150);
+  out.afterSecond = await editorState(page);
+  await page.keyboard.type(' m12');
+  await page.waitForTimeout(150);
+  out.afterAscii = await editorState(page);
+  console.log(await shot(page, '15-ime'));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  const r1 = await rowOf(page, 'r1');
+  out.committed = [r1.partCode, r1.spec];
+  // 確定してすぐ Enter
+  await (await cellLocator(page, 'r3', 'supplier')).click();
+  await comp('なにわ');
+  await cdp.send('Input.insertText', { text: '浪速' });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  out.fastImeEnter = (await rowOf(page, 'r3')).supplier;
+  // 読みがな(searchText)で探して Tab
+  await (await cellLocator(page, 'r4', 'supplier')).click();
+  await comp('なにわべありんぐ');
+  await cdp.send('Input.insertText', { text: 'なにわべありんぐ' });
+  await page.waitForTimeout(150);
+  out.reading = await editorState(page);
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(200);
+  out.readingCommitted = (await rowOf(page, 'r4')).supplier;
+  console.log(JSON.stringify(out, null, 1));
+  console.log(logs.filter(l => !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

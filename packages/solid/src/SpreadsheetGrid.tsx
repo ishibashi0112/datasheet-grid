@@ -21,6 +21,7 @@ import type {
   EditorCommitDirection,
   GridLabelRow,
   GridRowKey,
+  GridSelectEditorOption,
   RowSelectionModel,
   SpreadsheetGridDerivedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core';
@@ -2104,6 +2105,8 @@ function GridShellBody<T extends object>(
     followsRow: activeRowFollowEnabled(),
     getUiState: store.getState,
     rowKeyGetter: resolvedRowKeyGetter(),
+    // 追加(1.7.0 / 検索できる選択エディタ): select の fillRow が書く項目の列(reject の検査に使う。隠した列も含む全部の列)。
+    columns: columns(),
   }), 'render', 'edit');
   connectController(cells, () => ({
     rows: rows(),
@@ -3426,7 +3429,13 @@ function GridShellBody<T extends object>(
             session={editingSessionInfo()}
             themeClassName={portalClassName()}
             slots={slots()}
-            onCommit={(value: unknown, direction?: EditorCommitDirection) => edit.commitEdit(value, direction)}
+            onCommit={(
+              value: unknown,
+              direction?: EditorCommitDirection,
+              option?: GridSelectEditorOption,
+              forwardText?: string,
+            ) => edit.commitEdit(value, direction, option, forwardText)}
+            SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
             onCancel={edit.cancelEdit}
             onRegisterFlush={edit.registerDraftFlush}
             onRegisterLateCommit={edit.registerLateCommitReceiver}

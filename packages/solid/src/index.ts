@@ -20,6 +20,7 @@ export { scrollHintFeature } from './features/scrollHint';
 export { motionExtrasFeature } from './features/motionExtras';
 export { findFeature } from './features/find';
 export { imeDirectInputFeature } from './features/imeDirectInput';
+export { selectSearchFeature } from './features/selectSearch';
 export { columnAutosizeFeature } from './features/columnAutosize';
 export { columnReorderFeature } from './features/columnReorder';
 export { rowDragFeature } from './features/rowDrag';
@@ -58,8 +59,11 @@ export type {
   EditorEnterMove,
   // 追加(editor: custom): custom エディタの render コンテキスト。
   CellEditorContext,
-  // 追加(editor: select): select エディタの候補型(GridSelectFilterOption と同一形)。
+  // 追加(editor: select): select エディタの候補型(GridSelectFilterOption に補足・読み・付属の値を足した形。1.7.0)。
   GridSelectEditorOption,
+  // 追加(1.7.0 / 検索できる選択エディタ): loadOptions の引数と fillRow の文脈。
+  GridSelectLoadOptionsParams,
+  GridSelectFillRowContext,
   // 追加(validation): セル編集バリデーションの公開型族(GridColumn.validate / validationMode、
   //   handle.getInvalidCells、エディタ commit の結果)。
   GridValidationMode,

@@ -1,0 +1,25 @@
+const { launch, BASE } = require('./lib.cjs');
+const cell = (page, r, c) => page.locator(`.ssg-body-row[data-row-key="${r}"] [data-ssg-col-key="${c}"]`).first();
+const json = (page) => page.evaluate(() => document.querySelector('[data-testid=json]')?.textContent);
+(async () => {
+  const { browser, page, logs } = await launch();
+  await page.goto(BASE + '/min6');
+  await page.waitForSelector('.ssg-body-cell', { timeout: 60000 });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => navigator.clipboard.writeText('W3'));
+  await cell(page, '1', 'warehouse').click();
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(200);
+  await cell(page, '2', 'warehouse').click();
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(200);
+  console.log('min6 after paste/Delete', await json(page));
+  await cell(page, '3', 'warehouse').click();
+  await page.keyboard.type('osaka', { delay: 40 });
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  console.log('min6 after select Osaka', await json(page));
+  await browser.close();
+  logs.filter((l) => !/DevTools|HMR|Fast Refresh/.test(l.text)).forEach((l) => console.log('LOG', l.type, l.text.slice(0, 300)));
+})();

@@ -1,0 +1,40 @@
+// キーボードだけで速く何行も入れる流れ(Tab で右へ)
+const { open, shot, clickCell, sleep, listState, rows, changeCount, ime } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const delay = Number(process.env.DELAY ?? 80);
+  const active = () => page.evaluate(() => { const h = window.__s1.handle(); const s = h.getState ? null : null; return document.querySelector('.ssg-bottom-bar, [class*=bottom]')?.textContent; });
+  await clickCell(page, 0, 'customer');
+  await page.keyboard.type('C-0005', { delay });
+  console.log('after type customer', JSON.stringify(await listState(page)));
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('BLT-S-M6-20', { delay });
+  console.log('after type product', JSON.stringify(await listState(page)));
+  await shot(page, '02-product-typed');
+  await page.keyboard.press('Tab');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+  await page.keyboard.type('10', { delay });
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('2026/12/15', { delay });
+  await page.keyboard.press('Tab');
+  // 担当: IME の模擬
+  await ime(page, 'さとう', '佐藤');
+  await sleep(200);
+  console.log('after ime staff', JSON.stringify(await listState(page)));
+  await shot(page, '03-staff-ime');
+  await page.keyboard.press('ArrowDown');
+  console.log('after down', JSON.stringify(await listState(page)));
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('urgent', { delay });
+  await page.keyboard.press('Enter');
+  await sleep(200);
+  const r = await rows(page);
+  console.log('row0', JSON.stringify(r[0]));
+  console.log('changes', await changeCount(page));
+  console.log('fillRowCalls', JSON.stringify(await page.evaluate(() => window.__s1.fillRowCalls)));
+  console.log('bottom', await page.locator('.ssg-bottom-bar').first().textContent().catch(() => '?'));
+  await shot(page, '04-row0-done');
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

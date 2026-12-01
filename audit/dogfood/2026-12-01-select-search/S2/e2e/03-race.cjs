@@ -1,0 +1,57 @@
+const { open, clickCell, cellText, sleep, listboxState, stats, resetStats } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  await page.evaluate(() => {
+    const c = window.__s2.config
+    c.ignoreAbort = true
+    c.optionDelayFor = (q) => (q === 'S-0' ? 1500 : q === 'S' ? 1800 : 300)
+  })
+  // B1: 打ち直しの途中で前の応答が遅れて届く(結果を待ってから Enter)
+  await resetStats(page)
+  await clickCell(page, 6, 'supplierId')
+  await page.keyboard.type('S-0', { delay: 0 })
+  await sleep(300) // S-0 の要求が飛ぶ
+  await page.keyboard.type('2', { delay: 0 })
+  await sleep(700) // S-02 の結果が届く(300ms)
+  console.log('B1 at 700ms', JSON.stringify((await listboxState(page)).options.slice(0, 2)))
+  await sleep(1500) // S-0 と S の古い応答が届く
+  const st = await listboxState(page)
+  console.log('B1 after stale', st.input?.value, JSON.stringify(st.options.slice(0, 3)))
+  await page.screenshot({ path: 'shots/03-b1.png' })
+  await page.keyboard.press('Enter')
+  await sleep(1200)
+  console.log('B1 committed', await cellText(page, 6, 'supplierId'))
+  let s = await stats(page)
+  console.log('B1 log', JSON.stringify(s.optionLog.map((e) => [e.query, e.result, e.abortedButDelivered ?? false])))
+
+  // B2: 遅い要求の最中に打ち足してすぐ Enter
+  await resetStats(page)
+  await clickCell(page, 7, 'supplierId')
+  await page.keyboard.type('S-0', { delay: 0 })
+  await sleep(300)
+  await page.keyboard.type('3', { delay: 0 })
+  await page.keyboard.press('Enter')
+  await sleep(2500)
+  console.log('B2 committed', await cellText(page, 7, 'supplierId'), JSON.stringify(await listboxState(page)).slice(0, 200))
+  s = await stats(page)
+  console.log('B2 log', JSON.stringify(s.optionLog.map((e) => [e.query, e.result, e.abortedButDelivered ?? false])))
+  console.log('B2 updates', JSON.stringify(s.updateRows.map((u) => u.updates)))
+
+  // B3: 開いた直後(Enter / F2)の全件の要求が遅く、打った文字の結果が先に届く
+  await page.evaluate(() => { window.__s2.config.optionDelayFor = (q) => (q === '' ? 1500 : 200) })
+  await resetStats(page)
+  await clickCell(page, 8, 'supplierId')
+  await page.keyboard.press('F2')
+  await sleep(50)
+  await page.keyboard.type('S-04', { delay: 0 })
+  await sleep(700)
+  console.log('B3 before stale', JSON.stringify((await listboxState(page)).options.slice(0, 2)))
+  await sleep(1200)
+  const st3 = await listboxState(page)
+  console.log('B3 after stale', st3.input?.value, JSON.stringify(st3.options.slice(0, 2)))
+  await page.keyboard.press('Escape')
+  s = await stats(page)
+  console.log('B3 log', JSON.stringify(s.optionLog.map((e) => [e.query, e.result, e.abortedButDelivered ?? false])))
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

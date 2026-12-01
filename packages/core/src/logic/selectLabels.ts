@@ -8,6 +8,7 @@
 //   その value へ読み替えます(value はそのまま通す。どちらでもない文字は生のまま = 1.0 と同じ)。既定('value')は 1.0 と同じ。
 //   列の formatClipboardValue / parseClipboardValue があればそちらが勝ちます。
 import type { GridColumn, GridSelectEditorOption } from '../model/gridTypes.unbound';
+import { getCellValue } from '../utils/permissions';
 
 type SelectLabelLookup = {
   size: number;
@@ -74,6 +75,7 @@ export const formatCellClipboardText = <T,>(column: GridColumn<T>, value: unknow
 //   (前後の空白は外して比べる)、value ならそのまま、どちらでもなければ生のまま。
 // 変更(1.1.0 / AP-08 の見直し): label を先に見ます(ある候補の label が別の候補の value と同じ文字のとき、表の中でコピーして
 //   貼り付けると別の値になっていた。この列のコピーは label を出すので、label として読む)。
+// 変更(1.7.0): 今の値の label と同じ文字なら今の値(同じ名前の候補がいくつあっても値を変えない)。
 export const resolveSelectLabelParser = <T,>(column: GridColumn<T>): ((raw: string, row: T) => unknown) | undefined => {
   const editor = column.editor;
   if (editor?.type !== 'select' || editor.clipboard !== 'label') {
@@ -86,6 +88,12 @@ export const resolveSelectLabelParser = <T,>(column: GridColumn<T>): ((raw: stri
     }
     const lookup = lookupOf(options);
     const trimmed = raw.trim();
+    // 変更(1.7.0 / 実アプリの点検 S6-01): 今の値の label と同じ文字なら今の値のままにします(名前の重なる候補 = description だけ
+    //   違う候補で、表の中でコピーして貼り直すと、同じ名前の最初の候補の値へ変わっていた。1.1.0 から)。
+    const current = getCellValue(row, column);
+    if (trimmed !== '' && typeof current === 'string' && lookup.labelByValue.get(current)?.trim() === trimmed) {
+      return current;
+    }
     const byLabel = lookup.valueByLabel.get(trimmed);
     if (byLabel !== undefined) {
       return byLabel;

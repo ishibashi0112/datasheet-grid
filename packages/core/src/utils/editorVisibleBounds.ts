@@ -76,3 +76,23 @@ export const resolveShiftIntoView = (element: Element): number => {
   }
   return Math.max(0, Math.min(overflow, rect.left - bounds.left));
 };
+
+// 追加(1.7.0 / 実アプリの点検 S6-07・S1-05・S4-10): エディタ(セルの入力欄)がグリッドの見えている範囲から外れたか(スクロールで
+//   見出しの行の上・合計行の下・枠の外・固定ペインの下へ出た)。select の候補の一覧を隠すのに使います(一覧だけが見出しや
+//   ページのボタンの上に浮いていた。1.6.0 から)。セルが少しでも見えていれば外れていない。大きさの無い環境(jsdom)では false。
+export const isEditorOutOfView = (element: Element): boolean => {
+  const band = resolveGridVisibleBand(element);
+  if (!band) {
+    return false;
+  }
+  const rect = element.getBoundingClientRect();
+  if (rect.bottom <= band.top + 1 || rect.top >= band.bottom - 1) {
+    return true;
+  }
+  const x = resolveEditorVisibleX(element);
+  return x !== null && (rect.right <= x.left + 1 || rect.left >= x.right - 1);
+};
+
+// select の候補の一覧の置き場所に、エディタが見えている範囲から外れたかを足します(外れていれば `hidden` = 一覧を隠す)。
+export const withAnchorVisibility = <P extends object>(element: Element, placement: P): P & { hidden?: boolean | undefined } =>
+  isEditorOutOfView(element) ? { ...placement, hidden: true } : placement;

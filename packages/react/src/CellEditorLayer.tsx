@@ -7,12 +7,15 @@ import type {
   GridColumn,
   GridColumnEditor,
   GridRowKey,
+  GridSelectEditorOption,
 } from './model/gridTypes';
 import { TextCellEditor } from './editors/TextCellEditor';
 import { NumberCellEditor } from './editors/NumberCellEditor';
 import { SelectCellEditor } from './editors/SelectCellEditor';
 import { DateCellEditor } from './editors/DateCellEditor';
 import { CustomCellEditor } from './editors/CustomCellEditor';
+import type { SearchSelectCellEditor } from './editors/SearchSelectCellEditor';
+import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { toDateInputValue } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
 import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorStart';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -83,11 +86,16 @@ type CellEditorLayerProps<T> = {
   //   列パーサを通し、非 string はそのまま書き込む共通規則 = logic/editorValues.ts)。
   // 変更(validation): 結果(committed / rejected / noop)を返せます。rejected は reject 列の
   //   検証 NG で、各エディタがエラー表示 + 編集継続で扱います(void 戻りも許容)。
+  // 変更(1.7.0): select エディタは選んだ候補を添えます(列の fillRow)。
   onCommit: (
     value: unknown,
     direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.7.0 / 検索できる選択エディタ): select の search の列で開くエディタ(selectSearch の機能。無ければ今までの select)。
+  SearchSelectEditor?: typeof SearchSelectCellEditor | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): エディタの打ちかけを確定する関数を預かる先(core editController の registerDraftFlush)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   // 追加(1.4.1 / AP-11): custom エディタの、遅れて届く ctx.commit の受け取り口を登録する先(core editController の
@@ -123,6 +131,7 @@ export function CellEditorLayer<T>({
   onCancel,
   onRegisterFlush,
   onRegisterLateCommit,
+  SearchSelectEditor,
   align,
   enterMove,
   domId,
@@ -275,7 +284,51 @@ export function CellEditorLayer<T>({
           ? editor.options(editorSession.row)
           : []
         : editor.options;
-    editorNode = (
+    // 修正(audit RD-9): 印字キー / IME 確定での開始(初期値がセル値の文字列と異なる)ならタイプアヘッドに使います。
+    //   F2 / Enter / ダブルクリックでの開始はセル値の文字列が初期値のため使いません。
+    const initialText = editorSession ? resolveTypedStartText(initialValue, editorSession.value) : undefined;
+    // 追加(1.7.0 / 検索できる選択エディタ): search の列は打って絞り込むエディタで開きます(機能が無ければ今までの select)。
+    const loadOptions = editor.loadOptions;
+    editorNode = SearchSelectEditor && isSearchSelectEditor(editor) ? (
+      <SearchSelectEditor
+        key={sessionId}
+        ariaLabel={editLabel}
+        popoverSlot={slots?.popover}
+        enterMove={enterMove}
+        options={options}
+        value={editorSession?.value}
+        displayText={
+          editorSession?.column.valueFormatter?.({
+            value: editorSession.value,
+            row: editorSession.row,
+            column: editorSession.column,
+          })
+        }
+        allowFreeText={editor.allowFreeText === true}
+        load={
+          loadOptions && editorSession
+            ? (query, signal) =>
+                loadOptions({
+                  query,
+                  row: editorSession.row,
+                  rowKey: editorSession.rowKey,
+                  column: editorSession.column,
+                  signal,
+                })
+            : undefined
+        }
+        initialText={initialText}
+        onCommit={onCommit}
+        onCancel={onCancel}
+        onRegisterFlush={onRegisterFlush}
+        align={align}
+        themeClassName={themeClassName}
+        cellHeight={rect.height}
+        alignTop={alignTop}
+        cellTop={rect.top}
+        cellLeft={rect.left}
+      />
+    ) : (
       <SelectCellEditor
         key={sessionId}
         ariaLabel={editLabel}
@@ -283,9 +336,7 @@ export function CellEditorLayer<T>({
         enterMove={enterMove}
         options={options}
         value={editorSession?.value}
-        // 修正(audit RD-9): 印字キー / IME 確定での開始(初期値がセル値の文字列と異なる)ならタイプアヘッドに使います。
-        //   F2 / Enter / ダブルクリックでの開始はセル値の文字列が初期値のため使いません。
-        initialText={editorSession ? resolveTypedStartText(initialValue, editorSession.value) : undefined}
+        initialText={initialText}
         onCommit={onCommit}
         onCancel={onCancel}
         onRegisterFlush={onRegisterFlush}

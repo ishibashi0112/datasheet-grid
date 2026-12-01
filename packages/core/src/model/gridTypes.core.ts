@@ -1056,7 +1056,42 @@ export type GridTextEditorEnterKey = 'commit' | 'newline';
 
 // 追加(editor: select): select エディタの候補型です。select / set フィルターの候補
 //   (GridSelectFilterOption)と共有し、同じ配列を filterOptions と使い回せます。
-export type GridSelectEditorOption = GridSelectFilterOption;
+// 変更(1.7.0 / 検索できる選択エディタ): 補足(description)・読み(searchText)・付属の値(data)を足しました。どれも省略でき、
+//   足した候補もフィルターの候補(GridSelectFilterOption)としてそのまま渡せます(余分な項目は読まない)。
+export type GridSelectEditorOption = GridSelectFilterOption & {
+  /**
+   * 検索できる選択エディタ(`search`)の一覧で、名前の右に薄く出す補足(コードなど。1.7.0 から)。検索の対象にもなる。
+   */
+  description?: string | undefined;
+  /**
+   * 表示しないが検索の対象にする文字(読みがな・別名など。1.7.0 から)。`search` の列で、打った文字がこれに含まれる
+   * 候補も出る。
+   */
+  searchText?: string | undefined;
+  /**
+   * 候補に添える付属の値(単価など。1.7.0 から)。グリッドは読まず、`fillRow` の `option.data` でそのまま受け取れる。
+   */
+  data?: unknown;
+};
+
+// 追加(1.7.0 / 検索できる選択エディタ): select エディタの loadOptions(候補をサーバーなどから取る)へ渡す引数です。開いたときに
+//   1 回(打ち始めの文字か空)、その後は打つたびに約 200ms 待ってから呼ばれ、前の要求は signal で中断されます。
+export type GridSelectLoadOptionsParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  // 入力欄の文字(開いたときは打ち始めの文字か '')。前後の空白は外してあります。
+  query: string;
+  // 編集している行と、その行のキー・列。
+  row: T;
+  rowKey: GridRowKey;
+  column: GridColumn<T, F>;
+  // 打ち直した / エディタを閉じたときに中断されます(古い応答はグリッドが捨てる)。
+  signal: AbortSignal;
+};
+
+// 追加(1.7.0 / 検索できる選択エディタ): select エディタの fillRow へ渡す文脈です(選ぶ前の行と、その行のキー)。
+export type GridSelectFillRowContext<T> = {
+  row: T;
+  rowKey: GridRowKey;
+};
 
 // 追加(editor 基盤): 列のセルエディタ種別です(判別キーは type。ColumnFilterValue の kind と
 //   同じ判別共用体の流儀で、種別ごとの付随オプションを型で強制します)。未指定は text と同じ
@@ -1114,6 +1149,40 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * @defaultValue `'value'`
        */
       clipboard?: 'value' | 'label' | undefined;
+      // 追加(1.7.0 / 検索できる選択エディタ): logic/selectSearch.ts(探し方と並び)・controllers/searchSelectEditorController.ts
+      //   (状態とキー・loadOptions)・logic/selectFillRow.ts(fillRow)。
+      /**
+       * `true` で、セルの入力欄に打った文字で候補を絞り込む(1.7.0 から)。探し方は部分一致で、`label` / `description` /
+       * `searchText` / `value` を見る(全角と半角、大文字と小文字、ひらがなとカタカナ、空白は区別しない)。先頭が一致する候補が
+       * 上、途中が一致する候補がその下。`loadOptions` か `allowFreeText` を書けば省略しても検索になる(`false` を書けば止まる)。
+       * `/lite` では `selectSearch` の機能が要る(無ければ今までの select のまま)。
+       *
+       * @defaultValue `false`
+       */
+      search?: boolean | undefined;
+      /**
+       * `true` で、候補に無い文字も入れられる(1.7.0 から)。`Enter` / `Tab` / フォーカスが外れたときに、ハイライトした候補が
+       * 無ければ打った文字を列のパーサへ通して書く(打った文字が候補の `label` と同じならその候補を選んだのと同じ)。
+       *
+       * @defaultValue `false`
+       */
+      allowFreeText?: boolean | undefined;
+      /**
+       * 候補をサーバーなどから取る(1.7.0 から)。開いたときに 1 回、その後は打つたびに約 200ms 待ってから
+       * `{ query, row, rowKey, column, signal }` で呼ぶ(前の要求は `signal` で中断し、古い応答は捨てる。キャッシュはしない)。
+       * あるとき一覧はこの結果で、`options` は今の値の名前を引くため(と `clipboard: 'label'`)にだけ使う(空の配列でよい)。
+       */
+      loadOptions?:
+        | ((params: GridSelectLoadOptionsParams<T, F>) => Promise<readonly GridSelectEditorOption[]>)
+        | undefined;
+      /**
+       * 候補を選んだとき、ほかの項目も同じ 1 回の編集で書く(1.7.0 から)。返した項目を行へそのまま重ねる(列の `setValue` は
+       * 通さない。この列の項目は選んだ値が勝つ)。`onRowsChange` は 1 回(serverSide は `updateRows` 1 回)・元に戻すも 1 回。
+       * 読み取り専用の列の項目も書く。`validationMode: 'reject'` の列で通らない値の項目は書かない。値が変わらない確定・
+       * 候補の名前と違う打った文字の確定(`allowFreeText`。名前と同じ文字は候補を選んだのと同じで呼ぶ)・貼り付け・フィルでは
+       * 呼ばない。検索の無い select の列でも使える。
+       */
+      fillRow?: ((option: GridSelectEditorOption, context: GridSelectFillRowContext<T>) => Partial<T>) | undefined;
     }
   | {
       // 日付エディタ(ネイティブ <input type="date">)。ドラフトは 'YYYY-MM-DD' | ''。
@@ -2327,6 +2396,12 @@ export type GridLocaleText = {
   collapseColumnGroup: GridLocaleTextTemplate<{ group: string }>;
   /** 列のグループの見出しの掴み手(グループごと動かす)。既定 `ドラッグで {group} を移動`、英語 `Drag to move {group}`。 */
   dragColumnGroup: GridLocaleTextTemplate<{ group: string }>;
+  /** 検索できる選択エディタ(select の `search`)の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
+  selectSearchLoading: string;
+  /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
+  selectSearchFailed: string;
+  /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
+  selectSearchNoMatch: string;
   /** 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前。既定 `セルのメニュー`、英語 `Cell menu`。 */
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */
@@ -4233,11 +4308,13 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 桁区切りを半角に直して編集を始め(「１２．５」→ `12.5`)、数値として読めない変換は捨てる(「ー」
    * 「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、
    * エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText`
-   * に入れて編集を始める(1.2.0 から)。それ以外の列(select / date / checkbox / 付けていない custom)
-   * と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab`
-   * は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ
-   * `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine
-   * の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。
+   * に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)
+   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。それ以外の列(select / date / checkbox /
+   * 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 /
+   * コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由:
+   * 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、
+   * 入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)
+   * が効かなくなるため。詳細は「IME オンのままの直接入力」節。
    *
    * @defaultValue `false`
    */

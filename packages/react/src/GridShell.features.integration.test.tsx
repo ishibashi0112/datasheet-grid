@@ -18,6 +18,7 @@ import { totalRowFeature } from './features/totalRow';
 import { pinnedRowsFeature } from './features/pinnedRows';
 import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
+import { selectSearchFeature } from './features/selectSearch';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -65,6 +66,7 @@ const TotalRowOnlyGrid = createSpreadsheetGrid({ features: { totalRow: totalRowF
 const PinnedRowsOnlyGrid = createSpreadsheetGrid({ features: { pinnedRows: pinnedRowsFeature } });
 const ColumnGroupsOnlyGrid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
 const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirectInputFeature } });
+const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -626,6 +628,77 @@ describe('差し込み式: imeDirectInput', () => {
       <ImeOnlyGrid rows={rows} columns={columns} rowKeyGetter={(r) => r.id} onRowsChange={() => {}} imeDirectInput />,
     );
     expect(container.querySelector('.ssg-ime-input')).not.toBeNull();
+  });
+});
+
+// 追加(1.7.0 / 検索できる選択エディタ)
+describe('差し込み式: selectSearch', () => {
+  type SRow = { id: number; kind: string; label: string };
+  const selectRows: SRow[] = [{ id: 1, kind: 'a', label: '' }];
+  const KINDS = [
+    { value: 'a', label: 'アルファ', data: 'A' },
+    { value: 'b', label: 'ベータ', data: 'B' },
+  ];
+  const selectColumns: GridColumn<SRow>[] = [
+    {
+      key: 'kind',
+      title: '種類',
+      width: 160,
+      editable: true,
+      editor: { type: 'select', options: KINDS, search: true, fillRow: (option) => ({ label: String(option.data) }) },
+    },
+    { key: 'label', title: '記号', width: 80 },
+  ];
+  const openEditor = (shell: HTMLElement, ref: { current: SpreadsheetGridHandle<SRow> | null }) => {
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: 0 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    return document.activeElement as HTMLInputElement;
+  };
+
+  it('機能セットに無ければ search の列も今までの選択エディタで開き(fillRow は効く)、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<SRow>>();
+    const onRowsChange = vi.fn();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={selectRows} columns={selectColumns} rowKeyGetter={(r) => r.id} onRowsChange={onRowsChange} />,
+    );
+    const input = openEditor(container.querySelector<HTMLElement>('.ssg-shell')!, ref);
+    expect(input.classList.contains('ssg-cell-editor-input--select')).toBe(true);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect(onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, kind: 'b', label: 'B' }]);
+    const warnings = warn.mock.calls.filter(([message]) => String(message).includes('`columns[].editor.search / loadOptions / allowFreeText`'));
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('search の無い列だけなら警告しない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <MinimalGrid
+        rows={selectRows}
+        columns={[{ key: 'kind', title: '種類', width: 160, editable: true, editor: { type: 'select', options: KINDS } }]}
+        rowKeyGetter={(r) => r.id}
+        onRowsChange={() => {}}
+      />,
+    );
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('search'))).toHaveLength(0);
+  });
+
+  it('selectSearch だけを入れた構成では打って絞り込むエディタで開く', () => {
+    const ref = createRef<SpreadsheetGridHandle<SRow>>();
+    const onRowsChange = vi.fn();
+    const { container } = render(
+      <SelectSearchOnlyGrid ref={ref} rows={selectRows} columns={selectColumns} rowKeyGetter={(r) => r.id} onRowsChange={onRowsChange} />,
+    );
+    const input = openEditor(container.querySelector<HTMLElement>('.ssg-shell')!, ref);
+    expect(input.classList.contains('ssg-cell-editor-input--search')).toBe(true);
+    fireEvent.change(input, { target: { value: 'べ' } });
+    expect(document.querySelectorAll('.ssg-select-editor-popover [role="option"]')).toHaveLength(1);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, kind: 'b', label: 'B' }]);
   });
 });
 

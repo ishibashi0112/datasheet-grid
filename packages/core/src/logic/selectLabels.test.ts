@@ -115,6 +115,17 @@ describe('resolveSelectLabelParser / resolveCellParser', () => {
     expect(parse(formatCellClipboardText(column, 'none', row), row)).toBe('none');
   });
 
+  it('今の値の label と同じ文字なら今の値のまま(同じ名前の候補で、貼り直しても値を変えない。1.7.0 / S6-01)', () => {
+    const parse = resolveCellParser(labelColumn);
+    expect(parse('会議費', { id: 1, kind: 'meal2' })).toBe('meal2');
+    expect(parse(' 会議費 ', { id: 1, kind: 'meal' })).toBe('meal');
+    // 今の値と名前が違えば、同じ名前の最初の候補。
+    expect(parse('会議費', { id: 1, kind: 'transport' })).toBe('meal');
+    expect(parse('交通費', { id: 1, kind: 'meal2' })).toBe('transport');
+    // 空は消す(今の値の label が空でも読み替えない)。
+    expect(parse('', { id: 1, kind: 'meal2' })).toBe('');
+  });
+
   it('同じ候補の配列へ後から足した候補も読む', () => {
     const options: GridSelectEditorOption[] = [{ value: 'a', label: 'えー' }];
     const parse = resolveCellParser({ ...labelColumn, editor: { type: 'select', options, clipboard: 'label' } });

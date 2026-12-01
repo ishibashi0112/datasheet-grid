@@ -587,3 +587,62 @@ describe('editController: 開いたままの custom エディタ(AP-11)', () => 
     expect(other.received[0]!('late')).toEqual({ status: 'committed' });
   });
 });
+
+// 追加(1.7.0 / 実アプリの点検 S2-01・S3-01): 検索できる選択エディタが取得中の Enter / Tab で確定を待つ間に打った文字は、確定して
+//   動いた先のセルの打ち始めにします(印字キーで編集を始めるのと同じ判定)。
+describe('editController: 確定の後の打ち始め(forwardText)', () => {
+  const flushRaf = () => {
+    for (const cb of rafCallbacks.splice(0)) cb(0);
+  };
+  const rows3 = [
+    { id: 1, qty: 1 },
+    { id: 2, qty: 2 },
+    { id: 3, qty: 3 },
+  ];
+
+  it('動いた先のセルを打ち始めの文字で編集する', () => {
+    const c = createEditController<Row>();
+    const t = makeArgs(rows3, { row: 0, col: 0 });
+    c.update(t.args);
+    expect(c.commitEdit('5', 'down', undefined, '42')).toEqual({ status: 'committed' });
+    c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: null } });
+    flushRaf();
+    expect(t.dispatch.mock.calls.map(([action]) => action.type)).toEqual(
+      expect.arrayContaining(['cell/activate', 'edit/start']),
+    );
+    expect(t.args.setEditorInitialValue).toHaveBeenLastCalledWith('42');
+    const start = t.dispatch.mock.calls.find(([action]) => action.type === 'edit/start');
+    expect(start?.[0]).toMatchObject({ cell: { row: 1, col: 0 } });
+  });
+
+  it('動かない確定・編集できないセル・チェックボックスの列では打ち始めにしない', () => {
+    const none = createEditController<Row>();
+    const a = makeArgs(rows3, { row: 0, col: 0 });
+    none.update(a.args);
+    none.commitEdit('5', undefined, undefined, '42');
+    none.update({ ...a.args, uiState: { ...a.args.uiState, editingCell: null } });
+    flushRaf();
+    expect(a.dispatch.mock.calls.some(([action]) => action.type === 'edit/start')).toBe(false);
+
+    const readOnly = createEditController<Row>();
+    const b = makeArgs(rows3, { row: 0, col: 0 });
+    readOnly.update({ ...b.args, canEditCell: (rowIndex) => rowIndex === 0 });
+    readOnly.commitEdit('5', 'down', undefined, '42');
+    readOnly.update({ ...b.args, canEditCell: (rowIndex) => rowIndex === 0, uiState: { ...b.args.uiState, editingCell: null } });
+    flushRaf();
+    expect(b.dispatch.mock.calls.some(([action]) => action.type === 'edit/start')).toBe(false);
+    expect(b.dispatch.mock.calls.some(([action]) => action.type === 'cell/activate')).toBe(true);
+
+    const checkbox = createEditController<Row>();
+    const withCheckbox: GridColumn<Row>[] = [
+      { key: 'qty', title: '数量', width: 80, editor: { type: 'number' } },
+      { key: 'done', title: '済', width: 40, editor: { type: 'checkbox' } },
+    ];
+    const d = makeArgs(rows3, { row: 0, col: 0 });
+    checkbox.update({ ...d.args, visibleColumns: withCheckbox });
+    checkbox.commitEdit('5', 'right', undefined, 'x');
+    checkbox.update({ ...d.args, visibleColumns: withCheckbox, uiState: { ...d.args.uiState, editingCell: null } });
+    flushRaf();
+    expect(d.dispatch.mock.calls.some(([action]) => action.type === 'edit/start')).toBe(false);
+  });
+});

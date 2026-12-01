@@ -1,0 +1,62 @@
+:root {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+body {
+  margin: 0;
+}
+.page {
+  padding: 16px;
+}
+h1 {
+  font-size: 20px;
+  margin: 0 0 8px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.toolbar button {
+  padding: 6px 12px;
+}
+.message {
+  color: #555;
+}
+.detail-card {
+  display: flex;
+  gap: 24px;
+  padding: 12px 16px;
+  font-size: 13px;
+  align-items: flex-start;
+}
+.detail-card textarea {
+  display: block;
+  width: 280px;
+  height: 70px;
+}
+.grid-dialog {
+  width: min(1100px, 92vw);
+  padding: 16px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+}
+.grid-dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dialog-head h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+.scaled {
+  width: 125%;
+}

@@ -27,7 +27,7 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 - **3 ペイン固定列** — 左右の列ピン留め(sticky ベース)
 - **列のグループ(多段の列見出し)** — `columnGroups` で列見出しの上にグループの段を足す。開閉・グループごとのドラッグ・まとめて選ぶ・比のまま幅を変える([ガイド](/docs/guides/column-groups))
 - **ソート / フィルター** — 列ごとのフィルター(`text` / `number` / `date` / `select` / `set`、条件と値の一覧を組み合わせる `textSet` / `numberSet` / `dateSet`、値から種別を決める `auto`、`custom`)+ グローバルフィルター、フィルター管理パネル付き
-- **セル編集** — エディタ種別(`text` / `number` / `select` / `date` / `checkbox` / `custom`)、IME 対応(変換確定の Enter で誤コミットしない)、バリデーション(`mark` / `reject`)
+- **セル編集** — エディタ種別(`text` / `number` / `select` / `date` / `checkbox` / `custom`)、打って絞れる選択(候補をサーバーから取る・選んだ候補でほかの列も埋める)、IME 対応(変換確定の Enter で誤コミットしない)、バリデーション(`mark` / `reject`)
 - **クリップボード** — 範囲選択、コピー & ペースト、Delete / Backspace クリア
 - **フィルハンドル** — `fillHandle` で選択範囲の右下の四角を引き、連続データ(数値 / 日付 / 曜日 / 末尾の数)かコピーで埋める。埋めたあとに選び直せる(Excel のオートフィル)
 - **undo / redo** — `Ctrl/Cmd+Z` 系ショートカット + 命令的 API
@@ -48,7 +48,7 @@ description: SpreadsheetGrid — React 18.3 / 19 と Solid 2.0 向けの高性�
 - **アクセシビリティ** — WAI-ARIA の grid パターン、`Tab` 1 回で出入りできるキー操作、読み上げの名前([アクセシビリティ](/docs/guides/accessibility))
 - **共存前提の CSS 設計** — Tailwind(v3 / v4)・Mantine・HeroUI・StyleX と衝突しない
 - **TypeScript ファースト** — 完全な型定義、コントロールドな API
-- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 163KB / Solid 版 約 179KB)から約 94〜128KB へ([バンドルを小さくする](/docs/guides/lite))
+- **機能を選んで組み込める** — `createSpreadsheetGrid` で使う機能だけを入れ、初期読み込みの JS を全部入り(React 版 約 168KB / Solid 版 約 185KB)から約 95〜129KB へ([バンドルを小さくする](/docs/guides/lite))
 
 ## 対応環境
 

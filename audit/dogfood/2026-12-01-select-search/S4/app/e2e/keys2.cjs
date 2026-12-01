@@ -1,0 +1,35 @@
+const { open, clickCell, cellText } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const st = () => page.evaluate(() => { const a = document.activeElement; const o = [...document.querySelectorAll('[role=option]')]; return `focus=${a.className.slice(0, 28)} val="${a.value ?? ''}" hl=${o.find(x => x.getAttribute('aria-selected') === 'true')?.querySelector('.ssg-select-editor-option-label').textContent ?? 'なし'} menu=${!!document.querySelector('[role=menu]')} active=${JSON.stringify(window.__getGrid().getActiveCell())}`; });
+  await clickCell(page, 'IN-00003', 'equipmentId');
+  await page.keyboard.type('CT-02', { delay: 20 });
+  await page.waitForTimeout(200);
+  await page.keyboard.press('ArrowDown');
+  console.log('typed + ↓', await st());
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(200);
+  console.log('Alt+↓', await st());
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForTimeout(200);
+  console.log('Alt+↑', await st());
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('Ctrl+Z in editor', await st(), 'cell', await cellText(page, 'IN-00003', 'equipmentId'));
+  await page.keyboard.press('Shift+Tab');
+  await page.waitForTimeout(250);
+  console.log('Shift+Tab', await st(), 'cell', await cellText(page, 'IN-00003', 'equipmentId'));
+  // Home/End
+  await clickCell(page, 'IN-00004', 'equipmentId');
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Home');
+  const s1 = await page.evaluate(() => [document.activeElement.selectionStart, document.activeElement.selectionEnd]);
+  await page.keyboard.type('X');
+  await page.waitForTimeout(250);
+  console.log('F2 Home X', s1, await st());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  console.log('Esc', await st(), 'cell', await cellText(page, 'IN-00004', 'equipmentId'));
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

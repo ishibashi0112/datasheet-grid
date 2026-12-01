@@ -1,0 +1,32 @@
+const { open, shot, cellLocator, rowOf, editorState, ime } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('http://localhost:5616/?group=0');
+  await (await cellLocator(page, 'r1', 'product')).click();
+  await ime(page, 'けんさ', 'けんさ');
+  await page.waitForTimeout(200);
+  const st = await editorState(page);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('product', st.value, st.highlighted, st.setsize, (await rowOf(page, 'r1')).product);
+  await browser.close();
+  // グループ化ありで行を追加して入力
+  const b = await open('http://localhost:5616/');
+  const p = b.page;
+  await p.click('text=行を追加');
+  await p.waitForTimeout(300);
+  const last = await p.evaluate(() => window.__rows[window.__rows.length - 1].id);
+  await p.evaluate(() => window.__grid.scrollToBottom?.());
+  await p.waitForTimeout(400);
+  const c = await cellLocator(p, last, 'partCode');
+  await c.click();
+  await p.keyboard.type('p-000100');
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(200);
+  console.log('new row', JSON.stringify(await rowOf(p, last)));
+  console.log(await shot(p, '17-newrow'));
+  console.log(b.logs.filter(l => !l.includes('DevTools')).join('\n'));
+  await b.browser.close();
+})();

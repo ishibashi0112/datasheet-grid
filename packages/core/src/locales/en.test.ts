@@ -16,6 +16,7 @@ import { DEFAULT_GROUPING_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SERVER_SIDE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { gridAskLocaleTextEn, localeTextEn } from './en';
 
@@ -53,6 +54,7 @@ const DEFAULT_TABLES = {
   pinnedRows: DEFAULT_PINNED_ROWS_LOCALE_TEXT,
   rowDrag: DEFAULT_ROW_DRAG_LOCALE_TEXT,
   scrollHint: DEFAULT_SCROLL_HINT_LOCALE_TEXT,
+  selectSearch: DEFAULT_SELECT_SEARCH_LOCALE_TEXT,
   serverSide: DEFAULT_SERVER_SIDE_LOCALE_TEXT,
 };
 

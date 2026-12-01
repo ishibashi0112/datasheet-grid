@@ -15,6 +15,7 @@ import type {
   EditorCommitDirection,
   EditorCommitResult,
   GridColumn,
+  GridSelectEditorOption,
   GridRowKey,
   GridUiState,
   RowModel,
@@ -24,7 +25,8 @@ import { isUnchangedEditorCommit, parseCommittedValue, writeRowsCell } from '../
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
 import { clamp } from '../logic/geometry';
 import { findViewRowIndexByKey, isFocusInsideDetailCard, resolveFirstDataColIndex } from '../logic/detailRow';
-import { getCellValue, isCellEditable, isViewCellEditable } from '../utils/permissions';
+import { getCellValue, isCellEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
@@ -57,6 +59,9 @@ export type EditControllerArgs<T extends object> = {
   // 追加(1.3.0 / S7-03 / S8-04): 編集していた行が表から消えたとき、その行がまだ rows にあるかを行キーで探します
   //   (未指定は rows の index がキー)。
   rowKeyGetter?: ((row: T, index: number) => GridRowKey) | undefined;
+  // 追加(1.7.0 / 検索できる選択エディタ): すべての列(非表示も)。select の fillRow で書く項目の検査(reject)に使います
+  //   (未指定は visibleColumns)。
+  columns?: GridColumn<T>[] | undefined;
 };
 
 // 追加(1.4.1 / AP-11): 開いたままの custom エディタの編集をグリッドが終えた(endEditLeftOpen)後に、そのセッションの ctx.commit
@@ -69,9 +74,15 @@ export type EditController<T extends object> = {
   update: (args: EditControllerArgs<T>) => void;
   activateSingleCell: (cell: CellCoord) => void;
   startEditWithValue: (cell: CellCoord, initialValue: string) => void;
+  // 変更(1.7.0 / 検索できる選択エディタ): select エディタが候補を選んで確定したときは option を添えます(列の fillRow で
+  //   ほかの項目も同じ 1 回の編集で書く)。
+  //   追加(実アプリの点検 S2-01 / S3-01): forwardText は、確定を待っている間に打った文字です(検索できる選択エディタの取得中の
+  //   Enter / Tab)。確定して動いた先のセルを、その文字から打ち始めます(編集できないセルなら捨てる)。
   commitEdit: (
     committedValue: unknown,
     direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult;
   cancelEdit: () => void;
   // 追加(1.3.0 / S7-03 / S8-04): 組み込みのエディタ(text / number / date)が、打ちかけを確定する関数を預けます(描くたびに今の
@@ -162,6 +173,24 @@ const isFocusInsideEditor = (root: HTMLElement | null): root is HTMLElement => {
     !isFocusInsideDetailCard(root)
   );
 };
+
+// 追加(1.7.0 / 検索できる選択エディタ): 選んだ値と fillRow の項目を 1 つの行へ書いた rows(ほかの行は参照のまま)。
+const writeRowWithFill = <T,>(
+  rows: T[],
+  sourceRowIndex: number,
+  column: GridColumn<T>,
+  value: unknown,
+  fill: Record<string, unknown>,
+): T[] =>
+  rows.map((currentRow, index) =>
+    index === sourceRowIndex ? ({ ...(setCellValue(currentRow, column, value) as object), ...fill } as T) : currentRow,
+  );
+
+// fillRow の項目の serverSide の書き戻し(行の項目へそのまま書く列で渡す)。
+const toFillRowEdits = <T,>(fill: Record<string, unknown> | null, viewIndex: number): ServerSideCellEditInput<T>[] =>
+  fill === null
+    ? []
+    : Object.keys(fill).map((key) => ({ viewIndex, column: toFillRowColumn<T>(key), value: fill[key] }));
 
 export const createEditController = <T extends object>(): EditController<T> => {
   let args: EditControllerArgs<T> | null = null;
@@ -347,6 +376,32 @@ export const createEditController = <T extends object>(): EditController<T> => {
     args.dispatch(gridActions.startEdit(cell));
   };
 
+  // 追加(実アプリの点検 S2-01 / S3-01): 印字キーの打ち始めと同じく、編集できるセルならその文字から編集を始めます(チェック
+  //   ボックスの列・編集できないセル・ラベル行では捨てる。core keyboardController の印字キーと同じ判定)。
+  const startTypedEdit = (cell: CellCoord, text: string) => {
+    if (args === null) {
+      return;
+    }
+    const row = args.rowModel.getRow(cell.row);
+    const column = args.visibleColumns[cell.col];
+    if (
+      !row ||
+      !column ||
+      column.editor?.type === 'checkbox' ||
+      !isViewCellEditable(
+        { readOnly: args.readOnly, canEditCell: args.canEditCell },
+        args.rowModel,
+        cell.row,
+        cell.col,
+        row,
+        column,
+      )
+    ) {
+      return;
+    }
+    startEditWithValue(cell, text);
+  };
+
   // commit / cancel 直後の後処理(rAF): フォーカスをグリッドへ戻し(グリッド外 / 展開行カード内に
   //   フォーカスがある場合は奪わない = shouldRestoreFocusAfterEdit)、必要なら隣接セルへ移動してから
   //   再入抑止を解除します。ガードを立てるのは呼び出し側(旧実装と同じ順序を保つため)。
@@ -384,6 +439,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
     immediate = false,
     // 追加(1.2.0 の確かめ直し K): 移動の先の行のキー('row' のとき。確定した時点の並びで決めたもの)。
     targetRowKey?: GridRowKey,
+    // 追加(実アプリの点検 S2-01 / S3-01): 動いた先のセルの打ち始めの文字。
+    forwardText?: string,
   ) => {
     const current = args;
     if (current === null) {
@@ -435,10 +492,13 @@ export const createEditController = <T extends object>(): EditController<T> => {
         const followed =
           targetRowKey === undefined ? -1 : findViewRowIndexByKey(args.rowModel, targetRowKey, new Map());
         const row = followed >= 0 ? followed : resolveMoveRow(args.rowModel, nextCell.row, fromRow);
-        activateSingleCell({
-          row,
-          col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)),
-        });
+        const target = { row, col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)) };
+        activateSingleCell(target);
+        current.editorActionGuardRef.current = false;
+        if (forwardText !== undefined && forwardText !== '') {
+          startTypedEdit(target, forwardText);
+        }
+        return;
       }
       current.editorActionGuardRef.current = false;
     };
@@ -459,9 +519,30 @@ export const createEditController = <T extends object>(): EditController<T> => {
     return true;
   };
 
+  // 追加(1.7.0): select の fillRow で書く項目(無ければ null)。行のキーは今の位置の行で引きます。
+  const resolveFillRow = (
+    current: EditControllerArgs<T>,
+    column: GridColumn<T>,
+    row: T,
+    viewRow: number,
+    option: GridSelectEditorOption | undefined,
+  ): Record<string, unknown> | null =>
+    option === undefined
+      ? null
+      : resolveSelectFillRow(
+          column,
+          row,
+          current.rowModel.getRowKey(viewRow),
+          option,
+          current.columns ?? current.visibleColumns,
+          current.localeTexts,
+        );
+
   const commitEdit = (
     committedValue: unknown,
     direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
   ): EditorCommitResult => {
     if (args === null) {
       return { status: 'noop' };
@@ -483,7 +564,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (finishingLostEdit) {
       const target = lostEditTarget;
       lostEditTarget = null;
-      return target === null ? { status: 'noop' } : commitByKey(args, target, committedValue, true);
+      return target === null ? { status: 'noop' } : commitByKey(args, target, committedValue, true, option);
     }
 
     const editingCell = uiState.editingCell;
@@ -536,8 +617,11 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
       }
+      // 追加(1.7.0): fillRow の項目も同じ 1 回の書き戻しで(行ごとに 1 つの updateRows にまとまる)。
+      const fill = resolveFillRow(args, column, row, editingCell.row, option);
       applyServerSideCellEdits([
         { viewIndex: editingCell.row, column, value: parsedValue },
+        ...toFillRowEdits<T>(fill, editingCell.row),
       ]);
     } else if (!unchanged && onRowsChange) {
       const parsedValue = parseCommittedValue(column, committedValue, row);
@@ -545,7 +629,12 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
       }
-      const nextRows = writeRowsCell(rows, originalRowIndex, column, parsedValue);
+      // 追加(1.7.0): fillRow の項目を同じ行へ重ねます(onRowsChange は 1 回 = 元に戻すも 1 回)。
+      const fill = resolveFillRow(args, column, row, editingCell.row, option);
+      const nextRows =
+        fill === null
+          ? writeRowsCell(rows, originalRowIndex, column, parsedValue)
+          : writeRowWithFill(rows, originalRowIndex, column, parsedValue, fill);
       onRowsChange(nextRows);
     }
 
@@ -569,6 +658,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       editingCell.row,
       immediate,
       targetRowKey,
+      direction === undefined ? undefined : forwardText,
     );
     dispatch(gridActions.stopEdit());
     return { status: 'committed' };
@@ -602,6 +692,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     target: EditIdentity,
     committedValue: unknown,
     lost?: boolean,
+    option?: GridSelectEditorOption,
   ): EditorCommitResult => {
     const column = current.visibleColumns.find((candidate) => candidate.key === target.columnKey);
     // 遅れた確定のセルを開き直して編集している間は書きません(開き直したエディタは古い値で始まっているので、ここで書くと
@@ -647,10 +738,20 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (decision.action === 'reject') {
       return lost ? { status: 'noop' } : { status: 'rejected', message: decision.message };
     }
+    const fill =
+      option === undefined
+        ? null
+        : resolveSelectFillRow(column, row, target.rowKey, option, current.columns ?? current.visibleColumns, current.localeTexts);
     if (current.applyServerSideCellEdits !== undefined && located !== null) {
-      current.applyServerSideCellEdits([{ viewIndex: located.row, column, value: parsedValue }]);
+      current.applyServerSideCellEdits([
+        { viewIndex: located.row, column, value: parsedValue },
+        ...toFillRowEdits<T>(fill, located.row),
+      ]);
     } else if (current.onRowsChange !== undefined && sourceIndex >= 0) {
-      const next = writeRowsCell(rows, sourceIndex, column, parsedValue);
+      const next =
+        fill === null
+          ? writeRowsCell(rows, sourceIndex, column, parsedValue)
+          : writeRowWithFill(rows, sourceIndex, column, parsedValue, fill);
       keyedWrite = { from: current.rows, rows: next };
       current.onRowsChange(next);
     }

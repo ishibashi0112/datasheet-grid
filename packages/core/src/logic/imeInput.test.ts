@@ -74,6 +74,21 @@ describe('canStartImeEdit', () => {
     expect(resolveImeEditText(customColumns, { row: 0, col: 1 }, 'とうきょう')).toBe('とうきょう');
   });
 
+  // 追加(1.7.0 / 検索できる選択エディタ)
+  it('select エディタは検索できる列(search / loadOptions / allowFreeText)だけ true', () => {
+    const options = [{ value: 'a', label: 'A' }];
+    const selectColumns: GridColumn<Row>[] = [
+      { key: 'plain', title: '素', width: 100, editor: { type: 'select', options } },
+      { key: 'search', title: '検索', width: 100, editor: { type: 'select', options, search: true } },
+      { key: 'load', title: '取得', width: 100, editor: { type: 'select', options, loadOptions: async () => options } },
+      { key: 'free', title: '自由', width: 100, editor: { type: 'select', options, allowFreeText: true } },
+      { key: 'off', title: '明示 off', width: 100, editor: { type: 'select', options, allowFreeText: true, search: false } },
+    ];
+    const results = selectColumns.map((_, col) => canStartImeEdit(ctx({ columns: selectColumns }), { row: 0, col }));
+    expect(results).toEqual([false, true, true, true, false]);
+    expect(resolveImeEditText(selectColumns, { row: 0, col: 1 }, 'とうきょう')).toBe('とうきょう');
+  });
+
   it('resolveImeEditText: text 列はそのまま、number 列は半角の数値表記へ直し、読めなければ null', () => {
     expect(resolveImeEditText(columns, { row: 0, col: 0 }, '漢字')).toBe('漢字');
     expect(resolveImeEditText(columns, { row: 0, col: 1 }, '１２')).toBe('１２');
