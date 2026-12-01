@@ -64,10 +64,13 @@ export type SearchSelectEditorInit = {
   debounceMs?: number | undefined;
   // 候補を選んだ確定は option を添えます(fillRow)。打った文字の確定は option 無し。結果を返せば、フォーカスが外れたときの
   //   確定が検査で拒まれたら取り消しへ進みます(text エディタと同じ。開いたまま残さない)。
+  //   追加(実アプリの点検 S2-01 / S3-01): typedAfter は、取得中の Enter / Tab で確定を待っている間に打った文字です(確定して
+  //   動いた先のセルの打ち始めにする)。
   onCommit: (
     value: unknown,
     direction: EditorCommitDirection | undefined,
     option?: GridSelectEditorOption,
+    typedAfter?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
 };
@@ -77,6 +80,9 @@ export type SearchSelectEditorHandlers = Pick<SearchSelectEditorInit, 'onCommit'
 export type SearchSelectKeyEventLike = {
   key: string;
   shiftKey: boolean;
+  ctrlKey?: boolean | undefined;
+  metaKey?: boolean | undefined;
+  altKey?: boolean | undefined;
   preventDefault: () => void;
 };
 
@@ -132,12 +138,23 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
   // 候補だけの列で、取り直している間に Enter / Tab を押した(結果が届いたら既定のハイライト = 1 件目か今の値で確定する。打ち直すか失敗したらやめる)。
   //   コードを打ってすぐ Enter を押す速い入力(バーコードリーダーなど)で、前の一覧の候補を確定しないため。
   let pendingCommit: { direction: EditorCommitDirection | undefined } | null = null;
+  // 追加(実アプリの点検 S2-01 / S3-01): 確定を待っている間に打った文字(入力欄へ入れずに控え、確定して動いた先のセルの打ち始めに
+  //   する)。これまでは同じ入力欄へ入り、待っていた確定が取り消されて、足した文字で当たった別の候補が確定していた。
+  let typedAfter = '';
+  const clearPending = () => {
+    pendingCommit = null;
+    typedAfter = '';
+  };
 
   const defaultHighlight = (results: readonly SelectSearchResult[], folded: string): number => {
     if (results.length === 0) {
       return -1;
     }
     if (folded === '') {
+      // 変更(実アプリの点検 S4-08): allowFreeText の列で打った文字を全部消したら、ハイライトしない(確定で空を書く)。
+      if (allowFreeText && edited) {
+        return -1;
+      }
       const index = results.findIndex((result) => result.option.value === currentValue);
       if (index >= 0) {
         return index;
@@ -199,10 +216,15 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
         const highlight = defaultHighlight(results, folded);
         patch({ results, highlight, status: 'ready', errorMessage: null, filtered: folded !== '' });
         const waiting = pendingCommit;
-        pendingCommit = null;
+        const forward = typedAfter;
+        clearPending();
         const chosen = results[highlight];
         if (waiting !== null && chosen !== undefined) {
-          handlers.onCommit(chosen.option.value, waiting.direction, chosen.option);
+          if (forward === '') {
+            handlers.onCommit(chosen.option.value, waiting.direction, chosen.option);
+          } else {
+            handlers.onCommit(chosen.option.value, waiting.direction, chosen.option, forward);
+          }
         }
       },
       (reason: unknown) => {
@@ -210,7 +232,7 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
           return;
         }
         abort = null;
-        pendingCommit = null;
+        clearPending();
         patch({ results: [], highlight: -1, status: 'error', errorMessage: toErrorMessage(reason), filtered: folded !== '' });
       },
     );
@@ -221,10 +243,15 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
   const applyQuery = (text: string) => {
     const folded = foldSearchQuery(text);
     if (folded === query && !(load && store.getSnapshot().status === 'error')) {
+      // 変更(実アプリの点検 S4-08): allowFreeText の列で開いたときの文字を全部消したら(寄せた文字は開いたときと同じ空)、
+      //   今の値の候補のハイライトを外します(確定で空を書く)。
+      if (allowFreeText && folded === '' && store.getSnapshot().highlight >= 0) {
+        patch({ highlight: -1 });
+      }
       return;
     }
     query = folded;
-    pendingCommit = null;
+    clearPending();
     if (load) {
       clearTimer();
       // 変更(レビュー): 取得中の前の文字の要求は、打ち直した時点で中断して番号を進めます(待っている間に届いた前の文字の応答で
@@ -285,8 +312,10 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
   };
 
   const move = (next: (current: number, count: number) => number) => {
-    const { results, highlight } = store.getSnapshot();
-    if (results.length === 0) {
+    const { results, highlight, status } = store.getSnapshot();
+    // 変更(実アプリの点検 S2-02): 取り直している間(前の一覧を薄く見せている間)はハイライトを動かしません(↓ で前の一覧の候補を
+    //   ハイライトし、Enter で打った文字に合わない候補を確定していた)。
+    if (results.length === 0 || (load && status === 'loading')) {
       return;
     }
     patch({ highlight: next(highlight, results.length) });
@@ -306,6 +335,32 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
     },
     keyDown: (event, enterMove) => {
       const { key } = event;
+      // 追加(実アプリの点検 S2-01 / S3-01): 取得中の Enter / Tab で確定を待っている間は、打った文字を控えて(確定して動いた先の
+      //   セルの打ち始めにする)、確定・移動のキーを重ねません。Escape は取り消し、Backspace は控えた文字から消します(控えが
+      //   無ければ入力欄の文字を消す = 打ち直しなので確定の待ちをやめる)。
+      if (pendingCommit !== null) {
+        if (key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+          event.preventDefault();
+          typedAfter += key;
+          return true;
+        }
+        if (key === 'Backspace' && typedAfter !== '') {
+          event.preventDefault();
+          typedAfter = typedAfter.slice(0, -1);
+          return true;
+        }
+        if (
+          key === 'Enter' ||
+          key === 'Tab' ||
+          key === 'ArrowDown' ||
+          key === 'ArrowUp' ||
+          key === 'PageDown' ||
+          key === 'PageUp'
+        ) {
+          event.preventDefault();
+          return true;
+        }
+      }
       if (key === 'ArrowDown') {
         event.preventDefault();
         move((current, count) => moveHighlight(current, 1, count));
@@ -322,6 +377,13 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
         move((current, count) => Math.min(Math.max((current < 0 ? 0 : current) + step, 0), count - 1));
         return true;
       }
+      // 追加(実アプリの点検 S4-05 / S2-06 / S5-06): 候補だけの列で打った後に取得が失敗したら、Enter で取り直します(「再試行」の
+      //   ボタンはフォーカスを持たないので、キーボードの道が打ち直しだけだった)。
+      if (key === 'Enter' && load && !allowFreeText && edited && store.getSnapshot().status === 'error') {
+        event.preventDefault();
+        request(requestedText);
+        return true;
+      }
       if (key === 'Enter' || key === 'Tab') {
         event.preventDefault();
         commit(key === 'Enter' ? resolveEnterDirection(enterMove) : event.shiftKey ? 'left' : 'right');
@@ -335,7 +397,11 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       return false;
     },
     hover: (index) => {
-      const { results, highlight } = store.getSnapshot();
+      const { results, highlight, status } = store.getSnapshot();
+      // 変更(実アプリの点検 S2-02): 取り直している間は前の一覧へハイライトを付けません(押して選ぶのはできる)。
+      if (load && status === 'loading') {
+        return;
+      }
       if (index !== highlight && index >= 0 && index < results.length) {
         patch({ highlight: index });
       }
@@ -347,7 +413,7 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       }
     },
     blur: () => {
-      pendingCommit = null;
+      clearPending();
       if (allowFreeText && edited) {
         // 変更(レビュー): 検査で拒まれたら取り消し(フォーカスは外へ移っているので、開いたまま残さない。text エディタと同じ)。
         const result = commitText(undefined);
@@ -364,7 +430,7 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       }
     },
     flush: () => {
-      pendingCommit = null;
+      clearPending();
       if (allowFreeText && edited) {
         commitText(undefined);
       }
@@ -396,7 +462,7 @@ export const createSearchSelectEditorController = (init: SearchSelectEditorInit)
       }
       return () => {
         attached = false;
-        pendingCommit = null;
+        clearPending();
         clearTimer();
         abort?.abort();
         abort = null;

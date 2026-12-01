@@ -2,7 +2,10 @@
 //   使う。DOM 非依存)。
 //   - 探し方は部分一致。対象は label / description / searchText / value。全角と半角(NFKC)、大文字と小文字、ひらがなと
 //     カタカナ、空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ。「大阪商事」は「大阪 商事」でも当たる)。
-//   - 並びは、どれかの対象の先頭が一致する候補を上、途中が一致する候補をその下。それぞれの中は元の順。
+//   - 並びは、どれかの対象が打った文字と同じ候補を一番上、先頭が一致する候補をその下、途中が一致する候補をさらに下。それぞれの中は
+//     元の順(変更(実アプリの点検 S1-01): 「A-100」と打って Enter で、元の順で前にある「A-1000」を確定しないよう、同じ候補を上に)。
+//   - 長音とダッシュの類(ー ‐ ‑ ‒ – — ― −)はハイフンと同じにします(変更(実アプリの点検 S1-03): IME をオンのまま打つと
+//     コードのハイフンが「ー」になるため。候補の側も同じに寄せるので「ボール」は「ぼーる」でも「ぼ-る」でも当たる)。
 //   - 一致した所(label と description の中)を太字にするため、寄せた文字の 1 字ごとに元の文字の位置を持ちます(半角カナの濁点の
 //     ように 2 字が 1 字になる、空白のように消える、を含む)。
 //   - 寄せた文字は候補ごとに WeakMap へ控えます(打つたびに数千件を寄せ直さない。行ごとの候補の関数が新しい配列を返しても、
@@ -30,9 +33,13 @@ export type SelectSearchResult = {
 const SPACE_PATTERN = /\s/;
 const COMBINING_SOUND_MARK_PATTERN = /^[゙゚]$/;
 
-// カタカナ(ァ〜ヶ・ヽヾ)をひらがなへ。
-const toHiragana = (code: number): number =>
-  (code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe ? code - 0x60 : code;
+// カタカナ(ァ〜ヶ・ヽヾ)をひらがなへ。長音とダッシュの類はハイフンへ。
+const foldCode = (code: number): number =>
+  (code >= 0x30a1 && code <= 0x30f6) || code === 0x30fd || code === 0x30fe
+    ? code - 0x60
+    : code === 0x30fc || (code >= 0x2010 && code <= 0x2015) || code === 0x2212
+      ? 0x2d
+      : code;
 
 // 1 字(コードポイント)を寄せた文字。ASCII は小文字にするだけ(速さのため normalize を呼ばない)。
 const foldChar = (char: string): string => {
@@ -43,7 +50,7 @@ const foldChar = (char: string): string => {
   const normalized = char.normalize('NFKC').toLowerCase();
   let out = '';
   for (const piece of normalized) {
-    out += String.fromCharCode(toHiragana(piece.charCodeAt(0))) + piece.slice(1);
+    out += String.fromCharCode(foldCode(piece.charCodeAt(0))) + piece.slice(1);
   }
   return out;
 };
@@ -142,23 +149,29 @@ export const searchSelectOptions = (
   if (query === '') {
     return options.map((option, index) => toResult(option, index, ''));
   }
+  const exact: SelectSearchResult[] = [];
   const prefix: SelectSearchResult[] = [];
   const contains: SelectSearchResult[] = [];
   options.forEach((option, index) => {
     const { targets } = foldOption(option);
-    let found = false;
+    // 0 = 途中が一致、1 = 先頭が一致、2 = 同じ(-1 = 一致なし)。
+    let rank = -1;
     for (const target of targets) {
-      if (target.startsWith(query)) {
-        prefix.push(toResult(option, index, query));
-        return;
+      if (target === query) {
+        rank = 2;
+        break;
       }
-      found ||= target.includes(query);
+      if (target.startsWith(query)) {
+        rank = 1;
+      } else if (rank < 0 && target.includes(query)) {
+        rank = 0;
+      }
     }
-    if (found) {
-      contains.push(toResult(option, index, query));
+    if (rank >= 0) {
+      (rank === 2 ? exact : rank === 1 ? prefix : contains).push(toResult(option, index, query));
     }
   });
-  return prefix.concat(contains);
+  return exact.concat(prefix, contains);
 };
 
 // loadOptions の結果(サーバーが絞った候補)の 1 件ずつに一致した所を添えます(並びと絞り込みはサーバーのまま)。

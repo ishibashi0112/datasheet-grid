@@ -569,7 +569,7 @@ renderBottomBar={(ctx) => {
 | `defaultValue` | `unknown` | 既定で書く値。 |
 
 - **操作**: ハンドルを押して上下か左右へ引きます(元の範囲から遠く離れた向きを採る)。点線が埋める範囲、ポインタの近くの値がいちばん遠いセルへ入る値です。表の端へ寄せると自動でスクロールします。`Ctrl`(Mac は `⌘`)を押しているあいだは埋め方が入れ替わり、`Escape` でやめます(ドラッグ中のキーはグリッドへ流しません)。離すと元の範囲 + 埋めた範囲が選ばれます(アクティブセルはそのまま)。
-- **埋め方の既定**: 列ごと(上下へ埋めるとき)/ 行ごと(左右へ埋めるとき)に決めます。続き方の分かる値は連続データ、数値 1 つ・数字だけの文字列 1 つ・続き方の無い値はコピーです。`Ctrl` / `⌘` はこれを入れ替えます(数値 1 つなら 1 ずつ増やす)。上 / 左へ引くと逆向きに続きます(`1, 2, 3` の上は `0, -1 …`。元の値が 1 つなら 1 ずつ戻り、日付は前の日)。
+- **埋め方の既定**: 列ごと(上下へ埋めるとき)/ 行ごと(左右へ埋めるとき)に決めます。続き方の分かる値は連続データ、数値 1 つ・数字だけの文字列 1 つ・続き方の無い値はコピーです。select エディタの列を上下へ埋めるときもコピーです(1.7.0 から。`C-0005` を進めると別の候補や候補に無いコードになるため)。`Ctrl` / `⌘` はこれを入れ替えます(数値 1 つなら 1 ずつ増やす)。上 / 左へ引くと逆向きに続きます(`1, 2, 3` の上は `0, -1 …`。元の値が 1 つなら 1 ずつ戻り、日付は前の日)。
 - **連続データの規則**:
   - 数値: 2 つ以上なら最小二乗の直線で続けます(等差ならその差。`1, 3` → `5, 7`)。浮動小数の誤差は丸めます。数値の文字列(`'1.5'`)も同じ規則で文字列を返し、小数の桁は元の値のいちばん多い桁にそろえます(`'1.50', '1.75'` → `'2.00', '2.25'`)。
   - 日付: `Date` と `'YYYY-MM-DD'` / `'YYYY/MM/DD'` の文字列(形式を保つ)。日が同じで月の差が一定なら月単位(`2026-01-15, 2026-02-15` → `2026-03-15`。その月に無い日は月末に丸める)、それ以外は日単位です(1 つだけなら 1 日ずつ)。
@@ -1410,7 +1410,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridRowKey = string | number`
 - `GridColumnPinned = 'left' | 'right'`
 - `GridSelectFilterOption = { label: string; value: string }`
-- `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
+- `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足(検索できる選択エディタの一覧だけ。`search` の無い select の一覧には出さない)、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }`(select エディタの `loadOptions` の引数)/ `GridSelectFillRowContext<T> = { row, rowKey }`(`fillRow` の第 2 引数)。どちらも 1.7.0 から。バレルから公開(「検索できる選択エディタ」節)
 - `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned? }`
   - `pinned?: GridPinnedRowPosition`(`'top' | 'bottom'`)は固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ入る(「固定行」節)。

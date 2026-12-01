@@ -51,7 +51,7 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   //   エディタなら警告する(React 版と同じ)。
   selectSearch: [
     {
-      prop: 'columns[].editor.search',
+      prop: 'columns[].editor.search / loadOptions / allowFreeText',
       isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
     },
   ],

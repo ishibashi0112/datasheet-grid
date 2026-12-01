@@ -1,0 +1,22 @@
+const { open, shot, clickCell } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open({ forcedColors: 'active' });
+  console.log('forced?', await page.evaluate(() => matchMedia('(forced-colors: active)').matches));
+  const styles = () => page.evaluate(() => [...document.querySelectorAll('[role=option]')].slice(0, 12).map(o => { const cs = getComputedStyle(o); return `${o.getAttribute('aria-selected')} bg=${cs.backgroundColor} color=${cs.color} outline=${cs.outlineStyle}/${cs.outlineColor} border=${cs.borderStyle} fca=${cs.forcedColorAdjust}`; }).filter((v, i, a) => a.indexOf(v) === i));
+  await clickCell(page, 'IN-00003', 'equipmentId');
+  await page.keyboard.type('CT-0', { delay: 20 });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  console.log('search styles', await styles());
+  await shot(page, '13-forced-search', { x: 200, y: 280, width: 300, height: 290 });
+  await page.keyboard.press('Escape');
+  await clickCell(page, 'IN-00003', 'result', { dbl: true });
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  console.log('plain select styles', await styles());
+  await shot(page, '13-forced-plain', { x: 700, y: 280, width: 300, height: 200 });
+  await page.keyboard.press('Escape');
+  await browser.close();
+})();

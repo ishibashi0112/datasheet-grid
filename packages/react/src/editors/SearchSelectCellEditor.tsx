@@ -27,7 +27,10 @@ import {
   resolveSelectOptionRowHeight,
   SELECT_SEARCH_POPOVER_MIN_WIDTH,
   type SelectPopoverPlacement,
+  createPointerMoveFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
+import { revealOverflowTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/overflowTitle';
 import {
   resolveSelectListWindow,
   revealSelectListRow,
@@ -56,6 +59,7 @@ export type SearchSelectCellEditorProps = {
     value: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
@@ -114,10 +118,17 @@ export function SearchSelectCellEditor({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   useTopAlignedInput(inputRef, alignTop, cellHeight);
   const listId = useId();
+  // 追加(実アプリの点検 S5-01 / S1-06): ハイライトはポインタが本当に動いたときだけ移す。
+  const [pointerMoved] = useState(createPointerMoveFilter);
   // 入力の検査の NG の文言(出ている間も選び直せる)。
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const commitWithResult = (committed: unknown, direction?: EditorCommitDirection, option?: GridSelectEditorOption) => {
-    const result = onCommit(committed, direction, option);
+  const commitWithResult = (
+    committed: unknown,
+    direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
+  ) => {
+    const result = onCommit(committed, direction, option, forwardText);
     if (result && result.status === 'rejected') {
       setErrorMessage(result.message);
     }
@@ -152,20 +163,26 @@ export function SearchSelectCellEditor({
   const [rowHeight] = useState(resolveSelectOptionRowHeight);
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
-  usePortalTokens(popoverRef, placement !== null, themeClassName, { layout: placement });
+  const { results, highlight, status } = snapshot;
+  // 追加(1.7.0 / 実アプリの点検 S3-07): 自由入力の列で打った文字に合う候補が無いときは一覧を出しません(「一致する候補はありません」
+  //   が、打った文字を入れられないように見えていた。Enter / Tab で打った文字を書く)。
+  const freeTextOnly = allowFreeText && status === 'ready' && snapshot.filtered && results.length === 0;
+  usePortalTokens(popoverRef, placement !== null && !freeTextOnly, themeClassName, { layout: placement });
   const popupContainer = usePopupContainer(placement !== null);
 
-  const { results, highlight, status } = snapshot;
   // 一覧の行の数(0 件・取得中・失敗は 1 行の知らせ)。
   const listRows = Math.max(results.length, 1);
   const measurePlacement = (element: HTMLInputElement): SelectPopoverPlacement =>
-    computeSelectPopoverPlacement(
-      element.getBoundingClientRect(),
-      listRows,
-      window.innerWidth,
-      window.innerHeight,
-      rowHeight,
-      SELECT_SEARCH_POPOVER_MIN_WIDTH,
+    withAnchorVisibility(
+      element,
+      computeSelectPopoverPlacement(
+        element.getBoundingClientRect(),
+        listRows,
+        window.innerWidth,
+        window.innerHeight,
+        rowHeight,
+        SELECT_SEARCH_POPOVER_MIN_WIDTH,
+      ),
     );
 
   // 描いた後にフォーカスし、文字を全部選ぶ(打ち始めの文字で開いたときは後ろへカーソル。打ち始めの文字はセッションの間
@@ -201,13 +218,16 @@ export function SearchSelectCellEditor({
       const element = inputRef.current;
       if (element) {
         setPlacement(
-          computeSelectPopoverPlacement(
-            element.getBoundingClientRect(),
-            listRows,
-            window.innerWidth,
-            window.innerHeight,
-            rowHeight,
-            SELECT_SEARCH_POPOVER_MIN_WIDTH,
+          withAnchorVisibility(
+            element,
+            computeSelectPopoverPlacement(
+              element.getBoundingClientRect(),
+              listRows,
+              window.innerWidth,
+              window.innerHeight,
+              rowHeight,
+              SELECT_SEARCH_POPOVER_MIN_WIDTH,
+            ),
           ),
         );
       }
@@ -307,7 +327,7 @@ export function SearchSelectCellEditor({
         style={align ? { textAlign: align } : undefined}
       />
       {errorMessage !== null ? <CellEditorErrorBubble message={errorMessage} /> : null}
-      {placement && popupContainer
+      {placement && popupContainer && !freeTextOnly
         ? createPortal(
             <div
               ref={popoverRef}
@@ -323,6 +343,7 @@ export function SearchSelectCellEditor({
                 top: placement.top,
                 width: placement.width,
                 maxHeight: placement.maxHeight,
+                visibility: placement.hidden ? 'hidden' : undefined,
               }}
               onPointerDown={(event) => event.preventDefault()}
             >
@@ -356,7 +377,12 @@ export function SearchSelectCellEditor({
                           )}
                           style={{ top: index * rowHeight }}
                           onClick={() => controller.choose(index)}
-                          onPointerEnter={() => controller.hover(index)}
+                          onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
+                          onPointerMove={(event) => {
+                            if (pointerMoved(event)) {
+                              controller.hover(index);
+                            }
+                          }}
                         >
                           <span className="ssg-select-editor-option-label">
                             <MatchedText text={option.label} range={result.labelMatch} />

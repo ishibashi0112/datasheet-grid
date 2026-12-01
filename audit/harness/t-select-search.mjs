@@ -404,6 +404,167 @@ await clearEvents(page);
   });
 }
 
+// ── 1.7.0 の実アプリの点検の修正(audit/dogfood/2026-12-01-select-search) ──
+{
+  // Solid 版の開発時の知らせ(EFFECT_RELAY_TEAR。S5-02)を数える。
+  const relayTears = [];
+  page.on('console', (message) => {
+    if (message.text().includes('EFFECT_RELAY_TEAR')) {
+      relayTears.push(message.text().slice(0, 200));
+    }
+  });
+
+  // S1-03: 長音の「ー」もハイフンと同じ(IME をオンのまま打った品番)
+  await cell(page, 15, 'custom').click();
+  await page.keyboard.type('pー0010');
+  await waitIdle(page, 200);
+  const dashed = await readEditor(page);
+  check(
+    '点検 S1-03: 「pー0010」(長音)でも品番 P-0010 の 1 件に当たる',
+    dashed?.setsize === '1' && dashed.highlighted?.label === 'ボルト M3 炭素鋼',
+    dashed && { value: dashed.value, setsize: dashed.setsize, highlighted: dashed.highlighted },
+  );
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+
+  // S5-01: 一覧が止まったマウスの下に開いても、ポインタを動かすまではハイライトを変えない(F2 → Enter で今の値のまま)
+  await clearEvents(page);
+  const box = await cell(page, 16, 'custom').boundingBox();
+  await cell(page, 16, 'custom').click();
+  const currentLabel = await cellText(page, 16, 'custom');
+  await page.mouse.move(box.x + 40, box.y + box.height + 70);
+  await waitIdle(page, 100);
+  await page.keyboard.press('F2');
+  await waitIdle(page, 300);
+  const stationary = await readEditor(page);
+  check(
+    '点検 S5-01: 止まったマウスの下に開いた一覧は、今の値をハイライトしたまま',
+    stationary?.highlighted?.label === currentLabel && stationary.popoverRect && stationary.popoverRect.top < box.y + box.height + 70,
+    stationary && { highlighted: stationary.highlighted, currentLabel, popover: stationary.popoverRect },
+  );
+  await page.mouse.move(box.x + 46, box.y + box.height + 72);
+  await waitIdle(page, 120);
+  const movedMouse = await readEditor(page);
+  check('点検 S5-01: ポインタを動かすと乗せた候補をハイライト', movedMouse?.highlighted && movedMouse.highlighted.label !== currentLabel, movedMouse?.highlighted);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  await cell(page, 16, 'custom').click();
+  await page.mouse.move(box.x + 40, box.y + box.height + 70);
+  await page.keyboard.press('F2');
+  await waitIdle(page, 300);
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 250);
+  check('点検 S5-01: F2 → Enter は書かない(今の値のまま)', (await rowsChanges(page)) === 0 && (await cellText(page, 16, 'custom')) === currentLabel, {
+    onRowsChange: await rowsChanges(page),
+    text: await cellText(page, 16, 'custom'),
+  });
+  await page.mouse.move(5, 5);
+
+  // S3-07 / S6-02: 自由入力の列で合う候補が無い文字は一覧を出さない。文字を全部消した Enter は空を書く。
+  await cell(page, 17, 'status').click();
+  await page.keyboard.type('zzz');
+  await waitIdle(page, 200);
+  const noMatch = await readEditor(page);
+  check(
+    '点検 S3-07: 自由入力の列で合う候補が無い文字では一覧を出さない',
+    noMatch?.value === 'zzz' && noMatch.popoverRect === null && noMatch.expanded === 'false',
+    noMatch && { popover: noMatch.popoverRect, expanded: noMatch.expanded, status: noMatch.status },
+  );
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  await cell(page, 17, 'status').click();
+  await page.keyboard.press('F2');
+  await waitIdle(page, 200);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await waitIdle(page, 150);
+  const cleared = await readEditor(page);
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  check(
+    '点検 S6-02: 文字を全部消すとハイライトを外し、Enter で空を書く',
+    cleared?.value === '' && cleared.highlighted === null && (await rowAt(page, 17)).status === '',
+    { highlighted: cleared?.highlighted, status: (await rowAt(page, 17)).status },
+  );
+
+  // S2-01 / S3-01: 取得中の Enter で確定を待つ間に打った文字は、下のセルの打ち始め
+  await page.evaluate(() => {
+    window.__selectSearch.latency = 300;
+  });
+  await cell(page, 5, 'score').click();
+  await page.keyboard.press('F2');
+  await waitIdle(page, 450);
+  await page.keyboard.type('3');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('1');
+  const forwarded = await until(
+    () => readEditor(page),
+    (editor) => editor !== null && editor.value === '1',
+    2500,
+  );
+  const forwardActive = await page.evaluate(() => window.__grid.getActiveCell());
+  check(
+    '点検 S2-01: 取得中の Enter の後に打った「1」は、確定した後の下のセルの打ち始めになる',
+    (await rowAt(page, 5)).score === 'r3' && forwarded?.value === '1' && forwardActive?.row === 6,
+    { score: (await rowAt(page, 5)).score, value: forwarded?.value, active: forwardActive },
+  );
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 400);
+
+  // S4-05 / S2-06: 打った後に失敗したら Enter で取り直す
+  await cell(page, 7, 'score').click();
+  await page.keyboard.press('F2');
+  await waitIdle(page, 450);
+  await page.evaluate(() => {
+    window.__selectSearch.failNext = 1;
+  });
+  await page.keyboard.type('5');
+  const failedTyped = await until(() => readEditor(page), (editor) => editor?.alert != null, 2500);
+  await page.keyboard.press('Enter');
+  const retriedByEnter = await until(() => readEditor(page), (editor) => editor?.setsize != null, 2500);
+  check(
+    '点検 S4-05: 打った後の失敗は Enter で取り直す(確定しない)',
+    failedTyped?.alert?.includes('候補の取得に失敗しました') && retriedByEnter?.value === '5' && retriedByEnter.highlighted?.label === 'ランク 5',
+    { alert: failedTyped?.alert, value: retriedByEnter?.value, highlighted: retriedByEnter?.highlighted },
+  );
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  await page.evaluate(() => {
+    window.__selectSearch.latency = 150;
+  });
+
+  // S6-07: 編集しているセルがスクロールで見えなくなったら一覧を隠し、戻ると出す
+  await cell(page, 2, 'custom').click();
+  await page.keyboard.press('F2');
+  await waitIdle(page, 250);
+  const scrollBy = (top) =>
+    page.evaluate((value) => {
+      const container = document.querySelector('.ssg-scroll-container');
+      container.scrollTop = value;
+    }, top);
+  const visibility = () =>
+    page.evaluate((selector) => {
+      const popover = document.querySelector(selector);
+      return popover ? getComputedStyle(popover).visibility : null;
+    }, POPOVER);
+  const shown = await visibility();
+  await scrollBy(900);
+  await waitIdle(page, 200);
+  const hidden = await visibility();
+  await scrollBy(0);
+  await waitIdle(page, 200);
+  const back = await visibility();
+  check('点検 S6-07: セルがスクロールで見えなくなると一覧を隠し、戻ると出す', shown === 'visible' && hidden === 'hidden' && back === 'visible', {
+    shown,
+    hidden,
+    back,
+  });
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+
+  check('点検 S5-02: 開発時の知らせ EFFECT_RELAY_TEAR が出ない', relayTears.length === 0, relayTears.slice(0, 3));
+}
+
 // ── IME(CDP の模擬) ──
 if (SUPPORTS.cdp) {
   const cdp = await page.context().newCDPSession(page);

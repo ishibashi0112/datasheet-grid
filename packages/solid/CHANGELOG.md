@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://datasheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 開発ビルドで、select エディタを開いたまま候補の数(行で決まる `options`)が変わったときに Solid の知らせ `[EFFECT_RELAY_TEAR]` が出ていたのを直しました(1.4.0 から)。一覧の位置を測り直す effect を、グラフの外を読んで書く形にしました。1.7.0 の検索できる選択エディタも同じ形で、打つだけで出ることはありません。
+
 ## 1.6.0 — 2026-11-29
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 1.6.0)。

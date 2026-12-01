@@ -1,0 +1,28 @@
+{
+  "name": "s4-inspection-log",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5614 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5614 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ss/pack/ishibashi0112-spreadsheet-grid-1.6.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ss/pack/ishibashi0112-spreadsheet-grid-core-1.6.0.tgz",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.10.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.3.7"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

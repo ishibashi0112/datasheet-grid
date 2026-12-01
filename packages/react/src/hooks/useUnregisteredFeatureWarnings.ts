@@ -35,7 +35,7 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   //   どれか 1 列でも検索できる選択エディタなら警告する(機能が無いと今までの選択エディタで開く)。
   selectSearch: [
     {
-      prop: 'columns[].editor.search',
+      prop: 'columns[].editor.search / loadOptions / allowFreeText',
       isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
     },
   ],

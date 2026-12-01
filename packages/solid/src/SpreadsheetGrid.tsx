@@ -3429,9 +3429,12 @@ function GridShellBody<T extends object>(
             session={editingSessionInfo()}
             themeClassName={portalClassName()}
             slots={slots()}
-            onCommit={(value: unknown, direction?: EditorCommitDirection, option?: GridSelectEditorOption) =>
-              edit.commitEdit(value, direction, option)
-            }
+            onCommit={(
+              value: unknown,
+              direction?: EditorCommitDirection,
+              option?: GridSelectEditorOption,
+              forwardText?: string,
+            ) => edit.commitEdit(value, direction, option, forwardText)}
             SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
             onCancel={edit.cancelEdit}
             onRegisterFlush={edit.registerDraftFlush}

@@ -5,6 +5,7 @@ import {
   findOptionByComposedText,
   SELECT_TYPEAHEAD_RESET_MS,
   computeSelectPopoverPlacement,
+  createPointerMoveFilter,
   createTypeaheadState,
   moveHighlight,
   moveSelectHighlight,
@@ -233,5 +234,23 @@ describe('handleSelectEditorKeyDown / moveSelectHighlight(Solid 版 段階 1-2 �
     expect(moveSelectHighlight('End', 0, 20)).toBe(19);
     expect(moveSelectHighlight('PageDown', -1, 20)).toBe(8);
     expect(moveSelectHighlight('PageUp', 5, 20)).toBe(0);
+  });
+});
+
+// 追加(1.7.0 / 実アプリの点検 S5-01): 一覧が止まったマウスの下に開いたとき・一覧をスクロールしたときの pointermove では
+//   ハイライトを動かさない(ポインタが本当に動いたときだけ)。
+describe('createPointerMoveFilter', () => {
+  it('動きの無い pointermove は false、動いたら true', () => {
+    const moved = createPointerMoveFilter();
+    expect(moved({ clientX: 10, clientY: 20, movementX: 0, movementY: 0 })).toBe(false);
+    expect(moved({ clientX: 10, clientY: 20, movementX: 0, movementY: 0 })).toBe(false);
+    expect(moved({ clientX: 10, clientY: 24, movementX: 0, movementY: 4 })).toBe(true);
+    // movementX が 0 でも座標が前と違えば動いた(movement を 0 で送るブラウザ・合成イベント)。
+    expect(moved({ clientX: 12, clientY: 24, movementX: 0, movementY: 0 })).toBe(true);
+  });
+
+  it('movementX が無い環境(古いブラウザ・テスト)では動いたとみなす', () => {
+    const moved = createPointerMoveFilter();
+    expect(moved({ clientX: 0, clientY: 0 })).toBe(true);
   });
 });

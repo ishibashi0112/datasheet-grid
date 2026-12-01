@@ -249,6 +249,18 @@ describe('打って絞る', () => {
     expect(currentRows[0]?.customer).toBe('C-003');
   });
 
+  // 追加(1.7.0 / 実アプリの点検 S5-01): 一覧が止まったマウスの下に開いても、ポインタが動くまではハイライトを動かさない。
+  it('動きの無い pointermove ではハイライトを動かさず、動いたら乗せた候補をハイライト', () => {
+    const { open } = setup();
+    const input = open(0, 0);
+    expect(highlightedText(input)).toBe('大阪商事');
+    const option = Array.from(document.querySelectorAll<HTMLElement>('.ssg-select-editor-popover [role="option"]'))[3]!;
+    fireEvent.pointerMove(option, { clientX: 50, clientY: 90, movementX: 0, movementY: 0 });
+    expect(highlightedText(input)).toBe('大阪商事');
+    fireEvent.pointerMove(option, { clientX: 52, clientY: 90, movementX: 2, movementY: 0 });
+    expect(highlightedText(input)).toBe('ボルト工業');
+  });
+
   it('候補だけの列はフォーカスが外れたら取り消し', () => {
     const { open } = setup();
     const input = open(0, 0);
@@ -272,6 +284,23 @@ describe('allowFreeText', () => {
     expect(highlightedText(input)).toBe('商事センター');
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(currentRows[1]?.customer).toBe('C-003');
+  });
+
+  // 追加(1.7.0 / 実アプリの点検 S3-07・S6-02): 合う候補が無い文字では一覧を出さない。文字を全部消した Enter は空を書く。
+  it('合う候補が無い文字では一覧を出さず、文字を全部消した Enter は空を書く', () => {
+    const { open } = setup(makeColumns({ allowFreeText: true }));
+    let input = open(0, 0);
+    type(input, '名古屋');
+    expect(document.querySelector('.ssg-select-editor-popover')).toBeNull();
+    type(input, '商事');
+    expect(optionTexts()).toEqual(['商事センター', '東京商事', '大阪商事']);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    input = open(0, 0);
+    expect(highlightedText(input)).toBe('大阪商事');
+    type(input, '');
+    expect(input.getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(currentRows[0]?.customer).toBe('');
   });
 
   it('フォーカスが外れたら打った文字を書く(打っていなければ書かない)', () => {
@@ -405,6 +434,36 @@ describe('loadOptions(サーバーから候補を取る)', () => {
       retry?.click();
     });
     expect(optionTexts()).toHaveLength(4);
+  });
+
+  // 追加(1.7.0 / 実アプリの点検 S2-01・S3-01): 取得中の Enter で確定を待つ間に打った文字は、確定して動いた先のセルの打ち始めに。
+  it('取得中の Enter の後に続けて打った文字は、下のセルの打ち始めになる', async () => {
+    const answers: ((options: GridSelectEditorOption[]) => void)[] = [];
+    const loadOptions = vi.fn((params: GridSelectLoadOptionsParams<Row>) =>
+      params.query === ''
+        ? Promise.resolve(CUSTOMERS)
+        : new Promise<GridSelectEditorOption[]>((resolve) => {
+            answers.push(resolve);
+          }),
+    );
+    const { open } = setup(makeColumns({ options: [], loadOptions }));
+    const input = open(0, 0);
+    await act(async () => {});
+    type(input, 'ボルト');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(loadOptions).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'ボルト' }));
+    fireEvent.keyDown(input, { key: '大' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(currentRows[0]?.customer).toBe('C-002');
+    await act(async () => {
+      answers.shift()?.([CUSTOMERS[3]!]);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(currentRows[0]?.customer).toBe('C-004');
+    const next = document.querySelector<HTMLInputElement>('.ssg-cell-editor-input--search');
+    expect(next?.value).toBe('大');
   });
 
   it('閉じたら要求を中断する(signal)', async () => {

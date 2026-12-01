@@ -91,6 +91,7 @@ type CellEditorLayerProps<T> = {
     value: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   // 追加(1.7.0 / 検索できる選択エディタ): select の search の列で開くエディタ(selectSearch の機能。無ければ今までの select)。

@@ -1796,8 +1796,11 @@
     align-items: baseline;
     gap: 10px;
   }
+  /* 変更(実アプリの点検 S1-02 / S4-01): 名前は縮めず(一覧の幅を超えるときだけ省く)、狭いときは補足から省きます(名前の末尾の
+     1〜2px で「…」になり、P-010 と P-013 を見分けられなかった)。切れた候補はポインタを乗せると全文を title で出します。 */
   .ssg-select-editor-option-label {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
+    max-width: 100%;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1812,9 +1815,9 @@
     font-size: 12px;
     color: var(--ssg-panel-text-muted);
   }
+  /* 変更(実アプリの点検 S4-02): ハイライト中は名前と同じ色(薄くすると 4.5:1 に届かなかった)。 */
   .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
     color: inherit;
-    opacity: 0.75;
   }
   /* 打った文字に一致した所(太字。ブラウザの mark の黄色い背景は付けない)。 */
   .ssg-select-editor-match {
@@ -1837,7 +1840,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ssg-invalid);
+    /* 変更(実アプリの点検 S4-02): 検査の印の色(--ssg-invalid)を文字色へ寄せて 4.5:1 以上に(赤のままだと白地で 3.76:1)。 */
+    color: color-mix(in srgb, var(--ssg-invalid) 70%, var(--ssg-panel-text));
   }
   .ssg-select-editor-retry {
     flex: 0 0 auto;
@@ -1913,6 +1917,16 @@
     }
     .ssg-body-cell--has-note::before {
       border-top-color: CanvasText;
+    }
+    /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
+       候補と区別できなかった)。 */
+    .ssg-select-editor-option--highlighted {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    .ssg-select-editor-option--highlighted .ssg-select-editor-option-description {
+      color: HighlightText;
     }
   }
   /* reject 表示: エディタ input の枠色 + 即時エラーバブル(hover 遅延のある tooltip は使わない)。
@@ -5001,6 +5015,11 @@
     .ssg-select-editor-empty {
       height: 44px;
       line-height: 44px;
+    }
+    /* 追加(1.7.0 の実アプリの点検 S4-06): 取得に失敗したときの「再試行」も 40px(知らせの行は 44px)。 */
+    .ssg-select-editor-retry {
+      height: 40px;
+      line-height: 38px;
     }
     .ssg-filter-selectall {
       height: 40px;

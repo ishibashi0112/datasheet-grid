@@ -33,7 +33,10 @@ import {
   resolveInitialHighlight,
   typeaheadJump,
   type SelectPopoverPlacement,
+  createPointerMoveFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
+import { revealOverflowTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/overflowTitle';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
@@ -117,6 +120,8 @@ export function SelectCellEditor({
   const [placement, setPlacement] = useState<SelectPopoverPlacement | null>(null);
   // 追加(1.2.0 の見直し QH-1): 候補の行の高さ(タッチが主の端末は 44px)。開いたときに 1 回だけ決めます。
   const [optionRowHeight] = useState(resolveSelectOptionRowHeight);
+  // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
+  const [pointerMoved] = useState(createPointerMoveFilter);
   // 追加(DevBI の報告): 表で決まったトークン(--ssg-*)を候補のリストへ写します(body 直下のため継承で届かない)。
   usePortalTokens(listRef, placement !== null, themeClassName, { layout: placement });
   // 追加(1.1.0 / AP-07): 候補を描く場所(既定はグリッドを囲むダイアログの中、無ければ body)。
@@ -135,12 +140,15 @@ export function SelectCellEditor({
       if (element) {
         element.focus();
         setPlacement(
-          computeSelectPopoverPlacement(
-            element.getBoundingClientRect(),
-            options.length,
-            window.innerWidth,
-            window.innerHeight,
-            optionRowHeight,
+          withAnchorVisibility(
+            element,
+            computeSelectPopoverPlacement(
+              element.getBoundingClientRect(),
+              options.length,
+              window.innerWidth,
+              window.innerHeight,
+              optionRowHeight,
+            ),
           ),
         );
       }
@@ -156,12 +164,15 @@ export function SelectCellEditor({
         return;
       }
       setPlacement(
-        computeSelectPopoverPlacement(
-          element.getBoundingClientRect(),
-          options.length,
-          window.innerWidth,
-          window.innerHeight,
-          optionRowHeight,
+        withAnchorVisibility(
+          element,
+          computeSelectPopoverPlacement(
+            element.getBoundingClientRect(),
+            options.length,
+            window.innerWidth,
+            window.innerHeight,
+            optionRowHeight,
+          ),
         ),
       );
     };
@@ -186,12 +197,15 @@ export function SelectCellEditor({
       return;
     }
     setPlacement(
-      computeSelectPopoverPlacement(
-        element.getBoundingClientRect(),
-        options.length,
-        window.innerWidth,
-        window.innerHeight,
-        optionRowHeight,
+      withAnchorVisibility(
+        element,
+        computeSelectPopoverPlacement(
+          element.getBoundingClientRect(),
+          options.length,
+          window.innerWidth,
+          window.innerHeight,
+          optionRowHeight,
+        ),
       ),
     );
   }, [cellTop, cellLeft, options.length, optionRowHeight]);
@@ -376,6 +390,7 @@ export function SelectCellEditor({
                 top: placement.top,
                 width: placement.width,
                 maxHeight: placement.maxHeight,
+                visibility: placement.hidden ? 'hidden' : undefined,
               }}
               // 候補クリックでインセル input の blur(= cancel)が先行しないよう、
               //   ポップオーバー内の pointerdown はフォーカス移動を抑止します
@@ -397,7 +412,12 @@ export function SelectCellEditor({
                         'ssg-select-editor-option--highlighted',
                     )}
                     onClick={() => commitValue(option)}
-                    onPointerEnter={() => setHighlight(index)}
+                    onPointerEnter={(event) => revealOverflowTitle(event.currentTarget)}
+                    onPointerMove={(event) => {
+                      if (pointerMoved(event)) {
+                        setHighlight(index);
+                      }
+                    }}
                   >
                     {option.label}
                   </div>

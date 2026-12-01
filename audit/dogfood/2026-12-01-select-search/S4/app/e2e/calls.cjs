@@ -1,0 +1,22 @@
+const { open, clickCell } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const calls = () => page.evaluate(() => window.__partsCalls.map(c => `${c.query}${c.aborted ? '(中断)' : ''}${c.resolved ? '(済)' : ''}`));
+  await clickCell(page, 'IN-00002', 'partId');
+  await page.keyboard.press('F2');
+  await page.waitForTimeout(800);
+  console.log('F2 open', await calls());
+  await page.keyboard.type('6204', { delay: 80 });
+  await page.waitForTimeout(900);
+  console.log('typed 6204 @80ms', await calls());
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { window.__partsCalls = []; });
+  await clickCell(page, 'IN-00003', 'partId');
+  await page.keyboard.type('25', { delay: 300 });
+  await page.waitForTimeout(900);
+  console.log('typed 25 @300ms (opened by typing)', await calls());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  console.log('after Esc', await calls());
+  await browser.close();
+})();

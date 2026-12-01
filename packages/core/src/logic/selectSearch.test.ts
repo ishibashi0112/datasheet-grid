@@ -30,6 +30,18 @@ describe('foldSearchText(寄せ方)', () => {
     expect(folded.starts).toEqual([0, 3]);
     expect(folded.ends).toEqual([2, 4]);
   });
+
+  it('長音とダッシュの類はハイフンと同じ(IME をオンのまま打ったコード。実アプリの点検 S1-03)', () => {
+    expect(foldSearchQuery('ｂｒｇーｓー６２０４')).toBe('brg-s-6204');
+    expect(foldSearchQuery('C‐0005')).toBe('c-0005');
+    expect(foldSearchQuery('C−0005')).toBe('c-0005');
+    expect(foldSearchQuery('C－0005')).toBe('c-0005');
+    expect(foldSearchQuery('ﾎﾞｰﾙ')).toBe(foldSearchQuery('ボール'));
+    const options: GridSelectEditorOption[] = [{ value: 'BRG-S-6204', label: 'BRG-S-6204' }];
+    expect(labels(searchSelectOptions(options, foldSearchQuery('ｂｒｇーｓー６２０４')))).toEqual(['BRG-S-6204']);
+    const [hit] = searchSelectOptions(options, foldSearchQuery('ーｓー'));
+    expect(hit?.labelMatch).toEqual([3, 6]);
+  });
 });
 
 describe('searchSelectOptions(絞り込みと並び)', () => {
@@ -63,6 +75,26 @@ describe('searchSelectOptions(絞り込みと並び)', () => {
     const [code] = searchSelectOptions(options, foldSearchQuery('001'));
     expect(code?.labelMatch).toBeNull();
     expect(code?.descriptionMatch).toEqual([2, 5]);
+  });
+
+  it('打った文字と同じ候補を一番上に(元の順で前にある先頭一致の候補より上。実アプリの点検 S1-01)', () => {
+    const codes: GridSelectEditorOption[] = [
+      { value: 'A-1000', label: 'A-1000' },
+      { value: 'A-100', label: 'A-100' },
+      { value: 'XA-100', label: 'XA-100' },
+    ];
+    expect(labels(searchSelectOptions(codes, foldSearchQuery('a-100')))).toEqual(['A-100', 'A-1000', 'XA-100']);
+    const companies: GridSelectEditorOption[] = [
+      { value: 'C-0001', label: '東京商事サービス株式会社', searchText: 'とうきょうしょうじさーびす' },
+      { value: 'C-0002', label: '東京商事', searchText: 'とうきょうしょうじ' },
+    ];
+    expect(labels(searchSelectOptions(companies, foldSearchQuery('東京商事')))).toEqual(['東京商事', '東京商事サービス株式会社']);
+    expect(labels(searchSelectOptions(companies, foldSearchQuery('とうきょうしょうじ')))).toEqual([
+      '東京商事',
+      '東京商事サービス株式会社',
+    ]);
+    // description / value が同じでも上。
+    expect(labels(searchSelectOptions(options, foldSearchQuery('c-002')))).toEqual(['大阪商事']);
   });
 
   it('index は渡した配列の中の位置', () => {

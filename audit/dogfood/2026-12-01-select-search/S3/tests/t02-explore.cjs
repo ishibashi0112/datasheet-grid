@@ -1,0 +1,32 @@
+const { launch, BASE, shot } = require('./lib.cjs');
+const cell = (page, r, c) => page.locator(`.ssg-body-row[data-row-key="${r}"] [data-ssg-col-key="${c}"]`).first();
+(async () => {
+  const { browser, page, logs } = await launch();
+  await page.goto(BASE + '/employees');
+  await page.waitForSelector('.ssg-body-cell', { timeout: 60000 });
+  await page.waitForTimeout(1000);
+  logs.splice(0).forEach((l) => console.log('LOAD', l.type, l.text));
+  await cell(page, 'E00003', 'department').click();
+  await page.keyboard.type('sal');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot('02-dept-type-sal.png') });
+  const html = await page.evaluate(() => {
+    const ed = document.querySelector('.ssg-cell-editor')?.outerHTML;
+    const pop = document.querySelector('.ssg-select-editor-popover')?.outerHTML;
+    return { ed, pop: pop?.slice(0, 3000) };
+  });
+  console.log(html.ed);
+  console.log(html.pop);
+  await page.keyboard.press('Escape');
+  await cell(page, 'E00030', 'managerId').dblclick();
+  await page.waitForTimeout(100);
+  const loading = await page.evaluate(() => document.querySelector('.ssg-select-editor-popover')?.outerHTML.slice(0, 1500));
+  console.log('LOADING', loading);
+  await page.screenshot({ path: shot('02-manager-loading.png') });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: shot('02-manager-loaded.png') });
+  const loaded = await page.evaluate(() => document.querySelector('.ssg-select-editor-popover')?.outerHTML.slice(0, 2000));
+  console.log('LOADED', loaded);
+  logs.splice(0).forEach((l) => console.log(l.type, l.text));
+  await browser.close();
+})();

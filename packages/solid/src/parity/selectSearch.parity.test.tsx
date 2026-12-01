@@ -305,4 +305,79 @@ describe('React 版と同じ検索できる選択エディタ', () => {
       },
     });
   });
+
+  // 追加(1.7.0 / 実アプリの点検): 止まったマウスの下に開いた一覧・合う候補の無い自由入力・文字を全部消した確定・
+  //   名前の重なる候補・取得中の Enter の後に打った文字・失敗の後の Enter。
+  it('実アプリの点検の修正: ポインタの動き・自由入力の一致なしと空・取得中に打った文字・失敗の後の Enter', async () => {
+    await expectParity({
+      features: ['selectSearch'],
+      props: props({}, { allowFreeText: true }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await doubleClick(ctx, 1, 'customer');
+        const option = () => document.body.querySelectorAll<HTMLElement>('.ssg-select-editor-popover [role="option"]')[3]!;
+        await ctx.act(() => {
+          fireEvent.pointerMove(option(), { clientX: 50, clientY: 90, movementX: 0, movementY: 0 });
+        });
+        ctx.snapshot('動きの無い pointermove');
+        await ctx.act(() => {
+          fireEvent.pointerMove(option(), { clientX: 52, clientY: 90, movementX: 2, movementY: 0 });
+        });
+        ctx.snapshot('動いたら乗せた候補');
+        await typeInto(ctx, '名古屋');
+        ctx.snapshot('合う候補が無い(一覧を出さない)');
+        await typeInto(ctx, '');
+        ctx.snapshot('全部消した(ハイライト無し)');
+        await pressInEditor(ctx, 'Enter');
+        ctx.snapshot('空を書いた');
+      },
+    });
+  });
+
+  it('loadOptions: 取得中の Enter の後に打った文字は下のセルの打ち始め・失敗の後の Enter で取り直す', async () => {
+    const makeLoad = () => {
+      let fail = false;
+      return {
+        loadOptions: ({ query }: { query: string }) => {
+          if (fail) {
+            return Promise.reject(new Error('timeout'));
+          }
+          return new Promise((resolve) => {
+            setTimeout(() => resolve(CUSTOMERS.filter((option) => option.label.includes(query))), query === '' ? 0 : 300);
+          });
+        },
+        setFail: (next: boolean) => {
+          fail = next;
+        },
+      };
+    };
+    const loads = { react: makeLoad(), solid: makeLoad() };
+    await expectParity({
+      features: ['selectSearch'],
+      props: (framework) => props({}, { options: [], loadOptions: loads[framework].loadOptions })(),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await doubleClick(ctx, 1, 'customer');
+        await ctx.act(() => {}, 40);
+        await typeInto(ctx, 'ボルト', 0);
+        await pressInEditor(ctx, 'Enter');
+        await pressInEditor(ctx, '大');
+        await pressInEditor(ctx, 'Enter');
+        ctx.snapshot('確定を待っている');
+        await ctx.act(() => {}, 700);
+        ctx.snapshot('確定して下のセルを打ち始め');
+        await pressInEditor(ctx, 'Escape');
+        loads[ctx.framework].setFail(true);
+        await doubleClick(ctx, 3, 'customer');
+        await ctx.act(() => {}, 40);
+        await typeInto(ctx, '東京', 400);
+        ctx.snapshot('失敗');
+        loads[ctx.framework].setFail(false);
+        await pressInEditor(ctx, 'Enter');
+        await ctx.act(() => {}, 500);
+        ctx.snapshot('Enter で取り直した');
+        await pressInEditor(ctx, 'Escape');
+      },
+    });
+  }, 20_000);
 });

@@ -250,6 +250,15 @@ describe('allowFreeText(打った文字も入れられる)', () => {
     expect(onCommit).toHaveBeenCalledWith('名古屋', undefined);
   });
 
+  // 追加(実アプリの点検 S4-08): 打った文字を全部消して確定したら空を書く(今の値の候補へハイライトを戻さない)。
+  it('打った文字を全部消したらハイライトせず、確定で空を書く', () => {
+    const { controller, onCommit } = setup({ allowFreeText: true });
+    controller.input('', false);
+    expect(controller.getSnapshot().highlight).toBe(-1);
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenCalledWith('', 'down');
+  });
+
   it('開いたときの一覧は今の値の候補をハイライト(今の値が候補に無ければ無し)', () => {
     expect(setup({ allowFreeText: true }).highlighted()).toBe('大阪商事');
     expect(setup({ allowFreeText: true, value: '自由な値' }).controller.getSnapshot().highlight).toBe(-1);
@@ -386,6 +395,79 @@ describe('loadOptions(サーバーから候補を取る)', () => {
     expect(load).toHaveBeenLastCalledWith('センター', expect.anything());
     await vi.advanceTimersByTimeAsync(0);
     expect(onCommit).toHaveBeenCalledWith('center', 'down', OPTIONS[2]);
+  });
+
+  // 追加(1.7.0 / 実アプリの点検 S2-01・S3-01): 確定を待つ間に打った文字は控えて、確定に添える(動いた先のセルの打ち始め)。
+  it('取得中の Enter で確定を待つ間に打った文字は控えて確定に添え、Enter / ↓ は重ねない', async () => {
+    const answer = deferred();
+    const load = vi.fn((query: string) => (query === '' ? Promise.resolve(OPTIONS) : answer.promise));
+    const { controller, onCommit } = setup({ load });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.input('大阪', false);
+    controller.keyDown(key('Enter'), undefined);
+    expect(load).toHaveBeenLastCalledWith('大阪', expect.anything());
+    const typed = key('x');
+    expect(controller.keyDown(typed, undefined)).toBe(true);
+    expect(typed.preventDefault).toHaveBeenCalled();
+    controller.keyDown(key('y'), undefined);
+    controller.keyDown(key('Backspace'), undefined);
+    controller.keyDown(key('z'), undefined);
+    expect(controller.keyDown(key('Enter'), undefined)).toBe(true);
+    expect(controller.keyDown(key('ArrowDown'), undefined)).toBe(true);
+    // 修飾キー付き(Ctrl+C など)は控えない。
+    expect(controller.keyDown({ ...key('c'), ctrlKey: true }, undefined)).toBe(false);
+    expect(controller.getSnapshot().text).toBe('大阪');
+    answer.resolve([OPTIONS[1]!]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith('osaka', 'down', OPTIONS[1], 'xz');
+  });
+
+  it('控えた文字が無い Backspace は入力欄の文字を消す(打ち直しなので確定の待ちをやめる)', async () => {
+    const load = vi.fn((query: string) => (query === '' ? Promise.resolve(OPTIONS) : new Promise<readonly GridSelectEditorOption[]>(() => {})));
+    const { controller, onCommit } = setup({ load });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.input('大阪', false);
+    controller.keyDown(key('Enter'), undefined);
+    expect(controller.keyDown(key('Backspace'), undefined)).toBe(false);
+    controller.input('大', false);
+    // 待ちをやめたので、続けて打った文字は入力欄へ入る(控えない)。
+    expect(controller.keyDown(key('x'), undefined)).toBe(false);
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+
+  // 追加(1.7.0 / 実アプリの点検 S2-02): 取り直している間は前の一覧へハイライトを付けない。
+  it('取り直している間は ↓ とポインタでハイライトを動かさない', async () => {
+    const load = vi.fn((query: string) => (query === '' ? Promise.resolve(OPTIONS) : new Promise<readonly GridSelectEditorOption[]>(() => {})));
+    const { controller } = setup({ load });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.input('商', false);
+    expect(controller.getSnapshot().status).toBe('loading');
+    controller.keyDown(key('ArrowDown'), undefined);
+    controller.hover(1);
+    expect(controller.getSnapshot().highlight).toBe(-1);
+  });
+
+  // 追加(1.7.0 / 実アプリの点検 S4-05・S2-06・S5-06): 打った後に失敗したら、Enter で同じ文字を取り直す。
+  it('候補だけの列で打った後に失敗したら、Enter で取り直す(確定しない)', async () => {
+    let fail = true;
+    const load = vi.fn((query: string) =>
+      fail ? Promise.reject(new Error('timeout')) : Promise.resolve(OPTIONS.filter((option) => option.label.includes(query))),
+    );
+    const { controller, onCommit, labels } = setup({ load });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.input('東京', false);
+    await vi.advanceTimersByTimeAsync(SELECT_SEARCH_DEBOUNCE_MS);
+    expect(controller.getSnapshot().status).toBe('error');
+    fail = false;
+    expect(controller.keyDown(key('Enter'), undefined)).toBe(true);
+    expect(load).toHaveBeenLastCalledWith('東京', expect.anything());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.getSnapshot().status).toBe('ready');
+    expect(labels()).toEqual(['東京商事']);
+    expect(onCommit).not.toHaveBeenCalled();
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenCalledWith('tokyo', 'down', OPTIONS[0]);
   });
 
   it('外したら要求を中断し、付け直したら取り直す(React の StrictMode)', async () => {

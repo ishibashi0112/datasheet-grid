@@ -4,6 +4,7 @@
 //   - 編集しているこの列の項目は、選んだ候補の値が勝つので外します。
 //   - `validationMode: 'reject'` の列の項目で検査を通らない値は書きません(列ごとに飛ばす。貼り付けと同じ)。検査の row は
 //     選ぶ前の行です。
+//   - 今の行と同じ値の項目は書きません(変わらない項目を書き戻しの changes に入れない)。
 //   - 値が変わらない確定・打った文字の確定(候補が無い)・貼り付け・フィルでは呼びません(呼ぶ側が option を渡さない)。
 import type { GridColumn, GridRowKey, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { decideCellWrite, type ValidationLocaleText } from './validation';
@@ -30,6 +31,10 @@ export const resolveSelectFillRow = <T,>(
       continue;
     }
     const value = (patch as Record<string, unknown>)[key];
+    // 今と同じ値は書きません(セルの確定と同じく、変わらない項目を書き戻しの changes と保存の印に入れない。1.7.0 の実アプリの点検 S2-05)。
+    if (Object.is((row as Record<string, unknown> | null)?.[key], value)) {
+      continue;
+    }
     const target = columns.find((candidate) => candidate.key === key);
     if (target !== undefined && decideCellWrite(target, row, value, texts).action === 'reject') {
       continue;

@@ -16,6 +16,29 @@ const SELECT_POPOVER_MAX_VISIBLE = 8;
 const VIEWPORT_MARGIN = 8;
 const OFFSET_Y = 2;
 
+// 追加(実アプリの点検 S5-01 / S1-06): 一覧の候補へのハイライトは、ポインタが本当に動いたときだけ移します(pointerenter では
+//   なく pointermove を見て、動きの無いものは捨てる)。止まったマウスの下に一覧が開いた・一覧が流れて候補がマウスの下へ来た、では
+//   移しません(F2 → Enter でマウスの下の候補を確定していた。PageDown が 8 件ずつ進まなかった)。movementX の無い環境(jsdom)は
+//   動いたとみなします。一覧ごとに 1 つ作ります。
+export type PointerMoveLike = {
+  clientX: number;
+  clientY: number;
+  movementX?: number | undefined;
+  movementY?: number | undefined;
+};
+export const createPointerMoveFilter = (): ((event: PointerMoveLike) => boolean) => {
+  let last: { x: number; y: number } | null = null;
+  return (event) => {
+    const moved =
+      typeof event.movementX !== 'number' ||
+      event.movementX !== 0 ||
+      event.movementY !== 0 ||
+      (last !== null && (last.x !== event.clientX || last.y !== event.clientY));
+    last = { x: event.clientX, y: event.clientY };
+    return moved;
+  };
+};
+
 // タイプアヘッドのバッファ維持時間(ms)。これを超える無入力でバッファをリセットします。
 export const SELECT_TYPEAHEAD_RESET_MS = 700;
 
@@ -84,6 +107,8 @@ export type SelectPopoverPlacement = {
   top: number;
   width: number;
   maxHeight: number;
+  // 追加(1.7.0 / 実アプリの点検 S6-07): エディタが見えている範囲から外れたら true(一覧を隠す。utils/editorVisibleBounds)。
+  hidden?: boolean | undefined;
 };
 
 // アンカー(編集セル input)の viewport rect からドロップダウンの fixed 配置を計算します。

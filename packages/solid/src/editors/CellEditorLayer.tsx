@@ -66,6 +66,7 @@ type CellEditorLayerProps<T> = {
     value: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   // 追加(1.7.0 / 検索できる選択エディタ): 機能 selectSearch のエディタ(無ければ search の列も今までの select で開く)。
@@ -184,8 +185,12 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
       get alignTop() {
         return props.alignTop;
       },
-      onCommit: (value: unknown, direction?: EditorCommitDirection, option?: GridSelectEditorOption) =>
-        props.onCommit(value, direction, option),
+      onCommit: (
+        value: unknown,
+        direction?: EditorCommitDirection,
+        option?: GridSelectEditorOption,
+        forwardText?: string,
+      ) => props.onCommit(value, direction, option, forwardText),
       onCancel: () => props.onCancel(),
       onRegisterFlush: (flush: (() => void) | null) => props.onRegisterFlush?.(flush),
     };

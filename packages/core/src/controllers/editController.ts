@@ -76,10 +76,13 @@ export type EditController<T extends object> = {
   startEditWithValue: (cell: CellCoord, initialValue: string) => void;
   // 変更(1.7.0 / 検索できる選択エディタ): select エディタが候補を選んで確定したときは option を添えます(列の fillRow で
   //   ほかの項目も同じ 1 回の編集で書く)。
+  //   追加(実アプリの点検 S2-01 / S3-01): forwardText は、確定を待っている間に打った文字です(検索できる選択エディタの取得中の
+  //   Enter / Tab)。確定して動いた先のセルを、その文字から打ち始めます(編集できないセルなら捨てる)。
   commitEdit: (
     committedValue: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult;
   cancelEdit: () => void;
   // 追加(1.3.0 / S7-03 / S8-04): 組み込みのエディタ(text / number / date)が、打ちかけを確定する関数を預けます(描くたびに今の
@@ -373,6 +376,32 @@ export const createEditController = <T extends object>(): EditController<T> => {
     args.dispatch(gridActions.startEdit(cell));
   };
 
+  // 追加(実アプリの点検 S2-01 / S3-01): 印字キーの打ち始めと同じく、編集できるセルならその文字から編集を始めます(チェック
+  //   ボックスの列・編集できないセル・ラベル行では捨てる。core keyboardController の印字キーと同じ判定)。
+  const startTypedEdit = (cell: CellCoord, text: string) => {
+    if (args === null) {
+      return;
+    }
+    const row = args.rowModel.getRow(cell.row);
+    const column = args.visibleColumns[cell.col];
+    if (
+      !row ||
+      !column ||
+      column.editor?.type === 'checkbox' ||
+      !isViewCellEditable(
+        { readOnly: args.readOnly, canEditCell: args.canEditCell },
+        args.rowModel,
+        cell.row,
+        cell.col,
+        row,
+        column,
+      )
+    ) {
+      return;
+    }
+    startEditWithValue(cell, text);
+  };
+
   // commit / cancel 直後の後処理(rAF): フォーカスをグリッドへ戻し(グリッド外 / 展開行カード内に
   //   フォーカスがある場合は奪わない = shouldRestoreFocusAfterEdit)、必要なら隣接セルへ移動してから
   //   再入抑止を解除します。ガードを立てるのは呼び出し側(旧実装と同じ順序を保つため)。
@@ -410,6 +439,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
     immediate = false,
     // 追加(1.2.0 の確かめ直し K): 移動の先の行のキー('row' のとき。確定した時点の並びで決めたもの)。
     targetRowKey?: GridRowKey,
+    // 追加(実アプリの点検 S2-01 / S3-01): 動いた先のセルの打ち始めの文字。
+    forwardText?: string,
   ) => {
     const current = args;
     if (current === null) {
@@ -461,10 +492,13 @@ export const createEditController = <T extends object>(): EditController<T> => {
         const followed =
           targetRowKey === undefined ? -1 : findViewRowIndexByKey(args.rowModel, targetRowKey, new Map());
         const row = followed >= 0 ? followed : resolveMoveRow(args.rowModel, nextCell.row, fromRow);
-        activateSingleCell({
-          row,
-          col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)),
-        });
+        const target = { row, col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)) };
+        activateSingleCell(target);
+        current.editorActionGuardRef.current = false;
+        if (forwardText !== undefined && forwardText !== '') {
+          startTypedEdit(target, forwardText);
+        }
+        return;
       }
       current.editorActionGuardRef.current = false;
     };
@@ -508,6 +542,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     committedValue: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ): EditorCommitResult => {
     if (args === null) {
       return { status: 'noop' };
@@ -623,6 +658,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       editingCell.row,
       immediate,
       targetRowKey,
+      direction === undefined ? undefined : forwardText,
     );
     dispatch(gridActions.stopEdit());
     return { status: 'committed' };

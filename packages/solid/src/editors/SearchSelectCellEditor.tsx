@@ -20,7 +20,10 @@ import {
   resolveSelectOptionRowHeight,
   SELECT_SEARCH_POPOVER_MIN_WIDTH,
   type SelectPopoverPlacement,
+  createPointerMoveFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
+import { revealOverflowTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/overflowTitle';
 import {
   resolveSelectListWindow,
   revealSelectListRow,
@@ -36,6 +39,7 @@ import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/int
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { useFeatureLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
+import { outsideGraphApply } from '../primitives/effectApply';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
@@ -56,6 +60,7 @@ export type SearchSelectCellEditorProps = {
     value: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
+    forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
@@ -93,10 +98,17 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
   const [popover, setPopover] = createSignal<HTMLDivElement>();
   createTopAlignedInput(input, () => props.alignTop ?? false, () => props.cellHeight ?? 0);
   const listId = createUniqueId();
+  // 追加(実アプリの点検 S5-01 / S1-06): ハイライトはポインタが本当に動いたときだけ移す。
+  const pointerMoved = createPointerMoveFilter();
   // 入力の検査の NG の文言(出ている間も選び直せる)。
   const [error, setError] = createSignal<string | null>(null);
-  const commitWithResult = (committed: unknown, direction?: EditorCommitDirection, option?: GridSelectEditorOption) => {
-    const result = props.onCommit(committed, direction, option);
+  const commitWithResult = (
+    committed: unknown,
+    direction?: EditorCommitDirection,
+    option?: GridSelectEditorOption,
+    forwardText?: string,
+  ) => {
+    const result = props.onCommit(committed, direction, option, forwardText);
     if (result && result.status === 'rejected') {
       setError(result.message);
     }
@@ -117,9 +129,11 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
   );
   const [snapshot, setSnapshot] = createSignal(controller.getSnapshot(), { name: 'searchSelectSnapshot' });
   // 行で決まる候補が変わったら絞り直します。
+  //   この effect と下の測り直し・ハイライトを見せる effect は、コントローラ(グラフの外の状態)と DOM を読んで書くので、apply を
+  //   outsideGraphApply で包みます(Solid の開発時の EFFECT_RELAY_TEAR を出さない。primitives/effectApply。1.7.0 の実アプリの点検 S5-02)。
   createEffect(
     () => props.options,
-    (options) => controller.setOptions(options),
+    outsideGraphApply((options) => controller.setOptions(options)),
     { name: 'searchSelectOptions' },
   );
   // 打ちかけを預けるのは自由入力の列だけ(候補だけの列は、行が表から外れたら取り消し = 今までの select と同じ)。
@@ -139,13 +153,16 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
       return;
     }
     setPlacement(
-      computeSelectPopoverPlacement(
-        element.getBoundingClientRect(),
-        untrack(listRows),
-        window.innerWidth,
-        window.innerHeight,
-        rowHeight,
-        SELECT_SEARCH_POPOVER_MIN_WIDTH,
+      withAnchorVisibility(
+        element,
+        computeSelectPopoverPlacement(
+          element.getBoundingClientRect(),
+          untrack(listRows),
+          window.innerWidth,
+          window.innerHeight,
+          rowHeight,
+          SELECT_SEARCH_POPOVER_MIN_WIDTH,
+        ),
       ),
     );
   };
@@ -192,19 +209,22 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     disposed = true;
   });
   // 候補の数が変わったとき・開いたまま並びが変わってセルが動いたときは一覧を測り直します(React 版と同じ)。
+  let measuredKey: string | undefined;
   createEffect(
     () => `${listRows()}:${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    (key, previous) => {
+    outsideGraphApply((key) => {
+      const previous = measuredKey;
+      measuredKey = key;
       if (previous !== undefined && previous !== key) {
         measure();
       }
-    },
+    }),
     { name: 'searchSelectMeasure' },
   );
   // 一覧が変わったら(開いたときを含む)ハイライトを見せます。
   createEffect(
     () => [snapshot().results, scroller(), viewportHeight()] as const,
-    ([, element, height]) => reveal(element, height),
+    outsideGraphApply(([, element, height]) => reveal(element, height)),
     { name: 'searchSelectReveal' },
   );
 
@@ -234,7 +254,9 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
     return listShown() && highlight >= 0 && results()[highlight] ? `${listId}-${highlight}` : undefined;
   };
   // 描く場所は開いている間だけ決めます。
-  const mount = () => (placement() !== null ? portal.container() : null);
+  // 追加(1.7.0 / 実アプリの点検 S3-07): 自由入力の列で打った文字に合う候補が無いときは一覧を出しません(React 版と同じ)。
+  const freeTextOnly = () => props.allowFreeText === true && status() === 'ready' && snapshot().filtered && results().length === 0;
+  const mount = () => (placement() !== null && !freeTextOnly() ? portal.container() : null);
   const initialText = untrack(() => snapshot().text);
 
   const view = (
@@ -289,6 +311,7 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
                 top: px(placement()?.top ?? 0),
                 width: px(placement()?.width ?? 0),
                 'max-height': px(placement()?.maxHeight ?? 0),
+                visibility: placement()?.hidden ? 'hidden' : undefined,
               }}
               // 候補を押したときにセルの中の入力欄の blur が先に起きないよう、一覧の中の pointerdown はフォーカスを動かしません。
               onPointerDown={(event) => event.preventDefault()}
@@ -338,7 +361,14 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
                           ]}
                           style={{ top: px(item().index * rowHeight) }}
                           onClick={() => controller.choose(untrack(item).index)}
-                          onPointerEnter={() => controller.hover(untrack(item).index)}
+                          onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
+                            revealOverflowTitle(event.currentTarget)
+                          }
+                          onPointerMove={(event: PointerEvent) => {
+                            if (pointerMoved(event)) {
+                              controller.hover(untrack(item).index);
+                            }
+                          }}
                         >
                           <span class="ssg-select-editor-option-label">
                             <MatchedText text={item().result.option.label} range={item().result.labelMatch} />

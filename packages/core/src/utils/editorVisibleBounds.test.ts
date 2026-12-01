@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { resolveEditorVisibleX, resolveShiftIntoView } from './editorVisibleBounds';
+import { isEditorOutOfView, resolveEditorVisibleX, resolveShiftIntoView, withAnchorVisibility } from './editorVisibleBounds';
 
 const rect = (left: number, width: number) =>
   ({ left, right: left + width, top: 0, bottom: 20, width, height: 20, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
@@ -58,5 +58,53 @@ describe('resolveShiftIntoView', () => {
     const lone = document.createElement('div');
     document.body.append(lone);
     expect(resolveShiftIntoView(lone)).toBe(0);
+  });
+});
+
+// 追加(1.7.0 / 実アプリの点検 S6-07・S1-05・S4-10): セルがスクロールで見えている範囲から外れたら select の一覧を隠す。
+describe('isEditorOutOfView / withAnchorVisibility', () => {
+  const box = (top: number, height: number, left = 200, width = 120) =>
+    ({ left, right: left + width, top, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
+  // 枠(top 0・高さ 400)の中に見出しの行(下端 30)と合計行(上端 370)を置き、その中のセルの位置を変える。
+  const buildY = (cellTop: number) => {
+    const container = document.createElement('div');
+    container.className = 'ssg-scroll-container';
+    Object.defineProperty(container, 'clientHeight', { value: 400 });
+    Object.defineProperty(container, 'clientWidth', { value: 1000 });
+    container.getBoundingClientRect = () => box(0, 400, 0, 1000);
+    const header = document.createElement('div');
+    header.className = 'ssg-header-row';
+    header.getBoundingClientRect = () => box(0, 30, 0, 1000);
+    const total = document.createElement('div');
+    total.className = 'ssg-total-row';
+    total.getBoundingClientRect = () => box(370, 30, 0, 1000);
+    const center = document.createElement('div');
+    center.className = 'ssg-center-pane';
+    const element = document.createElement('input');
+    element.getBoundingClientRect = () => box(cellTop, 28);
+    center.append(element);
+    container.append(header, center, total);
+    document.body.append(container);
+    return element;
+  };
+
+  it('見出しの行より上・合計行より下へ出たら外れた、少しでも見えていれば外れていない', () => {
+    expect(isEditorOutOfView(buildY(100))).toBe(false);
+    expect(isEditorOutOfView(buildY(10))).toBe(false);
+    expect(isEditorOutOfView(buildY(0))).toBe(true);
+    expect(isEditorOutOfView(buildY(360))).toBe(false);
+    expect(isEditorOutOfView(buildY(372))).toBe(true);
+  });
+
+  it('withAnchorVisibility は外れたときだけ hidden を足す', () => {
+    const placement = { left: 0, top: 0, width: 240, maxHeight: 200 };
+    expect(withAnchorVisibility(buildY(100), placement)).toBe(placement);
+    expect(withAnchorVisibility(buildY(-40), placement)).toEqual({ ...placement, hidden: true });
+  });
+
+  it('枠の無い環境(大きさの無い jsdom)では外れていない', () => {
+    const element = document.createElement('input');
+    document.body.append(element);
+    expect(isEditorOutOfView(element)).toBe(false);
   });
 });

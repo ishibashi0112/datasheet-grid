@@ -44,7 +44,7 @@ export function ApiFrameworkNote() {
           から」は Solid 版でも同じ版から使えます(1.3.0 以前の版の機能は Solid 版 1.4.0 にすべて入っています)。
         </li>
         <li>
-          大きさ(KB)は React 版の値です。Solid 版は全部入りで約 184KB、機能なしで約 101KB、<code>standardFeatures</code>{' '}
+          大きさ(KB)は React 版の値です。Solid 版は全部入りで約 185KB、機能なしで約 101KB、<code>standardFeatures</code>{' '}
           で約 129KB です(solid-js は含めない)。
         </li>
         <li>

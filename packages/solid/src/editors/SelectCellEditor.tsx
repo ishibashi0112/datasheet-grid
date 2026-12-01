@@ -40,12 +40,16 @@ import {
   resolveSelectOptionRowHeight,
   typeaheadJump,
   type SelectPopoverPlacement,
+  createPointerMoveFilter,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { withAnchorVisibility } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/editorVisibleBounds';
+import { revealOverflowTitle } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/overflowTitle';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { GridResolvedSlot } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
 import { useGridPortal } from '../context/portal';
 import { createPortalTokens } from '../primitives/portalTokens';
+import { outsideGraphApply } from '../primitives/effectApply';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
@@ -89,6 +93,8 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
   const start = untrack(() => resolveSelectEditorStart(props.options, props.value, props.initialText, Date.now()));
   let typeahead = start.typeahead;
   const [highlight, setHighlight] = createSignal(start.highlight);
+  // 追加(実アプリの点検 S5-01): ハイライトはポインタが本当に動いたときだけ移す。
+  const pointerMoved = createPointerMoveFilter();
   let currentHighlight = start.highlight;
   const updateHighlight = (next: number | ((current: number) => number)) => {
     currentHighlight = typeof next === 'function' ? next(currentHighlight) : next;
@@ -114,12 +120,15 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
       return;
     }
     setPlacement(
-      computeSelectPopoverPlacement(
-        element.getBoundingClientRect(),
-        untrack(() => props.options.length),
-        window.innerWidth,
-        window.innerHeight,
-        optionRowHeight,
+      withAnchorVisibility(
+        element,
+        computeSelectPopoverPlacement(
+          element.getBoundingClientRect(),
+          untrack(() => props.options.length),
+          window.innerWidth,
+          window.innerHeight,
+          optionRowHeight,
+        ),
       ),
     );
   };
@@ -136,25 +145,32 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     };
   });
   // 候補の数が変わったら(行で決まる候補)フォーカスし直して測り直します(React 版は ref のコールバックを付け直す)。
+  //   この effect と下の測り直しは DOM を読んで書くので、apply を outsideGraphApply で包みます(Solid の開発時の EFFECT_RELAY_TEAR を
+  //   出さない。primitives/effectApply。1.7.0 の実アプリの点検 S5-02)。
+  let refocusSeen = false;
   createEffect(
     () => props.options.length,
-    (_length, previous) => {
-      if (previous !== undefined) {
+    outsideGraphApply(() => {
+      if (refocusSeen) {
         untrack(input)?.focus();
         measure();
       }
-    },
+      refocusSeen = true;
+    }),
     { name: 'selectEditorOptionsRefocus' },
   );
   // 開いたまま並びが変わってセルが動いたら(applyState でソートを外す・URL の戻る など)、候補の一覧を測り直してエディタに
   //   付いていかせます(1.3.0 / S8-05。元の位置に残ってエディタに重なっていた。React 版と同じ)。
+  let followedPosition: string | undefined;
   createEffect(
     () => `${props.cellTop ?? 0}:${props.cellLeft ?? 0}`,
-    (position, previous) => {
+    outsideGraphApply((position) => {
+      const previous = followedPosition;
+      followedPosition = position;
       if (previous !== undefined && previous !== position) {
         measure();
       }
-    },
+    }),
     { name: 'selectEditorFollowCell' },
   );
   // 描く場所は開いている間だけ決めます(ダイアログを後から開いたときも、開いた時点の場所になる)。
@@ -286,6 +302,7 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                 top: px(placement()?.top ?? 0),
                 width: px(placement()?.width ?? 0),
                 'max-height': px(placement()?.maxHeight ?? 0),
+                visibility: placement()?.hidden ? 'hidden' : undefined,
               }}
               // 候補を押したときにセルの中の入力欄の blur(= 取り消し)が先に起きないよう、一覧の中の pointerdown はフォーカスを
               //   動かしません(一覧のスクロールバーの操作でも blur させない)。
@@ -308,7 +325,14 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
                         { 'ssg-select-editor-option--highlighted': index === highlight() },
                       ]}
                       onClick={() => commitValue(option())}
-                      onPointerEnter={() => updateHighlight(index)}
+                      onPointerEnter={(event: PointerEvent & { currentTarget: HTMLDivElement }) =>
+                        revealOverflowTitle(event.currentTarget)
+                      }
+                      onPointerMove={(event: PointerEvent) => {
+                        if (pointerMoved(event)) {
+                          updateHighlight(index);
+                        }
+                      }}
                     >
                       {option().label}
                     </div>

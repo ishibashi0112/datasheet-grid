@@ -670,7 +670,7 @@ describe('差し込み式: selectSearch', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onRowsChange).toHaveBeenCalledTimes(1);
     expect(onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, kind: 'b', label: 'B' }]);
-    const warnings = warn.mock.calls.filter(([message]) => String(message).includes('`columns[].editor.search`'));
+    const warnings = warn.mock.calls.filter(([message]) => String(message).includes('`columns[].editor.search / loadOptions / allowFreeText`'));
     expect(warnings).toHaveLength(1);
   });
 

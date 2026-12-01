@@ -93,6 +93,13 @@ describe('resolveSelectFillRow', () => {
     };
     expect(resolveSelectFillRow(withMemo, ROWS[0]!, 1, PRODUCTS[0], columns)).toEqual({ memo: '自動' });
   });
+
+  it('今の行と同じ値の項目は書かない(書き戻しの changes に入れない。1.7.0 / S2-05)', () => {
+    const row: Row = { id: 1, code: 'P-0', name: 'ボルト M6', price: 0 };
+    expect(resolveSelectFillRow(columns[0]!, row, 1, PRODUCTS[0], columns)).toEqual({ price: 12 });
+    const same: Row = { id: 1, code: 'P-0', name: 'ボルト M6', price: 12 };
+    expect(resolveSelectFillRow(columns[0]!, same, 1, PRODUCTS[0], columns)).toBeNull();
+  });
 });
 
 describe('editController の fillRow', () => {

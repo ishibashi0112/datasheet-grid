@@ -351,6 +351,43 @@ describe('buildFillEdits(下 / 上)', () => {
     expect(getFillValue).toHaveBeenCalledTimes(1);
   });
 
+  it('select の列は上下へ引くと既定でコピー。Ctrl(toggled)とボタン(series)で連続データ(1.7.0 / S1-04)', () => {
+    const selectColumns: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editor: { type: 'select', options: [] } },
+      { key: 'name', width: 120 },
+    ];
+    const rows = rowsOf(3, (index) => (index === 0 ? { no: 'C-0005', name: 'LOT-001' } : {}));
+    const run = (request: 'auto' | 'toggled' | 'series') =>
+      buildFillEdits({
+        rowModel: modelOf(rows),
+        columns: selectColumns,
+        source: range(0, 0, 0, 1),
+        target: { direction: 'down', range: range(1, 2, 0, 1) },
+        request,
+        canWriteCell: allowAll,
+      });
+    const auto = run('auto');
+    expect(auto).toMatchObject({ kind: 'series', seriesAvailable: true });
+    expect(auto.edits.map((edit) => [edit.column.key, edit.value])).toEqual([
+      ['no', 'C-0005'],
+      ['no', 'C-0005'],
+      ['name', 'LOT-002'],
+      ['name', 'LOT-003'],
+    ]);
+    expect(run('toggled').edits.map((edit) => edit.value)).toEqual(['C-0006', 'C-0007', 'LOT-001', 'LOT-001']);
+    expect(run('series').edits.map((edit) => edit.value)).toEqual(['C-0006', 'C-0007', 'LOT-002', 'LOT-003']);
+    // ツールチップの値も同じ。
+    expect(
+      previewFillValue({
+        rowModel: modelOf(rows),
+        columns: selectColumns,
+        source: range(0, 0, 0, 0),
+        target: { direction: 'down', range: range(1, 2, 0, 0) },
+        request: 'auto',
+      })?.value,
+    ).toBe('C-0005');
+  });
+
   it('続き方の無い値だけならコピーで、連続データは選べない', () => {
     const rows = rowsOf(3, (index) => (index === 0 ? { name: '東京' } : {}));
     const result = buildFillEdits({

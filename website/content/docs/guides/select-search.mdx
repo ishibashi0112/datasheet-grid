@@ -64,13 +64,17 @@ const columns: GridColumn<Order>[] = [
 <SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />;
 ```
 
-候補の形は今までの select と同じ `{ value, label }` で、`description` / `searchText` / `data` を足せます(どれも省略可)。同じ配列を列フィルターの候補(`filterOptions`)にもそのまま渡せます。
+候補の形は今までの select と同じ `{ value, label }` で、`description` / `searchText` / `data` を足せます(どれも省略可。`description` を出すのは検索できる選択エディタの一覧だけで、`search` の無い select の一覧には出しません)。同じ配列を列フィルターの候補(`filterOptions`)にもそのまま渡せます(列フィルターの検索欄は `label` だけで探します。`searchText` やかなの揺れは見ません)。
+
+セルに出るのは列の `valueFormatter` の文字(無ければ値そのもの)で、グリッドは候補の名前を自動では出しません(今までの select と同じ)。値がコードの列は、上の例のように `valueFormatter` で表示名にしてください。行のまとめ方のキーにするなら `groupLabel: 'formatted'` も付けておくと、グループ行も名前になります([値と表示名が別の列](/docs/guides/value-labels))。
+
+候補の配列は列定義の外で作って使い回してください(行ごとの関数でも、同じ候補のオブジェクトを返す)。探すための文字は候補のオブジェクトごとに控えるので、描くたびに `items.map(...)` で新しい候補を作ると、開くたびに全件を作り直します(5 万件で 1 回 0.2〜0.3 秒)。
 
 ## 探し方と並び
 
 - 候補の `label` / `description` / `searchText` / `value` のどれかに、打った文字を含む候補を出します。
-- 全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ。「大阪 商事」でも「大阪商事」に当たります)。漢字の読みはグリッドには分からないので、読みで探したいときは `searchText` に入れてください。
-- どれかの先頭が一致する候補を上、途中が一致する候補をその下に並べます(それぞれの中は `options` の順)。`label` と `description` の一致した所は太字になります。
+- 全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ。「大阪 商事」でも「大阪商事」に当たります)。長音の「ー」とハイフン・ダッシュ・マイナスの類も `-` と同じとみなします(IME をオンのまま打った「BLTーS」でも品番の「BLT-S」に当たります)。漢字の読みはグリッドには分からないので、読みで探したいときは `searchText` に入れてください。
+- どれかが打った文字と同じ候補を一番上(「A-100」と打てば、前にある「A-1000」より上)、先頭が一致する候補をその下、途中が一致する候補をさらに下に並べます(それぞれの中は `options` の順)。`label` と `description` の一致した所は太字になります。
 - IME の変換中は絞らず、確定したときに絞ります。
 
 ## キー操作
@@ -85,7 +89,9 @@ const columns: GridColumn<Order>[] = [
 | `Escape` | 取り消す |
 | `Home` / `End` | 入力欄のカーソルを動かす |
 
-候補だけの列は、打つと絞った結果の 1 件目をハイライトします。一致する候補が無いときの `Enter` は何もしません(開いたまま)。フォーカスがグリッドの外へ移ったときは取り消します(今までの select と同じ)。
+候補だけの列は、打つと絞った結果の 1 件目をハイライトします。一致する候補が無いときの `Enter` / `Tab` は何もしません(開いたまま。`Escape` で取り消します)。フォーカスがグリッドの外へ移ったときは取り消します(今までの select と同じ)。
+
+ポインタは、動かして乗せた候補をハイライトします。開いた一覧が止まったマウスの下にあっても、ポインタを動かすまではハイライトを変えません(`F2` → `Enter` は今の値のまま)。名前や補足が切れている候補は、乗せると全文が出ます。編集しているセルをスクロールで見えない所へ送ると一覧を隠し、戻すとまた出します。
 
 ## 候補に無い文字も入れる(`allowFreeText`)
 
@@ -99,8 +105,10 @@ const columns: GridColumn<Order>[] = [
 }
 ```
 
-- 打っている間は候補をハイライトしません。`↓` で候補の一覧へ入って選べます。
-- `Enter` / `Tab` とフォーカスが外れたときは、ハイライトした候補が無ければ打った文字を書きます(列の `parseClipboardValue` があれば通す)。打った文字が候補の名前と同じなら、その候補を選んだのと同じです。
+- 打っている間は候補をハイライトしません。`↓` で候補の一覧へ入って選べます。打った文字に合う候補が無いときは一覧を出しません。
+- `Enter` / `Tab` は、ハイライトした候補が無ければ打った文字を書きます(列の `parseClipboardValue` があれば通す)。打った文字が候補の名前と同じなら、その候補を選んだのと同じです。
+- フォーカスが外れたときは、ハイライトに関わらず打った文字を書きます(候補を選ぶのは `Enter` / `Tab` / 押す)。
+- 文字を全部消すとハイライトを外し、`Enter` / `Tab` で空を書きます。
 
 ## 候補をサーバーから取る(`loadOptions`)
 
@@ -145,16 +153,23 @@ const columns: GridColumn<Order>[] = [
 }
 ```
 
+- 名前を行の項目(`warehouseName`)に持つこの形では、`fillRow` を呼ばない貼り付け・`Delete`・フィルハンドルの後に、値と名前がずれます。そろえたいときは、列の `setValue` で名前も書くか(名前の引き方が要る)、サーバーが返す行で引き直してください(下の「選んだ候補でほかの列も埋める」)。
 - 開いたときに 1 回(打ち始めの文字か空の文字で)、その後は打つたびに約 200ms 待ってから呼びます。引数は `{ query, row, rowKey, column, signal }` です。
 - 新しい文字で呼ぶ前と、エディタを閉じたときに、前の要求の `signal` を中断します。中断が間に合わなかった古い応答はグリッドが捨てます。キャッシュはしません(要るなら `loadOptions` の中で)。
 - 絞り込みと並びは返した配列のままです(一致した所の太字だけグリッドが付けます)。
-- 読み込み中は「候補を取得中…」、失敗したときは「候補の取得に失敗しました」と「再試行」のボタン、一致が無いときは「一致する候補がありません」を一覧に出します(文言は `localeText` の `selectSearchLoading` / `selectSearchFailed` / `selectSearchNoMatch`)。
-- 読み込み中に `Enter` / `Tab` を押したときは、届いた一覧の 1 件目で確定します(品番を打ってすぐ `Enter` を押しても、前の一覧の候補を確定しません)。
-- セルの表示とエディタを開いたときの文字は、`options` に今の値の候補があればその名前、無ければ列の `valueFormatter` の文字です。
+- 読み込み中は「候補を取得中…」、失敗したときは「候補の取得に失敗しました」と「再試行」のボタン(ポインタを乗せると `Error.message`)、一致が無いときは「一致する候補がありません」を一覧に出します(文言は `localeText` の `selectSearchLoading` / `selectSearchFailed` / `selectSearchNoMatch`)。失敗したときは `Enter` でも同じ文字を取り直します(候補だけの列)。
+- 打ち直して取り直している間は、前の一覧を薄く見せ、`↑` / `↓` とポインタではハイライトを動かしません(押して選ぶのはできます)。
+- 読み込み中に `Enter` / `Tab` を押したときは、届いた一覧の 1 件目で確定します(品番を打ってすぐ `Enter` を押しても、前の一覧の候補を確定しません)。確定を待っている間に続けて打った文字は、確定して動いた先のセルの打ち始めになります(速い入力で文字を落としません)。
+- エディタを開いたときの文字は、`options` に今の値の候補があればその名前、無ければ列の `valueFormatter` の文字です(`options` は `[]` でもよい)。
+- React の StrictMode の開発時は、開いたときに 2 回呼ばれます(1 回目は `signal` で中断済み)。
+- Next.js では、`loadOptions` / `fillRow` は関数なので列定義をクライアントコンポーネントで作ります(サーバーで作った候補の配列は props で渡し、`useMemo` で列定義へ)。`loadOptions` は Route Handler を `fetch(url, { signal })` で呼ぶのがおすすめです。Server Actions は 1 つずつ順に処理され `signal` でも止まらないので、速く打つと結果が遅れます。
 
 ## 選んだ候補でほかの列も埋める(`fillRow`)
 
 ```tsx
+// 候補は列定義の外で 1 回だけ作る
+const productOptions = products.map((product) => ({ value: product.code, label: product.code, description: product.name, data: product }));
+
 {
   key: 'productCode',
   title: '品番',
@@ -162,7 +177,7 @@ const columns: GridColumn<Order>[] = [
   editable: true,
   editor: {
     type: 'select',
-    options: products.map((product) => ({ value: product.code, label: product.code, description: product.name, data: product })),
+    options: productOptions,
     search: true,
     fillRow: (option) => {
       const product = option.data as Product;
@@ -176,9 +191,15 @@ const columns: GridColumn<Order>[] = [
 
 - 候補を選んで確定すると、`fillRow` が返した項目を同じ行へ重ねます。選んだ値と同じ 1 回の編集なので、`onRowsChange` は 1 回(serverSide は `dataSource.updateRows` 1 回)、元に戻すも 1 回です。
 - 読み取り専用の列(`editable: false` / `readOnly` / `canEditCell`)の項目も書きます(品番から品名と単価を引く表のため)。`validationMode: 'reject'` の列で検査に通らない値の項目だけは書きません。
-- 返した項目は行へそのまま書きます(列の `setValue` は通しません)。編集しているこの列の項目は選んだ値が勝ちます。
-- 値が変わらない確定(同じ候補を選び直した)・候補の名前と違う打った文字の確定(`allowFreeText`。名前と同じ文字は候補を選んだのと同じで呼びます)・貼り付け・フィルハンドル・`Delete` では呼びません。
+- 返した項目は行へそのまま書きます(列の `setValue` は通しません)。編集しているこの列の項目は選んだ値が勝ちます。今の行と同じ値の項目は書きません(書き戻しの `changes` と保存の印にも入りません)。
+- 列に無い項目も書けます。serverSide の `updateRows` と `onServerSideWriteError` の `changes` には、`columnKey` がその項目の名前で入ります。
+- 値が変わらない確定(同じ候補を選び直した)・候補の名前と違う打った文字の確定(`allowFreeText`。名前と同じ文字は候補を選んだのと同じで呼びます)・貼り付け・フィルハンドル・`Delete` では呼びません。貼り付けでもほかの項目をそろえたいときは、列の `setValue` でまとめて書くか(`setValue: (row, value) => ({ ...row, productCode: value, ...lookupProduct(value) })`)、serverSide なら `updateRows` が返す行で引き直してください。
 - `fillRow` は `search` の無い select の列にも使えます。
+
+## 貼り付け・コピー・フィルハンドル
+
+- 貼り付けとコピーは今までの select と同じです(値のまま。`clipboard: 'label'` なら `options` の名前で読み替えます)。名前の重なる候補(`description` だけ違う候補)は貼り付けでは見分けられないので、貼った名前が今の値の名前と同じなら今の値のまま、ほかは同じ名前の最初の候補になります。名前は一意にしておくのが確実です。
+- フィルハンドルで上下へ引くと、既定は元の値のコピーです(1.7.0 から。コードの末尾の数字を進めると別の候補や候補に無いコードになるため)。`Ctrl` / `⌘` を押しながら引くか、埋めたあとのボタンで連続データにできます。
 
 ## 読み上げ
 
