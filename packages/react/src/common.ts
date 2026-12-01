@@ -38,6 +38,10 @@ export type {
   CellValidationResult,
   GridInvalidCell,
   EditorCommitResult,
+  // 追加(1.8.0 / 変更の追跡): getChanges の戻り値と onChangesChange の件数。
+  GridChanges,
+  GridChangedRow,
+  GridChangesSummary,
   // 行キー。
   GridRowKey,
   // 追加(grouping ①): 行グルーピング(GridColumn.rowGroup / aggFunc)の公開型族です。

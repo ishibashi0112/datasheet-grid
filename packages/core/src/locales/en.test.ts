@@ -6,6 +6,7 @@ import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from '../logic/localeText'
 import { DEFAULT_FILTER_LOCALE_TEXT } from '../logic/localeTextFilters';
 import { DEFAULT_POPUP_LOCALE_TEXT } from '../logic/localeTextPopups';
 import { DEFAULT_AGGREGATES_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -44,6 +45,7 @@ const DEFAULT_TABLES = {
   main: DEFAULT_GRID_LOCALE_TEXT,
   popup: DEFAULT_POPUP_LOCALE_TEXT,
   aggregates: DEFAULT_AGGREGATES_LOCALE_TEXT,
+  changeTracking: DEFAULT_CHANGE_TRACKING_LOCALE_TEXT,
   columnGroups: DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   columnMenu: DEFAULT_COLUMN_MENU_LOCALE_TEXT,
   contextMenu: DEFAULT_CONTEXT_MENU_LOCALE_TEXT,

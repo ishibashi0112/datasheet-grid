@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { selectGlobalFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import type {
   GlobalFilterStatus,
+  GridChangesSummary,
   GridColumn,
   GridSelectionAggregates,
   GridUiState,
@@ -24,6 +25,8 @@ type GridSlotContextBase<T> = Omit<
   | 'globalFilterProgress'
   // 追加(選択範囲の集計): 大きな選択では時間分割の進捗で変わるため、最終 object でのみ付与します。
   | 'selectionAggregates'
+  // 追加(1.8.0): 変更の追跡の件数も最終 object でのみ付与します(要約は作り直さない)。
+  | 'unsavedChanges'
 >;
 
 type UseGridBarContextArgs<T> = {
@@ -51,6 +54,8 @@ type UseGridBarContextArgs<T> = {
   globalFilterProgress: number;
   // 追加(選択範囲の集計): useSelectionAggregates の戻り値(未指定は null)。
   selectionAggregates?: GridSelectionAggregates | null;
+  // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(trackChanges が効いていなければ null)。
+  unsavedChanges?: GridChangesSummary | null;
   // 追加(dogfood DF-20): フィルターが行に効くか(フィルターの機能が無い構成では false)。false のときは要約の
   //   「Filter: …」に状態のフィルターを数えません(slotContext の globalFilterText / columnFilterValues は状態のまま)。
   filtersApplied?: boolean;
@@ -77,6 +82,7 @@ export const useGridBarContext = <T,>({
   globalFilterStatus,
   globalFilterProgress,
   selectionAggregates = null,
+  unsavedChanges = null,
   filtersApplied = true,
   columnTitles = null,
 }: UseGridBarContextArgs<T>) => {
@@ -171,6 +177,7 @@ export const useGridBarContext = <T,>({
       globalFilterStatus,
       globalFilterProgress,
       selectionAggregates,
+      unsavedChanges,
     }),
     [
       derivedSummary,
@@ -180,6 +187,7 @@ export const useGridBarContext = <T,>({
       globalFilterStatus,
       globalFilterProgress,
       selectionAggregates,
+      unsavedChanges,
     ],
   );
 

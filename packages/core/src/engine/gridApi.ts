@@ -58,6 +58,7 @@ import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
+import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
 
@@ -82,6 +83,21 @@ const warnDroppedStateColumns = (keys: string[]): void => {
       `[spreadsheet-grid] applyState: dropped the widths / filters / sort of ${list}, which are not in the current columns. ` +
       'If the columns are not loaded yet, pass them before calling applyState. ' +
       'If the saved state is from before those columns were removed, save getState() again after applyState to stop this warning.',
+  );
+};
+
+// 追加(1.8.0 / 変更の追跡): trackChanges が効いていないときに変更の追跡のメソッドを呼んだら、開発時だけグリッドごと・メソッドごとに
+//   1 回知らせます(warned はグリッドの記録)。
+const warnChangeTrackingInactive = (warned: Set<string>, method: string): void => {
+  if (process.env.NODE_ENV === 'production' || warned.has(method)) {
+    return;
+  }
+  warned.add(method);
+  console.warn(
+    `[spreadsheet-grid] ${method}: trackChanges が効いていないので、何もしません` +
+      '(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください)。\n' +
+      `[spreadsheet-grid] ${method}: does nothing because trackChanges is not active ` +
+      '(set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange).',
   );
 };
 
@@ -171,6 +187,10 @@ export type GridApiArgs<T> = {
   closeToolPanel: () => void;
   // 追加(F-2): セル内検索(openFind / closeFind / findNext / findPrev の委譲先)。
   find: { open: (query?: string) => void; close: () => void; next: () => void; prev: () => void };
+  // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
+  //   && 機能あり)。省略 = 効いていない。
+  changeTracker?: ChangeTracker<T> | undefined;
+  changeTrackingActive?: boolean | undefined;
   // undo / redo(history controller)。
   undoRows: () => void;
   // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。onRowsChange 未指定 / serverSide は undefined)。
@@ -231,6 +251,8 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
   //   1 回知らせる)、読むメソッドは外したときの値を返します(onCleanup で getState() を保存する書き方のため)。これまでは外した
   //   グリッドが持っていた古い行で applyRows / undo が親の行を上書きし、startEditing は true を返していた。
   let detached = false;
+  // 追加(1.8.0): 変更の追跡のメソッドの警告を出したメソッド(グリッドごとに 1 回)。
+  const warnedChangeTrackingMethods = new Set<string>();
   let detachedWarned = false;
   // 追加(別視点のレビュー): applyState で onColumnsChange に渡した列(次のレンダーで columns に入るまでの間、getState() と
   //   続けて呼んだ applyState はこちらを今の列として読む)。update(次のレンダー)で外します。
@@ -925,6 +947,32 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
     },
 
     // ── バリデーション(clientSide 専用)──
+    // ── 追加(1.8.0): 変更の追跡(trackChanges)──
+    getChanges: () => {
+      const s = args;
+      if (!s?.changeTrackingActive || !s.changeTracker) {
+        warnChangeTrackingInactive(warnedChangeTrackingMethods, 'getChanges');
+        return { rows: [], rowCount: 0, cellCount: 0 };
+      }
+      return s.changeTracker.getChanges();
+    },
+    markChangesSaved: (target) => {
+      const s = args;
+      if (!s?.changeTrackingActive || !s.changeTracker) {
+        warnChangeTrackingInactive(warnedChangeTrackingMethods, 'markChangesSaved');
+        return;
+      }
+      s.changeTracker.markChangesSaved(target);
+    },
+    revertChanges: (rowKeys) => {
+      const s = args;
+      if (!s?.changeTrackingActive || !s.changeTracker) {
+        warnChangeTrackingInactive(warnedChangeTrackingMethods, 'revertChanges');
+        return;
+      }
+      s.changeTracker.revertChanges(rowKeys);
+    },
+
     getInvalidCells: () => {
       const s = args;
       if (!s) {

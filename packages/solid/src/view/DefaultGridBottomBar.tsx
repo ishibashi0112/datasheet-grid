@@ -18,6 +18,8 @@ type DefaultGridBottomBarProps = {
   selectionAggregates?: GridSelectionAggregatesValue | null | undefined;
   // 集計の表示部品(機能 features/selectionAggregates から。無ければ出さない)。
   SelectionAggregates?: typeof GridSelectionAggregates | undefined;
+  // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数の文字(「未保存 2 行・3 セル」。無ければ null = 出さない。React 版と同じ)。
+  unsavedText?: string | null | undefined;
 };
 
 export function DefaultGridBottomBar(props: DefaultGridBottomBarProps) {
@@ -28,6 +30,12 @@ export function DefaultGridBottomBar(props: DefaultGridBottomBarProps) {
       <SelectionAggregates aggregates={props.selectionAggregates} trailing={trailing} />
     ) : null;
   };
+  // 追加(1.8.0): 未保存の件数のチップ(件数のグループの後ろ。件数を出さないときは右のグループの先頭。React 版と同じ)。
+  const unsavedChip = () => (
+    <Show when={props.unsavedText}>
+      {(text) => <span class="ssg-bar-chip ssg-bar-chip--unsaved">{text()}</span>}
+    </Show>
+  );
   return (
     <div class={['ssg-bar--bottom', props.slot?.className]} style={props.slot?.style}>
       <div class="ssg-bar-container">
@@ -35,10 +43,12 @@ export function DefaultGridBottomBar(props: DefaultGridBottomBarProps) {
           <div class="ssg-bar-group">
             <span class="ssg-bar-chip">{props.derivedSummary.rowSummaryText}</span>
             <span class="ssg-bar-chip">{props.derivedSummary.columnSummaryText}</span>
+            {unsavedChip()}
           </div>
           {aggregates(false)}
         </Show>
         <div class="ssg-bar-group">
+          <Show when={!props.showCounts}>{unsavedChip()}</Show>
           <span class="ssg-bar-chip">
             {formatLocaleText(texts().activeCell, { cell: props.derivedSummary.activeCellLabel })}
           </span>

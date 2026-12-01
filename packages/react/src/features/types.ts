@@ -37,6 +37,11 @@ import type {
 import type { ColumnAutosizeRunnerArgs } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/columnAutosizeRunner';
 import type { DateRolloverStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/dateRolloverStore';
 import type { RowOrder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filtering';
+import type {
+  buildRevertMenuItems,
+  describeUnsavedCell,
+  formatUnsavedSummary,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnPane, GridPaneLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -47,6 +52,7 @@ import type {
   GridColumn,
   GridContextMenuItem,
   GridContextMenuParams,
+  GridContextMenuTarget,
   GridResolvedSlots,
   GridSelection,
   GridSelectionAggregates,
@@ -312,6 +318,10 @@ export type BodyContextMenuInput<T> = {
   orderedColumns: GridColumn<T>[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems。trackChanges が効いていなければ省略 = 空)。
+  resolveRevertItems?:
+    | ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[])
+    | undefined;
 };
 // 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標とメニューを出す位置)。
 export type CellContextMenuInput<T> = Omit<BodyContextMenuInput<T>, 'event'> & {
@@ -406,6 +416,13 @@ export type ReactGridFeatures = {
   // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
   selectSearch?: FeatureLocaleDefaults & {
     SearchSelectCellEditor: typeof SearchSelectCellEditor;
+  } | undefined;
+  // 変更の追跡(1.8.0 / trackChanges): 保存済みの値の控え(core)+ セルの説明・バーの件数・右クリックの「取り消す」の項目。
+  //   セルの印と行番号の点は本体の行が描く(この機能が無ければ控えが無いので描かない)。
+  changeTracking?: NonNullable<GridCoreFeatures['changeTracking']> & FeatureLocaleDefaults & {
+    describeUnsavedCell: typeof describeUnsavedCell;
+    formatUnsavedSummary: typeof formatUnsavedSummary;
+    buildRevertMenuItems: typeof buildRevertMenuItems;
   } | undefined;
   // 条件付き書式(F-3): min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セル内容)。
   conditionalFormat?: NonNullable<GridCoreFeatures['conditionalFormat']> & ConditionalFormatCellResolvers & {

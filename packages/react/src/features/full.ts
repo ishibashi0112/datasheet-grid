@@ -3,6 +3,7 @@
 // 変更(1.0 の準備): 機能の部品は公開型(中身の見えない GridFeature)なので、公開型の表として入れ忘れを検査してから、
 //   シェルが使う中身の型として読みます(型の付け替えだけ)。
 import { autoHeightFeature } from './autoHeight';
+import { changeTrackingFeature } from './changeTracking';
 import { columnAutosizeFeature } from './columnAutosize';
 import { columnGroupsFeature } from './columnGroups';
 import { columnMenuFeature } from './columnMenu';
@@ -39,6 +40,7 @@ export const fullGridFeatures = {
   columnGroups: columnGroupsFeature,
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
+  changeTracking: changeTrackingFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

@@ -49,6 +49,9 @@ export type HistoryControllerArgs<T> = {
   onAfterRestore?: (activeCell: CellCoord | null) => void;
   // 追加(1.1.0 / AP-14): 外からの更新を挟んだ元に戻すで行を対応づけるキー(未指定なら位置)。
   rowKeyGetter?: ((row: T, index: number) => unknown) | undefined;
+  // 追加(1.8.0 / 変更の追跡): グリッドが出す変更(編集・貼り付け・フィル・元に戻す / やり直す・applyRows)の前後の rows。
+  //   onRowsChange の直前に呼びます。外からの更新(applyRows の undoable: false)では呼びません(controllers/changeTracker)。
+  onGridRowsChange?: ((prevRows: T[], nextRows: T[]) => void) | undefined;
 };
 
 export type HistoryController<T> = {
@@ -164,6 +167,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
       notifyUndoRedoState();
     }
     pendingRows = nextRows;
+    args.onGridRowsChange?.(prevRows, nextRows);
     args.onRowsChange(nextRows);
   };
 
@@ -185,7 +189,9 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
         stack = { ...stack, past: [...stack.past.slice(0, -1), { ...top, after: nextRows }] };
       }
     }
+    const amendedRows = pendingRows ?? args.rows;
     pendingRows = nextRows;
+    args.onGridRowsChange?.(amendedRows, nextRows);
     args.onRowsChange(nextRows);
   };
 
@@ -232,7 +238,9 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     }
     stack = result.stack;
     selfEmittedRows = result.snapshot.rows;
+    const currentRows = pendingRows ?? args.rows;
     pendingRows = result.snapshot.rows;
+    args.onGridRowsChange?.(currentRows, result.snapshot.rows);
     args.onRowsChange(result.snapshot.rows);
     restoreUiSnapshot(result.snapshot);
     args.onAfterRestore?.(result.snapshot.activeCell);

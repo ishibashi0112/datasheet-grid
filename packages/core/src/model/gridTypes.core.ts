@@ -1291,6 +1291,31 @@ export type GridApplyRowsOptions = {
   undoable?: boolean | undefined;
 };
 
+// 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(onChangesChange の引数)と、getChanges() の結果です。
+/** 未保存の変更の件数(`onChangesChange` の引数)。`rowCount` は未保存のセルがある行の数、`cellCount` はセルの数。 */
+export type GridChangesSummary = {
+  rowCount: number;
+  cellCount: number;
+};
+
+/**
+ * `getChanges()` の 1 行。`row` は今の行、`original` は保存済みの値の行(今の行の未保存の列だけを保存済みの値にした
+ * もの。列の `setValue` を通す)、`columnKeys` は未保存の列のキー(`columns` の順)。
+ */
+export type GridChangedRow<T> = {
+  rowKey: GridRowKey;
+  row: T;
+  original: T;
+  columnKeys: string[];
+};
+
+/** `getChanges()` の結果。`rows` は `rows` の並び(元のデータの順)。 */
+export type GridChanges<T> = {
+  rows: GridChangedRow<T>[];
+  rowCount: number;
+  cellCount: number;
+};
+
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-09): 貼り付けで書かなかったセル(onPasteSkipped)です。
 /**
  * 貼り付けで書かなかったセル(`onPasteSkipped`)。`reason` は `'readOnly'`(編集できないセル = 列の `editable` /
@@ -2406,6 +2431,24 @@ export type GridLocaleText = {
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */
   contextMenuRow: string;
+  /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
+  unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
+  /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
+  unsavedCell: GridLocaleTextTemplate<{ value: string }>;
+  /** 同上で、変更前の値が空のときの `{value}`。既定 `(空)`、英語 `(empty)`。 */
+  unsavedEmptyValue: string;
+  /** 同上で、変更前の値がチェックボックスのオンのときの `{value}`。既定 `オン`、英語 `checked`。 */
+  unsavedChecked: string;
+  /** 同上(オフのとき)。既定 `オフ`、英語 `unchecked`。 */
+  unsavedUnchecked: string;
+  /** 同上の未保存のセルがある行の行番号の読み上げの説明。既定 `未保存の変更あり`、英語 `Has unsaved changes`。 */
+  unsavedRow: string;
+  /** 同上の右クリックメニューの項目(`revertItems`)。既定 `このセルの変更を取り消す`、英語 `Revert this cell`。 */
+  revertCellChanges: string;
+  /** 同上。既定 `この行の変更を取り消す`、英語 `Revert this row`。 */
+  revertRowChanges: string;
+  /** 同上。既定 `選択範囲の変更を取り消す`、英語 `Revert the selection`。 */
+  revertSelectionChanges: string;
   /** 合計行の左端の文字(`totalRow.label` を渡せばそちら)。既定 `合計`、英語 `Total`。 */
   totalRowLabel: string;
   /** 合計行 / グループ行の集計の種類。既定 `平均`、英語 `Avg`。 */
@@ -2497,6 +2540,8 @@ export type SpreadsheetGridSlotContext<T, F extends GridFrameworkTypes = GridFra
   // 追加(選択範囲の集計): 2 セル以上を選んでいるときの集計。それ以外 / showSelectionAggregates=false は null。
   //   グリッドは常に入れます。任意(?)なのは、自前で context を組み立てて既定バーを使う利用側の型を壊さないため。
   selectionAggregates?: GridSelectionAggregates | null | undefined;
+  // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(trackChanges が効いていなければ null)。任意(?)なのは上と同じ理由。
+  unsavedChanges?: GridChangesSummary | null | undefined;
 };
 
 // ── 追加(バッチ②/コンテキストメニュー): セル/行の汎用コンテキストメニュー(完全カスタム)の公開型群 ──
@@ -2566,6 +2611,15 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    * か「単一対象への操作」かを分岐する簡便値。
    */
   isTargetSelected: boolean;
+  // 追加(1.8.0 / 変更の追跡): 未保存のセル / 行 / 選択範囲で「変更を取り消す」の項目(trackChanges のときだけ。返す項目に足して
+  //   使う)。グリッドはいつも入れます(無ければ空の配列)。任意(?)なのは、自前で params を組み立てる利用側(テスト等)の型を壊さないため。
+  /**
+   * 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」
+   * 「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、
+   * 無いとき・`trackChanges` が効いていないときは `[]`(グリッドはいつも入れる)。使うときは
+   * `getContextMenuItems` が返す配列に入れる。
+   */
+  revertItems?: GridContextMenuItem<F>[] | undefined;
 };
 
 // アクション項目です。クリックで onSelect 実行後にメニューを自動で閉じます。
@@ -3401,6 +3455,28 @@ export type SpreadsheetGridHandle<T> = {
    * は全行を保持しないため空配列 + `console.warn`。
    */
   getInvalidCells: () => GridInvalidCell[];
+
+  // ── 変更の追跡(trackChanges。1.8.0)──
+  /**
+   * 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`)を返す(1.8.0 から)。`rows`
+   * は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の
+   * `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、
+   * `columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
+   * その変更を含む。呼ぶたびに新しく作る(手元で書き換えてもグリッドに影響しない)。
+   */
+  getChanges: () => GridChanges<T>;
+  /**
+   * 保存済みにする(1.8.0 から)。省略ですべて、行のキーの配列でその行、`getChanges()`
+   * の結果を渡すと送った値だけ(送った後に打ち直したセルは、
+   * 送った値を保存済みの値にして未保存のまま残す)。値は変えないので元に戻すの履歴に積まない。
+   */
+  markChangesSaved: (target?: readonly GridRowKey[] | GridChanges<T> | undefined) => void;
+  /**
+   * 未保存のセルを保存済みの値へ戻す(1.8.0 から)。省略ですべての行、配列でその行。1
+   * 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。
+   * 戻すセルが無ければ何もしない。
+   */
+  revertChanges: (rowKeys?: readonly GridRowKey[] | undefined) => void;
 
   // ── serverSide(SSRM)──
   // 追加(batch 8): serverSide(dataSource)のソフトリフレッシュです。クエリ(フィルター/
@@ -4339,6 +4415,27 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * はパッケージから import できる。
    */
   onUndoRedoStateChange?: ((state: UndoRedoState) => void) | undefined;
+  // 追加(1.8.0 / 変更の追跡): グリッドの上で変えたセルに印を付け、変えた行と元の値を取り出せるようにします。
+  /**
+   * **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア /
+   * フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す /
+   * ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左に点、
+   * 既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。
+   * 保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら
+   * `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter`
+   * があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。
+   * 追うのはセルの値の変更だけで、行の追加・削除は追わない。計算列(`getValue` だけで `setValue`
+   * の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
+   *
+   * @defaultValue `false`
+   */
+  trackChanges?: boolean | undefined;
+  /**
+   * 未保存の行とセルの数(`{ rowCount, cellCount }`)が変わったときに呼ばれる(保存ボタンの有効 /
+   * 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。`trackChanges`
+   * が効いているときだけ。
+   */
+  onChangesChange?: ((summary: GridChangesSummary) => void) | undefined;
   /**
    * 複数セル範囲選択。
    *

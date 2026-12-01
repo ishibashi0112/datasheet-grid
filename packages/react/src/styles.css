@@ -141,6 +141,8 @@
     --ssg-invalid-contrast: #ffffff;
     /* 追加(G-3): セルのメモ(cellNote)の右上の印 */
     --ssg-note-indicator: #f59e0b;
+    /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
+    --ssg-unsaved-indicator: var(--ssg-accent);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
     --ssg-save-pending: var(--ssg-accent);
     --ssg-save-ok: #16a34a;
@@ -1899,6 +1901,39 @@
     border-left: 10px solid transparent;
     pointer-events: none;
   }
+  /* 追加(1.8.0 / 変更の追跡): 未保存のセルの左上の 8px の三角(セルの最後の子。右上の入力エラー / メモの印と重ならない)と、
+     未保存のセルがある行の行番号の左の点。色は --ssg-unsaved-indicator(既定はアクセント色)。 */
+  .ssg-unsaved-mark {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    border-top: 8px solid var(--ssg-unsaved-indicator);
+    border-right: 8px solid transparent;
+    pointer-events: none;
+  }
+  .ssg-row-header-cell--unsaved::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 4px;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border-radius: 50%;
+    background-color: var(--ssg-unsaved-indicator);
+    pointer-events: none;
+  }
+  .ssg-bar-chip--unsaved::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background-color: var(--ssg-unsaved-indicator);
+  }
   /* 追加(1.0.2 / 2026-11-09 実アプリの総点検 L-14): Windows のハイコントラスト(forced-colors)では、背景と枠の色がシステムの
      色に置き換わり、検査 NG の桃色の背景が消えて右上の印も四角(透明の辺まで塗られる)になり、メモの印と区別できません
      でした。検査 NG のセルには内側に点線の枠を引き、右上の印はシステムの色の三角で描きます(NG は強調色、メモは文字色)。 */
@@ -1917,6 +1952,17 @@
     }
     .ssg-body-cell--has-note::before {
       border-top-color: CanvasText;
+    }
+    /* 追加(1.8.0): 未保存の三角と点もシステムの色で描きます(塗りが消えないように)。 */
+    .ssg-unsaved-mark {
+      forced-color-adjust: none;
+      border-top-color: Highlight;
+      border-right-color: transparent;
+    }
+    .ssg-row-header-cell--unsaved::before,
+    .ssg-bar-chip--unsaved::before {
+      forced-color-adjust: none;
+      background-color: Highlight;
     }
     /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
        候補と区別できなかった)。 */

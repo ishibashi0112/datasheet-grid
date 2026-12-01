@@ -7,13 +7,18 @@
 export const normalizeCellNote = (note: unknown): string | null =>
   typeof note === 'string' && note.trim() !== '' ? note : null;
 
-// セルのツールチップ文言(data-ssg-tooltip の値)です。どちらも無ければ null(属性を付けない)。
+// セルのツールチップ文言(data-ssg-tooltip の値)です。どれも無ければ null(属性を付けない)。
+// 変更(1.8.0 / 変更の追跡): 未保存のセルの説明(「未保存(変更前: 120)」)を最後につなぎます(エラー → メモ → 未保存)。
 export const resolveCellTooltipText = (
   invalidMessage: string | null,
   note: string | null,
+  unsaved: string | null = null,
 ): string | null => {
-  if (invalidMessage !== null && note !== null) {
-    return `${invalidMessage}\n${note}`;
+  let text: string | null = null;
+  for (const part of [invalidMessage, note, unsaved]) {
+    if (part !== null) {
+      text = text === null ? part : `${text}\n${part}`;
+    }
   }
-  return invalidMessage ?? note;
+  return text;
 };

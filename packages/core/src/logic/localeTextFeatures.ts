@@ -64,6 +64,19 @@ export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
   selectSearchNoMatch: '一致する候補がありません',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.8.0): 変更の追跡(changeTracking の機能。trackChanges)の件数・セルの説明・右クリックの項目
+export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
+  unsavedChanges: '未保存 {rows} 行・{cells} セル',
+  unsavedCell: '未保存(変更前: {value})',
+  unsavedEmptyValue: '(空)',
+  unsavedChecked: 'オン',
+  unsavedUnchecked: 'オフ',
+  unsavedRow: '未保存の変更あり',
+  revertCellChanges: 'このセルの変更を取り消す',
+  revertRowChanges: 'この行の変更を取り消す',
+  revertSelectionChanges: '選択範囲の変更を取り消す',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-H2): 右クリックメニューの読み上げの名前(contextMenu の機能)
 export const DEFAULT_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuCell: 'セルのメニュー',

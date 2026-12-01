@@ -46,6 +46,7 @@ import {
   type DataBarGeometry,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
 import type { ConditionalFormatCellResolvers } from '../features/types';
+import type { UnsavedCells } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import { RowSelectionCheckbox } from './RowSelectionCheckbox';
 // 追加(label-row ②): ラベル行(帯 + sticky な中身)です。
 // 変更(差し込み式 段階 5): 部品はラベル行の機能から描画設定(labelRowLayer.Row)で受け取ります(型だけ import)。
@@ -72,6 +73,19 @@ type VirtualRowLike = {
   start: number;
   // 追加(C1): auto-height の行ごと高さ。uniform では undefined(rowHeight へフォールバック)。
   size?: number;
+};
+
+// 追加(1.8.0 / 変更の追跡): 未保存の印の描画設定(trackChanges が効いているときだけ。親で memo 済み)。
+export type GridUnsavedMarks<T> = {
+  // 控えが変わるたびに増える(親がこの値で作り直す)。
+  version: number;
+  getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
+  // 比べる列(列のキー → 列。行番号の点を値で決めるため)。
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>;
+  // 未保存のセルの説明(ツールチップと読み上げ)。参照は文言が変わるまで同じ。
+  describeCell: (column: GridColumn<T>, row: T, savedValue: unknown) => string;
+  // 行番号の読み上げの説明。
+  rowDescription: string;
 };
 
 // 追加(label-row ②): ラベル行の描画設定(親で memo 済み。labelRow prop 有効時のみ渡る)。
@@ -198,6 +212,12 @@ type GridBodyRowProps<T> = {
     colIndex: number,
     cellState: CellRenderState,
   ) => ReactNode;
+  // 追加(1.8.0 / 変更の追跡): この行の控え(列のキー → 保存済みの値。無ければ undefined)。控えが変わると別の参照になる。
+  //   比べる列と説明の関数・行番号の説明は trackChanges が効いているときだけ(参照は安定)。
+  unsavedCells?: UnsavedCells | undefined;
+  unsavedTrackedColumns?: ReadonlyMap<string, GridColumn<T>> | undefined;
+  describeUnsavedCell?: ((column: GridColumn<T>, row: T, savedValue: unknown) => string) | undefined;
+  unsavedRowDescription?: string | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -255,9 +275,25 @@ function GridBodyRowInner<T>({
   rowClassName,
   rowStyle,
   slots,
+  unsavedCells,
+  unsavedTrackedColumns,
+  describeUnsavedCell,
+  unsavedRowDescription,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
+  // 追加(1.8.0 / 変更の追跡): 行に未保存のセルがあるか(控えのある列で、今の値が保存済みの値と違う)。値で決めるので、
+  //   控えを描いた rows に合わせる前に描かれても値と食い違いません(打ち直して元の値へ戻したセルは印を出さない)。
+  let rowUnsaved = false;
+  if (unsavedCells !== undefined && unsavedTrackedColumns !== undefined) {
+    for (const [columnKey, savedValue] of unsavedCells) {
+      const trackedColumn = unsavedTrackedColumns.get(columnKey);
+      if (trackedColumn && !Object.is(getCellValue(row, trackedColumn), savedValue)) {
+        rowUnsaved = true;
+        break;
+      }
+    }
+  }
   // 追加(audit RD-4): canEditCell の第 5 引数(行内の全セルで共有。canEditCell 未指定なら作りません)。
   const canEditContext = canEditCell ? { sourceRowIndex, rowKey } : undefined;
   return (
@@ -275,6 +311,8 @@ function GridBodyRowInner<T>({
         'ssg-body-row',
         // 追加(行選択): チェック選択された行のハイライト。
         isRowChecked && 'ssg-body-row--checked',
+        // 追加(1.8.0): 未保存のセルがある行(行番号の点は行番号のセル)。
+        rowUnsaved && 'ssg-body-row--unsaved',
         rowClassName,
         slots?.bodyRow?.className,
       )}
@@ -291,6 +329,8 @@ function GridBodyRowInner<T>({
           // 変更(audit V-05 / RD-10): 行番号セルは rowheader。チェックボックスの役割は中の glyph(名前付き)へ。
           role="rowheader"
           aria-colindex={1}
+          // 追加(1.8.0): 未保存のセルがある行は「未保存の変更あり」を説明として読ませます(点は見た目だけ)。
+          aria-description={rowUnsaved ? unsavedRowDescription : undefined}
           onPointerDown={(event) => onRowHeaderPointerDown(rowIndex, event)}
           onPointerEnter={(event) => onRowHeaderPointerEnter(rowIndex, event)}
           onPointerLeave={() => onRowHeaderPointerLeave(rowIndex)}
@@ -299,6 +339,8 @@ function GridBodyRowInner<T>({
             'ssg-row-header-cell',
             // 追加(行選択): チェックボックス表示時の見た目調整用フック。
             showRowCheckbox && 'ssg-row-header-cell--checkbox',
+            // 追加(1.8.0): 未保存のセルがある行の行番号(左上の点)。
+            rowUnsaved && 'ssg-row-header-cell--unsaved',
             (isWholeGridSelected || isRowSelected) &&
               'ssg-header-cell--selected',
             isRowHovered && 'ssg-header-cell--hovered',
@@ -442,7 +484,14 @@ function GridBodyRowInner<T>({
         //   省略時の全文ツールチップよりメモが優先されます)。
         const cellNote =
           columnCellNote && styleContext ? normalizeCellNote(columnCellNote(styleContext)) : null;
-        const tooltipText = resolveCellTooltipText(invalidMessage, cellNote);
+        // 追加(1.8.0 / 変更の追跡): 未保存のセル(控えのある列で、今の値が保存済みの値と違う)。左上の三角と「未保存(変更前: …)」。
+        const unsavedText =
+          unsavedCells !== undefined && describeUnsavedCell && unsavedCells.has(column.key)
+            ? Object.is(getCellValue(row, column), unsavedCells.get(column.key))
+              ? null
+              : describeUnsavedCell(column, row, unsavedCells.get(column.key))
+            : null;
+        const tooltipText = resolveCellTooltipText(invalidMessage, cellNote, unsavedText);
 
         const cellClassName = cx(
           'ssg-body-cell',
@@ -454,6 +503,7 @@ function GridBodyRowInner<T>({
           readOnlyCell && !isSelected && 'ssg-body-cell--readonly',
           invalidMessage !== null && 'ssg-body-cell--invalid',
           cellNote !== null && 'ssg-body-cell--has-note',
+          unsavedText !== null && 'ssg-body-cell--unsaved',
           dataBar !== null && 'ssg-body-cell--cf-bar',
           scaleBackground !== null && 'ssg-body-cell--cf-scale',
           // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-04): 細い列の状態チップは余白を詰めてアイコンを外します(styles.css)。
@@ -566,6 +616,8 @@ function GridBodyRowInner<T>({
                 readOnly: readOnlyCell,
               })
             )}
+            {/* 追加(1.8.0): 未保存のセルの左上の三角(最後の子。既定セルの文字の span を先頭のままにする = 数値トゥイーン)。 */}
+            {unsavedText !== null && <span className="ssg-unsaved-mark" aria-hidden="true" />}
           </div>
         );
       })}
@@ -787,6 +839,8 @@ type GridBodyLayerProps<T> = {
   conditionalFormatStats?: ConditionalFormatStatsMap;
   // 変更(差し込み式 段階 2): データバー / カラースケールを求める関数(未指定 = 条件付き書式を描かない)。
   conditionalFormatResolvers?: ConditionalFormatCellResolvers;
+  // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
+  unsavedMarks?: GridUnsavedMarks<T> | undefined;
   // 追加(①-4): serverSide(SSRM)モードか。true のとき未ロード行をスケルトン描画します。
   //   未指定時 false(clientSide は従来どおり未ロード=OOB を null 返し)。
   isServerSide?: boolean;
@@ -879,6 +933,7 @@ export function GridBodyLayer<T>({
   showValidationMarks = true,
   conditionalFormatStats = EMPTY_CONDITIONAL_FORMAT_STATS,
   conditionalFormatResolvers,
+  unsavedMarks,
   isServerSide = false,
   collapsedGroupKeys,
   onGroupToggle,
@@ -1132,6 +1187,10 @@ export function GridBodyLayer<T>({
             rowClassName={rowSlot.className}
             rowStyle={rowSlot.style}
             slots={slots}
+            unsavedCells={unsavedMarks?.getUnsavedCells(rowKey)}
+            unsavedTrackedColumns={unsavedMarks?.trackedColumns}
+            describeUnsavedCell={unsavedMarks?.describeCell}
+            unsavedRowDescription={unsavedMarks?.rowDescription}
           />
         );
       })}

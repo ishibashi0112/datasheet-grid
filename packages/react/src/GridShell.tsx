@@ -187,6 +187,9 @@ import type {
   CellCoord,
   CellRenderState,
   GridColumn,
+  // 追加(1.8.0): 右クリックメニューの「変更を取り消す」の項目の型です。
+  GridContextMenuItem,
+  GridContextMenuTarget,
   // 追加(C1): auto-height 実測キャッシュのキー型です。
   GridRowKey,
   // 追加(detail ③): 展開行の描画コンテキスト / セルへ渡す detail コンテキスト型です。
@@ -377,6 +380,9 @@ export function useGridShell<T extends object>({
   imeDirectInput = false,
   undoHistoryLimit = 100,
   onUndoRedoStateChange,
+  // 追加(1.8.0): 変更の追跡(既定 false = opt-in)。
+  trackChanges = false,
+  onChangesChange,
   enableRangeSelection = true,
   // ── 追加(行選択): チェックボックス行選択(既定 false=完全無効) ──
   enableRowSelection = false,
@@ -631,6 +637,31 @@ export function useGridShell<T extends object>({
   // dataSource 指定で serverSide モードへ切り替えます。clientSide(dataSource 不在)は従来
   //   経路を一切変えません(以降の各 consumer は rowModel シーム越しで透過に動きます)。
   const isServerSide = dataSource != null;
+  // ── 追加(1.8.0): 変更の追跡(trackChanges)──
+  //   実体は engine.changeTracker(core controllers/changeTracker)。グリッドの変更は履歴のコントローラが onGridRowsChange で
+  //   知らせ(元に戻す / やり直す・applyRows も)、外からの rows の差し替えは控えません。clientSide + onRowsChange + rowKeyGetter
+  //   のときだけ効きます(行のキーで追うため。serverSide は 1.8.0 では対象外)。機能セットに無ければ代役(何も控えない)。
+  const changeTrackingParts = features.changeTracking;
+  const changeTrackingActive =
+    trackChanges && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
+  const changeTracker = engine.changeTracker;
+  const hasRowKeyGetter = rowKeyGetter !== undefined;
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !trackChanges || changeTrackingParts === undefined) {
+      return;
+    }
+    if (isServerSide) {
+      console.warn(
+        '[SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。\n' +
+          '[SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.',
+      );
+    } else if (!hasRowKeyGetter) {
+      console.warn(
+        '[SpreadsheetGrid] trackChanges には rowKeyGetter が要ります(行のキーで変更を追うため。指定するまで何もしません)。\n' +
+          '[SpreadsheetGrid] trackChanges needs rowKeyGetter (changes are tracked by row key). It does nothing until you set it.',
+      );
+    }
+  }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter]);
   // 追加(motion-0): motion prop を実効値へ解決します('auto' は prefers-reduced-motion 追従)。
   //   'off' のとき root と全ポータル root へ .ssg-motion-off を付与し、継続時間トークンを 0 にします
   //   (styles.css)。ゴースト / ツールチップはテーマと同じく DOM の祖先から解決します。
@@ -1467,6 +1498,26 @@ export function useGridShell<T extends object>({
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルの右クリックメニューを
   //   開きます。メニューはセルの左下に出し、先頭の項目へフォーカスを移します。項目が無い / 行が無い(SSRM の未ロード行など)ときは
   //   開かず false(ブラウザの既定のまま)。セルが描かれていない(画面の外)ときは表の左上に出します。
+  // 追加(1.8.0 / 変更の追跡): 右クリックメニューの「変更を取り消す」の項目(params.revertItems)。効いていなければ undefined(空)。
+  const buildRevertMenuItems = changeTrackingParts?.buildRevertMenuItems;
+  const resolveRevertItems = useMemo(
+    () =>
+      changeTrackingActive && buildRevertMenuItems
+        ? (target: GridContextMenuTarget<T>, isTargetSelected: boolean) =>
+            buildRevertMenuItems<T>({
+              target,
+              isTargetSelected,
+              selection: uiState.selection,
+              rowModel,
+              orderedColumns,
+              getUnsavedCells: changeTracker.getUnsavedCells,
+              trackedColumns: changeTracker.getTrackedColumns(),
+              revert: changeTracker.revert,
+              texts: localeTexts as Parameters<typeof buildRevertMenuItems>[0]['texts'],
+            }) as GridContextMenuItem[]
+        : undefined,
+    [changeTrackingActive, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts],
+  );
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {
       const root = gridRootRef.current;
@@ -1487,6 +1538,7 @@ export function useGridShell<T extends object>({
         orderedColumns,
         selection: uiState.selection,
         activeCell: uiState.activeCell,
+        resolveRevertItems,
       });
       if (!params) {
         return false;
@@ -1509,6 +1561,7 @@ export function useGridShell<T extends object>({
       uiState.selection,
       uiState.activeCell,
       openContextMenu,
+      resolveRevertItems,
     ],
   );
 
@@ -1578,6 +1631,7 @@ export function useGridShell<T extends object>({
         orderedColumns,
         selection: uiState.selection,
         activeCell: uiState.activeCell,
+        resolveRevertItems,
       });
       if (!params) {
         return;
@@ -1605,6 +1659,7 @@ export function useGridShell<T extends object>({
       uiState.activeCell,
       openContextMenu,
       openContextMenuForCell,
+      resolveRevertItems,
     ],
   );
 
@@ -2647,7 +2702,50 @@ export function useGridShell<T extends object>({
     // 追加(1.1.0 / AP-14): 外からの更新を挟んだ元に戻すで行を対応づけるキー。未指定は位置(行の数が変わったら取り直さない)
     //   ので、既定の index の getter ではなく利用側の prop をそのまま渡します。
     rowKeyGetter,
+    // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
+    onGridRowsChange: changeTrackingActive ? changeTracker.noteGridRowsChange : undefined,
   });
+  // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
+  //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
+  useControllerLifecycle(changeTracker, {
+    enabled: changeTrackingActive,
+    rows,
+    columns,
+    rowKeyGetter,
+    applyRows: applyRowsWithHistory,
+  });
+  const changeSnapshot = useSyncExternalStore(changeTracker.subscribe, changeTracker.getSnapshot, changeTracker.getSnapshot);
+  useEffect(() => {
+    changeTracker.notifyChanges(onChangesChange);
+  });
+  const unsavedChanges = useMemo(
+    () =>
+      changeTrackingActive ? { rowCount: changeSnapshot.rowCount, cellCount: changeSnapshot.cellCount } : null,
+    [changeTrackingActive, changeSnapshot.rowCount, changeSnapshot.cellCount],
+  );
+  // 本体の行の印(未保存のセルの三角・行番号の点・説明)。効いていなければ undefined(描かない)。
+  const describeUnsaved = changeTrackingParts?.describeUnsavedCell;
+  type ChangeTrackingTexts = Parameters<NonNullable<typeof describeUnsaved>>[3];
+  // 説明の文字を作る関数は文言が変わったときだけ作り直します(行の memo を控えの変化ごとに外さないため)。
+  const describeUnsavedCell = useCallback(
+    (column: GridColumn<T>, row: T, savedValue: unknown) =>
+      describeUnsaved ? describeUnsaved(column, row, savedValue, localeTexts as ChangeTrackingTexts) : '',
+    [describeUnsaved, localeTexts],
+  );
+  const unsavedMarks = useMemo(
+    () =>
+      changeTrackingActive && describeUnsaved
+        ? {
+            // changeSnapshot.version が変わると作り直す = 行が控えを読み直す(行へ渡すのは行の控えだけ)。
+            version: changeSnapshot.version,
+            getUnsavedCells: changeTracker.getUnsavedCells,
+            trackedColumns: changeTracker.getTrackedColumns(),
+            describeCell: describeUnsavedCell,
+            rowDescription: (localeTexts as ChangeTrackingTexts).unsavedRow,
+          }
+        : undefined,
+    [changeTrackingActive, describeUnsaved, describeUnsavedCell, changeSnapshot.version, changeTracker, localeTexts],
+  );
 
   // ── セルの操作(編集の開始 / チェックボックス / 削除 / 全選択)──────────
   // 変更(Solid 版 段階 0-2): 判断と書き込みは core engine/cellCommands(React 非依存。Solid 版と共用)へ移しました。
@@ -3869,6 +3967,8 @@ export function useGridShell<T extends object>({
     globalFilterStatus,
     globalFilterProgress,
     selectionAggregates,
+    // 追加(1.8.0): 変更の追跡の件数(効いていなければ null)。
+    unsavedChanges,
     // 追加(dogfood DF-20): フィルターの機能が無い構成では、状態のフィルターを「Filter: …」に数えません。
     filtersApplied: filteringAvailable,
   });
@@ -4377,6 +4477,9 @@ export function useGridShell<T extends object>({
           showCounts={showBottomBarCounts}
           localeTexts={localeTexts}
           SelectionAggregates={features.selectionAggregates.SelectionAggregates}
+          unsavedText={
+            changeTrackingParts ? changeTrackingParts.formatUnsavedSummary(unsavedChanges, localeTexts as ChangeTrackingTexts) : null
+          }
         />,
       );
 
@@ -4452,6 +4555,9 @@ export function useGridShell<T extends object>({
     // 追加(F-2): セル内検索の命令的 API(openFind / closeFind / findNext / findPrev)の委譲先。
     find: { open: engine.find.open, close: engine.find.close, next: engine.find.next, prev: engine.find.prev },
     undoRows,
+    // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
+    changeTracker,
+    changeTrackingActive,
     redoRows,
     canUndoRows,
     canRedoRows,
@@ -4846,6 +4952,7 @@ export function useGridShell<T extends object>({
                   showValidationMarks={showValidationMarks}
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
+                  unsavedMarks={unsavedMarks}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}
@@ -5078,6 +5185,7 @@ export function useGridShell<T extends object>({
                   showValidationMarks={showValidationMarks}
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
+                  unsavedMarks={unsavedMarks}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}
@@ -5312,6 +5420,7 @@ export function useGridShell<T extends object>({
                   showValidationMarks={showValidationMarks}
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
+                  unsavedMarks={unsavedMarks}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}
