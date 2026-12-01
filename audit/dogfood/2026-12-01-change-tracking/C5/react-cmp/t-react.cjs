@@ -1,0 +1,37 @@
+// React 版(同じ tarball)で Solid 版の所見を確かめる
+const L = require('../app/lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.launch({ dsf: 2 })
+  await L.open(page, '')
+  // (b) null の select セルを Delete
+  await L.clickCell(page, 1, 'd14')
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(200)
+  console.log('(b) null を Delete:', JSON.stringify((await L.changes(page)).rows))
+  // (d) 外から足した行を直す
+  await page.evaluate(() => window.__app.addRowExternal({ ...window.__app.rows()[1], id: 9001, code: 'N9001', name: '新人 太郎' }))
+  await page.waitForTimeout(300)
+  await L.pickShift(page, 9001, 'd2', '夜')
+  console.log('(d) 足した行を直した:', JSON.stringify((await L.changes(page)).rows))
+  // (a) 外して出し直す
+  await L.pickShift(page, 6, 'd5', '夜')
+  console.log('    外す前:', await page.textContent('.toolbar .primary'), (await L.changes(page)).rowCount)
+  await page.click('text=表を表示')
+  await page.waitForTimeout(200)
+  await page.click('text=表を表示')
+  await page.waitForSelector('.ssg-body-cell')
+  await page.waitForTimeout(400)
+  const m = await L.checkMarks(page, '(a) 出し直した')
+  console.log('(a) 出し直した後のボタン:', await page.textContent('.toolbar .primary'), ' getChanges:', m.rowCount)
+  // (c) 固定列の入力エラーの背景
+  await L.clickCell(page, 4, 'name')
+  await page.keyboard.press('Delete')
+  await page.waitForTimeout(150)
+  await page.evaluate(() => window.__app.grid.setScrollPosition({ left: 120 }))
+  await page.waitForTimeout(300)
+  await page.mouse.move(5, 5)
+  const box = await page.locator('.ssg-root').boundingBox()
+  await page.screenshot({ path: L.SHOTS + '/react-bleed.png', clip: { x: box.x, y: box.y + 60, width: 600, height: 160 } })
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

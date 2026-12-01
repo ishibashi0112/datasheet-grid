@@ -853,7 +853,9 @@ function GridShellBody<T extends object>(
           ? 'serverSide'
           : props.rowKeyGetter === undefined
             ? 'rowKeyGetter'
-            : null,
+            : props.onRowsChange == null
+              ? 'onRowsChange'
+              : null,
   });
   // ラベル行の縦スクロールの固定(labelRow.sticky)。scrollTop(論理)から今のセクションのラベル行と押し上げる量を求めて、各ペインの
   //   固定の層へ渡します。固定の帯がヘッダーの直下で行を隠す高さ(stickyTopInset)は、アクティブセルの追従と scrollToRow /

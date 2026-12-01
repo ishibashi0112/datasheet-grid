@@ -1,0 +1,46 @@
+const { open, gotoRoster, cell, BASE } = require('./lib.cjs');
+const { mk } = require('./common.cjs');
+const out = [];
+const { log, cmp, changes } = mk(out);
+const val = (page, rk, ck) => page.evaluate(([rk, ck]) => { const c = document.querySelector(`.ssg-body-row[data-row-key="${rk}"] .ssg-body-cell[data-ssg-col-key="${ck}"]`); return c ? c.textContent : null; }, [rk, ck]);
+(async () => {
+  const { browser, page, logs } = await open();
+  await gotoRoster(page, '/employees?keep=1');
+  await (await cell(page, 'E00005', 'nameEn')).click();
+  await page.keyboard.type('Draft kept');
+  await page.keyboard.press('Enter');
+  await cmp(page, 'K1 before navigate');
+  await page.click('#nav-about');
+  await page.waitForURL('**/about');
+  await page.waitForTimeout(300);
+  // 戻る(Link は ?keep=1 を持たないので history で戻る)
+  await page.goBack();
+  await page.waitForSelector('.ssg-body-cell[data-ssg-col-key="nameEn"]');
+  await page.waitForTimeout(800);
+  log('K2 url', page.url());
+  await cmp(page, 'K2 after back');
+  log('K2 value E00005:', await val(page, 'E00005', 'nameEn'), 'save button:', await page.textContent('#save'), 'disabled:', await page.isDisabled('#save'));
+  log('LOGS', logs.filter((l) => l.type !== 'log' && l.type !== 'info'));
+  // 3) 外からの更新の後に取り消して、行ごと送ると何が送られるか
+  await page.goto(BASE + '/employees', { waitUntil: 'networkidle' });
+  await fetch(BASE + '/api/reset', { method: 'POST' });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForSelector('.ssg-body-cell[data-ssg-col-key="nameEn"]');
+  await (await cell(page, 'E00001', 'phone')).click();
+  await page.keyboard.type('090-1111-2222');
+  await page.keyboard.press('Enter');
+  await page.click('#hr-sync');
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(1500);
+  await (await cell(page, 'E00001', 'phone')).click({ button: 'right' });
+  await page.waitForTimeout(300);
+  await page.locator('.ssg-menu-panel [role="menuitem"]').first().click();
+  await page.waitForTimeout(300);
+  await (await cell(page, 'E00001', 'nameEn')).click();
+  await page.keyboard.type('Daisuke W.');
+  await page.keyboard.press('Enter');
+  const c = await page.evaluate(() => window.__grid.getChanges().rows.map((r) => ({ k: r.rowKey, cols: r.columnKeys, phoneInRow: r.row.phone, officeInRow: r.row.office })));
+  log('X after sync+revert+edit other col: getChanges row (server has phone 06-0000-0000, office Osaka):', c);
+  require('fs').writeFileSync('../out-t10.txt', out.join('\n'));
+  await browser.close();
+})();

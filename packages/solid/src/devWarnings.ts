@@ -247,7 +247,7 @@ export type ShellDevWarningArgs = {
   globalFilterText: () => string;
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
-  trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | null;
+  trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | 'onRowsChange' | null;
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -320,8 +320,14 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       }
     },
   );
-  // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter が無い。React 版と同じ条件と文言)。
+  // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange が無い。React 版と同じ条件と文言)。
+  //   変更(1.8.0 の実アプリでの点検 C1-06): 種類ごとにグリッド 1 つで 1 回だけ(React 版と同じ)。
+  const trackChangesWarned = new Set<string>();
   createChangeEffect(args.trackChangesUnavailable, (reason) => {
+    if (reason === null || trackChangesWarned.has(reason)) {
+      return;
+    }
+    trackChangesWarned.add(reason);
     if (reason === 'serverSide') {
       console.warn(
         '[SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。\n' +
@@ -331,6 +337,11 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       console.warn(
         '[SpreadsheetGrid] trackChanges には rowKeyGetter が要ります(行のキーで変更を追うため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs rowKeyGetter (changes are tracked by row key). It does nothing until you set it.',
+      );
+    } else if (reason === 'onRowsChange') {
+      console.warn(
+        '[SpreadsheetGrid] trackChanges には onRowsChange が要ります(グリッドで直した行を受け取るため。指定するまで何もしません)。\n' +
+          '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
       );
     }
   });

@@ -1289,6 +1289,13 @@ export type GridApplyRowsOptions = {
    * その後の外からの更新を残したまま、グリッドでの編集だけを取り消す / やり直す(行は `rowKeyGetter` で対応づける)。既定 `true`。
    */
   undoable?: boolean | undefined;
+  /**
+   * `true` で、渡した行を保存済みの値(サーバーの今の値)として取り込む(変更の追跡 `trackChanges`。1.8.0 から)。保存の応答の行や
+   * ほかの人の更新を渡す。未保存のセルは、今の値が渡した値と同じなら保存済みになって印が消え、違えば今の値を残して(渡した
+   * 行に重ねて)渡した値を保存済みの値にする(取り消すと渡した値へ戻る)。未保存でないセルは渡した値になる。元に戻すの履歴には
+   * 積まない(`undoable: false` と同じ)。`trackChanges` が効いていないときは `undoable: false` と同じ。
+   */
+  asSaved?: boolean | undefined;
 };
 
 // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(onChangesChange の引数)と、getChanges() の結果です。
@@ -1314,6 +1321,16 @@ export type GridChanges<T> = {
   rows: GridChangedRow<T>[];
   rowCount: number;
   cellCount: number;
+};
+
+// 追加(1.8.0 の実アプリの点検 C2-05 / C3-06): markChangesSaved に渡す「送った内容」。getChanges() の結果のほか、行を絞った
+//   一覧(一部の行だけ保存できたとき)や、row をサーバーの今の値にした一覧(その値を保存済みの値にする)も渡せます。
+/**
+ * `markChangesSaved` に渡す送った内容。`getChanges()` の結果のほか、`rows` を絞った一覧や、`row` をサーバーの値にした一覧も渡せる
+ * (件数と `original` は見ない)。
+ */
+export type GridChangesSavedTarget<T> = {
+  rows: readonly { rowKey: GridRowKey; row: T; columnKeys: readonly string[] }[];
 };
 
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-09): 貼り付けで書かなかったセル(onPasteSkipped)です。
@@ -2617,7 +2634,10 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    * 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」
    * 「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、
    * 無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。
-   * 使うときは `getContextMenuItems` が返す配列に入れる。
+   * 行の項目は行に対象のほかにも未保存のセルがあるとき、
+   * 選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は
+   * `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems`
+   * が返す配列に入れる。
    */
   revertItems?: GridContextMenuItem<F>[] | undefined;
 };
@@ -3376,8 +3396,14 @@ export type SpreadsheetGridHandle<T> = {
    * `rowKeyGetter` で対応づける。無いときは位置なので、行を足す / 消す更新では `rowKeyGetter`
    * を書く。`rowKeyGetter` が無い表で行の数が変わったときと、行キーが重なっているときは、1.0
    * と同じく編集の前の行をそのまま戻す = 外からの更新も戻る)。履歴が無効(`enableUndoRedo={false}` /
-   * `readOnly`)なら積まずに `onRowsChange` へ渡す。`onRowsChange` が無いとき・serverSide
-   * では何もしない(開発時に警告)。
+   * `readOnly`)なら積まずに `onRowsChange` へ渡す。`asSaved: true`(1.8.0 から)
+   * は変更の追跡(`trackChanges`)で、渡した行を保存済みの値(サーバーの今の値)として取り込む:
+   * 未保存のセルは、今の値が渡した値と同じなら保存済みになって印が消え、
+   * 違えば今の値を残して(渡した行に重ねて)渡した値を保存済みの値にする(取り消すと渡した値へ戻る)。
+   * 未保存でないセルは渡した値になる。履歴には積まない(`undoable: false` と同じ。`trackChanges`
+   * が効いていないときも `undoable: false` と同じ)。
+   * 保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。`onRowsChange`
+   * が無いとき・serverSide では何もしない(開発時に警告)。
    */
   applyRows: (nextRows: T[] | ((prev: T[]) => T[]), options?: GridApplyRowsOptions | undefined) => void;
 
@@ -3470,9 +3496,13 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * 保存済みにする(1.8.0 から)。省略ですべて、行のキーの配列でその行、`getChanges()`
    * の結果を渡すと送った値だけ(送った後に打ち直したセルは、
-   * 送った値を保存済みの値にして未保存のまま残す)。値は変えないので元に戻すの履歴に積まない。
+   * 送った値を保存済みの値にして未保存のまま残す)。`GridChangesSavedTarget<T>` =
+   * `{ rows: { rowKey, row, columnKeys }[] }` の形なので、`rows`
+   * を絞った一覧(一部の行だけ保存できたとき)や、`row`
+   * をサーバーの行にした一覧(その値を保存済みの値にする)も渡せる(件数と `original` は見ない)。
+   * 値は変えないので元に戻すの履歴に積まない。
    */
-  markChangesSaved: (target?: readonly GridRowKey[] | GridChanges<T> | undefined) => void;
+  markChangesSaved: (target?: readonly GridRowKey[] | GridChangesSavedTarget<T> | undefined) => void;
   /**
    * 未保存のセルを保存済みの値へ戻す(1.8.0 から)。省略ですべての行、配列でその行。1
    * 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。
@@ -3952,7 +3982,10 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    */
   onColumnsChange?: ((nextColumns: GridColumn<T, F>[]) => void) | undefined;
   /**
-   * 安定した行キーを返す。
+   * 安定した行キーを返す。React
+   * では関数そのものも描くたびに同じものを渡す(コンポーネントの外で定義するか `useCallback`)。
+   * 関数が変わると行の並びと、
+   * それを使う集計を全行で作り直す(大きな表では親が描き直すたびに遅くなる)。
    *
    * @defaultValue index ベース
    */
@@ -4421,7 +4454,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア /
    * フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す /
-   * ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左に点、
+   * ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、
    * 既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。
    * 保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら
    * `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter`
@@ -4434,8 +4467,9 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   trackChanges?: boolean | undefined;
   /**
    * 未保存の行とセルの数(`{ rowCount, cellCount }`)が変わったときに呼ばれる(保存ボタンの有効 /
-   * 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。`trackChanges`
-   * が効いているときだけ。
+   * 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。1
+   * 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0 件から始まるので、
+   * 親が持つ件数を戻す)。`trackChanges` が効いているときだけ。
    */
   onChangesChange?: ((summary: GridChangesSummary) => void) | undefined;
   /**

@@ -1,0 +1,30 @@
+const L = require('./lib.cjs');
+const log = (...a) => console.log(...a);
+(async () => {
+  const { browser, page, logs } = await L.open({ query: process.env.Q || '' });
+  const rowVals = (id, keys) => page.evaluate(([id, keys]) => { const r = window.__app.getRows().find((r) => r.id === id); return keys.map((k) => r[k]); }, [id, keys]);
+  const menu = async () => page.locator('.ssg-menu-panel [role=menuitem]').allInnerTexts();
+  await L.clickCell(page, 'P-00002', 'supplierId'); await page.keyboard.type('Acme'); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const b = await L.cellBox(page, 'P-00002', 'supplierId');
+  await page.mouse.click(b.x + 600, b.y + 200);
+  await page.mouse.move(b.x + 8, b.y + 8); await page.waitForTimeout(900);
+  log('tooltip supplier', await page.locator('.ssg-tooltip').allInnerTexts());
+  await L.clickCell(page, 'P-00002', 'supplierId', { button: 'right' }); await page.waitForTimeout(200);
+  log('menu', await menu());
+  await page.locator('.ssg-menu-panel [role=menuitem]', { hasText: 'このセルの変更を取り消す' }).click(); await page.waitForTimeout(150);
+  log('after revert supplier cell', await rowVals('P-00002', ['supplierId', 'supplierCode', 'currency']), await L.cellText(page, 'P-00002', 'supplierId'));
+  await L.checkMarks(page, 'after revert supplier cell');
+  // 編集中に「すべて取り消す」
+  await L.typeInto(page, 'P-00004', 'stock', '1');
+  await L.clickCell(page, 'P-00005', 'stock'); await page.keyboard.type('77'); await page.waitForTimeout(80);
+  await page.locator('[data-testid=revert-all]').click(); await page.waitForTimeout(300);
+  log('after revert-all with open editor', await rowVals('P-00004', ['stock']), await rowVals('P-00005', ['stock']), await rowVals('P-00002', ['supplierCode']));
+  await L.checkMarks(page, 'after revert-all with open editor');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  await L.clickCell(page, 'P-00010', 'name');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(150);
+  log('after ctrl+z', await rowVals('P-00004', ['stock']), await rowVals('P-00005', ['stock']), await rowVals('P-00002', ['supplierCode']));
+  await L.checkMarks(page, 'after ctrl+z');
+  await browser.close();
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('React DevTools')).join('\n'));
+})();

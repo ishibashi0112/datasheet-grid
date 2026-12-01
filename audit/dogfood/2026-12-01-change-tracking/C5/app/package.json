@@ -1,0 +1,25 @@
+{
+  "name": "c5-shift-table",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5625 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5625 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ct/pack/ishibashi0112-spreadsheet-grid-solid-1.7.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/5775cde4-f721-5cc1-8f9f-71429b8954a8/scratchpad/dogfood-ct/pack/ishibashi0112-spreadsheet-grid-core-1.7.0.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

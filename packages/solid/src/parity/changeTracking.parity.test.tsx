@@ -247,6 +247,21 @@ describe('React 版と同じ変更の追跡', () => {
         await ctx.setProps({ columns });
         ctx.snapshot('品名の列を戻した');
         ctx.log('getChanges(列を戻した後)', call(ctx, 'getChanges'));
+        // 届いた行を保存済みの値にする(applyRows の asSaved。1.8.0)。品名を直した行 3 はサーバーで数量も変わった。
+        await ctx.act(() => {
+          call(
+            ctx,
+            'applyRows',
+            makeRows().map((row) => (row.id === 3 ? { ...row, name: 'サーバー', qty: 999 } : row)),
+            { asSaved: true },
+          );
+        });
+        ctx.snapshot('届いた行を保存済みにした(直した品名は残り、数量は届いた値)');
+        ctx.log('getChanges(asSaved の後)', call(ctx, 'getChanges'));
+        await ctx.act(() => {
+          call(ctx, 'revertChanges');
+        });
+        ctx.snapshot('取り消すと届いた値へ戻る');
       },
     });
   });

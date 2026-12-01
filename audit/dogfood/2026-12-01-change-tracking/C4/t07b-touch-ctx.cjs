@@ -1,0 +1,35 @@
+const { open, cellBox, checkMarks } = require('./helpers.cjs')
+;(async () => {
+  const { browser, page, logs } = await open({ query: '?fail=0', context: { viewport: { width: 820, height: 1000 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 } })
+  console.log('coarse', await page.evaluate(() => matchMedia('(pointer: coarse)').matches))
+  let b = await cellBox(page, 'INS-0002', 'pressure')
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+  await page.waitForTimeout(100)
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Control+A'); await page.keyboard.type('321'); await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  b = await cellBox(page, 'INS-0002', 'pressure')
+  // Android の Chrome の長押しと同じく contextmenu(pointerType: touch)を送る
+  await page.evaluate(([x, y]) => {
+    const el = document.elementFromPoint(x, y)
+    el.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y, pointerType: 'touch', button: 0, buttons: 0 }))
+  }, [b.x + b.width / 2, b.y + b.height / 2])
+  await page.waitForTimeout(500)
+  const items = await page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((e) => ({ t: e.textContent, h: e.getBoundingClientRect().height })))
+  console.log('menu', JSON.stringify(items))
+  await page.screenshot({ path: 'shots/07b-touch-menu.png' })
+  const item = page.getByRole('menuitem', { name: 'このセルの変更を取り消す' })
+  if (await item.count()) {
+    const ib = await item.boundingBox()
+    await page.touchscreen.tap(ib.x + ib.width / 2, ib.y + ib.height / 2)
+    await page.waitForTimeout(300)
+    console.log('after revert tap', JSON.stringify(await checkMarks(page)))
+  }
+  // row header long press
+  await page.keyboard.press('Control+z')
+  await page.waitForTimeout(300)
+  console.log('after undo', JSON.stringify(await checkMarks(page)))
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

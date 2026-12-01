@@ -1,0 +1,16 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+html, body, #root { height: 100%; margin: 0; }
+body { background: Canvas; color: CanvasText; }
+.app { box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 10px 14px 14px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar h1 { font-size: 18px; margin: 0 8px 0 0; }
+.toolbar .mode { font-size: 12px; opacity: .7; }
+.toolbar button { font: inherit; padding: 4px 10px; }
+.toolbar button.primary { font-weight: 600; }
+.message { margin: 0; min-height: 1.4em; font-size: 13px; }
+.grid-area { flex: 1; min-height: 0; }
+.weekend-header { color: #c2410c; }
+.hidden-note { opacity: .6; }

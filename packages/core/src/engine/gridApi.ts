@@ -95,9 +95,11 @@ const warnChangeTrackingInactive = (warned: Set<string>, method: string): void =
   warned.add(method);
   console.warn(
     `[spreadsheet-grid] ${method}: trackChanges が効いていないので、何もしません` +
-      '(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください)。\n' +
+      '(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください。' +
+      '/lite では機能セットに changeTracking: changeTrackingFeature も要ります)。\n' +
       `[spreadsheet-grid] ${method}: does nothing because trackChanges is not active ` +
-      '(set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange).',
+      '(set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange. ' +
+      'With /lite, also add changeTracking: changeTrackingFeature to the features).',
   );
 };
 
@@ -863,6 +865,17 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         }
         return;
       }
+      // 追加(1.8.0): asSaved は届いた行を保存済みの値として取り込む(未保存のセルは今の値を重ねる)。履歴には積まない。
+      if (options?.asSaved) {
+        const tracker = s.changeTrackingActive ? s.changeTracker : undefined;
+        s.applyRowsChange(
+          tracker
+            ? (prev) => tracker.absorbSavedRows(prev, Array.isArray(nextRows) ? nextRows : nextRows(prev))
+            : nextRows,
+          { undoable: false },
+        );
+        return;
+      }
       s.applyRowsChange(nextRows, options);
     },
 
@@ -1098,9 +1111,9 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         detachedWarned = true;
         console.warn(
           `[spreadsheet-grid] 外したグリッドのハンドルの ${name}() は何もしません(ハンドルを変数に持ったまま、グリッドを ` +
-            '<Show> / 条件付きの描画で外した後に呼んだ)。読むメソッド(getState() など)は外したときの値を返します。\n' +
+            '条件付きの描画などで外した後に呼んだ)。読むメソッド(getState() など)は外したときの値を返します。\n' +
             `[spreadsheet-grid] ${name}() on the handle of an unmounted grid does nothing (the handle was kept in a ` +
-            'variable and called after the grid was removed by <Show> or conditional rendering). Reading methods ' +
+            'variable and called after the grid was removed, e.g. by conditional rendering). Reading methods ' +
             '(getState() and so on) return the values from when it was removed.',
         );
       }

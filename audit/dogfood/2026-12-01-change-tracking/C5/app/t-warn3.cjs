@@ -1,0 +1,13 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.launch()
+  await L.open(page, `?fail=none`)
+  await L.typeText(page, 3, 'note', '研修')
+  console.log('active after note', await page.evaluate(() => JSON.stringify(window.__app.grid.getActiveCell())))
+  const cnt = await page.locator(L.cellSel(8, 'd3')).count()
+  console.log('d3 rendered?', cnt)
+  const box = await L.clickCell(page, 8, 'd3')
+  console.log('box', box, 'active after click', await page.evaluate(() => JSON.stringify(window.__app.grid.getActiveCell())), await page.evaluate(() => window.__app.grid.getColIndex('d3')))
+  await page.screenshot({ path: L.SHOTS + '/warn3.png' })
+  await browser.close()
+})()

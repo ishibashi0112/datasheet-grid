@@ -87,7 +87,7 @@ export function Inventory() {
 | セルのエディタ(数値 / 選択肢 / 日付 / チェック / 自作) | 「セルエディタ(editor)」 |
 | 候補の多い選択肢を打って絞る・サーバーから候補を取る・選んだ候補でほかの列も埋める(`search` / `loadOptions` / `fillRow`) | 「検索できる選択エディタ(`search` / `loadOptions` / `fillRow`)」 |
 | 入力の検査 | 「バリデーション(validate / validationMode)」 |
-| 直したセルに未保存の印を付け、保存に送る内容を取り出す・保存済みにする・取り消す(`trackChanges` / `getChanges` / `markChangesSaved` / `revertChanges`) | 「変更の追跡(`trackChanges`)」 |
+| 直したセルに未保存の印を付け、保存に送る内容を取り出す・保存済みにする・取り消す・サーバーの値を取り込む(`trackChanges` / `getChanges` / `markChangesSaved` / `revertChanges` / `applyRows` の `asSaved`) | 「変更の追跡(`trackChanges`)」 |
 | 表示の整形(桁区切りなど) | 「値フォーマッタ(UI 表示)」 |
 | 値はコード、画面は表示名の列 | 「値と表示名が別の列」 |
 | フィルターとソートの保存・復元 | 「状態の保存 / 復元」 |

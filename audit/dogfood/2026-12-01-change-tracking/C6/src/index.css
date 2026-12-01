@@ -1,0 +1,8 @@
+/* ドキュメント(CSS の読み込みと共存)の「style.layer.css + レイヤー順の宣言」の形 */
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.layer.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html, body, #root { height: 100%; }

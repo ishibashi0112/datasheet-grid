@@ -151,6 +151,12 @@ describe('buildRevertMenuItems', () => {
     ]);
   });
 
+  it('範囲の未保存がその行の未保存と同じセルなら選択範囲の項目を出さない(実アプリの点検 C4-05)', () => {
+    // 1 行目の 2 セル(a・b。どちらも未保存)だけを選んで右クリック。
+    const selection = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } } };
+    expect(build(cellTarget(0, 0), true, selection).items.map((item) => item.id)).toEqual(['ssg-revert-cell', 'ssg-revert-row']);
+  });
+
   it('行番号: 行の項目と、行の選択で選択範囲の項目', () => {
     const row = rows[0] as Row;
     const target: GridContextMenuTarget<Row> = { type: 'rowHeader', rowIndex: 0, rowKey: 'x', row };

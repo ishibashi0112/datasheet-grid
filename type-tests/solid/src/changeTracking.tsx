@@ -3,6 +3,7 @@ import { SpreadsheetGrid, changeTrackingFeature, createSpreadsheetGrid } from '@
 import type {
   GridChangedRow,
   GridChanges,
+  GridChangesSavedTarget,
   GridChangesSummary,
   GridColumn,
   SpreadsheetGridHandle,
@@ -27,9 +28,18 @@ export const save = () => {
   }
   handle?.markChangesSaved(changes);
   handle?.markChangesSaved(flag ? undefined : [1]);
+  handle?.markChangesSaved({ rows: changes.rows.filter((change) => change.rowKey !== 2) });
+  const target: GridChangesSavedTarget<Product> = { rows: [{ rowKey: 1, row: { id: 1, name: 'a', price: 1 }, columnKeys: ['price'] }] };
+  handle?.markChangesSaved(target);
+  // @ts-expect-error 一覧の行には row と columnKeys が要る
+  handle?.markChangesSaved({ rows: [{ rowKey: 1 }] });
   handle?.revertChanges();
   // @ts-expect-error 行のキーは配列で渡す
   handle?.revertChanges(1);
+  // 届いた行を保存済みにする(1.8.0 の asSaved)
+  handle?.applyRows([{ id: 1, name: 'a', price: 1 }], { asSaved: true });
+  // @ts-expect-error asSaved は boolean
+  handle?.applyRows([], { asSaved: 'yes' });
 };
 
 export const grid = (rows: Product[]) => (

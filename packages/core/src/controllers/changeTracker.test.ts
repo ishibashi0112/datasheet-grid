@@ -390,3 +390,72 @@ describe('changeTracker', () => {
     expect(g.tracker.getSnapshot().version).toBeGreaterThan(version);
   });
 });
+
+// 追加(1.8.0 / applyRows の asSaved): 届いた行を保存済みの値として取り込む(グリッドの gridApi と同じく、履歴の applyRows の
+//   関数の形で absorbSavedRows を通して undoable: false で渡す)。
+describe('changeTracker: 届いた行を保存済みの値にする(asSaved)', () => {
+  const applySaved = (g: ReturnType<typeof setup>, server: Row[]) => {
+    g.history.applyRows((prev) => g.tracker.absorbSavedRows(prev, server), { undoable: false });
+    g.render();
+  };
+
+  it('直していない列と行は届いた値、未保存のセルは今の値を残して届いた値を保存済みにする(取り消すと届いた値)', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    // ほかの人が同じセルを 999 に、名前を B に変えた。
+    applySaved(g, baseRows().map((row) => (row.id === 2 ? { ...row, qty: 999, name: 'B' } : row)));
+    expect(g.getRows()[1]).toEqual({ id: 2, name: 'B', qty: 20 });
+    expect(g.tracker.getSavedValue(2, 'qty')).toEqual({ value: 999 });
+    expect(g.tracker.getChanges().rows[0]?.original).toEqual({ id: 2, name: 'B', qty: 999 });
+    g.tracker.revertChanges();
+    g.render();
+    expect(g.getRows()[1]?.qty).toBe(999);
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+  });
+
+  it('今の値が届いた値と同じなら保存済みになり印が消える', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    applySaved(g, baseRows().map((row) => (row.id === 2 ? { ...row, qty: 20 } : row)));
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+    expect(g.getRows()[1]?.qty).toBe(20);
+  });
+
+  it('保存の応答(サーバーが整えた値)を入れても、待つ間に直したセルは残る', () => {
+    const g = setup();
+    g.edit(1, { name: ' x ' });
+    const sent = g.tracker.getChanges();
+    // 待つ間に数量を直し、名前も打ち直した。
+    g.edit(1, { qty: 7 });
+    g.edit(1, { name: 'y' });
+    g.tracker.markChangesSaved(sent);
+    // サーバーは前後の空白を詰めて 'x' で保存した。
+    applySaved(g, baseRows().map((row) => (row.id === 1 ? { ...row, name: 'x' } : row)));
+    expect(g.getRows()[0]).toEqual({ id: 1, name: 'y', qty: 7 });
+    const changes = g.tracker.getChanges();
+    expect(changes.rows[0]?.columnKeys).toEqual(['name', 'qty']);
+    expect(changes.rows[0]?.original).toEqual({ id: 1, name: 'x', qty: 1 });
+  });
+
+  it('元に戻すの履歴には積まず、グリッドで直した変更だけを戻せる', () => {
+    const g = setup();
+    g.edit(3, { name: 'C' });
+    applySaved(g, baseRows().map((row) => (row.id === 1 ? { ...row, qty: 100 } : row)));
+    expect(g.history.canUndo()).toBe(true);
+    g.history.undo();
+    g.render();
+    expect(g.getRows().map((row) => [row.name, row.qty])).toEqual([
+      ['a', 100],
+      ['b', 2],
+      ['c', 3],
+    ]);
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+  });
+
+  it('効いていないときは届いた行のまま', () => {
+    const tracker = createChangeTracker<Row>();
+    const server = baseRows();
+    tracker.update({ enabled: false, rows: baseRows(), columns, rowKeyGetter: (row) => row.id, applyRows: undefined });
+    expect(tracker.absorbSavedRows(baseRows(), server)).toBe(server);
+  });
+});

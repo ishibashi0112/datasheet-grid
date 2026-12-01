@@ -7,6 +7,7 @@ import { changeTrackingFeature, createSpreadsheetGrid } from '@ishibashi0112/spr
 import type {
   GridChangedRow,
   GridChanges,
+  GridChangesSavedTarget,
   GridChangesSummary,
   GridColumn,
   GridContextMenuItem,
@@ -47,10 +48,19 @@ export function useSave() {
     grid.revertChanges();
     grid.revertChanges([1]);
     grid.revertChanges(undefined);
-    // @ts-expect-error 行のキーの配列か getChanges() の結果
-    grid.markChangesSaved({ rows: [] });
+    // 行を絞った一覧 / row をサーバーの行にした一覧(GridChangesSavedTarget。件数と original は要らない)
+    grid.markChangesSaved({ rows: changes.rows.filter((change) => change.rowKey !== 2) });
+    const target: GridChangesSavedTarget<Product> = { rows: [{ rowKey: 1, row: { id: 1, name: 'a', price: 1 }, columnKeys: ['price'] }] };
+    grid.markChangesSaved(target);
+    // @ts-expect-error 一覧の行には row と columnKeys が要る
+    grid.markChangesSaved({ rows: [{ rowKey: 1 }] });
     // @ts-expect-error 行のキーは配列で渡す
     grid.revertChanges(1);
+    // 届いた行を保存済みにする(1.8.0 の asSaved。undoable と同じ GridApplyRowsOptions)
+    grid.applyRows([{ id: 1, name: 'a', price: 1 }], { asSaved: true });
+    grid.applyRows((prev) => prev, { asSaved: flag ? true : undefined });
+    // @ts-expect-error asSaved は boolean
+    grid.applyRows([], { asSaved: 'yes' });
   };
   return { ref, save };
 }

@@ -869,8 +869,15 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           >
             外部更新(先頭付近の 3 セルを書き換え)
           </button>
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+            onClick={() => gridRef.current?.applyRows(externalUpdate, { asSaved: true })}
+          >
+            サーバーの値として取り込む(applyRows の asSaved)
+          </button>
           <span className="text-fd-muted-foreground">
-            直したセルの左上に三角、行番号の左に点が付きます。元の値へ打ち直すと消えます。右クリックでセル / 行 / 選択範囲の変更を取り消せます。
+            直したセルの左上に三角、行番号の左上に点が付きます。元の値へ打ち直すと消えます。右クリックでセル / 行 / 選択範囲の変更を取り消せます。「サーバーの値として取り込む」は書き換えた値を保存済みの値にします(直しているセルは自分の値のまま)。
           </span>
         </div>
       ) : null}

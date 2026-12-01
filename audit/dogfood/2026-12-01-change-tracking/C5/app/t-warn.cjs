@@ -1,0 +1,16 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.launch()
+  await L.open(page, `?fail=none`)
+  const step = async (name, fn) => { const n = logs.length; await fn(); await page.waitForTimeout(300); console.log(name, logs.slice(n).map(s => s.slice(0, 60))) }
+  await step('paste', async () => { await L.clickCell(page, 8, 'd3'); await page.evaluate(() => navigator.clipboard.writeText('夜\t明\t休')); await page.keyboard.press('ControlOrMeta+V') })
+  await step('applyRows', () => page.evaluate(() => window.__app.grid.applyRows((p) => p.map((r) => (r.id % 37 === 0 ? { ...r, d20: 'N' } : r)))))
+  await step('ctrl+end', () => page.keyboard.press('ControlOrMeta+End'))
+  await step('ctrl+home', () => page.keyboard.press('ControlOrMeta+Home'))
+  await step('pagedown', () => page.keyboard.press('PageDown'))
+  await step('ctrl+right', () => page.keyboard.press('ControlOrMeta+ArrowRight'))
+  await step('ctrl+down', () => page.keyboard.press('ControlOrMeta+ArrowDown'))
+  await step('ctrl+left', () => page.keyboard.press('ControlOrMeta+ArrowLeft'))
+  console.log(await page.evaluate(() => JSON.stringify(window.__app.grid.getActiveCell())))
+  await browser.close()
+})()

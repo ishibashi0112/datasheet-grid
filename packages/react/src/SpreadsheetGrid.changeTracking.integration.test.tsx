@@ -189,6 +189,17 @@ describe('trackChanges: セルの印と件数', () => {
     });
     expect(unsavedCells(container)).toEqual([]);
   });
+
+  it('onRowsChange が無ければ開発時に 1 回だけ警告する(StrictMode でも)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <StrictMode>
+        <SpreadsheetGrid rows={initialRows()} columns={columns} rowKeyGetter={(row) => row.id} trackChanges />
+      </StrictMode>,
+    );
+    const calls = warn.mock.calls.filter(([message]) => String(message).includes('trackChanges には onRowsChange が要ります'));
+    expect(calls).toHaveLength(1);
+  });
 });
 
 describe('trackChanges: ハンドル', () => {
@@ -304,17 +315,50 @@ describe('trackChanges: 別視点のレビュー', () => {
 
   it('StrictMode でも印と件数が出て、外したグリッドのハンドルの getChanges() は外したときの値(CT-R4)', () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onChangesChange = vi.fn();
     const utils = render(
       <StrictMode>
-        <Harness gridRef={ref} />
+        <Harness gridRef={ref} extra={{ onChangesChange }} />
       </StrictMode>,
     );
     const shell = utils.container.querySelector<HTMLElement>('.ssg-shell')!;
     typeInto({ ...utils, ref, shell }, 0, 1, '9');
     expect(unsavedCells(utils.container)).toEqual(['1:qty']);
     expect(barText(utils.container)).toBe('未保存 1 行・1 セル');
+    expect(onChangesChange.mock.calls).toEqual([[{ rowCount: 1, cellCount: 1 }]]);
     const handle = ref.current!;
     utils.unmount();
     expect(handle.getChanges().rows.map((row) => row.columnKeys)).toEqual([['qty']]);
+    // 外したら 0 件を知らせる(作り直したグリッドは 0 件から。C1-03)。
+    expect(onChangesChange.mock.calls).toEqual([[{ rowCount: 1, cellCount: 1 }], [{ rowCount: 0, cellCount: 0 }]]);
+  });
+});
+
+describe('trackChanges: applyRows の asSaved', () => {
+  it('届いた行を保存済みの値にし、未保存のセルは今の値を残す(取り消すと届いた値・履歴に積まない)', () => {
+    const utils = setup();
+    typeInto(utils, 0, 1, '9');
+    const server = initialRows().map((row) => (row.id === 1 ? { ...row, qty: 50, name: 'ALPHA' } : row));
+    act(() => {
+      utils.ref.current!.applyRows(server, { asSaved: true });
+    });
+    expect(currentRows[0]).toMatchObject({ name: 'ALPHA', qty: 9 });
+    expect(unsavedCells(utils.container)).toEqual(['1:qty']);
+    expect(cellOf(utils.container, 1, 'qty')?.getAttribute('aria-description')).toBe('未保存(変更前: 50 個)');
+    act(() => {
+      utils.ref.current!.revertChanges();
+    });
+    expect(currentRows[0]).toMatchObject({ name: 'ALPHA', qty: 50 });
+    expect(unsavedCells(utils.container)).toEqual([]);
+  });
+
+  it('trackChanges が無いときは undoable: false と同じ', () => {
+    const utils = setup({ trackChanges: false });
+    typeInto(utils, 0, 1, '9');
+    act(() => {
+      utils.ref.current!.applyRows(initialRows(), { asSaved: true });
+    });
+    expect(currentRows[0]?.qty).toBe(5);
+    expect(utils.ref.current!.canUndo()).toBe(true);
   });
 });

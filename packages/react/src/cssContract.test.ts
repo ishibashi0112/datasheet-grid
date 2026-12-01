@@ -68,8 +68,9 @@ const tokenMentionsIn = (text: string): { names: Set<string>; prefixes: Set<stri
   return { names, prefixes };
 };
 
-// ドキュメントの中で、クラスではないのに `ssg-` で始まる名前(style.layer.css のレイヤー名)。
-const NOT_CLASS_NAMES = new Set(['ssg-base']);
+// ドキュメントの中で、クラスではないのに `ssg-` で始まる名前(style.layer.css のレイヤー名と、変更の追跡の右クリックの項目の
+//   id = 1.8.0)。
+const NOT_CLASS_NAMES = new Set(['ssg-base', 'ssg-revert-cell', 'ssg-revert-row', 'ssg-revert-selection']);
 // 内部のトークンとして名前を出しているもの(公開契約の節で「内部」と書いている、themes/*.css の中継)。
 const INTERNAL_TOKEN_PREFIXES = new Set(['--ssg-ds']);
 

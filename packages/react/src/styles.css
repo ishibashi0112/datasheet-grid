@@ -1877,8 +1877,10 @@
   /* ── バリデーション(validation) ── */
   /* mark 表示: invalid セルの背景 + 右上三角マーカー(表示時導出のため常に rows と整合)。
      メッセージはカスタムツールチップ(data-ssg-tooltip)で hover 表示。 */
+  /* 変更(1.8.0 の実アプリでの点検 C3-09 / C5-06): 半透明の色はセルの不透明な背景(セル / 行のホバー / 読み取り専用の色)の
+     上に重ねます。背景色を置き換えていたので、左右に固定した列のセルでは、下へ潜った中央の列の文字が透けていました。 */
   .ssg-body-cell--invalid {
-    background-color: var(--ssg-invalid-bg);
+    background-image: linear-gradient(var(--ssg-invalid-bg), var(--ssg-invalid-bg));
   }
   .ssg-body-cell--invalid::after {
     content: '';
@@ -1902,7 +1904,7 @@
     pointer-events: none;
   }
   /* 追加(1.8.0 / 変更の追跡): 未保存のセルの左上の 8px の三角(セルの最後の子。右上の入力エラー / メモの印と重ならない)と、
-     未保存のセルがある行の行番号の左の点。色は --ssg-unsaved-indicator(既定はアクセント色)。 */
+     未保存のセルがある行の行番号の左上の点。色は --ssg-unsaved-indicator(既定はアクセント色)。 */
   .ssg-unsaved-mark {
     position: absolute;
     top: 0;
@@ -1911,16 +1913,20 @@
     height: 0;
     border-top: 8px solid var(--ssg-unsaved-indicator);
     border-right: 8px solid transparent;
+    /* 変更(1.8.0 の実アプリでの点検 C6-03): 斜めの辺にセルの地の色の縁を付けます(条件付き書式の濃い色やアクティブセルの
+       枠の上でも三角の形が見える)。 */
+    filter: drop-shadow(1px 1px 0 var(--ssg-cell-bg));
     pointer-events: none;
   }
+  /* 変更(1.8.0 の実アプリの点検 C2-06): 点は行番号の左上に置きます(縦の真ん中だと 5 桁の行番号の先頭の数字に重なった。
+     セルの三角と同じく左上 = 未保存)。 */
   .ssg-row-header-cell--unsaved::before {
     content: '';
     position: absolute;
-    top: 50%;
+    top: 4px;
     left: 4px;
     width: 6px;
     height: 6px;
-    margin-top: -3px;
     border-radius: 50%;
     background-color: var(--ssg-unsaved-indicator);
     pointer-events: none;
@@ -1958,6 +1964,7 @@
       forced-color-adjust: none;
       border-top-color: Highlight;
       border-right-color: transparent;
+      filter: none;
     }
     .ssg-row-header-cell--unsaved::before,
     .ssg-bar-chip--unsaved::before {

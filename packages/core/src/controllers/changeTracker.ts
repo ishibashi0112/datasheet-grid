@@ -10,7 +10,14 @@
 //     0ms の後も rows が来ない)ら待ちを見せなくし、その後に親が別の rows を描いたら捨てます(採らなかった変更を数えない)。
 //     待ちを見せている間に親が別の rows を描いた(その場で値を直して戻した)ら採ります。
 //   - 保存済みにする(markChangesSaved)と元に戻す(revertChanges)。元に戻すは applyRows(履歴 1 つ・onRowsChange 1 回)。
-import type { GridChanges, GridChangedRow, GridChangesSummary, GridColumn, GridRowKey } from '../model/gridTypes.unbound';
+import type {
+  GridChanges,
+  GridChangedRow,
+  GridChangesSavedTarget,
+  GridChangesSummary,
+  GridColumn,
+  GridRowKey,
+} from '../model/gridTypes.unbound';
 import {
   buildOriginalRow,
   countUnsaved,
@@ -22,7 +29,7 @@ import {
   type UnsavedCells,
   type UnsavedRecords,
 } from '../logic/changeTracking';
-import { getCellValue, setCellValue } from '../utils/permissions';
+import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 
 export type ChangeTrackerArgs<T> = {
   // trackChanges && clientSide && rowKeyGetter あり(シェルが決める)。
@@ -42,8 +49,8 @@ export type ChangeTrackerSnapshot = {
   cellCount: number;
 };
 
-// 保存済みにする対象: 行のキーの配列か、保存に送った getChanges() の結果(送った後に打ち直したセルは未保存のまま)。
-export type MarkChangesSavedTarget<T> = readonly GridRowKey[] | GridChanges<T>;
+// 保存済みにする対象: 行のキーの配列か、保存に送った getChanges() の結果(行を絞った一覧も。送った後に打ち直したセルは未保存のまま)。
+export type MarkChangesSavedTarget<T> = readonly GridRowKey[] | GridChangesSavedTarget<T>;
 
 // 元に戻す対象(行全体か、1 つのセル)。
 export type RevertTarget = { rowKey: GridRowKey; columnKey?: string | undefined };
@@ -60,7 +67,11 @@ export type ChangeTracker<T> = {
   markChangesSaved: (target?: MarkChangesSavedTarget<T>) => void;
   revertChanges: (rowKeys?: readonly GridRowKey[]) => void;
   revert: (targets: readonly RevertTarget[]) => void;
+  // 追加(1.8.0 / applyRows の asSaved): 届いた行(サーバーの値)を保存済みの値にして、まだ未保存のセルは今の値を重ねた行を
+  //   返します(控えもここで書き換える)。current は今の rows(履歴が最後に渡した行)。効いていなければ届いた行のまま。
+  absorbSavedRows: (current: readonly T[], saved: T[]) => T[];
   // 件数が前に知らせたときから変わっていれば callback を呼びます(onChangesChange。描いた後の passive の effect から)。
+  //   外したとき(dispose)は、1 件以上を知らせていれば最後の callback に 0 件を知らせます。
   notifyChanges: (callback: ((summary: GridChangesSummary) => void) | undefined) => void;
   // 比べる列(列のキー → 列。右クリックの項目が使う)。
   getTrackedColumns: () => ReadonlyMap<string, GridColumn<T>>;
@@ -101,7 +112,10 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     }
   };
 
+  // 最後に知らせた先(外したときに 0 件を知らせる)。
+  let lastNotifyCallback: ((summary: GridChangesSummary) => void) | undefined;
   const notifyChanges = (callback: ((summary: GridChangesSummary) => void) | undefined) => {
+    lastNotifyCallback = callback;
     const { rowCount, cellCount } = snapshot;
     if (rowCount === lastNotified.rowCount && cellCount === lastNotified.cellCount) {
       return;
@@ -258,7 +272,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   //   元に戻した)送った値を保存済みの値にして未保存のまま残します。
   //   変更(1.8.0 の別視点のレビュー CT-R1): 送った後に元の値へ戻して控えが消えた列(と行)も、送った値と違えば控えを作り直します
   //   (サーバーは送った値のままなのに、印も getChanges() も無くなっていた)。
-  const markSentSaved = (map: UnsavedRecords, rows: readonly T[], sent: GridChanges<T>) => {
+  const markSentSaved = (map: UnsavedRecords, rows: readonly T[], sent: GridChangesSavedTarget<T>) => {
     const rowKeyGetter = args?.rowKeyGetter;
     const locate = rowKeyGetter === undefined ? null : createRowLocator(rows, rowKeyGetter);
     for (const entry of sent.rows) {
@@ -302,7 +316,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
           map.delete(rowKey);
         }
       } else {
-        markSentSaved(map, rows, target as GridChanges<T>);
+        markSentSaved(map, rows, target as GridChangesSavedTarget<T>);
       }
     }
     publish(true);
@@ -331,8 +345,12 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       return;
     }
     const savedRecords = view.records;
-    // 書き戻す値があるかを先に見ます(無ければ履歴を積まない)。
-    const build = (prev: T[]): T[] | null => {
+    // 行ごとに書き戻す列(未保存の列のうち対象のもの)。
+    const revertColumnsOf = (row: T, saved: UnsavedCells, only: Set<string> | null): string[] =>
+      resolveUnsavedColumnKeys(row, saved, trackedColumns).filter(
+        (columnKey) => trackedColumns.has(columnKey) && (only === null || only.has(columnKey)),
+      );
+    const build = (prev: T[], dryRun: boolean): T[] | null => {
       const locate = createRowLocator(prev, rowKeyGetter);
       let next: T[] | null = null;
       for (const [rowKey, only] of columnsByRow) {
@@ -345,24 +363,93 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
         if (index === undefined || row === undefined) {
           continue;
         }
-        let reverted: T = row;
-        for (const columnKey of resolveUnsavedColumnKeys(row, record.saved, trackedColumns)) {
+        const columnKeys = revertColumnsOf(row, record.saved, only);
+        if (columnKeys.length === 0) {
+          continue;
+        }
+        // 変更(1.8.0 の実アプリでの点検 C6-01): 書き戻す値があるかを先に見るときは行を作らず(作ると幅の広い行で 2 倍かかる)、
+        //   作るときも行を写すのは 1 回だけ。
+        if (dryRun) {
+          return prev;
+        }
+        const draft = createCellWriteDraft(row);
+        for (const columnKey of columnKeys) {
           const column = trackedColumns.get(columnKey);
-          if (column && (only === null || only.has(columnKey))) {
-            reverted = setCellValue(reverted, column, record.saved.get(columnKey));
+          if (column) {
+            writeCellValue(draft, column, record.saved.get(columnKey));
           }
         }
-        if (reverted !== row) {
+        if (draft.row !== row) {
           next ??= prev.slice();
-          next[index] = reverted;
+          next[index] = draft.row;
         }
       }
       return next;
     };
-    if (build(view.rows as T[]) === null) {
+    // 書き戻す値があるかを先に見ます(無ければ履歴を積まない)。
+    if (build(view.rows as T[], true) === null) {
       return;
     }
-    args.applyRows((prev) => build(prev) ?? prev);
+    args.applyRows((prev) => build(prev, false) ?? prev);
+  };
+
+  // 届いた行を保存済みの値として取り込みます(applyRows の asSaved)。控えのある行の未保存の列だけを見て、
+  //   - 今の値が届いた値と同じ → 保存できた(控えを外す)
+  //   - 違う → 届いた値を保存済みの値にして、今の値を重ねる(直している途中の値を残す。取り消すと届いた値に戻る)
+  //   今の値が保存済みの値と同じ列(もう未保存でない)は外します。控えの無い行と列は届いた値のまま(印は付かない)。
+  //   届いた行に無い行の控えは、描いたとき(外からの差し替え)に捨てます。
+  const absorbSavedRows = (currentRows: readonly T[], savedRows: T[]): T[] => {
+    const view = current();
+    if (!isEnabled() || args === null || view.records.size === 0) {
+      return savedRows;
+    }
+    const rowKeyGetter = args.rowKeyGetter as (row: T, index: number) => GridRowKey;
+    const locate = createRowLocator(currentRows, rowKeyGetter);
+    const nextRecords: UnsavedRecords = new Map(view.records);
+    let result: T[] | null = null;
+    for (let i = 0; i < savedRows.length; i += 1) {
+      const savedRow = savedRows[i];
+      if (savedRow === undefined) {
+        continue;
+      }
+      const key = rowKeyGetter(savedRow, i);
+      const record = nextRecords.get(key);
+      if (!record?.present) {
+        continue;
+      }
+      const index = locate(key, record.index);
+      const row = index === undefined ? undefined : currentRows[index];
+      if (row === undefined) {
+        continue;
+      }
+      const merged = createCellWriteDraft(savedRow);
+      const saved = new Map(record.saved);
+      for (const [columnKey, savedValue] of record.saved) {
+        const column = trackedColumns.get(columnKey);
+        const value = column ? getCellValue(row, column) : undefined;
+        if (!column || Object.is(value, savedValue) || Object.is(value, getCellValue(savedRow, column))) {
+          saved.delete(columnKey);
+          continue;
+        }
+        saved.set(columnKey, getCellValue(savedRow, column));
+        writeCellValue(merged, column, value);
+      }
+      if (saved.size === 0) {
+        nextRecords.delete(key);
+      } else {
+        nextRecords.set(key, { saved, index: i, present: true });
+      }
+      if (merged.row !== savedRow) {
+        result ??= savedRows.slice();
+        result[i] = merged.row;
+      }
+    }
+    // 待ちの控え(まだ描かれていないグリッドの変更)は current の行に入っているので、ここで採って一緒に書き換えます。
+    records = nextRecords;
+    pending = null;
+    clearSettleTimer();
+    publish(true);
+    return result ?? savedRows;
   };
 
   const revertChanges = (rowKeys?: readonly GridRowKey[]) => {
@@ -379,6 +466,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     markChangesSaved,
     revertChanges,
     revert,
+    absorbSavedRows,
     notifyChanges,
     getTrackedColumns: () => trackedColumns,
     getSnapshot: () => snapshot,
@@ -391,8 +479,14 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     // 外したとき(StrictMode の付け外しでも呼ばれる)。控え・最後の rows と列・購読者は残します(付け直すと update が来る)。
     //   変更(1.8.0 の別視点のレビュー CT-R4): 最後に渡された引数も残します(外したグリッドのハンドルの getChanges() は外した
     //   ときの値を返す = ほかの読むメソッドと同じ。書き換えるメソッドはハンドルの側が止める)。
+    //   変更(1.8.0 の実アプリでの点検 C1-03): 前に 1 件以上を知らせていたら、0 件を知らせます(作り直したグリッドは 0 件から
+    //   なので、親が持つ件数を 0 に戻す。StrictMode の付け直しでは、続く描いた後の notifyChanges が今の件数を知らせ直す)。
     dispose: () => {
       clearSettleTimer();
+      if (lastNotified.rowCount !== 0 || lastNotified.cellCount !== 0) {
+        lastNotified = { rowCount: 0, cellCount: 0 };
+        lastNotifyCallback?.({ rowCount: 0, cellCount: 0 });
+      }
     },
   };
 };

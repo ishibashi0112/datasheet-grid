@@ -129,3 +129,24 @@ export const setCellValue = <T,>(
     [column.key]: value,
   } as T;
 };
+
+// 追加(1.8.0 の実アプリでの点検 C6-01 / C6-07): 1 行の複数の列へ続けて書くときの下書きです。setCellValue を列ごとに呼ぶと、
+//   書くたびに行全体を写すので「書く列の数 × 行の幅」かかります(200 列の行の 20 列で、getChanges() の original が 1 秒)。
+//   key で書く列は行を 1 回だけ写して書き足し、setValue の列(と getValue だけの列)は setCellValue を通します(写しは利用側の
+//   関数が作るので、続く key の列は写し直す)。owned = row が自分で作った写し(書き足してよい)。
+export type CellWriteDraft<T> = { row: T; owned: boolean };
+
+export const createCellWriteDraft = <T,>(row: T): CellWriteDraft<T> => ({ row, owned: false });
+
+export const writeCellValue = <T,>(draft: CellWriteDraft<T>, column: GridColumn<T>, value: unknown): void => {
+  if (column.setValue || column.getValue) {
+    draft.row = setCellValue(draft.row, column, value);
+    draft.owned = false;
+    return;
+  }
+  if (!draft.owned) {
+    draft.row = { ...(draft.row as Record<string, unknown>) } as T;
+    draft.owned = true;
+  }
+  (draft.row as Record<string, unknown>)[column.key] = value;
+};

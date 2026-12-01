@@ -215,6 +215,7 @@ export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   markChangesSaved: noop,
   revertChanges: noop,
   revert: noop,
+  absorbSavedRows: (_current, saved) => saved,
   notifyChanges: noop,
   getTrackedColumns: () => new Map(),
   getSnapshot: () => INERT_CHANGE_TRACKER_SNAPSHOT,

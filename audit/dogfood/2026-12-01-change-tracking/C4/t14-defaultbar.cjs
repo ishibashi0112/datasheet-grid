@@ -1,0 +1,22 @@
+const { open, typeInCell, clickCell } = require('./helpers.cjs')
+;(async () => {
+  const w = Number(process.argv[2] || 1400)
+  const { browser, page, logs } = await open({ query: '?fail=0&bar=default', context: { viewport: { width: w, height: 800 } } })
+  await typeInCell(page, 'INS-0002', 'pressure', '300')
+  await typeInCell(page, 'INS-0002', 'vibration', '3')
+  await typeInCell(page, 'INS-0003', 'pressure', '200')
+  await clickCell(page, 'INS-0003', 'pressure')
+  await clickCell(page, 'INS-0005', 'vibration', { modifiers: ['Shift'] })
+  await page.waitForTimeout(400)
+  const info = await page.evaluate(() => {
+    const bar = document.querySelector('main .ssg-bar--bottom')
+    const chip = bar?.querySelector('.ssg-bar-chip--unsaved')
+    const live = [...(bar?.querySelectorAll('[aria-live],[role="status"]') ?? [])].map((e) => e.outerHTML.slice(0, 120))
+    return { text: bar?.textContent, chip: chip?.outerHTML, live, barRole: bar?.getAttribute('role'), barLive: bar?.getAttribute('aria-live') }
+  })
+  console.log(JSON.stringify(info, null, 1))
+  const bb = await page.locator('main .ssg-bar--bottom').boundingBox()
+  await page.screenshot({ path: `shots/14-defaultbar-${w}.png`, clip: { x: 0, y: bb.y - 10, width: w, height: bb.height + 20 } })
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

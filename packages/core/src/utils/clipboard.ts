@@ -5,7 +5,7 @@ import {
   normalizeColumnRange,
   normalizeRowRange,
 } from '../model/gridSelectors';
-import { getCellValue, setCellValue } from './permissions';
+import { createCellWriteDraft, getCellValue, writeCellValue } from './permissions';
 import { resolveCellParser } from '../logic/editorValues';
 import { formatCellClipboardText } from '../logic/selectLabels';
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
@@ -315,7 +315,8 @@ export const applyClipboardMatrixToRows = <T extends object,>(
       continue;
     }
 
-    let nextRow = currentRow;
+    // 変更(1.8.0 の実アプリでの点検 C6-07): 行を写すのは 1 回だけ(列ごとに写すと幅の広い行への貼り付けが遅い)。
+    const nextRow = createCellWriteDraft(currentRow);
     let rowChanged = false;
 
     for (let colOffset = 0; colOffset < matrix[rowOffset].length; colOffset += 1) {
@@ -361,12 +362,12 @@ export const applyClipboardMatrixToRows = <T extends object,>(
         continue;
       }
 
-      nextRow = setCellValue(nextRow, column, parsedValue);
+      writeCellValue(nextRow, column, parsedValue);
       rowChanged = true;
     }
 
     if (rowChanged) {
-      nextRows[originalRowIndex] = nextRow;
+      nextRows[originalRowIndex] = nextRow.row;
       anyRowChanged = true;
     }
   }

@@ -1,0 +1,21 @@
+const { open, clickCell, typeInCell, cellBox } = require('./helpers.cjs')
+;(async () => {
+  const dsf = Number(process.argv[2] || 1.25)
+  const forced = process.argv[3] === 'forced'
+  const { browser, page } = await open({ query: '?fail=0', context: { deviceScaleFactor: dsf, viewport: { width: 1200, height: 700 } } })
+  if (forced) await page.emulateMedia({ forcedColors: 'active' })
+  await typeInCell(page, 'INS-0002', 'pressure', '300')
+  await typeInCell(page, 'INS-0002', 'vibration', '1.5')
+  await typeInCell(page, 'INS-0003', 'pressure', '200')
+  await typeInCell(page, 'INS-0003', 'vibration', '2.5')
+  await typeInCell(page, 'INS-0004', 'pressure', '100')
+  // active on unsaved INS-0002 pressure; range to INS-0003 vibration
+  await clickCell(page, 'INS-0002', 'pressure')
+  await clickCell(page, 'INS-0003', 'vibration', { modifiers: ['Shift'] })
+  await page.mouse.move(5, 5)
+  await page.waitForTimeout(400)
+  const a = await cellBox(page, 'INS-0002', 'temperature')
+  await page.screenshot({ path: `shots/06-dsf${dsf}${forced ? '-forced' : ''}.png`, clip: { x: a.x - 10, y: a.y - 10, width: 360, height: 130 } })
+  console.log(dsf, JSON.stringify(await page.evaluate(() => window.__grid.getSelection())))
+  await browser.close()
+})()

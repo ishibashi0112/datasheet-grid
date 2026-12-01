@@ -15,7 +15,7 @@ import type {
   GridSelection,
   RowModel,
 } from '../model/gridTypes.unbound';
-import { getCellValue, setCellValue } from '../utils/permissions';
+import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 import { isCheckboxChecked } from './checkboxEditor';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';
 import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
@@ -278,14 +278,15 @@ export const buildOriginalRow = <T,>(
   columnKeys: readonly string[],
   trackedColumns: ReadonlyMap<string, GridColumn<T>>,
 ): T => {
-  let original = row;
+  // 変更(1.8.0 の実アプリでの点検 C6-01): 行を写すのは 1 回だけ(列ごとに写すと幅の広い行で getChanges() が 1 秒かかった)。
+  const draft = createCellWriteDraft(row);
   for (const columnKey of columnKeys) {
     const column = trackedColumns.get(columnKey);
     if (column) {
-      original = setCellValue(original, column, saved.get(columnKey));
+      writeCellValue(draft, column, saved.get(columnKey));
     }
   }
-  return original;
+  return draft.row;
 };
 
 // 右クリックメニューの「変更を取り消す」の項目(GridContextMenuParams の revertItems)。対象のセル / 行 / 選択範囲に未保存の
@@ -374,7 +375,8 @@ export const buildRevertMenuItems = <T,>(input: RevertMenuInput<T>): GridContext
       onSelect: () => revert([{ rowKey: target.rowKey, columnKey: cellKey }]),
     });
   }
-  if (rowUnsaved.length > (cellUnsaved ? 1 : 0)) {
+  const rowItem = rowUnsaved.length > (cellUnsaved ? 1 : 0);
+  if (rowItem) {
     items.push({ id: REVERT_ID.row, label: texts.revertRowChanges, onSelect: () => revert([{ rowKey: target.rowKey }]) });
   }
   if (input.isTargetSelected) {
@@ -382,7 +384,11 @@ export const buildRevertMenuItems = <T,>(input: RevertMenuInput<T>): GridContext
     const beyondTarget = inSelection.some(
       (entry) => entry.rowKey !== target.rowKey || (cellKey !== undefined && entry.columnKey !== cellKey),
     );
-    if (beyondTarget) {
+    // 変更(1.8.0 の実アプリの点検 C4-05): 範囲の未保存がその行の未保存と同じセルなら、行の項目と同じなので出しません
+    //   (セルの項目と同じときに出さないのと合わせる)。
+    const sameAsRow =
+      rowItem && inSelection.length === rowUnsaved.length && inSelection.every((entry) => entry.rowKey === target.rowKey);
+    if (beyondTarget && !sameAsRow) {
       items.push({ id: REVERT_ID.selection, label: texts.revertSelectionChanges, onSelect: () => revert(inSelection) });
     }
   }

@@ -15,13 +15,21 @@
 
 ### 追加
 
-- 変更の追跡。`trackChanges` を付けると、グリッドの上で直したセル(編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左に点、既定の下部バーに「未保存 2 行・3 セル」を出します。元の値へ打ち直したセルは印が消えます。セルのツールチップと読み上げの説明は「未保存(変更前: 120)」(変更前の値は `valueFormatter` を通した文字)、行番号の読み上げの説明は「未保存の変更あり」です。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効き、serverSide と `rowKeyGetter` が無いときは何もせず開発時に警告します。追うのはセルの値の変更だけで、行の追加・削除と計算列(`getValue` だけの列)は数えません。
-  - 外から `rows` を差し替えても保存済みの値は変えません(未保存の行の直していない列は外の値がそのまま見え、直した列は保存済みの値と比べ続ける)。`applyRows(next, { undoable: false })` も外からの差し替えとして扱います。
-  - ハンドルの `getChanges()`(未保存のセルがある行だけの `{ rows, rowCount, cellCount }`。行ごとに `rowKey` / `row`(今の行)/ `original`(未保存の列を保存済みの値に戻した行)/ `columnKeys`)、`markChangesSaved(target?)`(省略ですべて、行のキーの配列でその行、`getChanges()` の結果で送った値だけ = 保存を待つ間に直したセルは未保存のまま)、`revertChanges(rowKeys?)`(保存済みの値へ戻す。1 回の変更として元に戻すの履歴に積み、`onRowsChange` は 1 回)。
-  - 未保存の行とセルの数が変わったときの `onChangesChange({ rowCount, cellCount })`、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、使うときは `getContextMenuItems` が返す配列に入れる)、自前のバーの `slotContext.unsavedChanges`。
+- 変更の追跡。`trackChanges` を付けると、グリッドの上で直したセル(編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、既定の下部バーに「未保存 2 行・3 セル」を出します。元の値へ打ち直したセルは印が消えます。セルのツールチップと読み上げの説明は「未保存(変更前: 120)」(変更前の値は `valueFormatter` を通した文字)、行番号の読み上げの説明は「未保存の変更あり」です。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効き、serverSide と `rowKeyGetter` が無いときは何もせず開発時に警告します。追うのはセルの値の変更だけで、行の追加・削除と計算列(`getValue` だけの列)は数えません。`onRowsChange` で渡した `rows` を親が採らなかった変更は数えません。
+  - 保存の応答の行・ほかの人の更新・取り直した行を取り込む `applyRows(next, { asSaved: true })`(`GridApplyRowsOptions.asSaved`)。渡した値が保存済みの値になり、直している途中のセルは今の値を残して未保存のまま(取り消すと渡した値へ戻る)、今の値が渡した値と同じセルは印が消えます。元に戻すの履歴には積まず、今の履歴も消しません。
+  - 親の `setRows` で `rows` を差し替えても保存済みの値は変えません(未保存の行の直していない列は外の値がそのまま見え、直した列は保存済みの値と比べ続ける)。`applyRows(next, { undoable: false })`(`asSaved` なし)も外からの差し替えとして扱います。
+  - ハンドルの `getChanges()`(未保存のセルがある行だけの `{ rows, rowCount, cellCount }`。行ごとに `rowKey` / `row`(今の行)/ `original`(未保存の列を保存済みの値に戻した行)/ `columnKeys`)、`markChangesSaved(target?)`(省略ですべて、行のキーの配列でその行、`getChanges()` の結果で送った値だけ = 保存を待つ間に直したセルは未保存のまま。行を絞った一覧や、`row` をサーバーの行にした一覧(その値を保存済みの値にする)も渡せる)、`revertChanges(rowKeys?)`(保存済みの値へ戻す。1 回の変更として元に戻すの履歴に積み、`onRowsChange` は 1 回)。
+  - 未保存の行とセルの数が変わったときの `onChangesChange({ rowCount, cellCount })`(グリッドを外したときは 0 件)、右クリックメニューの `params.revertItems`(「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」。対象に未保存のセルがあるときだけ入り、`readOnly` の間は空。使うときは `getContextMenuItems` が返す配列に入れる)、自前のバーの `slotContext.unsavedChanges`。
   - 公開の CSS: `.ssg-body-cell--unsaved` / `.ssg-unsaved-mark` / `.ssg-body-row--unsaved` / `.ssg-row-header-cell--unsaved` / `.ssg-bar-chip--unsaved`、トークン `--ssg-unsaved-indicator`(既定はアクセント色)。Windows のハイコントラストでも印はシステムの強調の色で出ます。
-  - 型 `GridChanges` / `GridChangedRow` / `GridChangesSummary`、文言のキー `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`(英語の表 `localeTextEn` にも)。
+  - 型 `GridChanges` / `GridChangedRow` / `GridChangesSummary` / `GridChangesSavedTarget`、文言のキー `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`(英語の表 `localeTextEn` にも)。
   - `/lite` の機能の部品 `changeTrackingFeature`(`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `changeTracking`(`fullCoreFeatures` に含む)。
+
+### 修正
+
+- 空(`null`)の選択(select)の列のセルで `Delete` を押すと `''` が書かれ、`onRowsChange` が呼ばれて元に戻すの履歴に積まれていました。空(`null` / 未設定 / `''`)のセルは書きません(serverSide の書き戻しも同じ)。
+- 左右に固定した列の入力エラーのセルで、横に流した中央の列の文字が半透明の背景から透けていました。エラーの色はセルの背景の上に重ねます。
+- 列の多い行への貼り付け・フィルハンドル・`Delete` のクリアが、書くセルごとに行全体を写していて遅かったのを、行ごとに 1 回だけ写すようにしました(200 列 × 5,000 行の表で 10 万セルを埋める 約 1.5 秒 → 約 0.4 秒。手元の計測)。
+- `themes/mantine.css` を Mantine 8 で使うと、serverSide の保存できた印の色(`--ssg-save-ok`)が空になっていました(Mantine 8 に無い `--mantine-color-success` を読んでいた)。無いときは Mantine 9 と同じ teal-8 を使います。
 
 ## 1.7.0 — 2026-12-01
 

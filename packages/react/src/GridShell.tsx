@@ -646,22 +646,38 @@ export function useGridShell<T extends object>({
     trackChanges && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
   const changeTracker = engine.changeTracker;
   const hasRowKeyGetter = rowKeyGetter !== undefined;
+  const hasOnRowsChange = onRowsChange != null;
+  // 変更(1.8.0 の実アプリでの点検 C1-06): onRowsChange が無いときも警告し、グリッド 1 つにつき種類ごとに 1 回だけ出します
+  //   (StrictMode の effect の 2 回目で同じ警告を出さない)。
+  const trackChangesWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (process.env.NODE_ENV === 'production' || !trackChanges || changeTrackingParts === undefined) {
       return;
     }
+    trackChangesWarnedRef.current ??= new Set();
     if (isServerSide) {
-      console.warn(
+      warnOncePerGrid(
+        trackChangesWarnedRef.current,
+        'trackChangesServerSide',
         '[SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。\n' +
           '[SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.',
       );
     } else if (!hasRowKeyGetter) {
-      console.warn(
+      warnOncePerGrid(
+        trackChangesWarnedRef.current,
+        'trackChangesRowKeyGetter',
         '[SpreadsheetGrid] trackChanges には rowKeyGetter が要ります(行のキーで変更を追うため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs rowKeyGetter (changes are tracked by row key). It does nothing until you set it.',
       );
+    } else if (!hasOnRowsChange) {
+      warnOncePerGrid(
+        trackChangesWarnedRef.current,
+        'trackChangesOnRowsChange',
+        '[SpreadsheetGrid] trackChanges には onRowsChange が要ります(グリッドで直した行を受け取るため。指定するまで何もしません)。\n' +
+          '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
+      );
     }
-  }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter]);
+  }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
   // 追加(motion-0): motion prop を実効値へ解決します('auto' は prefers-reduced-motion 追従)。
   //   'off' のとき root と全ポータル root へ .ssg-motion-off を付与し、継続時間トークンを 0 にします
   //   (styles.css)。ゴースト / ツールチップはテーマと同じく DOM の祖先から解決します。

@@ -12,7 +12,7 @@ import {
   normalizeRowRange,
 } from '../model/gridSelectors';
 import { clamp } from './geometry';
-import { getCellValue, setCellValue } from '../utils/permissions';
+import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 import { resolveCellParser } from './editorValues';
 import { decideCellWrite } from './validation';
 
@@ -100,6 +100,9 @@ type ClearCellsArgs<T extends object> = {
   ) => boolean;
 };
 
+// 空のセルの値(null / undefined / 空文字)。空のセルを空のクリア値で上書きしない判定に使います。
+const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
+
 export const clearCellsInSelection = <T extends object>({
   rows,
   resolveSourceIndex,
@@ -136,7 +139,8 @@ export const clearCellsInSelection = <T extends object>({
       continue;
     }
 
-    let nextRow = currentRow;
+    // 変更(1.8.0 の実アプリでの点検 C6-07): 行を写すのは 1 回だけ(列ごとに写すと幅の広い行で遅い)。
+    const nextRow = createCellWriteDraft(currentRow);
     let rowChanged = false;
 
     for (
@@ -156,8 +160,10 @@ export const clearCellsInSelection = <T extends object>({
       // 既にクリア値と同値なら書き込まず、no-op エントリを避けます。
       // 修正(audit L-18): 未設定(undefined)のセルをクリア値 null で上書きするのも変更なしとみなします
       //   (number / date 列の Delete で、空のセルに null が書かれ「変更あり」になっていた)。
-      const currentValue = getCellValue(nextRow, column);
-      if (Object.is(currentValue, clearedValue) || (currentValue == null && clearedValue == null)) {
+      // 修正(1.8.0 の実アプリでの点検 C5-05): 空(null / undefined / '')のセルを空のクリア値で上書きするのも変更なし
+      //   (select 列の Delete で、null のセルに '' が書かれ、変更の追跡で未保存になっていた)。
+      const currentValue = getCellValue(nextRow.row, column);
+      if (Object.is(currentValue, clearedValue) || (isEmptyCellValue(currentValue) && isEmptyCellValue(clearedValue))) {
         continue;
       }
       // 追加(validation): reject 列はクリア値が検証 NG ならスキップします
@@ -165,12 +171,12 @@ export const clearCellsInSelection = <T extends object>({
       if (decideCellWrite(column, currentRow, clearedValue).action === 'reject') {
         continue;
       }
-      nextRow = setCellValue(nextRow, column, clearedValue);
+      writeCellValue(nextRow, column, clearedValue);
       rowChanged = true;
     }
 
     if (rowChanged) {
-      nextRows[originalRowIndex] = nextRow;
+      nextRows[originalRowIndex] = nextRow.row;
       changed = true;
     }
   }
@@ -240,7 +246,7 @@ export const buildClearCellEdits = <T extends object>({
       // 修正(audit L-18): clientSide と同じく、未設定(undefined)のセルをクリア値 null で上書きするのも変更なしとみなします
       //   (書き戻し dataSource.updateRows と保存状態の表示が空振りで走っていた)。
       const currentValue = getCellValue(row, column);
-      if (Object.is(currentValue, clearedValue) || (currentValue == null && clearedValue == null)) {
+      if (Object.is(currentValue, clearedValue) || (isEmptyCellValue(currentValue) && isEmptyCellValue(clearedValue))) {
         continue;
       }
       if (decideCellWrite(column, row, clearedValue).action === 'reject') {

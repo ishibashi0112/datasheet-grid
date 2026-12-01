@@ -1,0 +1,10 @@
+'use client';
+
+import { createSpreadsheetGrid, standardFeatures, contextMenuFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+import type { Employee } from '@/lib/types';
+
+// モジュールの先頭で 1 回だけ作る
+export const EmployeeGrid = createSpreadsheetGrid({
+  features: { ...standardFeatures, contextMenu: contextMenuFeature },
+});
+export type { Employee };

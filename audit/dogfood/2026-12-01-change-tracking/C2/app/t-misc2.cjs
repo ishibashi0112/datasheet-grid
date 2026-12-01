@@ -1,0 +1,32 @@
+const { open, checkMarks, cell } = require('./lib.cjs');
+const BASE = process.env.BASE ?? 'http://localhost:5622/';
+const out = (...a) => console.log(...a);
+(async () => {
+  const { browser, page, logs } = await open(BASE + '?auto=0&fail=0&latency=200,200&group=1&mode=applyRows&overlay=1');
+  const ev = (fn, a) => page.evaluate(fn, a);
+  const ch = () => ev(() => window.__c2.grid().getChanges().rows.map(r => ({ k: r.rowKey, cols: r.columnKeys, v: r.columnKeys.map(c => r.row[c]), o: r.columnKeys.map(c => r.original[c]) })));
+  const n = await cell(page, 'TK1-P010000', 'note');
+  await n.click(); await page.keyboard.press('F2'); await page.keyboard.type('  箱つぶれ  '); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  const q = await cell(page, 'TK1-P010001', 'countQty');
+  await q.click(); await page.keyboard.type('44'); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+  await page.getByRole('button', { name: /保存\(/ }).click();
+  await page.waitForTimeout(700);
+  out('saved:', JSON.stringify(await n.textContent()), JSON.stringify(await ch()));
+  await (await cell(page, 'TK1-P010005', 'name')).click();
+  out('canUndo', await ev(() => window.__c2.grid().canUndo()));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  out('undo1:', JSON.stringify(await n.textContent()), JSON.stringify(await q.textContent()), JSON.stringify(await ch()));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  out('undo2:', JSON.stringify(await n.textContent()), JSON.stringify(await q.textContent()), JSON.stringify(await ch()), 'canUndo', await ev(() => window.__c2.grid().canUndo()));
+  // グループ化を外す / 付ける
+  await page.getByLabel('倉庫でまとめる').uncheck();
+  await page.waitForTimeout(400);
+  out('ungrouped', JSON.stringify(await ch()), JSON.stringify(await checkMarks(page, 'ungrouped')));
+  await page.getByLabel('倉庫でまとめる').check();
+  await page.waitForTimeout(400);
+  out('grouped', JSON.stringify(await checkMarks(page, 'grouped')));
+  if (logs.length) out('logs', logs.join('\n'));
+  await browser.close();
+})();

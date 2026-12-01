@@ -47,7 +47,7 @@ Tiers reflect each vendor's public documentation as of 2026-10. Please open an i
 - Built-in cell editor types via `column.editor` — `text` (default), `number` (`min` / `max` / `step`), `select` (dropdown with keyboard navigation & type-ahead, including IME input for Japanese option names; static or per-row options; `search: true` turns it into a searchable combobox that filters as you type — width / case / hiragana-katakana insensitive, virtualized for thousands of options — with `allowFreeText`, server-side `loadOptions`, and `fillRow` to fill other fields from the chosen option in one edit), `date` (native date input on `Enter` / `F2` / double-click; typing into a selected cell opens a text input that is read as a date on commit), `checkbox` (direct toggle by click / Space, no edit session, custom checked/unchecked value mapping), and `custom` (render your own editor with `ctx.commit` / `ctx.cancel`; committing a non-string value bypasses parsing). Built-in editors auto-supply a default string→value parser (an explicit `parseClipboardValue` always wins) so paste and clear stay type-consistent.
 - Cell validation via `column.validate` — default `'mark'` mode accepts the value but flags the cell (background + corner marker + a message on hover or when the cell becomes the active cell by keyboard / tap, derived at render time so it always matches `rows`, including after undo or external replacement); opt-in `'reject'` mode (`validationMode: 'reject'`) refuses invalid writes: the editor keeps editing with an inline error bubble, paste / clear skip the offending cells. `getInvalidCells()` on the imperative handle scans all rows for a pre-save check. Mark visibility is controlled declaratively with the `showValidationMarks` prop (default `true`) — flip it from state to show marks only on submit; `getInvalidCells()` and `'reject'` keep working regardless.
 - Undo / redo for grid edits (cell edits, paste, clear) — `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`, plus `undo()` / `redo()` / `canUndo()` / `canRedo()` on the imperative handle and an `onUndoRedoStateChange` callback for toolbars. Restores the edited cell's active cell & selection and scrolls it back into view. History is snapshot-based with structural sharing, capped by `undoHistoryLimit` (default 100), and clears automatically when `rows` is replaced externally (client-side row model only).
-- Change tracking (`trackChanges`) — cells edited in the grid get an unsaved marker (a small triangle in the cell's top-left corner, a dot next to the row number and an "未保存 2 行・3 セル" / "Unsaved: 2 rows, 3 cells" count in the bottom bar) until you mark them saved. `getChanges()` returns only the changed rows with their changed column keys and original values, `markChangesSaved(changes)` clears exactly what you sent (cells edited while the save is in flight stay unsaved), and `revertChanges()` or the context menu's `params.revertItems` restore the saved values (undoable). Retyping the original value clears the marker, and external `rows` updates keep the user's changes.
+- Change tracking (`trackChanges`) — cells edited in the grid get an unsaved marker (a small triangle in the cell's top-left corner, a dot at the top-left of the row number and an "未保存 2 行・3 セル" / "Unsaved: 2 rows, 3 cells" count in the bottom bar) until you mark them saved. `getChanges()` returns only the changed rows with their changed column keys and original values, `markChangesSaved(changes)` clears exactly what you sent (cells edited while the save is in flight stay unsaved), and `revertChanges()` or the context menu's `params.revertItems` restore the saved values (undoable). Retyping the original value clears the marker. Pass server rows (a save response, someone else's update, a refetch) with `applyRows(rows, { asSaved: true })` to make them the saved values while cells being edited keep the user's value; plain external `rows` updates keep the saved values (edited columns keep being compared with them).
 - Optional auto-height rows for wrapped, variable-height content.
 - Auto-fit column widths to content on data load — `autoSizeColumns="onMount"` (once, on first data) or `"onDataChange"` (every time `rows` changes, e.g. after a form submit). Same engine as the column menu's "Autosize All Columns"; opt individual columns out with `suppressAutoSize`.
 - Full-text tooltip on truncated cells — `showCellOverflowTooltip` shows the full value on hover, but only when the cell is actually clipped (…).
@@ -307,7 +307,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 168KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 172KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -319,9 +319,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~168KB |
-| `/lite`, no features | ~95KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~119KB |
+| `SpreadsheetGrid` (everything) | ~172KB |
+| `/lite`, no features | ~96KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~120KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 22 features and their sizes.
 
@@ -479,7 +479,7 @@ Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japane
 - `column.editor` による組み込みエディタ種別 — `text`（既定）/ `number`（`min` / `max` / `step`）/ `select`（キーボード操作・タイプアヘッド付きドロップダウン。日本語の名前は IME でも引ける。候補は静的配列 or 行依存関数。`search: true` で打って絞り込む検索できる選択に（全角半角・大文字小文字・ひらがなカタカナを区別せず、数千件でも一覧は見えている分だけ描く）。候補に無い文字も入れる `allowFreeText`、サーバーから候補を取る `loadOptions`、選んだ候補でほかの項目も 1 回の編集で埋める `fillRow`）/ `date`（`Enter` / `F2` / ダブルクリックはブラウザの日付の入力欄。セルを選んで打ち始めると文字の入力欄で開き、確定で日付として読む）/ `checkbox`（クリック / Space の直接トグル。編集セッションなし、checked/unchecked の値マッピング可）/ `custom`（`ctx.commit` / `ctx.cancel` で自作エディタを差し込み。非 string の commit はパースをバイパス）。組み込みエディタは「文字列 → 値」の既定パーサを自動供給し（明示の `parseClipboardValue` が常に優先）、貼り付け・クリアでも型が揃います。
 - `column.validate` によるセル検証 — 既定の `'mark'` モードは値を受け入れつつセルへ invalid 表示（背景 + 右上マーカー + メッセージ。メッセージはマウスを乗せたときと、キーボード / タップでそのセルがアクティブセルになったときに出る。表示時導出のため undo や外部差し替え後も常に `rows` と整合）。`validationMode: 'reject'` で不正な書き込み自体を拒否（エディタはエラーバブル表示で編集継続、貼り付け / クリアは該当セルのみスキップ）。ハンドルの `getInvalidCells()` で保存前の全行チェックができます。マークの表示可否は `showValidationMarks` prop（既定 `true`）で宣言的に切り替えられ、「送信時にだけマークを出す」UX を state 1 つで実現できます（`getInvalidCells()` / `'reject'` は表示状態と無関係に機能）。
 - グリッド編集の undo / redo（セル編集・貼り付け・クリア）— `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` に加え、ハンドルの `undo()` / `redo()` / `canUndo()` / `canRedo()` とツールバー向けの `onUndoRedoStateChange` コールバック。編集時のアクティブセル・選択範囲まで復元し、画面外なら可視位置へスクロールで追従。履歴は構造共有のスナップショット方式で `undoHistoryLimit`（既定 100）まで保持し、`rows` が外部から差し替えられたときは自動破棄（クライアントサイド行モデル専用）。
-- 変更の追跡（`trackChanges`）— グリッドで直したセルに未保存の印（セルの左上の三角・行番号の左の点・下部バーの「未保存 2 行・3 セル」）を付けます。`getChanges()` で直した行・列・変更前の値を取り出し、保存したら `markChangesSaved(changes)`（送った内容だけ。保存を待つ間に直したセルは未保存のまま）、やめるなら `revertChanges()` か右クリックメニューの `params.revertItems`（元に戻すで戻せる）。元の値へ打ち直すと印が消え、外から `rows` を差し替えても利用者の変更は残ります。
+- 変更の追跡（`trackChanges`）— グリッドで直したセルに未保存の印（セルの左上の三角・行番号の左上の点・下部バーの「未保存 2 行・3 セル」）を付けます。`getChanges()` で直した行・列・変更前の値を取り出し、保存したら `markChangesSaved(changes)`（送った内容だけ。保存を待つ間に直したセルは未保存のまま）、やめるなら `revertChanges()` か右クリックメニューの `params.revertItems`（元に戻すで戻せる）。元の値へ打ち直すと印が消えます。サーバーから届いた行(保存の応答・ほかの人の更新・取り直し)は `applyRows(rows, { asSaved: true })` で渡すと保存済みの値になり、直しているセルは自分の値のまま残ります(外から `rows` を差し替えただけでは保存済みの値は変わらず、直した列は保存済みの値と比べ続けます)。
 - 折り返し・可変行高に対応する auto-height 行（任意）。
 - データ投入時に列幅を内容へ自動フィット — `autoSizeColumns="onMount"`（初回にデータが載った一度きり）/ `"onDataChange"`（`rows` が変わるたび。フォーム送信結果の差し替え等）。列メニュー「すべての列の幅を自動調整」と同一エンジンで、列個別の除外は `suppressAutoSize`。
 - 省略（…）セルの全文ツールチップ — `showCellOverflowTooltip` でホバー時に全文表示（実際にクリップされているセルのみ）。
@@ -739,7 +739,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 168KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 172KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -751,9 +751,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 168KB |
-| `/lite` 機能なし | 約 95KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 119KB |
+| `SpreadsheetGrid`(全部入り) | 約 172KB |
+| `/lite` 機能なし | 約 96KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 120KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。22 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 

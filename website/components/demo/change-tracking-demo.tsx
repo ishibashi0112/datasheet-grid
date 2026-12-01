@@ -1,8 +1,9 @@
 'use client';
 
-// 変更の追跡のデモ: 商品の価格表を直すと、変えたセルの左上に三角・行番号の左に点・下部バーに件数が出る(trackChanges)。
+// 変更の追跡のデモ: 商品の価格表を直すと、変えたセルの左上に三角・行番号の左上に点・下部バーに件数が出る(trackChanges)。
 //   「保存」は getChanges() を擬似サーバーへ送り(700ms 待つ)、届いたら markChangesSaved(送った内容) で印を消す。
-//   保存を待つ間に打ち直したセルは未保存のまま残る。「サーバーから在庫を更新」は外からの差し替え(触っていない列は外の値)。
+//   保存を待つ間に打ち直したセルは未保存のまま残る。「サーバーから在庫を更新」はサーバーの行を
+//   applyRows(serverRows, { asSaved: true }) で渡す(届いた値が保存済みの値になり、直している在庫は自分の値のまま)。
 //   右クリックでセル / 行 / 選択範囲の変更を取り消せる(params.revertItems)。
 import { useRef, useState } from 'react';
 import {
@@ -55,6 +56,8 @@ const describeSent = (changes: GridChanges<Row>) =>
 export function ChangeTrackingDemo() {
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   const [rows, setRows] = useState<Row[]>(initialRows);
+  // 擬似サーバーの行(保存した値と、ほかの人が変えた在庫)。
+  const serverRows = useRef<Row[]>(initialRows);
   const [unsaved, setUnsaved] = useState({ rowCount: 0, cellCount: 0 });
   const [undoState, setUndoState] = useState<UndoRedoState>({ canUndo: false, canRedo: false });
   const [saving, setSaving] = useState(false);
@@ -76,6 +79,14 @@ export function ChangeTrackingDemo() {
     try {
       await sleep(700);
       if (failSave) throw new Error('サーバーが応答しませんでした');
+      const sent = new Map(changes.rows.map((change) => [change.rowKey, change]));
+      serverRows.current = serverRows.current.map((row) => {
+        const change = sent.get(row.id);
+        if (!change) return row;
+        const next: Record<string, unknown> = { ...row };
+        for (const key of change.columnKeys) next[key] = (change.row as Record<string, unknown>)[key];
+        return next as Row;
+      });
       // 送った内容だけを保存済みにする(待つ間に打ち直したセルは未保存のまま)。
       grid.markChangesSaved(changes);
       pushLog(`保存しました(${changes.rowCount} 行・${changes.cellCount} セル)`);
@@ -86,10 +97,14 @@ export function ChangeTrackingDemo() {
     }
   };
 
-  // サーバーから在庫が届いた(外からの差し替え)。在庫を変えていない行は外の値、変えた行は自分の値のまま。
+  // サーバーから在庫が届いた(ほかの人の入荷)。applyRows(届いた行, { asSaved: true }) で渡す
+  //   (在庫を直していない行は届いた値、直している在庫は自分の値のまま = 取り消すと届いた値へ。元に戻すの履歴も残る)。
   const receiveStock = () => {
-    setRows((current) => current.map((row, i) => (i % 3 === 1 ? { ...row, stock: (row.stock ?? 0) + 5 } : row)));
-    pushLog('サーバーから在庫が届きました(2・5・8・11 行目の在庫 +5)');
+    const grid = gridRef.current;
+    if (!grid) return;
+    serverRows.current = serverRows.current.map((row, i) => (i % 3 === 1 ? { ...row, stock: (row.stock ?? 0) + 5 } : row));
+    grid.applyRows(serverRows.current, { asSaved: true });
+    pushLog('サーバーから在庫が届きました(2・5・8・11 行目の在庫 +5。直している在庫は自分の値のまま)');
   };
 
   return (

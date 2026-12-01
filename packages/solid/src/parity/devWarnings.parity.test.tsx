@@ -180,7 +180,7 @@ describe('開発時の警告', () => {
     });
   }, 20000);
 
-  // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter なし)の警告と、効いていないときのメソッドの警告。
+  // 追加(1.8.0): trackChanges が効かないとき(サーバーサイド / rowKeyGetter・onRowsChange なし)の警告と、効いていないときのメソッドの警告。
   it('trackChanges が効かないとき(サーバーサイド・rowKeyGetter なし)とメソッド', async () => {
     const columns = [
       { key: 'id', title: 'ID', width: 60 },
@@ -213,7 +213,9 @@ describe('開発時の警告', () => {
         logWarnings(ctx, '描いたとき');
         await ctx.setProps({ trackChanges: false });
         await ctx.setProps({ trackChanges: true });
-        logWarnings(ctx, '付け直した');
+        logWarnings(ctx, '付け直した(2 回目は出さない)');
+        await ctx.setProps({ rowKeyGetter: (row: Row) => row.id });
+        logWarnings(ctx, 'rowKeyGetter を足した(onRowsChange が無い)');
       },
     });
   }, 20000);
