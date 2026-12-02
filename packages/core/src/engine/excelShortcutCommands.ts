@@ -336,7 +336,10 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       if (column !== undefined && sourceColumn !== undefined) {
         const from = sourceColumn;
         writeEntryCell(current, liveActive, column, (draft) =>
-          resolveCellParser(column)(formatCellClipboardText(from, getCellValue(draft, from), draft), draft),
+          resolveCellParser(column, current.localeTexts?.multiSelectSeparator)(
+            formatCellClipboardText(from, getCellValue(draft, from), draft, current.localeTexts?.multiSelectSeparator),
+            draft,
+          ),
         );
       }
       return;
@@ -377,10 +380,11 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
         continue;
       }
       // 列の種類が違うことがあるので、貼り付けと同じく文字にしてから入れる列のパーサで読みます。
-      const text = formatCellClipboardText(sourceColumn, getCellValue(row, sourceColumn), row);
+      const separator = current.localeTexts?.multiSelectSeparator;
+      const text = formatCellClipboardText(sourceColumn, getCellValue(row, sourceColumn), row, separator);
       for (const colIndex of targetCols) {
         const column = orderedColumns[colIndex];
-        writes.push({ viewIndex, colIndex, column, value: resolveCellParser(column)(text, row) });
+        writes.push({ viewIndex, colIndex, column, value: resolveCellParser(column, separator)(text, row) });
       }
     }
     writeCells(current, writes);
@@ -548,13 +552,14 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     const currentValue = getCellValue(editingRow, editingColumn);
     const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue, editingRow)
       ? currentValue
-      : parseCommittedValue(editingColumn, committedValue, editingRow);
+      : parseCommittedValue(editingColumn, committedValue, editingRow, current.localeTexts?.multiSelectSeparator);
     const decision = decideCellWrite(editingColumn, editingRow, editingValue, current.localeTexts);
     if (decision.action === 'reject') {
       return { status: 'rejected', message: decision.message };
     }
     // ほかの列へは、編集中のセルの値を貼り付けと同じ文字にしてから入れる列のパーサで読みます(同じ列は打った値と同じ読み方)。
-    const text = formatCellClipboardText(editingColumn, editingValue, editingRow);
+    const separator = current.localeTexts?.multiSelectSeparator;
+    const text = formatCellClipboardText(editingColumn, editingValue, editingRow, separator);
     const writes: ShortcutCellWrite<T>[] = [];
     for (const viewIndex of dataRowsIn(rowModel, region.startRow, region.endRow)) {
       const row = rowModel.getRow(viewIndex);
@@ -564,8 +569,8 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
           viewIndex === editing.row && colIndex === editing.col
             ? editingValue
             : column.key === editingColumn.key
-              ? parseCommittedValue(column, committedValue, row)
-              : resolveCellParser(column)(text, row);
+              ? parseCommittedValue(column, committedValue, row, separator)
+              : resolveCellParser(column, separator)(text, row);
         writes.push({ viewIndex, colIndex, column, value });
       }
     }

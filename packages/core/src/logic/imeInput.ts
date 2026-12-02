@@ -14,6 +14,7 @@ import { peekEditRow, resolveEditRow } from './newRow';
 import { hasRowEditor, isDateTimeEditor, resolveColumnEditor } from './columnEditor';
 import type { GridColumnEditor } from '../model/gridTypes.unbound';
 import { isSearchSelectEditor } from './selectEditorState';
+import { isMultiSelectEditor } from './multiSelect';
 
 export type ImeEditTargetContext<T> = {
   rowModel: RowModel<T>;
@@ -50,7 +51,8 @@ export const canStartImeEdit = <T,>(ctx: ImeEditTargetContext<T>, cell: CellCoor
   return isViewCellEditable({ readOnly, canEditCell }, rowModel, cell.row, cell.col, row, column);
 };
 
-// IME の変換を受けるエディタか(text / number / imeDirectInput: true の custom / 検索できる select / 時刻・日時・カレンダーの日付)。
+// IME の変換を受けるエディタか(text / number / imeDirectInput: true の custom / 検索できる select / 複数選択 / 時刻・日時・カレンダーの日付)。
+// 変更(1.11.0 / 複数選択): 複数選択の列も入力します(確定した文字で候補を探して開く)。
 // 変更(1.11.0): 時刻・日時・カレンダーの日付の列も入力します(確定した「１２／５」「９時」を読む。機能が無い構成の time / datetime は
 //   文字の入力欄、calendar の date はブラウザの日付の入力欄の文字の欄で開く)。
 const acceptsImeInput = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
@@ -59,6 +61,7 @@ const acceptsImeInput = <T,>(editor: GridColumnEditor<T> | undefined): boolean =
   editor.type === 'number' ||
   (editor.type === 'custom' && editor.imeDirectInput === true) ||
   isSearchSelectEditor(editor) ||
+  isMultiSelectEditor(editor) ||
   isDateTimeEditor(editor);
 
 // 追加(全角数値): 確定した文字列から編集の初期値を決めます(null = 変換を捨てる)。text エディタの列はそのまま、

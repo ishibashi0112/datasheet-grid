@@ -22,6 +22,15 @@
   - 列フィルターの `filterType: 'auto'` は、datetime の列が日付の値の一覧(`dateSet`)、time の列は値から決めます。`excelShortcuts` の `Ctrl+;` は datetime の列に今日の日付と `defaultTime` を書き、time の列には書きません。
   - 文言のキー `enterTime` / `enterDateTime` / `dateEditorCalendar` / `timeEditorList` / `dateTimeEditorTime`(英語の `localeTextEn` にも)。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読む)。
   - `/lite` の機能の部品 `dateTimeEditorsFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では time / datetime は文字の入力欄、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に警告)。
+- 複数選択。select エディタの `multiple: true` で、1 つのセルに候補をいくつでも選べます(担当者・タグ・スキルなど)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、`null` / `undefined` は `[]` と同じ)で、並びは候補の並びにそろえます。セルは選んだ候補の名前のチップ(切れるときはポインタを乗せると全部の名前)、エディタは下に候補の一覧(チェックつき)で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し、候補を押すと印が切り替わるだけ(確定しない)、フォーカスが外れたら確定します。`search: true` / `loadOptions` の列は打って絞れます(打った直後の `Space` は文字、`↑` / `↓` の後は印)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/multi-select))。
+  - コピー・CSV・エクスポートの文字は値を「、」(英語の `localeTextEn` は「, 」。文言のキー `multiSelectSeparator`)でつなぎ、貼り付けた文字は区切りで分けて候補の名前か値に当てます。値の一覧の列フィルターは、選んだ値のどれかを含む行を残します。検索とグローバルフィルターは名前と値に当たります。何も変えない確定は書かず、変更の追跡と変更のハイライトは中身で比べます。
+  - この版では `allowFreeText`・`fillRow`・選べる数の上限・値ごとの行のグループ化は使えません(書くと開発時に警告。`rowGroup` は値の組み合わせごとのグループ)。
+  - 公開の CSS `.ssg-multi-select-chips` / `.ssg-multi-select-chip`・トークン `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(テーマでは今のセルの色から決まります)、文言のキー `multiSelectSeparator` / `multiSelectHint` / `multiSelectLoading` / `multiSelectFailed` / `multiSelectNoMatch`(英語にも)。
+  - `/lite` の機能の部品 `multiSelectFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成ではエディタは文字の入力欄、セルは名前をつないだ文字です(開発時に警告)。値の形・コピー・貼り付け・フィルターは本体にあります。
+
+### 修正
+
+- ツリーデータの木の列で、メモや入力エラーのあるセルの名前の上にポインタを乗せても、その文言のツールチップが出ませんでした(名前が切れていないとき。名前の外の余白では出ていた。1.9.0 から)。
 
 ## 1.10.0 — 2026-12-02
 

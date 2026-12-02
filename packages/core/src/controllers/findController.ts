@@ -52,6 +52,9 @@ export type FindArgs<T> = {
   //   表のビューの行へ写す関数(閉じた中の行は -1)。ヒットの rowIndex と onNavigate の rowIndex は rowModel の番号のまま。
   //   写しが変わったら(開閉)印の索引だけを作り直し、探し直しません。
   toViewRow?: ((rowIndex: number) => number) | undefined;
+  // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(文言の `multiSelectSeparator`。既定「、」)。画面のチップの印と
+  //   同じ位置にするため、シェルは同じ値を渡します。
+  multiSelectSeparator?: string | undefined;
 };
 
 export type FindSnapshot = {
@@ -110,6 +113,7 @@ export const createFindController = <T,>(): FindController<T> => {
     query: string;
     caseSensitive: boolean;
     conditionalFormatShown: boolean;
+    separator: string | undefined;
     byRow: WeakMap<object, readonly RowFindHit[]>;
   } | null = null;
   // 追加(1.0.1 / AP-19): 打った直後の走査(最初のヒットへ移る)が、行の変化によるやり直しで取り消されても移動を忘れない。
@@ -122,6 +126,7 @@ export const createFindController = <T,>(): FindController<T> => {
     query: string;
     caseSensitive: boolean;
     conditionalFormatShown: boolean;
+    separator: string | undefined;
   } | null = null;
   const store = createValueStore<FindSnapshot>({
     open: false,
@@ -199,20 +204,22 @@ export const createFindController = <T,>(): FindController<T> => {
     const myGeneration = generation;
     const { rowModel, columns, caseSensitive } = current;
     const conditionalFormatShown = current.conditionalFormat !== false;
+    const separator = current.multiSelectSeparator;
     const query = s.query;
     // 変更(1.0.1 / AP-19): 同じクエリのやり直し(行・列の変化)では、走査の間も前の結果と件数を出したままにします
     //   (「検索中…」へ戻さない)。
     const sameQueryAsShown = scanned !== null && scanned.query === query && scanned.caseSensitive === caseSensitive;
-    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown };
+    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator };
     if (
       fresh ||
       hitCache === null ||
       hitCache.columns !== columns ||
       hitCache.query !== query ||
       hitCache.caseSensitive !== caseSensitive ||
-      hitCache.conditionalFormatShown !== conditionalFormatShown
+      hitCache.conditionalFormatShown !== conditionalFormatShown ||
+      hitCache.separator !== separator
     ) {
-      hitCache = { columns, query, caseSensitive, conditionalFormatShown, byRow: new WeakMap() };
+      hitCache = { columns, query, caseSensitive, conditionalFormatShown, separator, byRow: new WeakMap() };
     }
     const byRow = hitCache.byRow;
     let cacheHits = 0;
@@ -242,6 +249,7 @@ export const createFindController = <T,>(): FindController<T> => {
                 rowKey: rowModel.getRowKey(rowIndex) ?? rowIndex,
                 colIndex,
               },
+          separator,
         );
         for (const range of findRangesInText(text, query, caseSensitive)) {
           hits.push({ colIndex, columnKey: String(column.key), start: range.start, length: range.length });
@@ -321,7 +329,8 @@ export const createFindController = <T,>(): FindController<T> => {
       scanned.columns !== args.columns ||
       scanned.query !== s.query ||
       scanned.caseSensitive !== args.caseSensitive ||
-      scanned.conditionalFormatShown !== (args.conditionalFormat !== false)
+      scanned.conditionalFormatShown !== (args.conditionalFormat !== false) ||
+      scanned.separator !== args.multiSelectSeparator
     );
   };
 

@@ -72,6 +72,12 @@ import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { DateTimeCellEditor } from '../editors/DateTimeCellEditor';
+import type { MultiSelectCellEditor } from '../editors/MultiSelectCellEditor';
+import type { GridMultiSelectChips } from '../view/GridMultiSelectChips';
+import type {
+  resolveMultiSelectChipLabels,
+  splitRangesByChips,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import type { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type { GridBodyLabelRow } from '../view/GridBodyLabelRow';
 import type { GridBodyGroupRow } from '../view/GridBodyGroupRow';
@@ -424,6 +430,13 @@ export type ReactGridFeatures = {
   //   カレンダー(遅れて読み込む)・時刻の一覧のエディタの部品。
   dateTimeEditors?: FeatureLocaleDefaults & {
     DateTimeCellEditor: typeof DateTimeCellEditor;
+  } | undefined;
+  // 複数選択(1.11.0 / select エディタの multiple): チップとチェックつきの一覧のエディタ・セルのチップの部品。
+  multiSelect?: FeatureLocaleDefaults & {
+    MultiSelectCellEditor: typeof MultiSelectCellEditor;
+    MultiSelectChips: typeof GridMultiSelectChips;
+    resolveChipLabels: typeof resolveMultiSelectChipLabels;
+    splitRangesByChips: typeof splitRangesByChips;
   } | undefined;
   // 変更の追跡(1.8.0 / trackChanges): 保存済みの値の控え(core)+ セルの説明・バーの件数・右クリックの「取り消す」の項目。
   //   セルの印と行番号の点は本体の行が描く(この機能が無ければ控えが無いので描かない)。

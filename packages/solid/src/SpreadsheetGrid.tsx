@@ -201,6 +201,10 @@ import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
 import { CopyRangeOverlay as CutRangeOverlay } from './view/CopyRangeOverlay';
 import { createShellDevWarnings, warnHandleCallBeforeMount, warnMoveRowOnServerSide, withOpenToolPanelWarnings } from './devWarnings';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
+import {
+  describeMultiSelectColumnProblems,
+  mayBeMultiSelectColumn,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 
 const EMPTY_ROWS: never[] = [];
 const NEVER_EDITABLE = () => false;
@@ -1018,6 +1022,8 @@ function GridShellBody<T extends object>(
         .join(' / ');
       return missing === '' ? null : { missing };
     },
+    // 追加(1.11.0 / 複数選択): 複数選択の列でこの版では効かない書き方(allowFreeText / fillRow / rowGroup。React 版と同じ)。
+    multiSelectWarnings: () => describeMultiSelectColumnProblems(props.columns as unknown as UnboundGridColumn<T>[]),
     // 追加(1.9.0 / ツリーデータ): 一緒に使えないもの・効かない理由と、木の形の問題(親のキーが rows に無い行・循環・同じキーの行)。
     treeDataWarnings: () => {
       const parts = treeDataParts;
@@ -1092,6 +1098,8 @@ function GridShellBody<T extends object>(
   });
   // 条件付き書式の機能(機能セットは作ったときに決まる)と、列ごとの min / max(ビューの行から。中身が同じなら同じ参照)。
   const conditionalFormatFeature = features.conditionalFormat;
+  // 追加(1.11.0 / 複数選択): セルのチップとエディタの部品(機能が無ければセルは文字、エディタは文字の入力欄)。
+  const multiSelectParts = features.multiSelect;
   const conditionalFormatStats = createMemo(() => engine.resolveConditionalFormatStats(rowModel(), orderedColumns()));
   // 合計行のセルの値(フィルター後のデータ行 = order から集計)と見出しを出す列。中身が同じなら同じ参照(React 版と同じ)。
   const totalRowCells = createMemo(() =>
@@ -2238,6 +2246,8 @@ function GridShellBody<T extends object>(
       // 条件付き書式の機能が無ければチップもデータバーも描かれないので、値の文字を探す(React 版 1.0.2 / QB-1)。
       conditionalFormat: conditionalFormatFeature !== undefined,
       toViewRow: findToViewRow(),
+      // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置。React 版と同じ)。
+      multiSelectSeparator: localeTexts().multiSelectSeparator,
       // カレントのヒットへ: クリックと同じ 1 セルの選択 + 見える位置へのスクロール(命令的 API と同じ経路)。
       // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す(React 版と同じ)。
       onNavigate: (rowIndex: number, colIndex: number, cause: 'query' | 'step') => {
@@ -3523,7 +3533,12 @@ function GridShellBody<T extends object>(
   // 既定のセルの文字(valueFormatter があれば通す)。
   const cellTextOf = (row: T, column: GridColumn<T>): string => {
     // 変更(1.11.0): 無いときの datetime は 'YYYY-MM-DD HH:mm'(core logic/cellText)。
-    return formatCellText(column, getCellValue(row, column as unknown as UnboundGridColumn<T>), row);
+    return formatCellText(
+      column,
+      getCellValue(row, column as unknown as UnboundGridColumn<T>),
+      row,
+      localeTexts().multiSelectSeparator,
+    );
   };
   // セル内検索のヒットを <mark> にします(既定のセルだけ。カレントは --current)。カレントの番号は読んだときに引くので、
   //   変わったときは印の class だけが変わります。
@@ -3555,6 +3570,8 @@ function GridShellBody<T extends object>(
     column.key !== ROW_DRAG_HANDLE_COLUMN_KEY &&
     !column.renderCell &&
     !mayHaveEditorType(column, 'checkbox') &&
+    // 追加(1.11.0 / 複数選択): 複数選択になりうる列はチップを描くので外します(機能があり valueFormatter の無い列)。
+    !(multiSelectParts && column.valueFormatter === undefined && mayBeMultiSelectColumn(column)) &&
     !(
       conditionalFormatFeature &&
       (column.conditionalFormat?.chips !== undefined || column.conditionalFormat?.dataBar?.showValue === false)
@@ -3712,6 +3729,32 @@ function GridShellBody<T extends object>(
     if (formatRules?.dataBar?.showValue === false) {
       textOf(currentRow());
       return null;
+    }
+    // 追加(1.11.0 / 複数選択): 複数選択のセルは、選んだ値の名前のチップ(multiSelect の機能。valueFormatter の列は文字のまま。
+    //   React 版と同じ)。名前とセル内検索の印は読んだときに引くので、行や値が替わったら中身だけが追従します。
+    if (multiSelectParts && unbound.valueFormatter === undefined && mayBeMultiSelectColumn(unbound)) {
+      const { MultiSelectChips, resolveChipLabels, splitRangesByChips } = multiSelectParts;
+      const labels = createMemo(() => {
+        const row = currentRow();
+        return resolveChipLabels(resolveColumnEditor(unbound, row), getCellValue(row, unbound), row);
+      });
+      const separator = () => localeTexts().multiSelectSeparator;
+      const chipRanges = createMemo(() => {
+        const list = labels();
+        const ranges = cell.findRanges;
+        return list && ranges && ranges.length > 0 ? splitRangesByChips(list, separator().length, ranges) : undefined;
+      });
+      return (
+        <Show when={labels()} fallback={<span class="ssg-cell-value">{highlightCellFind(textOf(currentRow()))}</span>}>
+          {(list) => (
+            <MultiSelectChips
+              labels={list()}
+              separator={separator()}
+              renderLabel={(label, index) => highlightFind(label, chipRanges()?.[index], findCurrentIndex)}
+            />
+          )}
+        </Show>
+      );
     }
     // 状態チップ(値 → 色味 / 指定)。ラベルの省略時は表示の文字。チップの関数が位置や状態を読んだときは、その式だけが追従する。
     //   行が替わったら作り直す(本体で行を読む)。
@@ -4094,6 +4137,7 @@ function GridShellBody<T extends object>(
             ) => edit.commitEdit(value, direction, option, forwardText)}
             SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
             DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
+            MultiSelectEditor={features.multiSelect?.MultiSelectCellEditor}
             onCancel={edit.cancelEdit}
             onCommitToSelection={fillSelectionEnabled() ? engine.excelShortcuts.commitToSelection : undefined}
             onRegisterFlush={edit.registerDraftFlush}

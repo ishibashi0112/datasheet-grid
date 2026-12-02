@@ -206,7 +206,7 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       if (format?.dataBar?.showValue === false) {
                         return null;
                       }
-                      const text = formatCellText(current, context.value, context.row);
+                      const text = formatCellText(current, context.value, context.row, texts().multiSelectSeparator);
                       // core の関数は描画の型(F)を素通しで受ける(束ねる型だけが違う同じ値)。
                       const chips = unbound().conditionalFormat?.chips;
                       const chip =

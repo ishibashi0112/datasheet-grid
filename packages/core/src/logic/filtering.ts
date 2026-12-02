@@ -20,6 +20,14 @@ import {
   normalizeDateFilterPresets,
   type NormalizedDateFilterPreset,
 } from './dateFilterPresets';
+import {
+  formatMultiSelectCellText,
+  isMultiSelectCell,
+  mayBeMultiSelectColumn,
+  toFilterMembershipKeys,
+  toMultiSelectValues,
+} from './multiSelect';
+import { resolveColumnEditor } from './columnEditor';
 
 // 追加(DS-1 / index ベースパイプライン): 「ビュー順に並んだ元 rows の index 列」です。
 //   オブジェクト配列({row, sourceIndex, ...})を各段で割り当て直す従来方式に代えて、
@@ -676,6 +684,19 @@ const compileSetMembershipPredicate = <T,>(
   column: GridColumn<T>,
 ): CompiledColumnFilterPredicate<T> => {
   const targetValues = new Set(values);
+  // 追加(1.11.0 / 複数選択): 複数選択の列の配列の値は「どれかを含む」(空の配列は空白)。選んだ値(include)のどれかを含む行、
+  //   外した値(exclude)の外のどれかを含む行を残します。
+  if (mayBeMultiSelectColumn(column)) {
+    return (row) => {
+      const value = getCellValue(row, column);
+      const keys = toFilterMembershipKeys(value);
+      if (keys === null) {
+        const key = String(value ?? '');
+        return mode === 'exclude' ? !targetValues.has(key) : targetValues.has(key);
+      }
+      return mode === 'exclude' ? keys.some((key) => !targetValues.has(key)) : keys.some((key) => targetValues.has(key));
+    };
+  }
   if (mode === 'exclude') {
     return (row) => !targetValues.has(String(getCellValue(row, column) ?? ''));
   }
@@ -843,6 +864,14 @@ const compileSingleColumnFilter = <T,>(
     // 追加(記述子化 / select): 完全一致です(旧 String(filterValue ?? '') と等価)。
     case 'select': {
       const expectedValue = value.value;
+      // 追加(1.11.0 / 複数選択): 複数選択の列は、その値を含む行(空は空の配列)。
+      if (mayBeMultiSelectColumn(column)) {
+        return (row) => {
+          const cellValue = getCellValue(row, column);
+          const keys = toFilterMembershipKeys(cellValue);
+          return keys === null ? String(cellValue ?? '') === expectedValue : keys.includes(expectedValue);
+        };
+      }
       return (row) =>
         String(getCellValue(row, column) ?? '') === expectedValue;
     }
@@ -906,17 +935,35 @@ export const rowMatchesGlobalText = <T,>(
 //   「照らし合わせる文字」に差し替えた列を返します('both' は値の文字と画面の文字を、検索語に入らない \u0000 でつなぐ =
 //   どちらかに当たれば一致、境目をまたいでは当たらない)。'value'(既定)と valueFormatter の無い列はそのまま(参照も同じ)。
 //   照らし合わせ(rowMatchesGlobalText)は文字にしてから小文字で比べるので、ここでは文字を返すだけです。
+// 変更(1.11.0 / 複数選択): 複数選択の列(valueFormatter で画面の文字を照らし合わせる列を除く)は、値と候補の名前を 1 つずつ
+//   \u0000 でつないだ文字で照らし合わせます(セルには名前のチップが出るため。値どうしの境目をまたいでは当たらない)。
 export const toGlobalFilterColumns = <T,>(
   columns: GridColumn<T>[],
   match: GridGlobalFilterMatch | undefined,
 ): GridColumn<T>[] => {
-  if ((match !== 'display' && match !== 'both') || !columns.some((column) => column.valueFormatter)) {
+  const display = match === 'display' || match === 'both';
+  if (
+    !columns.some((column) => (display && column.valueFormatter) || mayBeMultiSelectColumn(column))
+  ) {
     return columns;
   }
   return columns.map((column) => {
-    const format = column.valueFormatter;
+    const format = display ? column.valueFormatter : undefined;
     if (!format) {
-      return column;
+      if (!mayBeMultiSelectColumn(column)) {
+        return column;
+      }
+      return {
+        ...column,
+        getValue: (row: T) => {
+          const value = getCellValue(row, column);
+          if (!isMultiSelectCell(column, row)) {
+            return value;
+          }
+          const labels = formatMultiSelectCellText(resolveColumnEditor(column, row), value, row, '\u0000', 'display');
+          return `${toMultiSelectValues(value).join('\u0000')}\u0000${labels ?? ''}`;
+        },
+      };
     }
     return {
       ...column,

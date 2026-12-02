@@ -169,6 +169,24 @@ describe('tooltipController', () => {
     cell.remove();
     controller.dispose();
   });
+
+  it('切れていない overflow マーカーの中では、外側の対象(メモやエラーのあるセル)の文言を出す(1.11.0)', () => {
+    const controller = acquireTooltipController();
+    const cell = document.createElement('div');
+    cell.setAttribute('data-ssg-tooltip', '要確認');
+    const chips = document.createElement('span');
+    chips.setAttribute('data-ssg-tooltip-overflow', 'TypeScript、Rust');
+    cell.appendChild(chips);
+    document.body.appendChild(cell);
+    Object.defineProperty(chips, 'scrollWidth', { value: 50, configurable: true });
+    Object.defineProperty(chips, 'clientWidth', { value: 50, configurable: true });
+    chips.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('要確認');
+    cell.remove();
+    controller.dispose();
+  });
 });
 
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-35): アクティブセルが検査 NG のセルならメッセージをすぐ出す。

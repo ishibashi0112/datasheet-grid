@@ -504,6 +504,11 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `selectSearchLoading` | `候補を取得中…` | `Loading options…` | 検索できる選択エディタ(`loadOptions`)の候補を取っている間(1.7.0 から)。 |
 | `selectSearchFailed` | `候補の取得に失敗しました` | `Couldn't load the options` | 同上の取得に失敗したとき(隣に「再試行」= `retry`)。 |
 | `selectSearchNoMatch` | `一致する候補がありません` | `No matching options` | 検索できる選択エディタで、打った文字に一致する候補が無いとき(開いたときに候補が無ければ `noOptions`)。 |
+| `multiSelectSeparator` | `、` | `, ` | 複数選択の列(select の `multiple`)の値をつなぐ区切り(1.11.0 から)。セルのツールチップ・コピー・CSV・エクスポート・検索とグローバルフィルターの文字で使い、貼り付けた文字もこれ(と「、」「,」「，」)で分ける。 |
+| `multiSelectHint` | `Space で選ぶ、Enter で確定、Esc で取り消し` | `Space to select, Enter to save, Esc to cancel` | 複数選択のエディタの一覧の下の操作の説明(空の文字なら出さない)。 |
+| `multiSelectLoading` | `候補を取得中…` | `Loading options…` | 複数選択のエディタ(`loadOptions`)の候補を取っている間。 |
+| `multiSelectFailed` | `候補の取得に失敗しました` | `Couldn't load the options` | 同上の取得に失敗したとき(隣に「再試行」= `retry`)。 |
+| `multiSelectNoMatch` | `一致する候補がありません` | `No matching options` | 複数選択のエディタで、打った文字に一致する候補が無いとき(開いたときに候補が無ければ `noOptions`)。 |
 | `dateEditorCalendar` | `{column} のカレンダー` | `Calendar for {column}` | 日付 / 日時のエディタのカレンダーの読み上げの名前(1.11.0 から)。`{column}` は列の `title`。 |
 | `timeEditorList` | `{column} の時刻` | `Times for {column}` | 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。 |
 | `dateTimeEditorTime` | `時刻` | `Time` | 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。 |
@@ -1551,6 +1556,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-bar-chip--unsaved` | 既定の下部バーの「未保存 2 行・3 セル」(左の点は `::before`)。 |
 | `.ssg-body-cell--cf-bar` | 条件付き書式のデータバーがあるセル(帯は子要素 `.ssg-cf-bar`。負の値は `.ssg-cf-bar--negative`)。 |
 | `.ssg-body-cell--cf-scale` | 条件付き書式のカラースケールで背景を染めたセル。 |
+| `.ssg-multi-select-chips` / `.ssg-multi-select-chip` | 複数選択(select エディタの `multiple`)の列のセルのチップの並び / 1 つのチップ(エディタの中のチップにも `.ssg-multi-select-chip`。1.11.0 から)。 |
 | `.ssg-chip` | 条件付き書式の状態チップ(色味は `.ssg-chip--neutral` / `.ssg-chip--info` / `.ssg-chip--good` / `.ssg-chip--warning` / `.ssg-chip--critical`、任意色は `.ssg-chip--custom`。中身は `.ssg-chip-icon` / `.ssg-chip-label`)。 |
 | `.ssg-body-cell--row-hovered` | 行ホバー中のセル(`enableRowHover` 有効時)。 |
 | `.ssg-body-cell--autoheight` | auto-height 列のセル(箱は行の高さ。中身は子要素 `.ssg-autoheight-content` に入り、その高さで行の高さを測る)。 |
@@ -1630,6 +1636,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | 影と固定ペイン | `--ssg-root-shadow` / `--ssg-panel-shadow` / `--ssg-popover-shadow` / `--ssg-overlay-chip-shadow`、`--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right`(固定列のペインの境目) |
 | 暗いチップとドラッグ | `--ssg-pill-bg` / `--ssg-pill-text` / `--ssg-pill-shadow`(列幅の計測中の表示 / スクロール位置の吹き出し / SSRM のエラーバーなど)、`--ssg-ghost-bg` / `--ssg-ghost-text` / `--ssg-ghost-border` / `--ssg-ghost-shadow`(ドラッグのゴースト)、`--ssg-tooltip-bg` / `--ssg-tooltip-text` / `--ssg-tooltip-shadow`(ツールチップ)、`--ssg-drop-indicator`(ドラッグの挿入位置の線) |
 | 入力の検査とメモ | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast`(エラーの色 / セルの背景 / 吹き出しの文字)、`--ssg-note-indicator`(メモの印)、`--ssg-unsaved-indicator`(変更の追跡の未保存の印)、`--ssg-tree-unmatched-text`(ツリーデータの絞り込みで当たっていない親の文字) |
+| 複数選択 | `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(複数選択の列のセルとエディタのチップの背景 / 文字) |
 | 保存の印(SSRM の書き戻し) | `--ssg-save-pending` / `--ssg-save-ok` / `--ssg-save-ok-contrast` / `--ssg-save-failed` |
 | 検索とフィルハンドル | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`、`--ssg-fill-line` / `--ssg-fill-handle-ring` |
 | 条件付き書式 | `--ssg-cf-bar` / `--ssg-cf-bar-negative`(データバー)、`--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive`(カラースケール)、`--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg`(チップ) |

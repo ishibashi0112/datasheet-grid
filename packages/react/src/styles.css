@@ -145,6 +145,9 @@
     --ssg-note-indicator: #f59e0b;
     /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
     --ssg-unsaved-indicator: var(--ssg-accent);
+    /* 追加(1.11.0): 複数選択(select の multiple)のセルとエディタのチップの地と文字(既定の 1 色。セルの文字の色を地に薄く混ぜる)。 */
+    --ssg-multi-select-chip-bg: color-mix(in srgb, var(--ssg-cell-text) 9%, var(--ssg-cell-bg));
+    --ssg-multi-select-chip-text: var(--ssg-cell-text);
     /* 追加(1.9.0): ツリーデータの絞り込みで当たっていない親(当たった行までの親)の文字。 */
     --ssg-tree-unmatched-text: var(--ssg-readonly-text);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
@@ -1909,6 +1912,136 @@
   .ssg-select-editor-popover--loading .ssg-select-editor-rows {
     opacity: 0.55;
   }
+  /* ── 複数選択(1.11.0 / editor: select の multiple) ── */
+  /* セルのチップ(view/GridMultiSelectChips)。幅が足りなければ切り、切れているときだけ全部の名前をツールチップに出す。 */
+  .ssg-multi-select-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .ssg-multi-select-chip {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 0.92em;
+    line-height: 1.6;
+    color: var(--ssg-multi-select-chip-text);
+    background-color: var(--ssg-multi-select-chip-bg);
+    white-space: nowrap;
+  }
+  .ssg-multi-select-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* エディタ: セルの枠の中にチップを並べ、検索のある列は後ろに打つ欄。チップが多いときは先に切れる(打つ欄は 3em を残す)。 */
+  .ssg-cell-editor-input--multi {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    cursor: default;
+  }
+  .ssg-cell-editor-input--multi-search {
+    cursor: text;
+  }
+  .ssg-cell-editor-input--multi-top {
+    align-items: flex-start;
+    padding-top: 4px;
+  }
+  .ssg-multi-select-editor-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .ssg-multi-select-editor-chips .ssg-multi-select-chip {
+    padding-right: 2px;
+  }
+  .ssg-multi-select-chip-remove {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0 0 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  .ssg-multi-select-chip-remove:hover {
+    opacity: 1;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .ssg-multi-select-editor-search {
+    flex: 1 0 3em;
+    min-width: 3em;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  /* 一覧の候補の印(チェック)と、下の操作の案内。 */
+  .ssg-select-editor-popover--multi .ssg-select-editor-option {
+    align-items: center;
+    gap: 8px;
+  }
+  .ssg-multi-select-check {
+    flex: none;
+    display: inline-flex;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid color-mix(in srgb, var(--ssg-panel-text-muted) 70%, transparent);
+    border-radius: 3px;
+    color: #ffffff;
+  }
+  .ssg-select-editor-option--checked .ssg-multi-select-check {
+    border-color: var(--ssg-panel-accent);
+    background-color: var(--ssg-panel-accent);
+  }
+  .ssg-multi-select-check svg {
+    width: 11px;
+    height: 11px;
+  }
+  .ssg-multi-select-hint {
+    box-sizing: border-box;
+    padding: 0 10px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 11px;
+    color: var(--ssg-panel-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (forced-colors: active) {
+    .ssg-multi-select-chip {
+      outline: 1px solid CanvasText;
+    }
+    .ssg-select-editor-option--checked .ssg-multi-select-check {
+      background-color: Highlight;
+      border-color: Highlight;
+    }
+  }
+
   /* 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタのポップアップ(枠・影・z-index は .ssg-select-editor-popover)。カレンダーは
      列フィルターの日付のカレンダーと同じ大きさと中身(.ssg-dp-*)、時刻の一覧は select の一覧と同じ行(.ssg-select-editor-option)。 */
   .ssg-date-editor-popover--calendar {

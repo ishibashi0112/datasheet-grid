@@ -12,6 +12,7 @@ import {
   type RawValueAccessor,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 import { useController } from './useController';
+import { resolveMultiSelectFilterOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 
 export {
   ASYNC_SELECT_COLLECT_ROW_THRESHOLD,
@@ -45,6 +46,8 @@ export const useColumnSelectOptionsCollector = <T,>({
     getRawValueAt,
     numeric,
     sourceKey,
+    // 追加(1.11.0 / 複数選択): 複数選択の列は配列を要素ごとに集める(名前と並びは候補から)。
+    multiOptions: resolveMultiSelectFilterOptions(column),
   });
   const snapshot = useSyncExternalStore(
     collector.subscribe,

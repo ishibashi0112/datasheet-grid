@@ -30,10 +30,16 @@ export type FindChipPosition = Pick<CellStyleContext<unknown>, 'rowIndex' | 'sou
 // 変更(1.0.2 / 2026-11-09 実アプリの総点検 G-16): 状態チップ(`conditionalFormat.chips`)の `label` で文字を変えた
 //   セルは、画面に出ている label を探します(これまでは label の前の値を探し、「FATAL!」と出ているのに「FATAL!」では
 //   見つからなかった)。renderCell の列はチップを描かないので対象外。
-export const resolveFindCellText = <T,>(column: GridColumn<T>, row: T, chipPosition?: FindChipPosition): string => {
+// 変更(1.11.0 / 複数選択): 複数選択のセルは候補の label を separator(文言の `multiSelectSeparator`)でつないだ文字。
+export const resolveFindCellText = <T,>(
+  column: GridColumn<T>,
+  row: T,
+  chipPosition?: FindChipPosition,
+  separator?: string,
+): string => {
   const value = getCellValue(row, column);
   // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(logic/cellText)。
-  const text = formatCellText(column, value, row);
+  const text = formatCellText(column, value, row, separator);
   const chips = column.renderCell === undefined ? column.conditionalFormat?.chips : undefined;
   if (chips !== undefined && chipPosition !== undefined) {
     const label = resolveChipSpec<T>(chips, {

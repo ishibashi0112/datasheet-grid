@@ -124,7 +124,7 @@ function GridPinnedRowsInner<T>({
     if (rules?.dataBar?.showValue === false) {
       return null;
     }
-    const text = formatCellText(column, ctx.value, row);
+    const text = formatCellText(column, ctx.value, row, texts.multiSelectSeparator);
     const chip = conditionalFormat && rules?.chips ? conditionalFormat.resolveChipSpec(rules.chips, ctx) : null;
     if (conditionalFormat && chip) {
       return <conditionalFormat.GridChip spec={chip}>{chip.label ?? text}</conditionalFormat.GridChip>;

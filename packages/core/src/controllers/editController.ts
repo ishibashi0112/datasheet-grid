@@ -590,7 +590,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       return { status: 'noop' };
     }
     if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
-      const parsedValue = parseCommittedValue(column, committedValue, row);
+      const parsedValue = parseCommittedValue(column, committedValue, row, current.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
@@ -722,7 +722,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     //   積まない)、確定と同じ後処理(フォーカス復帰 + 方向への移動)だけをします。
     const unchanged = isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row);
     if (!unchanged && applyServerSideCellEdits) {
-      const parsedValue = parseCommittedValue(column, committedValue, row);
+      const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
@@ -734,7 +734,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
         ...toFillRowEdits<T>(fill, editingCell.row),
       ]);
     } else if (!unchanged && onRowsChange) {
-      const parsedValue = parseCommittedValue(column, committedValue, row);
+      const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
       if (decision.action === 'reject') {
         return { status: 'rejected', message: decision.message };
@@ -838,7 +838,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       if (isUnchangedEditorCommit(column, getCellValue(entryRow, column), committedValue, entryRow)) {
         return { status: 'committed' };
       }
-      const parsedEntryValue = parseCommittedValue(column, committedValue, entryRow);
+      const parsedEntryValue = parseCommittedValue(column, committedValue, entryRow, current.localeTexts?.multiSelectSeparator);
       const entryDecision = decideCellWrite(column, entryRow, parsedEntryValue, current.localeTexts);
       if (entryDecision.action === 'reject') {
         return lost ? { status: 'noop' } : { status: 'rejected', message: entryDecision.message };
@@ -874,7 +874,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
       return { status: 'committed' };
     }
-    const parsedValue = parseCommittedValue(column, committedValue, row);
+    const parsedValue = parseCommittedValue(column, committedValue, row, current.localeTexts?.multiSelectSeparator);
     const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
     if (decision.action === 'reject') {
       return lost ? { status: 'noop' } : { status: 'rejected', message: decision.message };

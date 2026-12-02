@@ -1259,6 +1259,18 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * 呼ばない。検索の無い select の列でも使える。
        */
       fillRow?: ((option: GridSelectEditorOption, context: GridSelectFillRowContext<T>) => Partial<T>) | undefined;
+      // 追加(1.11.0 / 複数選択): 値は候補の value の配列(logic/multiSelect.ts)。エディタは multiSelect の機能
+      //   (controllers/multiSelectEditorController.ts)、セルはチップ。allowFreeText と fillRow はこの版では使えない(開発時に警告)。
+      /**
+       * `true` で、候補をいくつでも選べる(1.11.0 から)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、
+       * `null` / `undefined` は `[]` と同じ)で、順番は候補の並びにそろえる。セルは選んだ候補の名前のチップ。エディタは打って
+       * 絞り込める一覧で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し(フォーカスが外れたときは確定)。コピー・
+       * CSV は値を「、」(英語の表は「, 」。localeText の `multiSelectSeparator`)でつないだ文字、貼り付けは区切りで分けて候補に
+       * 当てる。この版では `allowFreeText` と `fillRow` は使えない。`/lite` では `multiSelect` の機能が要る(無ければ文字の入力欄)。
+       *
+       * @defaultValue `false`
+       */
+      multiple?: boolean | undefined;
     }
   | {
       // 日付エディタ(ネイティブ <input type="date">)。ドラフトは 'YYYY-MM-DD' | ''。
@@ -2261,6 +2273,8 @@ export type GridLocaleText = {
   none: string;
   /** 並べた項目の区切り(並び替えの列)。既定 `、`、英語 `, `。 */
   listSeparator: string;
+  /** 複数選択(select の `multiple`)の値をつなぐ区切り(1.11.0 から)。画面の名前・検索・コピー・CSV・エクスポートの文字で使い、貼り付けた文字もこれ(と「、」「,」「，」)で分ける。既定 `、`、英語 `, `。 */
+  multiSelectSeparator: string;
   /** 上部バーの検索欄の placeholder(prop `globalFilterPlaceholder` を渡せばそちら)。既定 `グローバルフィルター`、英語 `Filter all columns`。 */
   globalFilterPlaceholder: string;
   /** 上部バーの検索欄の読み上げの名前(placeholder を空にしたとき)。既定 `表全体を検索`、英語 `Search the whole table`。 */
@@ -2749,6 +2763,14 @@ export type GridLocaleText = {
   selectSearchFailed: string;
   /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
   selectSearchNoMatch: string;
+  /** 複数選択のエディタ(select の `multiple`。1.11.0 から)の一覧の下の操作の説明(空の文字なら出さない)。既定 `Space で選ぶ、Enter で確定、Esc で取り消し`、英語 `Space to select, Enter to save, Esc to cancel`。 */
+  multiSelectHint: string;
+  /** 同上の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
+  multiSelectLoading: string;
+  /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
+  multiSelectFailed: string;
+  /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
+  multiSelectNoMatch: string;
   /** 時刻・日時・カレンダーの日付のエディタ(1.11.0 から)のカレンダーの読み上げの名前(`{column}` = 列の名前)。既定 `{column} のカレンダー`、英語 `Calendar for {column}`。 */
   dateEditorCalendar: GridLocaleTextTemplate<{ column: string }>;
   /** 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。既定 `{column} の時刻`、英語 `Times for {column}`。 */

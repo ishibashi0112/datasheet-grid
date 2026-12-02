@@ -16,6 +16,7 @@ import { confineSelectionToDataRows, NEW_ROW_KEY } from '../logic/newRow';
 import { getActiveElement } from '../utils/shadowDom';
 import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
 import { isScrolledToBottom } from '../utils/scrollBottom';
+import { isSameMultiSelectValue } from '../logic/multiSelect';
 
 export type NewRowControllerArgs<T> = {
   // 入力行を出す条件がそろっているか(clientSide・onRowsChange・createRow・rowKeyGetter・readOnly でない・機能がある)。
@@ -62,8 +63,11 @@ const BOTTOM_FRAMES = 4;
 
 const isOnRow = (cell: CellCoord | null, row: number): boolean => cell !== null && cell.row === row;
 
-const isBlank = (value: unknown): boolean => value === null || value === undefined || value === '';
-// 下書きが createRow の行と同じか(上の段の項目を比べる。空 = null / undefined / '' は同じに扱う。Delete は列により null を書く)。
+// 変更(1.11.0 / 複数選択): 何も選んでいない複数選択の値([])も空。
+const isBlank = (value: unknown): boolean =>
+  value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+// 下書きが createRow の行と同じか(上の段の項目を比べる。空 = null / undefined / '' / [] は同じに扱う。Delete は列により null を書く)。
+// 変更(1.11.0 / 複数選択): 中身の同じ配列(createRow の [] と、選んで外した後の [] など)も同じに扱います。
 const isSameAsBase = <T,>(base: T, next: T): boolean => {
   if (Object.is(base, next)) {
     return true;
@@ -74,7 +78,11 @@ const isSameAsBase = <T,>(base: T, next: T): boolean => {
   const a = base as Record<string, unknown>;
   const b = next as Record<string, unknown>;
   for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (!Object.is(a[key], b[key]) && !(isBlank(a[key]) && isBlank(b[key]))) {
+    if (
+      !Object.is(a[key], b[key]) &&
+      !(isBlank(a[key]) && isBlank(b[key])) &&
+      !(Array.isArray(a[key]) && Array.isArray(b[key]) && isSameMultiSelectValue(a[key], b[key]))
+    ) {
       return false;
     }
   }

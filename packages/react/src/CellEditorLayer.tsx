@@ -16,8 +16,10 @@ import { DateCellEditor } from './editors/DateCellEditor';
 import { CustomCellEditor } from './editors/CustomCellEditor';
 import type { SearchSelectCellEditor } from './editors/SearchSelectCellEditor';
 import type { DateTimeCellEditor } from './editors/DateTimeCellEditor';
+import type { MultiSelectCellEditor } from './editors/MultiSelectCellEditor';
 import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import { toDateInputValue } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorValues';
 import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorStart';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
@@ -104,6 +106,8 @@ type CellEditorLayerProps<T> = {
   // 追加(1.11.0): time / datetime / picker: 'calendar' の date の列で開くエディタ(dateTimeEditors の機能。無ければ time / datetime は
   //   文字の入力欄、calendar の date はブラウザの日付の入力欄)。
   DateTimeEditor?: typeof DateTimeCellEditor | undefined;
+  // 追加(1.11.0 / 複数選択): select の multiple の列で開くエディタ(multiSelect の機能。無ければ文字の入力欄)。
+  MultiSelectEditor?: typeof MultiSelectCellEditor | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): エディタの打ちかけを確定する関数を預かる先(core editController の registerDraftFlush)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   // 追加(1.4.1 / AP-11): custom エディタの、遅れて届く ctx.commit の受け取り口を登録する先(core editController の
@@ -144,6 +148,7 @@ export function CellEditorLayer<T>({
   onRegisterLateCommit,
   SearchSelectEditor,
   DateTimeEditor,
+  MultiSelectEditor,
   align,
   enterMove,
   domId,
@@ -246,6 +251,49 @@ export function CellEditorLayer<T>({
         cellLeft={rect.left}
       />
     );
+  } else if (MultiSelectEditor && editor?.type === 'select' && isMultiSelectEditor(editor)) {
+    // 追加(1.11.0 / 複数選択): 値は候補の value の配列。打って絞る入力欄は search(書いていなければ loadOptions があるとき)。
+    const loadOptions = editor.loadOptions;
+    editorNode = (
+      <MultiSelectEditor
+        key={sessionId}
+        ariaLabel={editLabel}
+        popoverSlot={slots?.popover}
+        enterMove={enterMove}
+        options={
+          typeof editor.options === 'function'
+            ? editorSession
+              ? editor.options(editorSession.row)
+              : []
+            : editor.options
+        }
+        value={editorSession?.value}
+        search={editor.search ?? loadOptions !== undefined}
+        load={
+          loadOptions && editorSession
+            ? (query, signal) =>
+                loadOptions({
+                  query,
+                  row: editorSession.row,
+                  rowKey: editorSession.rowKey,
+                  column: editorSession.column,
+                  signal,
+                })
+            : undefined
+        }
+        initialText={editorSession ? resolveTypedStartText(initialValue, editorSession.value) : undefined}
+        onCommit={onCommit}
+        onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
+        onRegisterFlush={onRegisterFlush}
+        align={align}
+        themeClassName={themeClassName}
+        cellHeight={rect.height}
+        alignTop={alignTop}
+        cellTop={rect.top}
+        cellLeft={rect.left}
+      />
+    );
   } else if (editor?.type === 'number') {
     editorNode = (
       <NumberCellEditor
@@ -315,7 +363,8 @@ export function CellEditorLayer<T>({
         context={customContext}
       />
     );
-  } else if (editor?.type === 'select') {
+  } else if (editor?.type === 'select' && !isMultiSelectEditor(editor)) {
+    // 変更(1.11.0 / 複数選択): multiple の列は、multiSelect の機能が無ければ文字の入力欄(下の text)で開きます。
     // 動的 options(行依存)は編集中の行で解決します(消費側関数はレンダー中に呼ばれるため純粋前提)。
     const options =
       typeof editor.options === 'function'

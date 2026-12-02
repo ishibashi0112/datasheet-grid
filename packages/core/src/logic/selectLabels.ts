@@ -11,10 +11,12 @@ import type { GridColumn, GridColumnEditor, GridSelectEditorOption } from '../mo
 import { getCellValue } from '../utils/permissions';
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { formatEditorValueText } from './cellText';
+import { formatMultiSelectCellText, isMultiSelectEditor } from './multiSelect';
 
 // 追加(1.11.0 / 行ごとのエディタ): `clipboard: 'label'` の select エディタか(行で解決した editor を渡す)。
+// 変更(1.11.0 / 複数選択): 複数選択の列は含めません(読み替えは logic/multiSelect の parseMultiSelectText)。
 export const isSelectLabelEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
-  editor?.type === 'select' && editor.clipboard === 'label';
+  editor?.type === 'select' && editor.clipboard === 'label' && !isMultiSelectEditor(editor);
 
 type SelectLabelLookup = {
   size: number;
@@ -65,15 +67,27 @@ const labelOptionsOf = <T,>(column: GridColumn<T>, row: T | undefined): readonly
 // コピー / CSV / getExportData の text の 1 セルの文字です。列の formatClipboardValue があればその返り値(行があるとき)、
 //   `clipboard: 'label'` の select 列なら値の label(候補に無い値は値の文字)、ほかは値の文字(null / undefined は '')。
 // 変更(1.1.0 の確かめ直し): label が空(空白だけ)の候補は値の文字を出します(空を貼り戻すと値が消えていた)。
-export const formatCellClipboardText = <T,>(column: GridColumn<T>, value: unknown, row: T | undefined): string => {
+// 変更(1.11.0 / 複数選択): 複数選択の select の値は、値(`clipboard: 'label'` の列は候補の名前)を区切り(localeText の
+//   multiSelectSeparator。渡さなければ既定の「、」)でつないだ文字。
+export const formatCellClipboardText = <T,>(
+  column: GridColumn<T>,
+  value: unknown,
+  row: T | undefined,
+  separator?: string,
+): string => {
   if (column.formatClipboardValue && row !== undefined) {
     return column.formatClipboardValue(value, row);
+  }
+  const editor = resolveColumnEditor(column, row);
+  const multiText = formatMultiSelectCellText(editor, value, row, separator, 'clipboard');
+  if (multiText !== undefined) {
+    return multiText;
   }
   const text = String(value ?? '');
   const options = labelOptionsOf(column, row);
   if (options === undefined) {
     // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(Excel が日時として読む。貼り戻しも読む)。
-    return formatEditorValueText(resolveColumnEditor(column, row), value);
+    return formatEditorValueText(editor, value);
   }
   const label = lookupOf(options).labelByValue.get(text);
   return label === undefined || label.trim() === '' ? text : label;

@@ -1,6 +1,6 @@
 // 1.11.0 で足したエディタの Solid 版の型。React 版と同じ定義が通り、間違いが型エラーになることを確かめます。
-//   行ごとのエディタ(列の editorForRow)・時刻 / 日時 / カレンダーの日付のエディタ。
-import { SpreadsheetGrid, createSpreadsheetGrid, dateTimeEditorsFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+//   行ごとのエディタ(列の editorForRow)・時刻 / 日時 / カレンダーの日付のエディタ・複数選択。
+import { SpreadsheetGrid, createSpreadsheetGrid, dateTimeEditorsFeature, multiSelectFeature } from '@ishibashi0112/spreadsheet-grid-solid';
 import type { GridColumn, GridColumnEditor } from '@ishibashi0112/spreadsheet-grid-solid';
 import { assertType, type Equal } from './expect.js';
 
@@ -52,3 +52,18 @@ export const badDateTimeColumns: GridColumn<Shift>[] = [
 ];
 export const DateTimeGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 export const dateTimeGrid = (rows: Shift[]) => <DateTimeGrid rows={rows} columns={dateTimeColumns} />;
+
+// 複数選択(1.11.0)
+type Member = { id: number; skills: string[] | null };
+const SKILLS = [
+  { value: 'ts', label: 'TypeScript' },
+  { value: 'go', label: 'Go', description: 'サーバー' },
+];
+export const multiColumns: GridColumn<Member>[] = [
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: true, options: SKILLS } },
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: undefined, search: true, options: SKILLS } },
+];
+// @ts-expect-error multiple は boolean
+export const badMulti: GridColumn<Member> = { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: 'yes', options: SKILLS } };
+export const MultiGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
+export const multiGrid = (rows: Member[]) => <MultiGrid rows={rows} columns={multiColumns} localeText={{ multiSelectSeparator: ' / ' }} />;

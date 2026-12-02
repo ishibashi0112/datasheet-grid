@@ -16,6 +16,7 @@ import { getCellValue } from '../utils/permissions';
 import { isInsideDetailCardOf } from '../logic/detailRow';
 import { observeRowRekeys } from '../utils/rowRekeyObserver';
 import { formatCellText } from '../logic/cellText';
+import { isSameCellValue } from '../logic/multiSelect';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -101,7 +102,8 @@ export const diffChangedCells = <T,>(
     for (const column of columns) {
       const prevValue = getCellValue(prevRow, column);
       const nextValue = getCellValue(nextRow, column);
-      if (Object.is(prevValue, nextValue)) {
+      // 1.11.0: 複数選択の列は中身で比べます(並びが同じ別の配列で光らせない)。
+      if (isSameCellValue(column, nextRow, prevValue, nextValue)) {
         continue;
       }
       changed.push({ rowKey, column, row: nextRow, prevValue, nextValue });

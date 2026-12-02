@@ -28,6 +28,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   rowDragColumnName: '移動',
   none: 'なし',
   listSeparator: '、',
+  // 追加(1.11.0 / 複数選択): 値をつなぐ区切り(logic/multiSelect)。
+  multiSelectSeparator: '、',
   globalFilterPlaceholder: 'グローバルフィルター',
   globalFilterLabel: '表全体を検索',
   clearGlobalFilter: 'フィルターをクリア',

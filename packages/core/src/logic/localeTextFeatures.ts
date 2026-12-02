@@ -79,6 +79,15 @@ export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
   selectSearchNoMatch: '一致する候補がありません',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.11.0): 複数選択のエディタの一覧の下の操作の説明と、一覧の取得中・失敗・0 件(multiSelect の機能。検索できる選択エディタと
+//   同じ文だが、機能ごとに表を分けるので別のキー)
+export const DEFAULT_MULTI_SELECT_LOCALE_TEXT = {
+  multiSelectHint: 'Space で選ぶ、Enter で確定、Esc で取り消し',
+  multiSelectLoading: '候補を取得中…',
+  multiSelectFailed: '候補の取得に失敗しました',
+  multiSelectNoMatch: '一致する候補がありません',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.8.0): 変更の追跡(changeTracking の機能。trackChanges)の件数・セルの説明・右クリックの項目
 export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
   unsavedChanges: '未保存 {rows} 行・{cells} セル',

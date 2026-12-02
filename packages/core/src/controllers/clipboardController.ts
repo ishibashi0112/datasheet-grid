@@ -20,6 +20,7 @@ import type {
 import { normalizeCellRange } from '../model/gridSelectors';
 import type { GridCopiedRange, GridCutSource } from '../model/gridStore';
 import { formatCellClipboardText } from '../logic/selectLabels';
+import { isMultiSelectCell, isSameMultiSelectValue } from '../logic/multiSelect';
 import { clamp } from '../logic/geometry';
 import { shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { getCellValue, isCellEditable, isViewCellEditable } from '../utils/permissions';
@@ -222,6 +223,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       return '';
     }
     const isRowIncluded = rowIncludedFilter(current);
+    const separator = current.localeTexts?.multiSelectSeparator;
     const lines: string[] = [];
     for (let viewIndex = 0; viewIndex < rowCount; viewIndex += 1) {
       const row = rowModel.getRow(viewIndex);
@@ -237,8 +239,8 @@ export const createClipboardController = <T extends object>(): ClipboardControll
         joinTsvRow(
           copyColumns.map((column) =>
             aggregates !== undefined && column.key in aggregates
-              ? formatCellClipboardText(column, aggregates[column.key], row)
-              : formatClipboardCell(row, column),
+              ? formatCellClipboardText(column, aggregates[column.key], row, separator)
+              : formatClipboardCell(row, column, separator),
           ),
         ),
       );
@@ -266,6 +268,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
           selection,
           rowIncludedFilter(current),
           rowModel.getTreeRow ? (viewIndex) => rowModel.getTreeRow?.(viewIndex)?.aggregates : undefined,
+          current.localeTexts?.multiSelectSeparator,
         );
   };
 
@@ -384,10 +387,19 @@ export const createClipboardController = <T extends object>(): ClipboardControll
         if (value == null || value === '') {
           continue;
         }
-        if (typeof value === 'object') {
+        // 追加(1.11.0 / 複数選択): 複数選択のセルの配列は、文字から同じ中身へ戻れば空にできます。
+        const multi = isMultiSelectCell(column, row);
+        if (typeof value === 'object' && !multi) {
           return false;
         }
-        const parsed = resolveCellParser(column)(formatCellClipboardText(column, value, row), row);
+        const separator = current.localeTexts?.multiSelectSeparator;
+        const parsed = resolveCellParser(column, separator)(formatCellClipboardText(column, value, row, separator), row);
+        if (multi) {
+          if (!isSameMultiSelectValue(parsed, value)) {
+            return false;
+          }
+          continue;
+        }
         if (!Object.is(parsed, value) && (typeof parsed === 'object' || String(parsed) !== String(value))) {
           return false;
         }

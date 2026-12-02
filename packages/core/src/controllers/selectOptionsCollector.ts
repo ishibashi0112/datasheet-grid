@@ -7,7 +7,8 @@
 //     run を中断し、必要なら再開します(旧 effect の deps と cleanup に相当)。
 //   - スナップショットは「どのキーで得た結果か」を持ち、アダプタは現在のキーと一致するときだけ表面化
 //     します(列切替直後に前列の候補を見せない = stale 排除)。
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridColumn, GridSelectEditorOption } from '../model/gridTypes.unbound';
+import { resolveMultiSelectFilterOptions } from '../logic/multiSelect';
 import { runChunked } from '../logic/chunkedLoop';
 import { createValueStore } from '../logic/valueStore';
 import {
@@ -98,7 +99,8 @@ export const resolveSyncSelectOptions = <T,>(
     };
   }
   if (rowCount <= ASYNC_SELECT_COLLECT_ROW_THRESHOLD) {
-    const options = collectSelectOptions(rowCount, getRawValueAt, numeric);
+    // 変更(1.11.0 / 複数選択): 複数選択の列は配列を要素ごとに集め、名前と並びは候補から。
+    const options = collectSelectOptions(rowCount, getRawValueAt, numeric, resolveMultiSelectFilterOptions(column));
     return {
       status: 'ready',
       options,
@@ -121,6 +123,8 @@ export type SelectOptionsCollectorArgs = {
   //   集め直している間も前の候補を出したままにします。これまでは行が変わるたびに最初から集め直し、100 万行の表では
   //   候補が出たり消えたりし、dateSet は条件欄も出なかった。
   sourceKey?: string;
+  // 追加(1.11.0 / 複数選択): 複数選択の列の候補(logic/multiSelect の resolveMultiSelectFilterOptions。それ以外の列は undefined)。
+  multiOptions?: readonly GridSelectEditorOption[] | undefined;
 };
 
 export type SelectOptionsCollectSnapshot = {
@@ -170,7 +174,7 @@ export const createSelectOptionsCollector = (): SelectOptionsCollector => {
 
   const start = (args: SelectOptionsCollectorArgs) => {
     const { getRawValueAt, rowCount, sourceKey } = args;
-    const accumulator = createSelectOptionsAccumulator(args.numeric === true);
+    const accumulator = createSelectOptionsAccumulator(args.numeric === true, args.multiOptions);
     let cancelled = false;
     const cancel = () => {
       cancelled = true;
@@ -230,7 +234,10 @@ export const createSelectOptionsCollector = (): SelectOptionsCollector => {
   };
 
   const isDifferentSource = (a: SelectOptionsCollectorArgs, b: SelectOptionsCollectorArgs): boolean =>
-    a.rowCount !== b.rowCount || a.getRawValueAt !== b.getRawValueAt || a.numeric !== b.numeric;
+    a.rowCount !== b.rowCount ||
+    a.getRawValueAt !== b.getRawValueAt ||
+    a.numeric !== b.numeric ||
+    a.multiOptions !== b.multiOptions;
 
   const update = (args: SelectOptionsCollectorArgs) => {
     const keyChanged =
@@ -238,7 +245,8 @@ export const createSelectOptionsCollector = (): SelectOptionsCollector => {
       current.needsAsync !== args.needsAsync ||
       current.rowCount !== args.rowCount ||
       current.getRawValueAt !== args.getRawValueAt ||
-      current.numeric !== args.numeric;
+      current.numeric !== args.numeric ||
+      current.multiOptions !== args.multiOptions;
     current = args;
     if (!keyChanged) {
       return;
@@ -250,7 +258,8 @@ export const createSelectOptionsCollector = (): SelectOptionsCollector => {
       cancelCurrent !== null &&
       args.sourceKey !== undefined &&
       running.sourceKey === args.sourceKey &&
-      running.numeric === args.numeric
+      running.numeric === args.numeric &&
+      running.multiOptions === args.multiOptions
     ) {
       return;
     }

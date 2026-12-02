@@ -8,6 +8,7 @@ import { parseCheckboxEditorValue } from './checkboxEditor';
 import { isSelectLabelEditor, readSelectLabelText, resolveSelectLabelParser } from './selectLabels';
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { parseDateTimeEditorValue, parseTimeEditorValue, toDateTimeValue, toTimeValue } from './dateTimeValues';
+import { isMultiSelectEditor, isSameMultiSelectValue, parseMultiSelectCellText } from './multiSelect';
 
 // 追加(全角数値): 数値として読む前に、全角の数字・符号・小数点・スペース(全角の英数字・記号 U+FF01〜U+FF5E と
 //   U+3000 を半角へ)、IME のひらがな入力で「-」キーから入る長音「ー」やマイナス記号「−」、句読点の設定が「、。」の
@@ -235,8 +236,11 @@ const resolveEditorParser = <T,>(editor: GridColumnEditor<T> | undefined): ((raw
 // 列のパーサを解決します。明示指定の parseClipboardValue が常に勝ち、未指定なら
 //   editor 種別の既定パーサ(なければ identity = 生文字列のまま)を供給します。
 // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、読むたびにその行のエディタで決めます。
+// 変更(1.11.0 / 複数選択): 複数選択の select の列は、区切りで分けて候補に当てた値の配列(logic/multiSelect)。separator は
+//   localeText の multiSelectSeparator(「、」「,」「，」はいつも分ける)。
 export const resolveCellParser = <T,>(
   column: GridColumn<T>,
+  separator?: string,
 ): ((raw: string, row: T) => unknown) => {
   if (column.parseClipboardValue) {
     return column.parseClipboardValue;
@@ -244,12 +248,20 @@ export const resolveCellParser = <T,>(
   if (hasRowEditor(column)) {
     return (raw, row) => {
       const editor = resolveColumnEditor(column, row);
+      const multi = parseMultiSelectCellText(editor, raw, row, separator);
+      if (multi !== undefined) {
+        return multi;
+      }
       if (isSelectLabelEditor(editor)) {
         return readSelectLabelText(column, raw, row);
       }
       const parse = resolveEditorParser(editor);
       return parse ? parse(raw) : raw;
     };
+  }
+  const staticEditor = resolveColumnEditor(column, undefined);
+  if (isMultiSelectEditor(staticEditor)) {
+    return (raw, row) => parseMultiSelectCellText(staticEditor, raw, row, separator) ?? raw;
   }
   // 追加(1.1.0 / AP-08): select エディタの `clipboard: 'label'` は、候補の label を value へ読み替えます。
   const selectLabelParser = resolveSelectLabelParser(column);
@@ -269,6 +281,7 @@ export const parseCommittedValue = <T,>(
   column: GridColumn<T>,
   committedValue: unknown,
   row: T,
+  separator?: string,
 ): unknown => {
   if (typeof committedValue !== 'string') {
     return committedValue;
@@ -276,7 +289,7 @@ export const parseCommittedValue = <T,>(
   if (!column.parseClipboardValue && isSelectLabelEditor(resolveColumnEditor(column, row))) {
     return committedValue;
   }
-  return resolveCellParser(column)(committedValue, row);
+  return resolveCellParser(column, separator)(committedValue, row);
 };
 
 // 追加(1.0 前の最終チェック FC-09): 組み込みエディタをセルの値から開いたとき(F2 / Enter / ダブルクリック)の欄の文字列です。
@@ -317,7 +330,13 @@ export const isUnchangedEditorCommit = <T,>(
   if (Object.is(committedValue, currentValue)) {
     return true;
   }
-  const type = resolveColumnEditor(column, row)?.type;
+  const editor = resolveColumnEditor(column, row);
+  // 追加(1.11.0 / 複数選択): 複数選択の列は中身で比べます(文字の確定 = 機能が無い構成の文字の入力欄は、読んだ値で)。
+  if (isMultiSelectEditor(editor)) {
+    const next = typeof committedValue === 'string' ? parseCommittedValue(column, committedValue, row as T) : committedValue;
+    return isSameMultiSelectValue(currentValue, next);
+  }
+  const type = editor?.type;
   if (typeof committedValue !== 'string' || type === 'select' || type === 'checkbox' || type === 'custom') {
     return false;
   }

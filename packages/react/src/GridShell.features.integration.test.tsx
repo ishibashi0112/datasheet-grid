@@ -22,6 +22,8 @@ import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
 import { excelShortcutsFeature } from './features/excelShortcuts';
 import { newRowFeature } from './features/newRow';
+import { dateTimeEditorsFeature } from './features/dateTimeEditors';
+import { multiSelectFeature } from './features/multiSelect';
 import { treeDataFeature } from './features/treeData';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
@@ -75,6 +77,8 @@ const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTrackin
 const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
 const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcuts: excelShortcutsFeature } });
 const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
+const DateTimeEditorsOnlyGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
+const MultiSelectOnlyGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -1502,5 +1506,66 @@ describe('差し込み式: grouping', () => {
     });
     expect(cellTexts(container, 'name').filter((text) => text !== '')).toEqual(['beta']);
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('差し込み式: dateTimeEditors / multiSelect', () => {
+  type ERow = { id: number; at: string | null; tags: string[] | null };
+  const editorRows: ERow[] = [{ id: 1, at: '09:00', tags: ['b'] }];
+  const editorColumns: GridColumn<ERow>[] = [
+    { key: 'at', title: '時刻', width: 100, editable: true, editor: { type: 'time' } },
+    {
+      key: 'tags',
+      title: 'タグ',
+      width: 160,
+      editable: true,
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'a', label: 'アルファ' },
+          { value: 'b', label: 'ベータ' },
+        ],
+      },
+    },
+  ];
+  const openAt = (Grid: typeof MinimalGrid, col: number) => {
+    const ref = createRef<SpreadsheetGridHandle<ERow>>();
+    const onRowsChange = vi.fn();
+    const { container } = render(
+      <Grid ref={ref} rows={editorRows} columns={editorColumns} rowKeyGetter={(r) => r.id} onRowsChange={onRowsChange} />,
+    );
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col });
+    });
+    fireEvent.keyDown(container.querySelector<HTMLElement>('.ssg-shell')!, { key: 'F2' });
+    return { container, onRowsChange, editor: container.querySelector<HTMLElement>('.ssg-cell-editor-input')! };
+  };
+
+  it('機能セットに無ければ文字の入力欄で開き、開発時にそれぞれ 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const time = openAt(MinimalGrid, 0);
+    expect(time.editor.tagName).toBe('INPUT');
+    expect(document.querySelector('.ssg-date-editor-popover')).toBeNull();
+    cleanup();
+    const multi = openAt(MinimalGrid, 1);
+    expect(multi.container.querySelector('.ssg-multi-select-chips')).toBeNull();
+    expect((multi.editor as HTMLInputElement).value).toBe('b');
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('dateTimeEditorsFeature'))).toHaveLength(1);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`columns[].editor.multiple`'))).toHaveLength(1);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('multiSelectFeature'))).toHaveLength(1);
+  });
+
+  it('dateTimeEditors だけ / multiSelect だけを入れた構成ではそれぞれのエディタで開く', () => {
+    const time = openAt(DateTimeEditorsOnlyGrid, 0);
+    expect(time.editor.getAttribute('inputmode')).toBe('numeric');
+    cleanup();
+    const multi = openAt(MultiSelectOnlyGrid, 1);
+    expect(multi.editor.classList.contains('ssg-cell-editor-input--multi')).toBe(true);
+    expect(multi.container.querySelector('.ssg-multi-select-chip')).not.toBeNull();
+    fireEvent.keyDown(multi.editor, { key: 'Home' });
+    fireEvent.keyDown(multi.editor, { key: ' ' });
+    fireEvent.keyDown(multi.editor, { key: 'Enter' });
+    expect(multi.onRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, at: '09:00', tags: ['a', 'b'] }]);
   });
 });

@@ -1,7 +1,7 @@
 // 1.11.0 で足したエディタの型。正しい書き方が通り、間違いが型エラーになることを確かめます(`exactOptionalPropertyTypes` でも)。
-//   行ごとのエディタ(列の editorForRow)・時刻 / 日時 / カレンダーの日付のエディタ。
+//   行ごとのエディタ(列の editorForRow)・時刻 / 日時 / カレンダーの日付のエディタ・複数選択。
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
-import { createSpreadsheetGrid, dateTimeEditorsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+import { createSpreadsheetGrid, dateTimeEditorsFeature, multiSelectFeature } from '@ishibashi0112/spreadsheet-grid/lite';
 import type { GridColumn, GridColumnEditor } from '@ishibashi0112/spreadsheet-grid';
 import { assertType, type Equal } from './expect.js';
 
@@ -66,3 +66,24 @@ export const badDateTimeColumns: GridColumn<Shift>[] = [
 ];
 export const DateTimeGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 export const dateTimeGrid = <DateTimeGrid rows={[] as Shift[]} columns={dateTimeColumns} />;
+
+// 複数選択(1.11.0)
+type Member = { id: number; skills: string[] | null };
+const SKILLS = [
+  { value: 'ts', label: 'TypeScript' },
+  { value: 'go', label: 'Go', description: 'サーバー' },
+];
+export const multiColumns: GridColumn<Member>[] = [
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: true, options: SKILLS } },
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: true, search: true, options: [] } },
+  // exactOptionalPropertyTypes でも undefined を渡せる
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: undefined, options: SKILLS } },
+];
+export const badMultiColumns: GridColumn<Member>[] = [
+  // @ts-expect-error multiple は boolean
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'select', multiple: 'yes', options: SKILLS } },
+  // @ts-expect-error multiple は select だけ
+  { key: 'skills', title: 'スキル', width: 200, editor: { type: 'text', multiple: true } },
+];
+export const MultiGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
+export const multiGrid = <MultiGrid rows={[] as Member[]} columns={multiColumns} localeText={{ multiSelectSeparator: ' / ' }} />;

@@ -17,6 +17,7 @@ import {
   resolveSyncSelectOptions,
   selectCollectorResult,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
+import { resolveMultiSelectFilterOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import {
   createAsyncSelectOptionsSource,
   selectAsyncOptionsResult,
@@ -145,6 +146,8 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
     getRawValueAt: getOpenedColumnRawValueAt(),
     numeric: numeric(),
     sourceKey: sourceKey(),
+    // 追加(1.11.0 / 複数選択): 複数選択の列は配列を要素ごとに集める(名前と並びは候補から)。
+    multiOptions: resolveMultiSelectFilterOptions(collectColumn()),
   }), 'render', 'filterValueCollector');
   const collectorSnapshot = createExternalStoreSignal(collector, 'filterValueStore');
   const optionsResult = createMemo(() => {

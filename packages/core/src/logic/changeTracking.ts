@@ -2,7 +2,8 @@
 //   一覧を作る純関数です(状態は controllers/changeTracker が持つ)。
 //   - 控えは「グリッドが変えた列の、最初に変わる前の値」だけ(行のキー → 列のキー → 保存済みの値)。変わっていない行と列は
 //     控えないので、手間と記憶は変えたセルの数に比例します(rows は不変の配列で、変わらない行は同じオブジェクト)。
-//   - 印は「控えのある列で、今の値が保存済みの値と Object.is で違う」セル。元の値へ打ち直す / 元に戻すと消えます。
+//   - 印は「控えのある列で、今の値が保存済みの値と Object.is で違う」セル(1.11.0 から複数選択の列は中身で比べる =
+//     logic/multiSelect の isSameCellValue)。元の値へ打ち直す / 元に戻すと消えます。
 //   - 比べる値は getCellValue(getValue があればその値)。getValue だけで setValue の無い列(計算列)は比べない
 //     (ほかの項目から決まる値なので、利用者が変えたセルではない)。
 //   - 外からの更新(rows の差し替え / applyRows の undoable: false)は控えを作らない。利用者が変えていない列は控えが無いので
@@ -21,6 +22,7 @@ import { formatLocaleText, type FeatureLocaleText } from './localeText';
 import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
 import { resolveColumnEditor } from './columnEditor';
 import { formatEditorValueText } from './cellText';
+import { isSameCellValue } from './multiSelect';
 
 // 1 行の控え(列のキー → 保存済みの値)。描画が参照の比較で変化を知れるよう、変えるときは作り直します。
 export type UnsavedCells = ReadonlyMap<string, unknown>;
@@ -180,7 +182,7 @@ export const resolveUnsavedColumnKeys = <T,>(
   const keys: string[] = [];
   for (const [columnKey, savedValue] of saved) {
     const column = trackedColumns.get(columnKey);
-    if (column && !Object.is(getCellValue(row, column), savedValue)) {
+    if (column && !isSameCellValue(column, row, getCellValue(row, column), savedValue)) {
       keys.push(columnKey);
     }
   }
@@ -193,7 +195,9 @@ export const resolveUnsavedColumnKeys = <T,>(
 
 // そのセルが未保存か(描画用。控えがあり、今の値が保存済みの値と違う)。
 export const isUnsavedCell = <T,>(row: T, column: GridColumn<T>, saved: UnsavedCells | undefined): boolean =>
-  saved !== undefined && saved.has(column.key) && !Object.is(getCellValue(row, column), saved.get(column.key));
+  saved !== undefined &&
+  saved.has(column.key) &&
+  !isSameCellValue(column, row, getCellValue(row, column), saved.get(column.key));
 
 // その行に未保存のセルがあるか(行番号の点)。
 export const hasUnsavedCells = <T,>(
@@ -206,7 +210,7 @@ export const hasUnsavedCells = <T,>(
   }
   for (const [columnKey, savedValue] of saved) {
     const column = columnsByKey.get(columnKey);
-    if (column && !Object.is(getCellValue(row, column), savedValue)) {
+    if (column && !isSameCellValue(column, row, getCellValue(row, column), savedValue)) {
       return true;
     }
   }
@@ -251,7 +255,7 @@ export const reconcileUnsavedRecords = <T,>(
     let saved: Map<string, unknown> | null = null;
     for (const [columnKey, savedValue] of record.saved) {
       const column = trackedColumns.get(columnKey);
-      if (!column || Object.is(getCellValue(row, column), savedValue)) {
+      if (!column || isSameCellValue(column, row, getCellValue(row, column), savedValue)) {
         saved ??= new Map(record.saved);
         saved.delete(columnKey);
       }

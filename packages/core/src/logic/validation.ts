@@ -19,7 +19,17 @@ import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 // 追加(英語対応): 検査のメッセージの文言(localeText の一部)。未指定は日本語の既定です。
 export type ValidationLocaleText = Pick<
   GridLocaleText,
-  'invalidValue' | 'enterNumber' | 'enterInteger' | 'enterMin' | 'enterMax' | 'enterRange' | 'enterDate' | 'enterTime' | 'enterDateTime'
+  | 'invalidValue'
+  | 'enterNumber'
+  | 'enterInteger'
+  | 'enterMin'
+  | 'enterMax'
+  | 'enterRange'
+  | 'enterDate'
+  | 'enterTime'
+  | 'enterDateTime'
+  // 追加(1.11.0 / 複数選択): 貼り付け・確定した文字を分ける区切り(書き込みの経路が検査の文言と一緒に受け取る)。
+  | 'multiSelectSeparator'
 >;
 
 // validate が false / 空メッセージを返した場合の既定メッセージです。

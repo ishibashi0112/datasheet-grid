@@ -19,6 +19,7 @@ import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/inte
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import type { LateEditCommitReceiver } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
 import type { GridColumn, GridColumnEditor, GridResolvedSlots, SolidGridTypes } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
@@ -28,6 +29,7 @@ import { NumberCellEditor } from './NumberCellEditor';
 import { SelectCellEditor } from './SelectCellEditor';
 import type { SearchSelectCellEditor } from './SearchSelectCellEditor';
 import type { DateTimeCellEditor, DateTimeCellEditorProps } from './DateTimeCellEditor';
+import type { MultiSelectCellEditor } from './MultiSelectCellEditor';
 import { DateCellEditor } from './DateCellEditor';
 import { CustomCellEditor } from './CustomCellEditor';
 
@@ -80,6 +82,8 @@ type CellEditorLayerProps<T> = {
   // 追加(1.11.0): time / datetime / picker: 'calendar' の date の列で開くエディタ(dateTimeEditors の機能。無ければ time / datetime は
   //   文字の入力欄、calendar の date はブラウザの日付の入力欄。React 版と同じ)。
   DateTimeEditor?: typeof DateTimeCellEditor | undefined;
+  // 追加(1.11.0 / 複数選択): select の multiple の列で開くエディタ(multiSelect の機能。無ければ文字の入力欄。React 版と同じ)。
+  MultiSelectEditor?: typeof MultiSelectCellEditor | undefined;
   // 打ちかけを確定する関数を預ける先(core editController の registerDraftFlush。1.3.0 / S7-03 / S8-04)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   // custom エディタの、遅れて届く ctx.commit の受け取り口を登録する先(core editController の registerLateCommitReceiver。
@@ -95,7 +99,7 @@ type CellEditorLayerProps<T> = {
   leadingInset?: string | undefined;
 };
 
-type EditorKind = 'text' | 'number' | 'select' | 'date' | 'dateTime' | 'custom';
+type EditorKind = 'text' | 'number' | 'select' | 'multiSelect' | 'date' | 'dateTime' | 'custom';
 
 export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
   const texts = useGridLocaleText();
@@ -103,6 +107,10 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
   const kind = createMemo((): EditorKind => {
     if (props.DateTimeEditor && isDateTimeEditor(editor())) {
       return 'dateTime';
+    }
+    // 追加(1.11.0 / 複数選択): multiple の列は機能のエディタ。機能が無ければ文字の入力欄(React 版と同じ)。
+    if (isMultiSelectEditor(editor())) {
+      return props.MultiSelectEditor ? 'multiSelect' : 'text';
     }
     const type = editor()?.type;
     return type === 'number' || type === 'select' || type === 'date' || type === 'custom' ? type : 'text';
@@ -308,6 +316,34 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
             cellLeft={props.rect?.left ?? 0}
             // 印字キー / IME 確定での開始(初期値がセルの値の文字列と違う)ならタイプアヘッドに使います。
             initialText={initialText}
+          />
+        );
+      }
+      case 'multiSelect': {
+        const session = untrack(() => props.session);
+        const current = untrack(editor);
+        const MultiSelectEditor = props.MultiSelectEditor;
+        if (!MultiSelectEditor || current?.type !== 'select') {
+          return null;
+        }
+        const loadOptions = current.loadOptions;
+        return (
+          <MultiSelectEditor
+            {...common}
+            popoverSlot={props.slots.popover}
+            themeClassName={props.themeClassName}
+            options={selectOptions()}
+            value={session?.value}
+            search={current.search ?? loadOptions !== undefined}
+            load={
+              loadOptions && session
+                ? (query: string, signal: AbortSignal) =>
+                    loadOptions({ query, row: session.row, rowKey: session.rowKey, column: session.column, signal })
+                : undefined
+            }
+            initialText={session ? resolveTypedStartText(initialValue, session.value) : undefined}
+            cellTop={props.rect?.top ?? 0}
+            cellLeft={props.rect?.left ?? 0}
           />
         );
       }

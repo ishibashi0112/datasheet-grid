@@ -9,8 +9,8 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1 | 行ごとのエディタ `editorForRow`(core の入口 `logic/columnEditor`・editor を読んでいた所をすべて通す・React 版・Solid 版・テスト・型のテスト・API リファレンス) | 済み(0a1d447) |
-| 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(このコミット) |
-| 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | まだ |
+| 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(37f6349) |
+| 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | 済み(このコミット) |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | まだ |
 | 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
 | 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | まだ |
@@ -24,6 +24,8 @@
 | 行の無い所 | 列の `editor`(列フィルターの `filterType: 'auto'` の推定・条件の要約の select の名前・`/ai` の条件・`focusNewRow()` の列・開発時の警告) |
 | 見た目(プレビューの 3 つ) | おすすめの 3 つ(2026-12-02 ユーザー): カレンダーは開いたら出す / 時刻は打つだけ / 日時の時刻は入力欄で打つ |
 | 足すオプション(ユーザーの依頼) | 時刻 `{ type: 'time', picker: 'list' }` = 入力欄の下に時刻の一覧(間隔は `step` 分、既定 15。↑↓ の幅と同じ値)/ 日時 `{ type: 'datetime', timeInput: true }` = カレンダーの下に時刻の入力欄。どちらも書かなければ出ない |
+| 複数選択(引き継ぎの「おすすめ」) | 値は候補の value の `string[]`(空は `[]`、null / undefined は `[]` と同じ)・並びは候補の順 / エディタは 1.7.0 の検索できる選択エディタの続きで、候補にチェック・Space で選ぶ・Enter で確定・Esc で取り消し・候補を押すと印が切り替わるだけ / セルはチップ(切れるときは全部の名前をツールチップ)/ コピー・CSV・エクスポート・検索・グローバルフィルターは「、」(英語は「, 」。`multiSelectSeparator`)でつないだ文字、貼り付けは区切りで分ける / 列フィルターは「どれかを含む」/ 何も変えない確定・変更の追跡・変更のハイライトは中身で比べる / この版では `allowFreeText`・`fillRow`・上限・値ごとの行のグループ化は無し(開発時に警告)/ `/lite` の `multiSelectFeature` |
+| 複数選択の細かな決まり(引き継ぎの表) | 検索のある列の Space は ↑ ↓ でハイライトを動かした後だけ印の切り替え、それ以外は文字(「Enter で印、Tab で確定」の案は採らなかった)/ フォーカスが外れたら確定(選びかけがあるため)/ チップは既定の 1 色(トークン) |
 | プレビューで使った細かな決まり | ↑ = 後(翌日 / 15 分後。ブラウザの数値の上下と同じ)、↓ = 前。↑↓ は `step` の倍数へそろえる。日時のセルで時刻だけ打つと日付はセルのまま(空なら今日)。読めない文字の知らせはカレンダーの中に出す |
 
 ## 設計(実装のときの判断)
@@ -43,9 +45,19 @@
 - 列フィルターの `filterType: 'auto'`: datetime は `dateSet`(日ごと)。time は推定に任せる(clientSide は値の一覧)。`Ctrl+;` は time の列に書かない。
 - Solid 版: スナップショットは signal へ写し、イベントの中ではコントローラから読む(検索できる選択エディタと同じ)。確定 / 取り消し / 一括入力 / 知らせの文言はコントローラの `setHandlers` に getter で渡す(呼んだときの props を読む)。カレンダーは描いてから測るので、ポップアップは読み込んだら見えない状態で出し、`createEffect` で測る。React はポータルの中の pointerdown をシェルへ伝えて `data-ssg-pointer` を付ける(Solid は付けない。今までの select と同じ差で、比べるテストでは pointerdown を送らない)。
 
+- 複数選択の値の扱いは core `logic/multiSelect`(本体。値の形 `toMultiSelectValues`・並び `orderMultiSelectValues`・中身の比較 `isSameMultiSelectValue` / `isSameCellValue`・文字 `formatMultiSelectText`・貼り付け `parseMultiSelectText`(区切りは `multiSelectSeparator` と「、」「,」「，」。文字全体が名前と同じならその候補)・列フィルターの照合のキー `toFilterMembershipKeys`・グローバルフィルターの列 `toGlobalFilterColumns`)。セルの文字 `formatCellText` とコピーの `formatCellClipboardText` に区切りを渡し、セル・コピー・CSV・エクスポート・検索(`findController` の `multiSelectSeparator`)・固定行・ツリーの名前で共用。区切りを渡していない所(フィルハンドルのツールチップ・行ドラッグの名前・行のグループの名前・変更の追跡の説明)は既定の「、」。
+- 列フィルター: 値の一覧(set)は値ごとに集め(`collectSelectOptions` の `multiOptions` = 候補の順、(空白)は最後)、「どれかを含む」(除くは、外した値をどれか含む行を除く)。select の条件はその値を含む行。グローバルフィルターは名前と値を値ごとに見る(境目をまたがない)。
+- 何も変えない確定は `isUnchangedEditorCommit` が中身で比べる。変更の追跡(`isUnsavedCell`)と変更のハイライト(`changeHighlightController`)も `isSameCellValue`。入力行の空の判定と元の値との比較は `[]` を空とみなす。選択範囲の集計は `[]` を空のセルに数える。
+- エディタの状態とキーは core `controllers/multiSelectEditorController`(React 版・Solid 版で共通)。印を変えていなければ確定は開いたときの値(書かない)。検索の無い列は箱(`tabIndex=0`)、ある列はチップの後ろの入力欄が combobox。一覧は検索できる選択エディタと同じポータル(`.ssg-select-editor-popover--multi`)で、見えている分だけ描き、下に操作の案内の 1 行(`multiSelectHint`)。`Ctrl` / `⌘+Enter` は一括入力へ `valueToCommit()` を渡す。編集していた行が表から外れたときの `flush` は印を変えていたときだけ書く。
+- セルのチップは機能があって `valueFormatter` が無い列だけ(React 版 `view/GridMultiSelectChips`・Solid 版も同じ形)。検索のヒットの印はチップごとに分ける(`splitRangesByChips`)。チップの並びに `data-ssg-tooltip-overflow`(切れているときだけ全部の名前)。ツールチップのコントローラは、切れていない overflow マーカーの中では外側の対象を探すようにした(ツリーデータの木の列の名前の上でセルのメモの文言が出なかった 1.9.0 からの不具合も直る)。
+- 列の自動調整は、複数選択の列をチップの幅で測る(DOM の計測でチップの要素を作る・canvas の見積もりはチップの枠と間の幅を足す)。
+- 機能が無いとき: エディタは text エディタ(開いたときの文字は値を「,」でつないだもの = 確定で値が変わらない。確定した文字は既定のパーサが区切りで分ける)、セルは名前をつないだ文字。開発時の警告は `multiSelect`。`allowFreeText` / `fillRow` / `rowGroup` の警告は機能の有無に関係なく出す(`describeMultiSelectColumnProblems`。グリッド 1 つにつき id ごとに 1 回)。
+- 大きさ: `/lite` の機能なしが +1.2KB(本体の値の扱い・コピー・貼り付け・フィルター・ツールチップ・自動調整の配線)、`multiSelectFeature` は React 版 +5.2KB・Solid 版 +5.7KB(エディタの部品とコントローラ)。
+
 ## 検証
 
 | 段 | 確かめたこと |
 | --- | --- |
+| 3 | core `logic/multiSelect.test.ts`(14。値の形・並び・比べ方・文字・貼り付け(英語の区切り・区切りの入った名前)・確定・列フィルター・グローバルフィルター・値の一覧・警告)と `controllers/multiSelectEditorController.test.ts`(18。印・Space・Enter / Tab / Escape・候補を押す・× と Backspace・検索のある列の Space・IME・blur・flush・loadOptions)、`tooltipController.test.ts` に 1、React 版 `SpreadsheetGrid.multiSelect.integration.test.tsx`(12)と `GridShell.features.integration.test.tsx` に 2(機能なし / それだけの構成。dateTimeEditors も)、Solid 版 `parity/multiSelect.parity.test.tsx`(4。検索の無い列・ある列・貼り付けと英語・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`。大きさ(段 3 の後の実測): full 204.55 / lite 106.75 / standard 132.34 / solid-full 224.06 / solid-lite 114.15 / solid-standard 143.57KB |
 | 2 | core `logic/dateTimeEditor.test.ts`(13。値・パーサ・検査の文言・フィルターの推定・セルの文字・打った文字・開いたときの文字・step / ↑↓ / 一覧)と `controllers/dateTimeEditorController.test.ts`(15。確定・知らせ・↑↓・カレンダーの日 / 月 / 年・時刻の入力欄・一覧・blur・flush)、React 版 `SpreadsheetGrid.dateTimeEditors.integration.test.tsx`(8)、Solid 版 `parity/dateTimeEditors.parity.test.tsx`(4。カレンダーの段・読めない文字・時刻の一覧・日時の時刻の入力欄・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`、`types:check` 21 通り。大きさ(段 2 の後の実測): full 199.41 / lite 105.54 / standard 130.28 / solid-full 217.56 / solid-lite 112.35 / solid-standard 141.01KB(上限は段 7 でユーザーに聞く)。`/lite` の `dateTimeEditorsFeature` は React 版 +5.6KB(+ 遅延 3.2KB)・Solid 版 約 +6.1KB |
 | 1 | core `logic/columnEditor.test.ts`(12。入口・パーサ・確定・開いたときの文字・検査・label・IME・検索・フィルハンドル)、React 版 `SpreadsheetGrid.editorForRow.integration.test.tsx`(6)、Solid 版 `parity/editorForRow.parity.test.tsx`(3。行の種類を入れ替えたときの描き直しを含む)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx` |

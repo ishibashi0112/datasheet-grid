@@ -252,7 +252,18 @@ export const resolveSelectEditorStart = (
 };
 // 追加(1.7.0 / 検索できる選択エディタ): 検索できる選択エディタで開く select か(`search`。書いていなければ loadOptions か
 //   allowFreeText があるとき)。React 版 / Solid 版の CellEditorLayer と、機能が無いときの警告が使います。
+// 変更(1.11.0 / 複数選択): `multiple: true` の select は複数選択のエディタなので、検索できる select にはしません。
 export const isSearchSelectEditor = (
-  editor: { type: string; search?: boolean | undefined; loadOptions?: unknown; allowFreeText?: boolean | undefined } | undefined,
+  editor:
+    | {
+        type: string;
+        search?: boolean | undefined;
+        loadOptions?: unknown;
+        allowFreeText?: boolean | undefined;
+        multiple?: boolean | undefined;
+      }
+    | undefined,
 ): boolean =>
-  editor?.type === 'select' && (editor.search ?? (editor.loadOptions !== undefined || editor.allowFreeText === true));
+  editor?.type === 'select' &&
+  editor.multiple !== true &&
+  (editor.search ?? (editor.loadOptions !== undefined || editor.allowFreeText === true));

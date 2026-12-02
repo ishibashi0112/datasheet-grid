@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { warnUnregisteredFeatureProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -50,6 +51,13 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     {
       prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
       isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
+    },
+  ],
+  // 追加(1.11.0 / 複数選択): どれか 1 列でも multiple: true の select なら警告する(機能が無いと文字の入力欄で開き、セルは文字)。
+  multiSelect: [
+    {
+      prop: 'columns[].editor.multiple',
+      isUsed: (props) => props.columns.some((column) => isMultiSelectEditor(resolveStaticColumnEditor(column))),
     },
   ],
   // 追加(1.8.0 / 変更の追跡)

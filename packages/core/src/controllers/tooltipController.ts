@@ -221,12 +221,14 @@ function handlePointerOverOrFocusIn(event: Event) {
   if (typeof PointerEvent !== 'undefined' && event instanceof PointerEvent && event.buttons !== 0) {
     return;
   }
-  const target = node.closest(TOOLTIP_SELECTOR);
-  if (target === null || target === currentTarget) {
-    return;
-  }
   // overflow マーカーだけの要素は、実際に省略(クリップ)されているときだけ表示します。
-  if (!target.hasAttribute(TOOLTIP_ATTRIBUTE) && !isClipped(target)) {
+  // 変更(1.11.0 / 複数選択): 省略されていなければ、外側の対象(エラーやメモの文言のあるセルなど)を探します(セルの中のチップの並びに
+  //   マーカーを付けたため。今まではツリーデータの木の列の名前の上で、セルのメモやエラーの文言が出なかった)。
+  let target = node.closest(TOOLTIP_SELECTOR);
+  while (target !== null && !target.hasAttribute(TOOLTIP_ATTRIBUTE) && !isClipped(target)) {
+    target = target.parentElement?.closest(TOOLTIP_SELECTOR) ?? null;
+  }
+  if (target === null || target === currentTarget) {
     return;
   }
   const wasVisible = currentTarget !== null;

@@ -261,6 +261,7 @@ import type { ReactGridTypes } from './model/gridTypes';
 import type { GridShellFeatures } from './features/types';
 import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
+import { describeMultiSelectColumnProblems } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -749,6 +750,17 @@ export function useGridShell<T extends object>({
     treeHasColumn,
     treeColumnGiven,
   ]);
+  // 追加(1.11.0 / 複数選択): 複数選択の列でこの版では効かない書き方(allowFreeText / fillRow / rowGroup)を開発時に 1 回ずつ警告します。
+  const multiSelectWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
+    multiSelectWarnedRef.current ??= new Set();
+    for (const problem of describeMultiSelectColumnProblems(columns)) {
+      warnOncePerGrid(multiSelectWarnedRef.current, problem.id, problem.message);
+    }
+  }, [columns]);
   // 追加(motion-0): motion prop を実効値へ解決します('auto' は prefers-reduced-motion 追従)。
   //   'off' のとき root と全ポータル root へ .ssg-motion-off を付与し、継続時間トークンを 0 にします
   //   (styles.css)。ゴースト / ツールチップはテーマと同じく DOM の祖先から解決します。
@@ -3291,6 +3303,8 @@ export function useGridShell<T extends object>({
     // 追加(1.0.2 / レビュー QB-1): 条件付き書式の機能が無ければチップもデータバーも描かれないので、値の文字を探す。
     conditionalFormat: features.conditionalFormat !== undefined,
     toViewRow: findToViewRow,
+    // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置)。
+    multiSelectSeparator: localeTexts.multiSelectSeparator,
     // カレントのヒットへ: クリック相当の単一選択 + 可視化スクロール(命令的 API と同じ経路)。
     // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す。
     onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => {
@@ -4299,7 +4313,8 @@ export function useGridShell<T extends object>({
       }
       // 変更(③): valueFormatter 指定時はその返り値を表示します(UI 表示のみ・生値は不変)。
       // 変更(1.11.0): 無いときの datetime は 'YYYY-MM-DD HH:mm'(core logic/cellText)。
-      const formattedText = formatCellText(column, value, row);
+      const multiSelectSeparator = localeTexts.multiSelectSeparator;
+      const formattedText = formatCellText(column, value, row, multiSelectSeparator);
       // 追加(F-3): データバーの showValue: false は文字を出さない(帯は GridBodyRow が描く)。
       // 変更(差し込み式 段階 2): 機能セットに条件付き書式が無ければ指定を無視します(素の表示)。
       const conditionalFormat = conditionalFormatFeature ? column.conditionalFormat : undefined;
@@ -4309,9 +4324,10 @@ export function useGridShell<T extends object>({
       // 追加(F-2): セル内検索のヒットを <mark> にします(既定セルだけ。カレントは --current)。
       const findRanges = findIndex.get(rowIndex)?.get(colIndex);
       // 変更(1.0.2 / G-16): チップの label にも同じ強調を付けるため、文字を受ける形にしました。
-      const highlightFind = (text: string): ReactNode =>
-        findRanges && findRanges.length > 0 && splitTextByFindRanges
-          ? splitTextByFindRanges(text, findRanges).map((segment, segmentIndex) =>
+      // 変更(1.11.0 / 複数選択): 複数選択のチップの名前ごとの範囲でも付けるため、範囲も受ける形にしました。
+      const highlightRanges = (text: string, ranges: typeof findRanges): ReactNode =>
+        ranges && ranges.length > 0 && splitTextByFindRanges
+          ? splitTextByFindRanges(text, ranges).map((segment, segmentIndex) =>
               segment.range ? (
                 <mark
                   key={segmentIndex}
@@ -4327,6 +4343,26 @@ export function useGridShell<T extends object>({
               ),
             )
           : text;
+      const highlightFind = (text: string): ReactNode => highlightRanges(text, findRanges);
+      // 追加(1.11.0 / 複数選択): 複数選択のセルは、選んだ値の名前のチップ(multiSelect の機能。valueFormatter の列は文字のまま)。
+      const multiSelectParts = features.multiSelect;
+      const chipLabels =
+        multiSelectParts && column.valueFormatter === undefined
+          ? multiSelectParts.resolveChipLabels(cellEditor, value, row)
+          : undefined;
+      if (multiSelectParts && chipLabels !== undefined) {
+        const chipRanges =
+          findRanges && findRanges.length > 0
+            ? multiSelectParts.splitRangesByChips(chipLabels, multiSelectSeparator.length, findRanges)
+            : undefined;
+        return (
+          <multiSelectParts.MultiSelectChips
+            labels={chipLabels}
+            separator={multiSelectSeparator}
+            renderLabel={(label, index) => (chipRanges ? highlightRanges(label, chipRanges[index]) : label)}
+          />
+        );
+      }
       const textContent = highlightFind(formattedText);
       // 追加(F-3): 状態チップ(値 → 色味 / 指定)。ラベル省略時は表示文字列(検索の強調つき)。
       if (conditionalFormatFeature && conditionalFormat?.chips) {
@@ -4374,6 +4410,8 @@ export function useGridShell<T extends object>({
       editController,
       treeDataParts,
       gridApi,
+      localeTexts.multiSelectSeparator,
+      features.multiSelect,
     ],
   );
   // 追加(1.9.0 / ツリーデータ): 木の列のセルは、中身の前に深さぶんの字下げと開閉の印を置きます(renderCell の列でも。セルは
@@ -4393,7 +4431,7 @@ export function useGridShell<T extends object>({
         return content;
       }
       const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
-      const text = formatCellText(column, getCellValue(row, column), row);
+      const text = formatCellText(column, getCellValue(row, column), row, localeTexts.multiSelectSeparator);
       return (
         <>
           <TreeCellPrefix
@@ -4409,7 +4447,16 @@ export function useGridShell<T extends object>({
         </>
       );
     },
-    [renderBaseCellContent, treeStage, rowModel, TreeCellPrefix, treeColumnKey, gridApi, editController],
+    [
+      renderBaseCellContent,
+      treeStage,
+      rowModel,
+      TreeCellPrefix,
+      treeColumnKey,
+      gridApi,
+      editController,
+      localeTexts.multiSelectSeparator,
+    ],
   );
 
   // ── global filter setter ──────────────────────────────
@@ -5459,6 +5506,7 @@ export function useGridShell<T extends object>({
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
+                  MultiSelectEditor={features.multiSelect?.MultiSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5697,6 +5745,7 @@ export function useGridShell<T extends object>({
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
+                  MultiSelectEditor={features.multiSelect?.MultiSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5937,6 +5986,7 @@ export function useGridShell<T extends object>({
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
                   DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
+                  MultiSelectEditor={features.multiSelect?.MultiSelectCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
