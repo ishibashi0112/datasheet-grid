@@ -121,7 +121,7 @@
 | ED2-09・ED3-08・ED3-10・ED3-12・ED5-05 | 低(要望) | タッチの一覧の「完了」・ツールチップの名前の区切り・大文字小文字や全角の名前の貼り付け・型で組み合わせを止める・検索の無い列の IME | 見送り(要望) |
 | ED1 の要望 | — | `Ctrl+Shift+;` で今の時刻・24:00 以降・時刻の一覧の `PageUp` / `PageDown` / `Home` / `End`・月の段の `Escape` | 見送り(要望) |
 
-足したテスト: core の単体(`fillHandle` / `dateTimeEditor` / `dateTimeEditorController` / `multiSelectEditorController` / `changeTracking` / `tooltipController` / `find` / `clearCells` / `sorting` / `grouping` / `clipboardController` / `featureWarnings` / `editorVisibleBounds`)、React 版の結合(`excelShortcuts` の種類の違う行・`multiSelect` の固定行と jsdom の role・`dateTimeEditors` の role と名前)、Solid 版の比較(`multiSelect` の固定行と並べ替え)、ハーネス `t-editors.mjs` に 7 項目(75 項目。React 版・Solid 版とも Chromium 75 / 75)と `t-solid-diagnostics.mjs` にエディタの操作。
+足したテスト: core の単体(`fillHandle` / `dateTimeEditor` / `dateTimeEditorController` / `multiSelectEditorController` / `changeTracking` / `tooltipController` / `find` / `clearCells` / `sorting` / `grouping` / `clipboardController` / `featureWarnings` / `editorVisibleBounds`)、React 版の結合(`excelShortcuts` の種類の違う行・`multiSelect` の固定行と jsdom の role・`dateTimeEditors` の role と名前)、Solid 版の比較(`multiSelect` の固定行と並べ替え)、ハーネス `t-editors.mjs` に 7 項目(75 項目。React 版・Solid 版とも Chromium 75 / 75、Firefox 161 と WebKitGTK 2.52 は 74 / 74 = タッチの 1 項目は CDP が要るので SKIP)と `t-solid-diagnostics.mjs` にエディタの操作。
 
 ## 検証
 
