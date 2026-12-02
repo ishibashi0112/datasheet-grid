@@ -55,7 +55,15 @@ const useRowDragFeature = <T,>({
     centerIndicatorRef: centerRowDropIndicatorRef,
     rightIndicatorRef: rightRowDropIndicatorRef,
     applyReorderSettle: applyRowReorderSettle,
-  } = useRowDragController({ ...controllerArgs, getRowDragLabel, getDragRow, locateDragRow, canDropAt });
+  } = useRowDragController({
+    ...controllerArgs,
+    getRowDragLabel,
+    getDragRow,
+    locateDragRow,
+    canDropAt,
+    // 追加(1.10.0 / 入力行): 入力行の下へは落とせない(落とせる最後のスロット = 入力行の上)。
+    maxDropSlot: rowModel.newRow?.index,
+  });
   // 行の並び替え確定(rowModel 差し替え)後に settle アニメを発火します。直前のドロップで armed の
   //   ときだけ動き、それ以外(編集 / フィルター等の rowModel 変化)は即 return するため無害です。
   // 変更(React 18 対応 2026-10-28): React 18 の SSR で警告を出さない useIsomorphicLayoutEffect に(クライアントでは useLayoutEffect のまま)。

@@ -62,6 +62,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | メソッド | 説明 |
 | --- | --- |
 | `focus()` | グリッド(キー操作を受ける要素)へフォーカスを移す(`imeDirectInput` 有効時は入力受けへ)。右クリックメニューから開いたモーダルを閉じた後など、キーがグリッドへ届かなくなったときに呼ぶ。 |
+| `focusNewRow()` | 入力行(`newRow`)の最初の編集できるセルへ移り、見える位置へスクロールしてフォーカスをグリッドへ移す(打つとそのまま入力行の編集が始まる。1.10.0 から)。移ったら `true`。入力行が無い(`newRow` が効いていない)・編集できる列が無いときは `false` で何もしない。 |
 | `startEditing(viewRowIndex, colIndex)` | そのセル(引数なしの `startEditing()` はアクティブセル。片方だけは渡せない)の編集を始める(`F2` と同じ。今の値でエディタを開く)。セルを単一選択にして見える位置へスクロールし、フォーカスもエディタへ移す。始めたら `true`。編集できないセル(`readOnly` / `editable: false` / `canEditCell` / checkbox 列 / グループ行 / ラベル行)・範囲外・編集中は `false` で何もしない。 |
 
 ```tsx

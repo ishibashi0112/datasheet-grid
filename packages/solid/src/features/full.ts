@@ -21,6 +21,7 @@ import { scrollHintFeature } from './scrollHint';
 import { selectSearchFeature } from './selectSearch';
 import { changeTrackingFeature } from './changeTracking';
 import { excelShortcutsFeature } from './excelShortcuts';
+import { newRowFeature } from './newRow';
 import { treeDataFeature } from './treeData';
 import { selectionAggregatesFeature } from './selectionAggregates';
 import { toolPanelFeature } from './toolPanel';
@@ -42,6 +43,7 @@ export const fullGridFeatures = {
   selectSearch: selectSearchFeature,
   changeTracking: changeTrackingFeature,
   excelShortcuts: excelShortcutsFeature,
+  newRow: newRowFeature,
   treeData: treeDataFeature,
   columnAutosize: columnAutosizeFeature,
   columnReorder: columnReorderFeature,

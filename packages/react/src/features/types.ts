@@ -43,6 +43,7 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnPane, GridPaneLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { DetailRowExtra, RowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
@@ -428,6 +429,11 @@ export type ReactGridFeatures = {
   // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・行を選ぶ・
   //   列を選ぶ)のコマンド(core)。切り取り(Ctrl / ⌘ + X)は本体にあり、この機能が無くても効く。
   excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
+  // 入力行(1.10.0 / newRow): 入力行の下書きと行にする時(core。行モデルに入力行を足すコントローラ)+ 空の入力行の文字の決まりと
+  //   文言の既定。入力行は本体の行(GridBodyRow)が描く(この機能が無ければ行モデルに入力行が無いので描かない)。
+  newRow?: NonNullable<GridCoreFeatures['newRow']> & FeatureLocaleDefaults & {
+    resolveNewRowPlaceholder: typeof resolveNewRowPlaceholder;
+  } | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。
   treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {

@@ -64,6 +64,13 @@ export const DEFAULT_TREE_DATA_LOCALE_TEXT = {
   treeRowNumber: '行 {row}',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.10.0): 入力行の空の行の文字と行番号の読み上げの名前(newRow の機能)
+export const DEFAULT_NEW_ROW_LOCALE_TEXT = {
+  newRowPlaceholder: 'ここに入力して行を追加',
+  newRowHeader: '新しい行',
+  newRowDraftHeader: '新しい行(下書き)',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.7.0): 検索できる選択エディタの一覧の取得中・失敗・0 件(selectSearch の機能。「再試行」と「候補がありません」は本体の
 //   retry / noOptions)
 export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {

@@ -110,7 +110,13 @@ import {
   resolvePopupContainer,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/popupContainer';
 import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellCommands';
-import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import {
+  getSelectableRowCount,
+  NEW_ROW_KEY,
+  peekEditRow,
+  resolveFirstEditableColIndex,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { IME_INPUT_ATTRIBUTE, isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import {
   createKeyboardController,
@@ -170,6 +176,7 @@ import {
   GridBodyLayer,
   type GridBodyLabelRowLayer,
   type GridBodyRowItem,
+  type GridBodyNewRowLayer,
   type GridCellContentContext,
   type GridUnsavedTracking,
 } from './view/GridBodyLayer';
@@ -488,6 +495,9 @@ function GridShellBody<T extends object>(
   const viewScrollTop = createMemo(() => view().scrollTop);
   // 追加(1.5.0 の後): 縮めたスクロールの上限(Firefox だけ下げる。core の scrollSyncController が書く)。
   const viewMaxBodyPx = createMemo(() => view().maxBodyPx);
+  // 追加(1.10.0 / 入力行): 入力行の下書き(core の newRowController が書く)。入力行の描画と編集中の行はこれを読んで描き直す
+  //   (行モデルは下書きが変わっても作り直さないので。React 版は view スライスの購読で描き直す)。
+  const newRowDraft = createMemo(() => view().newRowDraft ?? null);
   const viewSetters = createGridViewSetters(store);
   const { setHoveredColumnIndex, setIsCornerHovered, setEditorInitialValue } = viewSetters;
 
@@ -806,7 +816,7 @@ function GridShellBody<T extends object>(
   const editLocked = () => readOnly() || refetchingRows();
   // 以降はすべてこの行モデル越しに読む。サーバーサイドでラベル行を使うときは述語のラッパ(ラベル行では getRow が undefined、
   //   getLabelRow が記述子)を被せる(React 版と同じ)。
-  const rowModel = createMemo(() => {
+  const baseRowModel = createMemo(() => {
     if (!isServerSide() || !serverSide) {
       return clientRowModel().rowModel;
     }
@@ -816,6 +826,43 @@ function GridShellBody<T extends object>(
     return isLabelRow && getLabel && labelRowFeature
       ? labelRowFeature.wrapRowModelWithLabelRows(base, isLabelRow, getLabel)
       : base;
+  });
+  // ── 追加(1.10.0): 入力行(newRow。React 版と同じ)──
+  //   実体は engine.newRow(core engine/newRowController。機能 newRow が無ければ代役 = 入力行を足さない)。行モデルの最後に入力行を
+  //   1 行足し(getRow は undefined = 件数・集計・コピー・検索・エクスポートに入らない)、下書きは store の view スライスに持ちます。
+  //   clientSide + onRowsChange + createRow + rowKeyGetter で readOnly でないときだけ出し、行のグループ化(rowGroup)とは一緒に
+  //   使えません(開発時に警告)。
+  const newRowParts = features.newRow;
+  const newRowGiven = () => props.newRow !== undefined && props.newRow !== false;
+  const newRowHasRowGroup = () => !isServerSide() && clientRowModel().groupedDisplay != null;
+  const newRowActive = createMemo(
+    () =>
+      newRowGiven() &&
+      newRowParts !== undefined &&
+      !isServerSide() &&
+      props.onRowsChange != null &&
+      props.createRow !== undefined &&
+      props.rowKeyGetter !== undefined &&
+      !readOnly() &&
+      !newRowHasRowGroup(),
+  );
+  const rowModel = createMemo(() => engine.newRow.wrapRowModel(baseRowModel(), newRowActive()));
+  // 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。React 版と同じ)。
+  const newRowLayer = createMemo((): GridBodyNewRowLayer<T> | undefined => {
+    if (!newRowActive() || newRowParts === undefined) {
+      return undefined;
+    }
+    // 入力行の文言は機能の既定(newRowFeature.localeText)が本体の既定に重ねてあります。
+    const texts = localeTexts() as FeatureLocaleText<NonNullable<typeof newRowParts.localeText>>;
+    const placeholderOption = typeof props.newRow === 'object' ? props.newRow.placeholder : undefined;
+    const columnsNow = orderedColumns();
+    const firstEditableKey = columnsNow[resolveFirstEditableColIndex(columnsNow, readOnly())]?.key;
+    return {
+      header: texts.newRowHeader,
+      draftHeader: texts.newRowDraftHeader,
+      placeholder: (column: GridColumn<T>) =>
+        newRowParts.resolveNewRowPlaceholder(placeholderOption, texts.newRowPlaceholder, column, firstEditableKey),
+    };
   });
   // 編集できるか: サーバーサイドで書き戻し先(dataSource.updateRows)が無い間は、すべてのセルを編集できない(書き戻せない編集を
   //   開かせない。編集の始まり方のすべてと、セルの readOnly の表示がここでそろう。React 版と同じ)。
@@ -853,7 +900,12 @@ function GridShellBody<T extends object>(
     if (tree) {
       return tree.visibility.matchedCount;
     }
-    return clientRowModel().groupedDisplay || clientRowModel().labelDisplay ? order().length : viewRowCount();
+    // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数。React 版と同じ)。
+    return clientRowModel().groupedDisplay || clientRowModel().labelDisplay
+      ? order().length
+      : newRowActive()
+        ? viewRowCount() - 1
+        : viewRowCount();
   });
   // グループ行の開閉(開閉のボタン / 行のダブルクリック / アクティブセルの Enter・Space)。
   const handleGroupToggle = (groupKey: string) => dispatch(gridActions.toggleGroupCollapsed(groupKey));
@@ -934,6 +986,26 @@ function GridShellBody<T extends object>(
             : props.onRowsChange == null
               ? 'onRowsChange'
               : null,
+    // 追加(1.10.0 / 入力行): 入力行が出ない理由(機能があり newRow を指定したときだけ。React 版と同じ条件と文言)。
+    newRowUnavailable: () => {
+      if (!newRowGiven() || newRowParts === undefined) {
+        return null;
+      }
+      if (isServerSide()) {
+        return 'serverSide';
+      }
+      if (newRowHasRowGroup()) {
+        return 'rowGroup';
+      }
+      const missing = [
+        props.onRowsChange == null ? 'onRowsChange' : null,
+        props.createRow === undefined ? 'createRow' : null,
+        props.rowKeyGetter === undefined ? 'rowKeyGetter' : null,
+      ]
+        .filter((name) => name !== null)
+        .join(' / ');
+      return missing === '' ? null : { missing };
+    },
     // 追加(1.9.0 / ツリーデータ): 一緒に使えないもの・効かない理由と、木の形の問題(親のキーが rows に無い行・循環・同じキーの行)。
     treeDataWarnings: () => {
       const parts = treeDataParts;
@@ -1094,8 +1166,8 @@ function GridShellBody<T extends object>(
       const spec = chipFeature.resolveChipSpec<T>(chips, {
         row,
         rowIndex: viewIndex,
-        sourceRowIndex: model.getSourceIndex(viewIndex) ?? viewIndex,
-        rowKey: model.getRowKey(viewIndex) ?? viewIndex,
+        // 変更(1.10.0 / 入力行): 入力行の下書きの行は sourceRowIndex が -1、rowKey はその行の rowKeyGetter の値(React 版と同じ)。
+        ...resolveCanEditCellContext(model, viewIndex),
         colIndex,
         value,
         column,
@@ -1168,8 +1240,21 @@ function GridShellBody<T extends object>(
     const model = rowModel();
     const serverSideActive = isServerSide();
     const items: GridBodyRowItem[] = [];
+    // 追加(1.10.0 / 入力行): 入力行の番号(無ければ -1)。キーは入力行で一定(打っている間に要素を作り直さない。React 版の key と同じ)。
+    const entryIndex = model.newRow?.index ?? -1;
     for (const virtualRow of virtualRows) {
       if (!virtualRowIndexes.has(virtualRow.index)) {
+        continue;
+      }
+      if (virtualRow.index === entryIndex) {
+        items.push({
+          index: virtualRow.index,
+          start: virtualRow.start,
+          size: virtualRow.size,
+          key: String(NEW_ROW_KEY),
+          skeleton: false,
+          newRow: true,
+        });
         continue;
       }
       // サーバーサイドでまだ届いていない行は読み込み中の行。キーはデータ行のキー(1 始まりの id など)とぶつからないよう
@@ -1926,6 +2011,26 @@ function GridShellBody<T extends object>(
   };
   // onRowsChange が無いときは書き込まない(React 版の useGridHistoryController と同じ)。
   const handleRowsChange = () => (props.onRowsChange ? history.handleRowsChange : undefined);
+  // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た。React 版と
+  //   同じ)。行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。React 版は描くたびに update するので、
+  //   ここではアクティブセル・編集中のセル・行モデル(入力行の番号)を読んで、変わるたびに update します。
+  connectController(engine.newRow, () => {
+    rowModel();
+    void ui().activeCell;
+    void ui().editingCell;
+    return {
+      active: newRowActive(),
+      rows: rows(),
+      createRow: props.createRow,
+      rowKeyGetter: props.rowKeyGetter,
+      handleRowsChange: handleRowsChange(),
+      getUiState: store.getState,
+      dispatch,
+      getViewState: store.getViewState,
+      setViewState: store.setViewState,
+      gridRootRef,
+    };
+  }, 'render', 'newRow');
 
   // ── セルの操作(編集の開始 / チェックボックス / 削除 / 全選択。core engine/cellCommands で React 版と共用)──
   const cells = createCellCommands<T>();
@@ -1998,8 +2103,9 @@ function GridShellBody<T extends object>(
     isRowExportable: props.isRowExportable,
     dispatch,
   }), 'render', 'clipboard');
+  // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで(React 版と同じ)。
   const isWholeGridSelected = createMemo(() =>
-    computeIsWholeGridSelected(ui().selection, viewRowCount(), visibleColumns().length),
+    computeIsWholeGridSelected(ui().selection, getSelectableRowCount(rowModel()), visibleColumns().length),
   );
 
   // ── フィルハンドル(機能 features/fillHandle) ──
@@ -2363,6 +2469,8 @@ function GridShellBody<T extends object>(
     handleCopy: clipboard.handleCopy,
     // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(excelShortcuts で外したときは渡さない)と、ほかの 6 つ(機能)。
     handleCut: resolvedExcelShortcuts().cut ? clipboard.handleCut : undefined,
+    // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
+    onEscapeNewRow: newRowActive() ? engine.newRow.discardAt : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled() ? engine.excelShortcuts.handleKeyDown : undefined,
     openFind: findShortcut() ? openFindFromShortcut : undefined,
     handleCellDoubleClick: tryStartEditCell,
@@ -2884,6 +2992,8 @@ function GridShellBody<T extends object>(
   connectController(engine.gridApi, () => ({
     scrollContainerRef,
     dispatch,
+    // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
+    readOnly: editLocked(),
     rowModel: rowModel(),
     viewRowCount: viewRowCount(),
     leafRowCount: leafRowCount(),
@@ -3231,7 +3341,9 @@ function GridShellBody<T extends object>(
     //   (rowKeyGetter に undefined を渡すと利用側の関数が例外を投げ、Solid の反応が止まる)、今のセッションのまま待つ
     //   (React 版の CellEditorLayer も、行の無い間は editorSession が null で前の位置とキーを保つ。監査 RD-3)。
     const model = rowModel();
-    if (model.getRow(cell.row) === undefined) {
+    // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)で決める。
+    newRowDraft();
+    if (peekEditRow(model, cell.row) === undefined) {
       return previous ?? { id: 1, identity: null };
     }
     const identity: EditorIdentity = {
@@ -3270,15 +3382,18 @@ function GridShellBody<T extends object>(
     }
     const column = orderedColumns()[cell.col];
     const model = rowModel();
-    const row = model.getRow(cell.row);
+    // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)。sourceRowIndex は -1(React 版と同じ)。
+    newRowDraft();
+    const row = peekEditRow(model, cell.row);
     if (!column || !row) {
       return null;
     }
+    const { sourceRowIndex, rowKey } = resolveCanEditCellContext(model, cell.row);
     return {
       row,
       rowIndex: cell.row,
-      sourceRowIndex: model.getSourceIndex(cell.row) ?? cell.row,
-      rowKey: model.getRowKey(cell.row) ?? cell.row,
+      sourceRowIndex,
+      rowKey,
       colIndex: cell.col,
       column: column as unknown as GridColumn<T>,
       value: getCellValue(row, column),
@@ -3919,6 +4034,8 @@ function GridShellBody<T extends object>(
             labelRowLayer={pane === 'center' ? labelRowLayerCenter() : labelRowLayerBand()}
             skeletonRow={isServerSide() ? serverSideFeature?.BodySkeletonRow : undefined}
             labelViewIndexes={labelViewIndexes()}
+            newRowLayer={newRowLayer()}
+            newRowDraft={newRowDraft()}
             rowHeaderWidth={rowHeaderWidth()}
             rows={bodyRows()}
             entries={entries()}

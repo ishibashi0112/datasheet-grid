@@ -19,6 +19,7 @@ import { groupingFeature } from './grouping';
 import { imeDirectInputFeature } from './imeDirectInput';
 import { labelRowFeature } from './labelRow';
 import { motionExtrasFeature } from './motionExtras';
+import { newRowFeature } from './newRow';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -44,6 +45,7 @@ export const fullGridFeatures = {
   selectSearch: selectSearchFeature,
   changeTracking: changeTrackingFeature,
   excelShortcuts: excelShortcutsFeature,
+  newRow: newRowFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

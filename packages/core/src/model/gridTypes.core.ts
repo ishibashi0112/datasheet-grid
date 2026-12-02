@@ -47,6 +47,32 @@ export type RowModel<T> = {
   // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ定義される任意アクセサです。行はどれも本物の行(getRow / getSourceIndex /
   //   getRowKey は今までどおり)で、木の情報(深さ・子の有無・開閉・きょうだいの中の位置・当たったか・親の集計)だけをここで返します。
   getTreeRow?: ((viewIndex: number) => GridTreeRow | undefined) | undefined;
+  // 追加(1.10.0 / 入力行): 入力行(newRow)を出しているときだけ定義されます。入力行は最後のビュー行で、getRow /
+  //   getSourceIndex は undefined(ラベル行と同じく、データの行としては数えない)、getRowKey は入力行の行(createRow で作った
+  //   行 / 下書き)の rowKeyGetter の値(行が無ければ NEW_ROW_KEY)です。編集の
+  //   経路(エディタ・印字キー・チェックボックス・Delete・貼り付け)だけがここから下書きの行を読み書きします(core logic/newRow)。
+  //   グリッドの内部の口で、利用側が作る行モデルには要りません。
+  newRow?: NewRowAccess<T> | undefined;
+};
+
+// 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
+export type NewRowAccess<T> = {
+  // 入力行のビュー行の番号(= データの行の数)。
+  readonly index: number;
+  // 今の下書き(無ければ createRow で作った行、それも無ければ undefined)。createRow は呼びません。
+  peekRow: () => T | undefined;
+  // 編集に使う行(peekRow。無ければ createRow で作る = 1 回だけ)。作れなければ undefined。
+  ensureRow: () => T | undefined;
+  // 下書きがあるか(入力行のセルに値を書いた)。
+  hasDraft: () => boolean;
+  // 下書きへ書く(書き込みの規則を通した後の行)。
+  writeRow: (next: T) => void;
+  // 下書きを行にする(rows の末尾へ足して onRowsChange 1 回)。下書きが無ければ false。
+  commit: () => boolean;
+  // 入力行から貼り付けて行を足すとき、1 行目に使う行(下書き / 作った行)を取り出して入力行を空に戻します(無ければ undefined)。
+  takeRow: () => T | undefined;
+  // グリッドが末尾へ行を足した(入力行からの貼り付け)。足した行の数。
+  noteAppended: (count: number) => void;
 };
 
 // 追加(DS-4 ②): serverSide(SSRM)用のデータ供給契約群です。dataSource 指定時に serverSide
@@ -851,6 +877,17 @@ export type GridExcelShortcutsOptions = {
   selectRow?: boolean | undefined;
   /** `Ctrl` + `Space` の列を選ぶ。 */
   selectColumn?: boolean | undefined;
+};
+
+// 追加(1.10.0 / 入力行): newRow のオブジェクトの指定です。
+/** `newRow` のオブジェクトの指定。 */
+export type GridNewRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /**
+   * 空の入力行に出す文字。文字は最初の編集できる列にだけ出し、関数は列ごとに出す
+   * (`null` / `undefined` / 空文字の列は出さない)。空文字で出さない。未指定は文言
+   * `newRowPlaceholder`(「ここに入力して行を追加」)。
+   */
+  placeholder?: string | ((column: GridColumn<T, F>) => string | null | undefined) | undefined;
 };
 
 // 追加(row-drag ③): 行ドラッグ並び替え(enableRowDrag)の行ごとの可否判定(isRowDraggable)へ
@@ -2567,6 +2604,12 @@ export type GridLocaleText = {
   collapseTreeRow: GridLocaleTextTemplate<{ row: string }>;
   /** 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号)。既定 `行 {row}`、英語 `Row {row}`。 */
   treeRowNumber: GridLocaleTextTemplate<{ row: number }>;
+  /** 入力行(`newRow`)の空の行に出す文字(`newRow.placeholder` を渡せばそちら)。最初の編集できる列に出す。既定 `ここに入力して行を追加`、英語 `Type here to add a row`。 */
+  newRowPlaceholder: string;
+  /** 同上の行番号の読み上げの名前(印は ＊)。既定 `新しい行`、英語 `New row`。 */
+  newRowHeader: string;
+  /** 同上で、値を書いてまだ行になっていないとき(印は ✎)。既定 `新しい行(下書き)`、英語 `New row (draft)`。 */
+  newRowDraftHeader: string;
   /** 検索できる選択エディタ(select の `search`)の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
   selectSearchLoading: string;
   /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
@@ -3412,6 +3455,14 @@ export type SpreadsheetGridHandle<T> = {
     (): boolean;
     (viewRowIndex: number, colIndex: number): boolean;
   };
+  // 追加(1.10.0 / 入力行): 入力行の最初の編集できるセルへ移り、見える位置へスクロールする。
+  /**
+   * 入力行(`newRow`)の最初の編集できるセルへ移り、
+   * 見える位置へスクロールしてフォーカスをグリッドへ移す(打つとそのまま入力行の編集が始まる。1.10.0
+   * から)。移ったら `true`。入力行が無い(`newRow` が効いていない)・編集できる列が無いときは `false`
+   * で何もしない。
+   */
+  focusNewRow: () => boolean;
 
   // ── エクスポート ──
   // CSV 文字列を返します(純粋・副作用なし)。
@@ -4184,9 +4235,9 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * 貼り付けが表の末尾より下へはみ出したとき、
    * 足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。
-   * グリッドが行を足すのはこのときだけで、無ければはみ出した分は捨てる。
-   * ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。
-   * serverSide では使わない)。
+   * グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)だけで、
+   * 無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは
+   * `createRow` を呼ばない。serverSide では使わない)。
    */
   createRow?: (() => T) | undefined;
   /**
@@ -4234,6 +4285,23 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `undefined`(切り取りだけ)
    */
   excelShortcuts?: boolean | GridExcelShortcutsOptions | undefined;
+  // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出し、そこに打つと行が増えます(clientSide + onRowsChange + createRow +
+  //   rowKeyGetter のときだけ)。
+  /**
+   * **入力行**(1.10.0 から)。表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増える。
+   * 入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)
+   * になって、`Enter`・最後の列の
+   * `Tab`・アクティブセルが入力行を出る・フォーカスがグリッドの外へ出る のどれかで `rows`
+   * の末尾へ足す(`onRowsChange` 1 回・元に戻す 1 回)。編集していない入力行の `Escape`
+   * は下書きを捨てる。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり
+   * `readOnly` でないときだけ出る(足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、
+   * 開発時に警告)。入力行は件数・集計・コピー・検索・エクスポート・範囲の選択に入らない。
+   * `{ placeholder }` で空の入力行の文字を変える(文字は最初の編集できる列だけ、関数は列ごと、`''`
+   * で出さない。既定は `localeText.newRowPlaceholder`)。詳細は「入力行(`newRow`)」節。
+   *
+   * @defaultValue `false`
+   */
+  newRow?: boolean | GridNewRowOptions<T, F> | undefined;
   // 変更(THEME-2): 未指定時の既定は density プリセットから解決します(standard: 36 /
   //   compact: 28 / comfortable: 44)。明示指定はプリセットより常に優先されます。
   /**

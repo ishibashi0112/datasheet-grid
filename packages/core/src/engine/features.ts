@@ -41,6 +41,7 @@ import type {
 } from '../logic/labelRows';
 import type { ExportCommands } from './exportCommands';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
+import type { NewRowController } from './newRowController';
 import type { GridApiArgs } from './gridApi';
 
 export type GridCoreFeatures = {
@@ -108,6 +109,10 @@ export type GridCoreFeatures = {
   //   行を選ぶ・列を選ぶ)のコマンド。無ければ 6 つは効かない(切り取りは本体)。
   excelShortcuts?: {
     createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
+  };
+  // 追加(1.10.0 / 入力行 newRow): 表の最後の入力行(行モデルに足す 1 行・下書き・行にする時)。無ければ入力行を出さない。
+  newRow?: {
+    createNewRowController: <T>() => NewRowController<T>;
   };
 };
 
@@ -256,4 +261,13 @@ export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T>
   update: noop,
   handleKeyDown: () => false,
   commitToSelection: () => ({ status: 'noop' }),
+});
+
+// 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。
+export const createInertNewRowController = <T,>(): NewRowController<T> => ({
+  update: noop,
+  wrapRowModel: (base) => base,
+  confineSelection: (state) => state,
+  discardAt: () => false,
+  dispose: noop,
 });

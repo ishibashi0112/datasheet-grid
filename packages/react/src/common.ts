@@ -223,6 +223,8 @@ export type {
   GridPasteSkippedParams,
   // 追加(1.10.0 / Excel のキー): excelShortcuts のキーごとの指定。
   GridExcelShortcutsOptions,
+  // 追加(1.10.0 / 入力行): newRow のオプション(placeholder)。
+  GridNewRowOptions,
   // 追加(1.1.0 / AP-14): 命令的 API の applyRows のオプション(undoable: false = 履歴を消さず積みもしない)。
   GridApplyRowsOptions,
   // 追加(1.1.0 / 固定行): 固定行の位置(ctx.pinned)。

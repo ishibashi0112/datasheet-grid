@@ -20,7 +20,8 @@
 | `onColumnsChange` | `(nextColumns: GridColumn<T>[]) => void` | — | 列が変化したとき呼ばれる。列メニューの固定切替はこれが指定されている場合のみ反映。列の並べ替え(ヘッダーのドラッグ / 列パネル)と `applyState` で渡る `nextColumns` は、配列順が固定列ごと(左固定 → 中央 → 右固定)に並べ直される(画面上の列順は変わらない。例: 右固定列の後ろに宣言した列があると、右固定列が配列の末尾へ移る)。列メニューの固定切替は配列順を変えず `pinned` だけを更新する。指定が無いと、列メニューの固定 / リセットと、ツールパネルの「列」タブの表示 / 非表示・並べ替え・リセットは押せない(今の状態は見える)。押せない理由のツールチップは利用者向けの文(「この表では列の固定を変えられません」など。1.0.2 から。1.0.1 までは「onColumnsChange 未指定のため…」)。 |
 | `rowKeyGetter` | `(row: T, index: number) => GridRowKey` | index ベース | 安定した行キーを返す。React では関数そのものも描くたびに同じものを渡す(コンポーネントの外で定義するか `useCallback`)。関数が変わると行の並びと、それを使う集計を全行で作り直す(大きな表では親が描き直すたびに遅くなる)。 |
 | `isRowExportable` | `(row: T, ctx: { viewRowIndex: number; rowKey: GridRowKey }) => boolean` | 全行 true | コピー(`Ctrl/Cmd+C` の TSV)/ `exportCsv` / `getExportData` の対象行フィルタ。`false` の行は出力から**行ごと**除く(行単位のみ。全体選択かの判定と貼り付けには影響しない)。`ctx.viewRowIndex` はフィルター / ソート適用後のビュー行 index(scope `'raw'` のみ rows 配列のソース index)、`ctx.rowKey` は `rowKeyGetter` の値。用途: プレースホルダ行など表示上の詰め物を出力から除く。 |
-| `createRow` | `() => T` | — | 貼り付けが表の末尾より下へはみ出したとき、足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。グリッドが行を足すのはこのときだけで、無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。serverSide では使わない)。 |
+| `createRow` | `() => T` | — | 貼り付けが表の末尾より下へはみ出したとき、足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)だけで、無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。serverSide では使わない)。 |
+| `newRow` | `boolean \| GridNewRowOptions<T>` | `false` | **入力行**(1.10.0 から)。表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増える。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、`Enter`・最後の列の `Tab`・アクティブセルが入力行を出る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ足す(`onRowsChange` 1 回・元に戻す 1 回)。編集していない入力行の `Escape` は下書きを捨てる。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出る(足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、開発時に警告)。入力行は件数・集計・コピー・検索・エクスポート・範囲の選択に入らない。`{ placeholder }` で空の入力行の文字を変える(文字は最初の編集できる列だけ、関数は列ごと、`''` で出さない。既定は `localeText.newRowPlaceholder`)。詳細は「入力行(`newRow`)」節。 |
 | `createOverflowColumn` | `(columnIndex: number) => GridColumn<T>` | — | 貼り付けが右端の列よりはみ出したとき、足りない列を作る列ファクトリ(`onColumnsChange` と一緒に使う)。 |
 | `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
 | `pasteFillsSelection` | `boolean` | `true` | セルの範囲を選んで貼り付けたとき、コピーした文字が範囲を割り切れれば(1 セルのコピー、範囲の行数と列数がコピーの倍数)範囲いっぱいに繰り返して書く(Excel / Google スプレッドシートと同じ。1.2.0 から)。数えるのはデータ行(ラベル行・グループ行は飛ばす)と合成列でない列。列 / 行の選択と、割り切れないとき・アクティブセルが範囲の外のときは 1 回だけ貼る。書き込みの規則(編集できないセル・`'reject'` の列は飛ばす)と元に戻す 1 回は貼り付けと同じ。serverSide で範囲にまだ読み込んでいない行があるときは 1 回だけ貼る(読み込んだ行にだけ書くと、全選択して貼っても大半の行が書かれないため)。`false` で 1.1 までと同じく範囲の左上から 1 回だけ貼る。 |
@@ -518,6 +519,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `revertCellChanges` | `このセルの変更を取り消す` | `Revert this cell` | 右クリックメニューの `params.revertItems` の項目(セル)。 |
 | `revertRowChanges` | `この行の変更を取り消す` | `Revert this row` | 同上(行)。 |
 | `revertSelectionChanges` | `選択範囲の変更を取り消す` | `Revert the selection` | 同上(選択範囲)。 |
+| `newRowPlaceholder` | `ここに入力して行を追加` | `Type here to add a row` | 入力行(`newRow`)の空の入力行の、最初の編集できる列に出す文字(1.10.0 から)。表ごとに変えるときは `newRow={{ placeholder }}`。 |
+| `newRowHeader` | `新しい行` | `New row` | 入力行の行番号(「＊」)の読み上げの名前(1.10.0 から)。 |
+| `newRowDraftHeader` | `新しい行(下書き)` | `New row (draft)` | 値を書いた入力行(下書き)の行番号(「✎」)の読み上げの名前(1.10.0 から)。 |
 
 ### 選択範囲の集計(`showSelectionAggregates`)
 
@@ -903,6 +907,34 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 - **スタイル**: ヒットは `.ssg-find-mark`、カレントは `.ssg-find-mark--current`(トークン `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`)。バーは `classNames.findBar`。
 - **ショートカット**: `Ctrl/Cmd+F` の横取りはグリッド本体にフォーカスがあるときだけ(フィルター入力 / エディタ内では効かない)。`shortcut: false` でブラウザ標準の検索に譲り、`handle.openFind()` だけで開く運用もできる。スマートフォンなど `Ctrl/Cmd+F` を押せない環境では検索バーを開く手段が無いので、ツールバーなどに `handle.openFind()` を呼ぶボタンを置く。
 
+### 入力行(`newRow`)
+
+表の最後に空の入力行を出し、そこに打つと行が増えます(1.10.0 から。Excel のテーブル・Airtable の最後の行と同じ)。
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })}
+  newRow
+/>
+<SpreadsheetGrid {...props} newRow={{ placeholder: '品名を入力して追加' }} />                       // 最初の編集できる列の文字
+<SpreadsheetGrid {...props} newRow={{ placeholder: (column) => (column.key === 'qty' ? '0' : null) }} /> // 列ごと
+<SpreadsheetGrid {...props} newRow={{ placeholder: '' }} />                                        // 文字を出さない
+```
+
+- **出す条件**: clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり、`readOnly` でないとき。足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、開発時にグリッドごとに 1 回警告します。並べ替え・絞り込みの間もいつも最後の行です。
+- **空の入力行**: 行番号は「＊」(読み上げの名前は `localeText.newRowHeader`「新しい行」)。最初の編集できる列に `localeText.newRowPlaceholder`(「ここに入力して行を追加」)を薄い文字で出します。`newRow.placeholder` に文字を渡すとその文字、関数を渡すと列ごと(`null` / `undefined` / `''` の列は出さない)、`''` で出しません。値を書くまでは利用側の関数(`renderCell` / `cellClassName` / `cellNote` / `getRowClassName` / `validate` / 条件付き書式)を呼びません。
+- **打つ**: 入力行のセルで打つ / `F2` / ダブルクリックで編集を始めると、そのときに `createRow` を 1 回呼んで行を作り、エディタを開きます(何も書かずに閉じても作った行を使い回すので、行を足すまで 1 回だけ)。値を書くと下書きになり、行番号が「✎」(読み上げの名前は `newRowDraftHeader`「新しい行(下書き)」)になって、セルは下書きの行で描きます(ここからは `renderCell` / `getRowClassName` などを呼び、`ctx.rowKey` は下書きの行の `rowKeyGetter` の値、`ctx.sourceRowIndex` は `-1`)。編集できるか・パーサ・検査・`fillRow` はほかの行と同じです。
+- **行にする時**: 下書きのエディタで `Enter`(次の入力行の同じ列へ)/ 下書きの最後の列で `Tab`(次の入力行の最初の編集できる列へ)/ アクティブセルが入力行から出た / フォーカスがグリッドの外へ出た。`rows` の末尾へ足して `onRowsChange` を 1 回呼びます(元に戻す 1 回で消える)。足した行はふつうの行なので、並べ替えの順に並び、絞り込みの条件に合わなければ見えなくなります。
+- **やめる**: 編集していない入力行で `Escape` を押すと下書きを捨てます(作った行は次に使い回す)。
+- **貼り付け**: 入力行から貼り付けると、貼った行の数だけ行を足します(1 行目は入力行の行、2 行目からは `createRow`。`onRowsChange` 1 回)。
+- **選択**: 入力行に置けるのはアクティブセルだけです。範囲の選択・全選択(`Ctrl+A`)・行や列の選択・行のチェックボックスは入力行を含みません(データの行から入力行まで広げた範囲は最後のデータの行まで)。件数・選択範囲の集計・コピー・検索・エクスポートにも入りません。
+- **キーボードで入力行へ**: ハンドルの `focusNewRow()` で入力行の最初の編集できるセルへ移ってスクロールし、フォーカスをグリッドへ移します(入力行が無い・編集できる列が無いときは `false`)。
+- **見た目**: 入力行のセルはアクセント色を薄く混ぜた背景、行番号の印はアクセント色です。行に `.ssg-body-row--new` と `data-ssg-new-row`(`"empty"` / `"draft"`)、行番号に `.ssg-row-header-cell--new`、空の入力行の文字に `.ssg-new-row-placeholder`(色は `--ssg-readonly-text`)。入力行の行ドラッグの掴み手・展開トグルの列は空で、行ドラッグで入力行の下へは落とせません。
+- **`/lite`**: 機能の部品は `newRowFeature`(`createSpreadsheetGrid({ features: { newRow: newRowFeature } })`)。無い構成では `newRow` は効かず、開発時に 1 回警告します。
+
 ### Excel のキー(`excelShortcuts`)
 
 Excel と同じキーで、切り取り・下 / 右へのコピー・一括入力・今日の日付・行 / 列の選択をします(1.10.0 から)。既定で効くのは切り取りだけで、ほかの 6 つは `excelShortcuts` に書いた表だけで効きます(今の表のキーの動きは変わりません)。
@@ -984,6 +1016,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`(キーボードでは列メニュー(`Alt+↓`)の一番上の同じ名前の項目で開閉する)。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
 | ツリーデータ(`treeData`) | 表本体は `role="treegrid"`(1.9.0 から)。データ行に `aria-level`(一番上 = 1)/ `aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded`。開閉の印はボタン(`tabindex="-1"`、`aria-label` は「(行の名前)を開く / 閉じる」= `localeText` の `expandTreeRow` / `collapseTreeRow`)で、キーボードでは木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`。 |
+| 入力行(`newRow`) | `role="row"`(表の最後のデータ行の次)。行番号は `role="rowheader"` で、印(「＊」/ 下書きは「✎」)は見た目だけ(`aria-hidden`)、名前は `aria-label`(「新しい行」/「新しい行(下書き)」= `localeText` の `newRowHeader` / `newRowDraftHeader`)。行のチェックボックスと `aria-selected` は付けない(1.10.0 から)。 |
 | 上部バーの絞り込みの要約 / フィルターのチップ | 押せるボタン。読み上げの名前は見えている文字の後ろに操作の説明(`aria-labelledby`。例: `絞り込み: 1 列 フィルター管理パネルを開閉`、`単価 >= 1000 単価 のフィルターを編集`。1.0.2 から。1.0.1 までは操作の説明だけ)。`getByLabelText('単価 のフィルターを編集')` のように操作の説明だけでも見つかる。 |
 | ツールパネルの「列」タブ | 列の表示 / 非表示のボタンは `aria-pressed`(表示中なら `true`。押せないときも付く。1.0.2 から)。`onColumnsChange` が無い表では、スクロールする一覧に `tabindex="0"`(中の項目が押せないため。1.0.2 から)。 |
 | 列見出しの `⋮` / グループ行の開閉ボタン / 展開トグル | `tabindex="-1"`(`Tab` の順番に入れない。グリッドのキー操作はフォーカスを受ける要素で行い、`Tab` 1 回でグリッドを出入りする)。`⋮` の `aria-label` は「`<列名> の列メニュー`」(列名の後ろに半角の空白。例: `数量 の列メニュー`。ツールチップは「列メニュー」)。キーボードでは、アクティブセルで `Alt+↓` を押すとその列の列メニューが開く。開閉ボタン / トグルは `aria-expanded` と `aria-label` を持ち、キーボードではアクティブセルでの `Enter` / `Space` で開閉する。展開トグルの `aria-label` は「行 N の詳細を開く」/「行 N の詳細を閉じる」(N は行見出しと同じ番号 = ラベル行を数えない。`localeText` の `showDetails` / `hideDetails`。1.3.0 から。1.2 までは行番号の無い「詳細を開く」)。 |
@@ -2063,6 +2096,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | メソッド | 説明 |
 | --- | --- |
 | `focus()` | グリッド(キー操作を受ける要素)へフォーカスを移す(`imeDirectInput` 有効時は入力受けへ)。右クリックメニューから開いたモーダルを閉じた後など、キーがグリッドへ届かなくなったときに呼ぶ。 |
+| `focusNewRow()` | 入力行(`newRow`)の最初の編集できるセルへ移り、見える位置へスクロールしてフォーカスをグリッドへ移す(打つとそのまま入力行の編集が始まる。1.10.0 から)。移ったら `true`。入力行が無い(`newRow` が効いていない)・編集できる列が無いときは `false` で何もしない。 |
 | `startEditing(viewRowIndex, colIndex)` | そのセル(引数なしの `startEditing()` はアクティブセル。片方だけは渡せない)の編集を始める(`F2` と同じ。今の値でエディタを開く)。セルを単一選択にして見える位置へスクロールし、フォーカスもエディタへ移す。始めたら `true`。編集できないセル(`readOnly` / `editable: false` / `canEditCell` / checkbox 列 / グループ行 / ラベル行)・範囲外・編集中は `false` で何もしない。 |
 
 ```tsx
@@ -2595,6 +2629,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.5KB |
 | `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
 | `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`) | +3.7KB |
+| `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow`) | +0.0KB |
 | `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
@@ -3078,6 +3113,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-tree-toggle` | ツリーデータの開閉の印(見えている子がある行のボタン。開いているときは `aria-expanded="true"`)。 |
 | `.ssg-body-row--tree-unmatched` | ツリーデータの絞り込みで当たっていない親の行(当たった行までの親。文字は `--ssg-tree-unmatched-text`)。 |
 | `.ssg-body-cell--tree-aggregate` | ツリーデータの子を持つ行の集計のセル(集計のある列 = `aggFunc`。値は下の行の集計で、編集できない。見た目は変えない目印)。 |
+| `.ssg-body-row--new` | 入力行(`newRow`)の行要素(`.ssg-body-row`。状態は属性 `data-ssg-new-row`。中のセルはアクセント色を薄く混ぜた背景。1.10.0 から)。 |
+| `.ssg-row-header-cell--new` | 入力行の行番号(空は「＊」、下書きは「✎」。印はアクセント色。1.10.0 から)。 |
+| `.ssg-new-row-placeholder` | 空の入力行のセルの文字(「ここに入力して行を追加」。色は `--ssg-readonly-text`。1.10.0 から)。 |
 | `.ssg-total-row` / `.ssg-total-cell` | 合計行(`totalRow`)の行 / セル(セルは `.ssg-body-cell` にも付く。種類の見出しは `.ssg-total-caption`、その文字は `.ssg-total-label`)。 |
 | `.ssg-pinned-rows` / `.ssg-pinned-row` / `.ssg-pinned-cell` | 固定行(`pinnedTopRows` / `pinnedBottomRows`)の上下の器(`.ssg-pinned-rows--top` / `.ssg-pinned-rows--bottom`)/ 行 / セル(セルは `.ssg-body-cell` にも付く)。 |
 | `.ssg-col-group-cell` | 列のグループ(`columnGroups`)の見出しのセル(`.ssg-header-cell` にも付く。グループの `key` は属性 `data-ssg-col-group`)。閉じているグループは `.ssg-col-group-cell--closed`、名前の寄せ(`headerAlign`)は `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right`(1.6.0 から)。 |
@@ -3094,6 +3132,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-col-dragging="live"]` | `columnDragMotion="live"` で掴んでいる列のセル。 |
 | `[data-ssg-row-dragging]` | ドラッグ中の行(`.ssg-body-row`)。 |
 | `[data-ssg-label-row]` | ラベル行の行要素(`.ssg-body-row`)。 |
+| `[data-ssg-new-row="empty" \| "draft"]` | 入力行(`newRow`)の行要素(`.ssg-body-row--new`)。値を書いていない / 下書き(1.10.0 から)。 |
 | `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
@@ -3146,6 +3185,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridColumnPinned = 'left' | 'right'`
 - `GridSelectFilterOption = { label: string; value: string }`
 - `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足(検索できる選択エディタの一覧だけ。`search` の無い select の一覧には出さない)、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
+- `GridNewRowOptions<T> = { placeholder?: string | ((column: GridColumn<T>) => string | null | undefined) }`(入力行 `newRow` のオプション。1.10.0 から。「入力行(`newRow`)」節)
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }`(select エディタの `loadOptions` の引数)/ `GridSelectFillRowContext<T> = { row, rowKey }`(`fillRow` の第 2 引数)。どちらも 1.7.0 から。バレルから公開(「検索できる選択エディタ」節)
 - `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned?, tree? }`
   - `pinned?: GridPinnedRowPosition`(`'top' | 'bottom'`)は固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ入る(「固定行」節)。

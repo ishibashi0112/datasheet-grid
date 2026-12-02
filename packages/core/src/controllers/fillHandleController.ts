@@ -60,6 +60,7 @@ import {
   restoreGridFocus,
 } from './popoverSupport';
 import { getActiveElement } from '../utils/shadowDom';
+import { getSelectableRowCount } from '../logic/newRow';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -332,7 +333,7 @@ export const createFillHandleController = <T,>(): FillHandleController<T> => {
     if (bounds === null || cell === null) {
       return;
     }
-    drag.target = resolveFillTarget(drag.source, cell, args.rowModel.getRowCount(), bounds);
+    drag.target = resolveFillTarget(drag.source, cell, getSelectableRowCount(args.rowModel), bounds);
     publishDrag();
   };
 
@@ -713,7 +714,7 @@ export const createFillHandleController = <T,>(): FillHandleController<T> => {
     const source = resolveFillSource(
       args.selection,
       args.activeCell,
-      args.rowModel.getRowCount(),
+      getSelectableRowCount(args.rowModel),
       args.columns.length,
     );
     if (source === null) {
@@ -819,7 +820,7 @@ export const createFillHandleController = <T,>(): FillHandleController<T> => {
     const source = resolveFillSource(
       args.selection,
       args.activeCell,
-      args.rowModel.getRowCount(),
+      getSelectableRowCount(args.rowModel),
       args.columns.length,
     );
     if (source === null) {

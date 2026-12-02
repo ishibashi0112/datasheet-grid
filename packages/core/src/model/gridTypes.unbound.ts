@@ -30,6 +30,8 @@ export type TotalRowOptions<T> = Core.TotalRowOptions<T, UnboundGridTypes>;
 export type TotalRowCellContext<T> = Core.TotalRowCellContext<T, UnboundGridTypes>;
 // 追加(フィルハンドル 1A): getFillValue の params が列(F)を持つ。
 export type FillHandleOptions<T> = Core.FillHandleOptions<T, UnboundGridTypes>;
+// 追加(1.10.0 / 入力行): placeholder の関数が列(F)を受ける。
+export type GridNewRowOptions<T> = Core.GridNewRowOptions<T, UnboundGridTypes>;
 export type GridFillValueParams<T> = Core.GridFillValueParams<T, UnboundGridTypes>;
 export type CellStyleContext<T> = Core.CellStyleContext<T, UnboundGridTypes>;
 // 追加(F-3): 条件付き書式(chips の関数版が ctx 引数に F を持つ)。

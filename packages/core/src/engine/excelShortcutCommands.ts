@@ -33,11 +33,14 @@ import type { ResolvedExcelShortcuts } from '../logic/excelShortcuts';
 import {
   createCellWriteDraft,
   getCellValue,
+  isColumnEditable,
   isViewCellEditable,
+  setCellValue,
   writeCellValue,
   type CellWriteDraft,
 } from '../utils/permissions';
 import { readLiveUiState } from '../controllers/liveUiState';
+import { resolveEditRow } from '../logic/newRow';
 import type { GridKeyboardEventLike } from '../controllers/keyboardController';
 
 export type ExcelShortcutCommandsArgs<T> = {
@@ -293,7 +296,9 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
   const writeToday = (current: ExcelShortcutCommandsArgs<T>) => {
     const { rowModel, orderedColumns } = current;
     const activeCell = readLiveUiState(current).activeCell;
-    if (activeCell === null || !isDataRow(rowModel, activeCell.row)) {
+    const entry = rowModel.newRow;
+    const onEntry = activeCell !== null && entry !== undefined && entry.index === activeCell.row;
+    if (activeCell === null || (!onEntry && !isDataRow(rowModel, activeCell.row))) {
       return;
     }
     const column = orderedColumns[activeCell.col];
@@ -301,8 +306,24 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     if (column === undefined || isSyntheticColumnKey(column.key) || type === 'number' || type === 'checkbox' || type === 'select') {
       return;
     }
-    const row = rowModel.getRow(activeCell.row);
     const text = formatLocalDate(current.now?.() ?? new Date());
+    // 追加(1.10.0 / 入力行): 入力行では下書きへ書きます(打って確定したのと同じ。行になるのは行を出たとき)。
+    if (onEntry && entry !== undefined) {
+      const draft = resolveEditRow(rowModel, activeCell.row, isColumnEditable(current.readOnly, column));
+      if (draft === undefined || !canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+        return;
+      }
+      const value = resolveCellParser(column)(text, draft);
+      if (
+        Object.is(getCellValue(draft, column), value) ||
+        decideCellWrite(column, draft, value, current.localeTexts).action === 'reject'
+      ) {
+        return;
+      }
+      entry.writeRow(setCellValue(draft, column, value));
+      return;
+    }
+    const row = rowModel.getRow(activeCell.row);
     writeCells(current, [{ viewIndex: activeCell.row, colIndex: activeCell.col, column, value: resolveCellParser(column)(text, row) }]);
   };
 

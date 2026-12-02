@@ -639,6 +639,23 @@
     margin-right: 2px;
   }
 
+  /* 追加(1.10.0 / 入力行): 空の入力行の文字(薄い文字。列が狭ければ省略記号)と、入力行の行番号の印(＊ / 下書きは ✎。
+     アクセント色)。入力行のセルはアクセント色を薄く混ぜた背景(ホバー中のセルはホバーの色)。 */
+  .ssg-new-row-placeholder {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ssg-readonly-text);
+    pointer-events: none;
+  }
+  .ssg-row-header-cell--new {
+    color: var(--ssg-accent);
+    font-weight: 600;
+  }
+  .ssg-body-row--new > .ssg-body-cell:where(:not(.ssg-body-cell--row-hovered)) {
+    background-color: color-mix(in srgb, var(--ssg-accent) 5%, var(--ssg-cell-bg));
+  }
+
   /* 絞り込みで当たっていない親(当たった行までの親)は薄い文字。 */
   .ssg-body-row--tree-unmatched > .ssg-body-cell {
     color: var(--ssg-tree-unmatched-text);

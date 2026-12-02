@@ -18,7 +18,8 @@ import type {
 } from '../model/gridTypes.unbound';
 import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
-import { isViewCellEditable } from '../utils/permissions';
+import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
+import { getSelectableRowCount, resolveEditRow } from '../logic/newRow';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 
 export type GridKeyboardEventLike = {
@@ -50,6 +51,8 @@ export type KeyboardControllerArgs<T> = {
   // 追加(1.10.0 / Excel のキー): 切り取り以外の Excel のキー(機能の部品 excelShortcutsFeature のコマンド)。キーを使ったら
   //   true(既定の動きは部品が止める)。編集中・入力部品の中・IME の変換中には呼びません。
   onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;
+  // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
+  onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(未指定ならブラウザ標準の検索に譲る)。
   openFind?: () => void;
   handleCellDoubleClick: (cell: CellCoord) => void;
@@ -128,8 +131,10 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     skipLabelRows(rowModel, row, -1, skipLabelRows(rowModel, row, 1, row));
 
   // 追加(dogfood DU-01): 端の行(ラベル行を飛ばした最後の行)。最初の行 / 列はモジュール直下の firstRowIndex / firstColIndex。
+  // 変更(1.10.0 / 入力行): 入力行はデータの行が 1 つも無いときだけ端の行です(Ctrl+↓ / Ctrl+End は最後のデータの行へ)。
   const lastRowIndex = (rowModel: RowModel<T>): number => {
-    const last = rowModel.getRowCount() - 1;
+    const selectable = getSelectableRowCount(rowModel);
+    const last = (selectable > 0 ? selectable : rowModel.getRowCount()) - 1;
     return skipLabelRows(rowModel, last, -1, last);
   };
 
@@ -296,7 +301,7 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     //   全選択かどうかも同じ状態から求めます(レンダー中に求めた isWholeGridSelected と同じ計算)。
     const uiState = readLiveUiState(args);
     const isWholeGridSelected = args.getUiState
-      ? computeIsWholeGridSelected(uiState.selection, rowModel.getRowCount(), visibleColumns.length)
+      ? computeIsWholeGridSelected(uiState.selection, getSelectableRowCount(rowModel), visibleColumns.length)
       : args.isWholeGridSelected;
 
     // 入力部品(input / textarea / select / button / contenteditable)配下では発火させません。
@@ -502,6 +507,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       return;
     }
     if (event.key === 'Escape') {
+      // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てます(利用側には何も届かない)。
+      if (uiState.activeCell && args.onEscapeNewRow?.(uiState.activeCell)) {
+        event.preventDefault();
+        return;
+      }
       // 変更(1.0.1 / AP-17): 外す選択があるときだけ既定の動作を止めます(1 セルを選んでいるだけの Escape は、グリッドを入れた
       //   <dialog> などが閉じるのに使えるように)。
       if (isClearableSelection(uiState.selection)) {
@@ -556,8 +566,13 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     }
     // 印字キーは、その文字を初期値にして編集開始(checkbox 列は Space でトグルのみ)。
     if (isPrintableKey(event) && uiState.activeCell) {
-      const row = rowModel.getRow(uiState.activeCell.row);
       const column = visibleColumns[uiState.activeCell.col];
+      // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
+      const row = resolveEditRow(
+        rowModel,
+        uiState.activeCell.row,
+        column !== undefined && isColumnEditable(readOnly, column),
+      );
       if (!row || !column) {
         return;
       }

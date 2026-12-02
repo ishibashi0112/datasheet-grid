@@ -8,6 +8,7 @@ import {
   createClipboardController,
   type ClipboardControllerArgs,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/clipboardController';
+import { getSelectableRowCount } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { useController } from './useController';
 
 export const useGridClipboardController = <T extends object>(
@@ -16,7 +17,8 @@ export const useGridClipboardController = <T extends object>(
   const controller = useController(() => createClipboardController<T>(), args);
   const isWholeGridSelected = computeIsWholeGridSelected(
     args.uiState.selection,
-    args.rowModel.getRowCount(),
+    // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで。
+    getSelectableRowCount(args.rowModel),
     args.visibleColumns.length,
   );
   const handlePaste = useCallback(

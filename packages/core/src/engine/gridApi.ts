@@ -28,6 +28,7 @@ import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
 import { computeSinglePaneColumnExtent, type GridPaneLayout } from '../logic/geometry';
 import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics } from '../logic/verticalGeometry';
 import { findDetailRowIndex, findViewRowIndexByKey, type DetailIndexCache } from '../logic/detailRow';
+import { resolveFirstEditableColIndex } from '../logic/newRow';
 import { resolveDataRowNumber } from '../logic/labelRows';
 import { isScrolledToBottom } from '../utils/scrollBottom';
 import {
@@ -132,6 +133,8 @@ export type GridApiArgs<T> = {
   //   始めたら true。編集できないセルは false)。
   focusGrid?: () => void;
   startEditCell?: (cell: CellCoord) => boolean;
+  // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決めるのに使います(無ければ false)。
+  readOnly?: boolean | undefined;
   // 追加(段階 2 の確かめ直し C-N6): setDetailRowExpanded(key, false) / collapseAllDetailRows() で閉じる直前に、閉じる行の
   //   view index を渡します(カードの中にフォーカスがあれば、その行のセルへ戻すのに使う。カードの DOM がまだあるうちに呼ぶ)。
   beforeDetailRowsCollapse?: (viewRowIndexes: readonly number[]) => void;
@@ -702,6 +705,26 @@ export const createGridApi = <T,>(
       s.dispatch(gridActions.startSelection(target));
       s.dispatch(gridActions.endSelection());
       scrollToCellInternal(target.row, target.col, 'auto');
+      s.focusGrid?.();
+      return true;
+    },
+
+    // 追加(1.10.0 / 入力行): 入力行の最初の編集できるセルへ移り、見える位置へスクロールします(フォーカスもグリッドへ)。
+    focusNewRow: () => {
+      const s = args;
+      const entry = s?.rowModel.newRow;
+      if (!s || !entry) {
+        return false;
+      }
+      const col = resolveFirstEditableColIndex(s.orderedColumns, s.readOnly);
+      if (col < 0) {
+        return false;
+      }
+      const cell = { row: entry.index, col };
+      s.dispatch(gridActions.startSelection(cell));
+      s.dispatch(gridActions.endSelection());
+      s.dispatch(gridActions.activateCell(cell));
+      scrollToCellInternal(cell.row, cell.col, 'auto');
       s.focusGrid?.();
       return true;
     },
@@ -1327,7 +1350,7 @@ export const createGridApi = <T,>(
             '(getState() and so on) return the values from when it was removed.',
         );
       }
-      return name === 'startEditing' ? false : undefined;
+      return name === 'startEditing' || name === 'focusNewRow' ? false : undefined;
     };
   }
 

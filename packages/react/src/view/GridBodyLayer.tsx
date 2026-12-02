@@ -56,13 +56,17 @@ import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/inter
 //             PaneColumnEntry(ペインローカル) へ切り替えます。
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { GridPaneKind } from './GridHeaderRow';
-import { getCellValue, isCellEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+import { NEW_ROW_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 // 追加(UI CSS移行): className 合成ヘルパー。
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-04): 状態チップの余白を詰めてアイコンを外す列の幅(px。これより細い列)。
 //   チップの枠(余白 14 + アイコン 12 + 間 5)とセルの余白で、46px の列では 1 文字も入らず切れていました。
 const CHIP_COMPACT_MAX_WIDTH = 80;
+// 追加(1.10.0 / 入力行): 値を書いていない入力行に渡す空の行(セルは利用側の関数を呼ばないので中身は読まない)。
+const EMPTY_NEW_ROW: object = /* @__PURE__ */ Object.freeze({});
 import type { GridResolvedSlots, GridSlotProps } from '../model/gridTypes';
 import { arePropsEqualWithStyleKeys, resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { useGridLocaleText } from '../hooks/useGridLocaleText';
@@ -93,6 +97,13 @@ export type GridUnsavedMarks<T> = {
 };
 
 // 追加(label-row ②): ラベル行の描画設定(親で memo 済み。labelRow prop 有効時のみ渡る)。
+// 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。参照はシェルで安定)。
+export type GridBodyNewRowLayer<T> = {
+  header: string;
+  draftHeader: string;
+  placeholder: (column: GridColumn<T>) => string | null;
+};
+
 export type GridBodyLabelRowLayer<T> = {
   // 追加(差し込み式 段階 5): ラベル行の部品(機能セットの labelRow から)。
   Row: typeof GridBodyLabelRow;
@@ -238,6 +249,12 @@ type GridBodyRowProps<T> = {
   // 子を持つ行の集計(列のキー → 集計値。参照は集計を作り直すまで同じ)。集計のセルは入力の検査の印と条件付き書式を付けず、
   //   書式とメモの文脈の value は集計値(TDA-2)。
   treeAggregates?: Record<string, unknown> | undefined;
+  // 追加(1.10.0 / 入力行): 入力行のとき('empty' = 値を書いていない入力行 / 'draft' = 下書き)。'empty' のセルは利用側の関数
+  //   (renderCell / valueFormatter / validate / cellClassName の関数 / cellNote)を呼ばず、空の入力行の文字だけを出します。
+  //   newRowLabel は行番号の読み上げの名前、newRowPlaceholder は列ごとの空の入力行の文字(参照はシェルで安定)。
+  newRowState?: 'empty' | 'draft' | undefined;
+  newRowLabel?: string | undefined;
+  newRowPlaceholder?: ((column: GridColumn<T>) => string | null) | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -249,6 +266,10 @@ type GridBodyRowProps<T> = {
   //   checkbox)。親で署名 memo 済みのため参照は安定しています。
   slots?: GridResolvedSlots;
 };
+
+// 追加(1.10.0 / 入力行): 空の入力行の文字(公開の契約 .ssg-new-row-placeholder)。
+const renderNewRowPlaceholder = (text: string | null): ReactNode =>
+  text === null ? null : <span className="ssg-new-row-placeholder">{text}</span>;
 
 function GridBodyRowInner<T>({
   pane,
@@ -307,6 +328,9 @@ function GridBodyRowInner<T>({
   treeSetSize,
   treeUnmatched = false,
   treeAggregates,
+  newRowState,
+  newRowLabel,
+  newRowPlaceholder,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -324,6 +348,8 @@ function GridBodyRowInner<T>({
   }
   // 追加(audit RD-4): canEditCell の第 5 引数(行内の全セルで共有。canEditCell 未指定なら作りません)。
   const canEditContext = canEditCell ? { sourceRowIndex, rowKey } : undefined;
+  // 追加(1.10.0 / 入力行): 値を書いていない入力行(利用側の関数を呼ばない)。
+  const blankNewRow = newRowState === 'empty';
   return (
     <div
       data-pane={pane}
@@ -341,6 +367,7 @@ function GridBodyRowInner<T>({
       data-ssg-tree-level={treeLevel}
       // 追加(motion-6 / M-2): 変更セルのフラッシュ(changeHighlightController)が rowKey で行を探すための目印。
       data-row-key={rowKey}
+      data-ssg-new-row={newRowState}
       className={cx(
         'ssg-body-row',
         // 追加(行選択): チェック選択された行のハイライト。
@@ -349,6 +376,8 @@ function GridBodyRowInner<T>({
         treeUnmatched && 'ssg-body-row--tree-unmatched',
         // 追加(1.8.0): 未保存のセルがある行(行番号の点は行番号のセル)。
         rowUnsaved && 'ssg-body-row--unsaved',
+        // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
+        newRowState !== undefined && 'ssg-body-row--new',
         rowClassName,
         slots?.bodyRow?.className,
       )}
@@ -365,6 +394,8 @@ function GridBodyRowInner<T>({
           // 変更(audit V-05 / RD-10): 行番号セルは rowheader。チェックボックスの役割は中の glyph(名前付き)へ。
           role="rowheader"
           aria-colindex={1}
+          // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を付けます。
+          aria-label={newRowLabel}
           // 追加(1.8.0): 未保存のセルがある行は「未保存の変更あり」を説明として読ませます(点は見た目だけ)。
           aria-description={
             rowUnsaved && closedTreeUnsavedDescription !== undefined
@@ -381,6 +412,8 @@ function GridBodyRowInner<T>({
             'ssg-row-header-cell',
             // 追加(行選択): チェックボックス表示時の見た目調整用フック。
             showRowCheckbox && 'ssg-row-header-cell--checkbox',
+            // 追加(1.10.0): 入力行の行番号(＊ / 下書きは ✎)。
+            newRowState !== undefined && 'ssg-row-header-cell--new',
             // 追加(1.8.0): 未保存のセルがある行の行番号(左上の点)。
             (rowUnsaved || closedTreeUnsavedDescription !== undefined) && 'ssg-row-header-cell--unsaved',
             (isWholeGridSelected || isRowSelected) &&
@@ -396,7 +429,9 @@ function GridBodyRowInner<T>({
             height: rowHeight,
           }}
         >
-          {showRowCheckbox ? (
+          {newRowState !== undefined ? (
+            <span aria-hidden="true">{newRowState === 'draft' ? '\u270E' : '\uFF0A'}</span>
+          ) : showRowCheckbox ? (
             <RowSelectionCheckbox
               slot={slots?.checkbox}
               label={formatLocaleText(texts.selectRow, { row: rowNumber })}
@@ -430,14 +465,19 @@ function GridBodyRowInner<T>({
           (selectedColStart >= 0 &&
             colIndex >= selectedColStart &&
             colIndex <= selectedColEnd);
-        const readOnlyCell = !isCellEditable(
-          { readOnly, canEditCell },
-          rowIndex,
-          colIndex,
-          row,
-          column,
-          canEditContext,
-        );
+        // 変更(1.10.0 / 入力行): 値を書いていない入力行は列とグリッドの読み取り専用だけで決めます(canEditCell は行が要る)。
+        //   入力行の合成列(行ドラッグの掴み手・展開トグル)は空のセルです。
+        const newRowSynthetic = newRowState !== undefined && isSyntheticColumnKey(column.key);
+        const readOnlyCell = blankNewRow
+          ? !isColumnEditable(readOnly, column)
+          : !isCellEditable(
+              { readOnly, canEditCell },
+              rowIndex,
+              colIndex,
+              row,
+              column,
+              canEditContext,
+            );
 
         // 追加(C1): auto-height モードかつ駆動列(column.autoHeight)のセルは内容駆動高さにします。
         //   white-space:normal で折り返し、data-autoheight-cell は測定の目印です。
@@ -466,7 +506,7 @@ function GridBodyRowInner<T>({
         const isTreeAggregateCell =
           treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, column.key);
         const styleContext: CellStyleContext<T> | null =
-          typeof columnCellClassName === 'function' || columnCellNote
+          !blankNewRow && !newRowSynthetic && (typeof columnCellClassName === 'function' || columnCellNote)
             ? {
                 row,
                 rowIndex,
@@ -496,13 +536,16 @@ function GridBodyRowInner<T>({
         let conditionalCellSlot: GridSlotProps | undefined;
         if (typeof columnCellClassName === 'function') {
           conditionalCellSlot = styleContext ? columnCellClassName(styleContext) : undefined;
+        } else if (newRowSynthetic) {
+          conditionalCellSlot = undefined;
         } else {
           conditionalCellSlot = columnCellClassName;
         }
         const conditionalCell = resolveSlotProps<CSSProperties>(conditionalCellSlot);
         // 追加(F-3): 条件付き書式(データバー / カラースケール)。指定列だけ値解決します(未指定列は無コスト)。
         //   帯は .ssg-cf-bar(絶対配置・文字の下)、背景色は inline の color-mix()(文字色は変えない)。
-        const conditionalFormat = conditionalFormatResolvers ? column.conditionalFormat : undefined;
+        const conditionalFormat =
+          conditionalFormatResolvers && !blankNewRow && !newRowSynthetic ? column.conditionalFormat : undefined;
         let dataBar: DataBarGeometry | null = null;
         let scaleBackground: string | null = null;
         if (
@@ -537,7 +580,7 @@ function GridBodyRowInner<T>({
         //   評価自体をスキップします(reject の write ゲート / getInvalidCells は別経路で不変)。
         // 変更(数値の検査): validate の無い number 列でも min / max / integer があれば評価します。
         const invalidMessage =
-          showValidationMarks && !isTreeAggregateCell && hasCellValidation(column)
+          showValidationMarks && !isTreeAggregateCell && !blankNewRow && !newRowSynthetic && hasCellValidation(column)
             ? getInvalidMessage(column, row, getCellValue(row, column), texts)
             : null;
         // 追加(G-3): セルのメモ(右上の印 + ツールチップ)。ツールチップは入力エラーと同じ data-ssg-tooltip を
@@ -665,7 +708,10 @@ function GridBodyRowInner<T>({
                 aria-hidden="true"
               />
             )}
-            {isAutoHeightCell ? (
+            {newRowSynthetic ? null : blankNewRow ? (
+              // 追加(1.10.0 / 入力行): 値を書いていない入力行は空の入力行の文字だけ(編集中のセルは出さない)。
+              renderNewRowPlaceholder(isEditing ? null : (newRowPlaceholder?.(column) ?? null))
+            ) : isAutoHeightCell ? (
               <div className="ssg-autoheight-content" data-autoheight-content="">
                 {renderCellContent(row, rowIndex, column, colIndex, {
                   isActive,
@@ -922,6 +968,8 @@ type GridBodyLayerProps<T> = {
   // 追加(label-row ②): ラベル行の描画設定です。未指定時は従来どおり(rowModel.getLabelRow が無ければ
   //   ラベル行分岐は評価されません)。
   labelRowLayer?: GridBodyLabelRowLayer<T>;
+  // 追加(1.10.0 / 入力行): 入力行の描画設定(行モデルに入力行があるときだけ)。
+  newRowLayer?: GridBodyNewRowLayer<T> | undefined;
   // 追加(label-row ③): 表示中のラベル行の view index(昇順)。指定時、データ行の行番号はラベル行を飛ばした
   //   通し番号になります(未指定 = view index + 1)。
   labelViewIndexes?: Int32Array;
@@ -1008,6 +1056,7 @@ export function GridBodyLayer<T>({
   onGroupToggle,
   GroupRow,
   labelRowLayer,
+  newRowLayer,
   labelViewIndexes,
   rowHeaderCellStyle,
   ariaRowOffset = 0,
@@ -1106,6 +1155,85 @@ export function GridBodyLayer<T>({
               rowClassName={labelSlot.className}
               rowStyle={labelSlot.style}
               slots={slots}
+            />
+          );
+        }
+
+        // 追加(1.10.0 / 入力行): 入力行(最後のビュー行)。行は下書き / createRow で作った行で、値を書くまでは空の入力行の文字だけ
+        //   を出します。React の key は入力行で一定(打っている間に作り直さない)、選択は入力行のアクティブセルだけ(範囲・行・列の
+        //   選択は入力行を含まない)、行のチェックボックス・未保存の印・getRowClassName(空のとき)は付けません。
+        const entry = rowModel.newRow;
+        if (entry !== undefined && entry.index === rowIndex && newRowLayer) {
+          const draft = entry.hasDraft();
+          const entryRow = entry.peekRow();
+          const entryKey = rowModel.getRowKey(rowIndex) ?? NEW_ROW_KEY;
+          const entryActiveCol = activeCell && activeCell.row === rowIndex ? activeCell.col : -1;
+          const entryInSelection =
+            selectionSnapshot.kind === 'cell' &&
+            rowIndex >= selectionSnapshot.startRow &&
+            rowIndex <= selectionSnapshot.endRow;
+          const entrySlot =
+            draft && entryRow !== undefined
+              ? resolveSlotProps<CSSProperties>(
+                  getRowClassName?.(entryRow, rowIndex, {
+                    row: entryRow,
+                    rowIndex,
+                    sourceRowIndex: -1,
+                    rowKey: entryKey,
+                    isSelected: false,
+                  }),
+                )
+              : null;
+          return (
+            <GridBodyRow
+              key={NEW_ROW_KEY}
+              pane={pane}
+              ownsRowHeader={ownsRowHeader}
+              leadingWidth={leadingWidth}
+              rowIndex={rowIndex}
+              rowKey={entryKey}
+              sourceRowIndex={-1}
+              activeCellDomId={activeCellDomId}
+              cellEditorDomId={cellEditorDomId}
+              rowNumber={rowIndex + 1}
+              ariaRowOffset={ariaRowOffset}
+              row={(draft ? entryRow : undefined) ?? (EMPTY_NEW_ROW as T)}
+              top={virtualRow.start}
+              renderEntries={renderEntries}
+              rowHeight={rowSize}
+              autoHeight={autoHeight}
+              showCellOverflowTooltip={showCellOverflowTooltip}
+              showValidationMarks={showValidationMarks}
+              conditionalFormatStats={conditionalFormatStats}
+              conditionalFormatResolvers={conditionalFormatResolvers}
+              autoHeightMinHeight={rowHeight}
+              verticalAlign={verticalAlign}
+              rowHeaderCellStyle={rowHeaderCellStyle}
+              isRowHovered={hoveredRowIndex === rowIndex}
+              isWholeGridSelected={false}
+              isRowSelected={false}
+              showRowCheckbox={false}
+              isRowChecked={false}
+              activeColInRow={entryActiveCol}
+              editingColInRow={editingCell && editingCell.row === rowIndex ? editingCell.col : -1}
+              selectedColStart={entryInSelection ? selectionSnapshot.startCol : -1}
+              selectedColEnd={entryInSelection ? selectionSnapshot.endCol : -1}
+              readOnly={readOnly}
+              canEditCell={canEditCell}
+              onRowHeaderPointerDown={onRowHeaderPointerDown}
+              onRowHeaderPointerEnter={onRowHeaderPointerEnter}
+              onRowHeaderPointerLeave={onRowHeaderPointerLeave}
+              onCellPointerDown={onCellPointerDown}
+              onCellPointerEnter={onCellPointerEnter}
+              onCellClick={onCellClick}
+              onCellDoubleClick={onCellDoubleClick}
+              renderCellContent={renderCellContent}
+              rowClassName={entrySlot?.className}
+              rowStyle={entrySlot?.style}
+              slots={slots}
+              newRowState={draft ? 'draft' : 'empty'}
+              newRowLabel={draft ? newRowLayer.draftHeader : newRowLayer.header}
+              newRowPlaceholder={newRowLayer.placeholder}
             />
           );
         }

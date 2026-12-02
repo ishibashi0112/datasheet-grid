@@ -9,7 +9,8 @@
 import type { CellCoord, GridColumn, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { isSyntheticColumnKey } from './detailRow';
 import { isNumberInputPrefix, normalizeNumberText, toNumberInputText } from './editorValues';
-import { isViewCellEditable } from '../utils/permissions';
+import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
+import { resolveEditRow } from './newRow';
 import { isSearchSelectEditor } from './selectEditorState';
 
 export type ImeEditTargetContext<T> = {
@@ -45,7 +46,8 @@ export const canStartImeEdit = <T,>(ctx: ImeEditTargetContext<T>, cell: CellCoor
   ) {
     return false;
   }
-  const row = rowModel.getRow(cell.row);
+  // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)で決めます。
+  const row = resolveEditRow(rowModel, cell.row, isColumnEditable(readOnly, column));
   if (!row) {
     return false;
   }

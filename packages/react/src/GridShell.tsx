@@ -223,7 +223,8 @@ import type {
   GridTreeRow,
   CellTreeContext,
 } from './model/gridTypes';
-import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
@@ -340,6 +341,8 @@ export function useGridShell<T extends object>({
   pasteFillsSelection,
   // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
   excelShortcuts,
+  // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出す(既定 false = opt-in)。
+  newRow,
   // 変更(THEME-2): rowHeight / headerHeight の既定は density プリセットから解決します(本体冒頭)。
   rowHeight: rowHeightProp,
   autoHeight = false,
@@ -1607,7 +1610,7 @@ export function useGridShell<T extends object>({
   // 変更(label-row ②): serverSide では述語ラッパ(ラベル行の viewIndex で getRow を undefined に倒し
   //   getLabelRow が記述子を返す)を被せます。labelRow 未指定なら従来どおり素の rowModel です。
   const serverSideRowModel = serverSide.rowModel;
-  const rowModel = useMemo(() => {
+  const baseRowModel = useMemo(() => {
     if (!isServerSide) {
       return clientSideRowModel;
     }
@@ -1616,6 +1619,88 @@ export function useGridShell<T extends object>({
     }
     return serverSideRowModel;
   }, [isServerSide, clientSideRowModel, serverSideRowModel, labelIsLabelRow, labelGetLabel, labelRowFeature]);
+  // ── 追加(1.10.0): 入力行(newRow)──
+  //   実体は engine.newRow(core engine/newRowController。機能 newRow が無ければ代役 = 入力行を足さない)。行モデルの最後に入力行を
+  //   1 行足し(getRow は undefined = 件数・集計・コピー・検索・エクスポートに入らない)、下書きは store の view スライスに持ちます。
+  //   clientSide + onRowsChange + createRow + rowKeyGetter で readOnly でないときだけ出し、行のグループ化(rowGroup)とは一緒に
+  //   使えません(開発時に警告)。
+  const newRowParts = features.newRow;
+  const newRowGiven = newRow !== undefined && newRow !== false;
+  const newRowHasRowGroup = groupedDisplay != null;
+  const newRowActive =
+    newRowGiven &&
+    newRowParts !== undefined &&
+    !isServerSide &&
+    onRowsChange != null &&
+    createRow !== undefined &&
+    rowKeyGetter !== undefined &&
+    !readOnly &&
+    !newRowHasRowGroup;
+  const rowModel = useMemo(
+    () => engine.newRow.wrapRowModel(baseRowModel, newRowActive),
+    [engine, baseRowModel, newRowActive],
+  );
+  // 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字)。
+  const newRowPlaceholderOption = typeof newRow === 'object' ? newRow.placeholder : undefined;
+  const newRowFirstEditableKey = newRowActive
+    ? orderedColumns[resolveFirstEditableColIndex(orderedColumns, readOnly)]?.key
+    : undefined;
+  const newRowLayer = useMemo(() => {
+    if (!newRowActive || newRowParts === undefined) {
+      return undefined;
+    }
+    // 入力行の文言は機能の既定(newRowFeature.localeText)が本体の既定に重ねてあります。
+    const texts = localeTexts as FeatureLocaleText<NonNullable<typeof newRowParts.localeText>>;
+    return {
+      header: texts.newRowHeader,
+      draftHeader: texts.newRowDraftHeader,
+      placeholder: (column: GridColumn<T>) =>
+        newRowParts.resolveNewRowPlaceholder(
+          newRowPlaceholderOption,
+          texts.newRowPlaceholder,
+          column,
+          newRowFirstEditableKey,
+        ),
+    };
+  }, [newRowActive, newRowParts, localeTexts, newRowPlaceholderOption, newRowFirstEditableKey]);
+  const newRowMissing = newRowGiven
+    ? [
+        onRowsChange == null ? 'onRowsChange' : null,
+        createRow === undefined ? 'createRow' : null,
+        rowKeyGetter === undefined ? 'rowKeyGetter' : null,
+      ]
+        .filter((name) => name !== null)
+        .join(' / ')
+    : '';
+  const newRowWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !newRowGiven || newRowParts === undefined) {
+      return;
+    }
+    newRowWarnedRef.current ??= new Set();
+    if (isServerSide) {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowServerSide',
+        '[SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。\n' +
+          '[SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.',
+      );
+    } else if (newRowHasRowGroup) {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowRowGroup',
+        '[SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。\n' +
+          '[SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.',
+      );
+    } else if (newRowMissing !== '') {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowMissing',
+        `[SpreadsheetGrid] newRow には ${newRowMissing} が要ります(指定するまで入力行は出ません)。\n` +
+          `[SpreadsheetGrid] newRow needs ${newRowMissing}. No entry row is shown until you set it.`,
+      );
+    }
+  }, [newRowGiven, newRowParts, isServerSide, newRowHasRowGroup, newRowMissing]);
 
   // 追加(SSRM 書き戻し): 編集可否の合成です。serverSide で dataSource.updateRows が無い間は
   //   全セルを編集不可へ倒します(書き戻し先が無い編集セッションは commit 時に静かに破棄される
@@ -1989,11 +2074,14 @@ export function useGridShell<T extends object>({
   //   含まれるため viewRowCount のまま)。
   // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
   //   親は数えない)。
+  // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数)。
   const leafRowCount = treeStage
     ? treeStage.visibility.matchedCount
     : groupedDisplay || labelDisplay
       ? order.length
-      : viewRowCount;
+      : newRowActive
+        ? viewRowCount - 1
+        : viewRowCount;
 
   // 追加(scrollHint minRows): データ量ゲートの適用です。表示行数(viewRowCount)が minRows 未満の
   //   間は scrollHint 全体を待機(null 扱い)にし、ネイティブスクロールバー表示のまま保ちます。
@@ -2899,6 +2987,20 @@ export function useGridShell<T extends object>({
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
   });
+  // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た)。
+  //   行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。
+  useControllerLifecycle(engine.newRow, {
+    active: newRowActive,
+    rows,
+    createRow,
+    rowKeyGetter,
+    handleRowsChange,
+    getUiState: gridStore.getState,
+    dispatch,
+    getViewState: gridStore.getViewState,
+    setViewState: gridStore.setViewState,
+    gridRootRef,
+  });
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
   useControllerLifecycle(changeTracker, {
@@ -3262,6 +3364,8 @@ export function useGridShell<T extends object>({
     handleCopy,
     // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(excelShortcuts で外したときは渡さない)と、ほかの 6 つ(機能)。
     handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
+    // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
+    onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
     openFind: findShortcut ? openFindFromShortcut : undefined,
@@ -3426,22 +3530,20 @@ export function useGridShell<T extends object>({
 
   // 追加(editor: select): 編集中セルのセッション情報(行 / ビュー座標 / 生値)です。
   //   CellEditorLayer へ渡し、select の動的 options 解決・初期ハイライトに使います(編集中のみ非 null)。
+  // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)。sourceRowIndex は -1。
   const editingRow = uiState.editingCell
-    ? rowModel.getRow(uiState.editingCell.row)
+    ? peekEditRow(rowModel, uiState.editingCell.row)
     : undefined;
+  const editingContext = uiState.editingCell && editingRow ? resolveCanEditCellContext(rowModel, uiState.editingCell.row) : null;
   const editorSession =
-    uiState.editingCell && editingColumn && editingRow
+    uiState.editingCell && editingColumn && editingRow && editingContext
       ? {
           row: editingRow,
           rowIndex: uiState.editingCell.row,
           // 追加(context 拡張): custom エディタの CellEditorContext 用に source 行 index / rowKey
           //   も解決します(editingRow が非 undefined と確定済みのため in-bounds)。
-          sourceRowIndex:
-            rowModel.getSourceIndex(uiState.editingCell.row) ??
-            uiState.editingCell.row,
-          rowKey:
-            rowModel.getRowKey(uiState.editingCell.row) ??
-            uiState.editingCell.row,
+          sourceRowIndex: editingContext.sourceRowIndex,
+          rowKey: editingContext.rowKey,
           colIndex: uiState.editingCell.col,
           column: editingColumn,
           value: getCellValue(editingRow, editingColumn),
@@ -4074,8 +4176,8 @@ export function useGridShell<T extends object>({
         // 追加(context 拡張): source 行 index / rowKey を公開します(view の rowIndex は
         //   ソート / フィルターで source と別空間のため。setValue の解決と同じ seam を使い、
         //   ここは描画対象=ロード済み行のため in-bounds で undefined は実際には発生しません)。
-        const sourceRowIndex = rowModel.getSourceIndex(rowIndex) ?? rowIndex;
-        const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+        // 変更(1.10.0 / 入力行): 入力行の下書きの行は sourceRowIndex が -1、rowKey はその行の rowKeyGetter の値。
+        const { sourceRowIndex, rowKey } = resolveCanEditCellContext(rowModel, rowIndex);
         // 追加(detail ③): detailRow 指定時だけ ctx.detail(T2: 任意セルからのトグル口)を渡します。
         //   未指定ではキー自体を付けず、既存の renderCell 引数を不変に保ちます。
         const detail: CellDetailContext | undefined = detailRowEnabled
@@ -4188,8 +4290,7 @@ export function useGridShell<T extends object>({
         const chip = conditionalFormatFeature.resolveChipSpec(conditionalFormat.chips, {
           row,
           rowIndex,
-          sourceRowIndex: rowModel.getSourceIndex(rowIndex) ?? rowIndex,
-          rowKey: rowModel.getRowKey(rowIndex) ?? rowIndex,
+          ...resolveCanEditCellContext(rowModel, rowIndex),
           colIndex,
           value,
           column,
@@ -4873,6 +4974,8 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(gridApi, {
     scrollContainerRef,
     dispatch,
+    // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
+    readOnly: editLocked,
     rowModel,
     viewRowCount,
     leafRowCount,
@@ -5364,6 +5467,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />
@@ -5600,6 +5704,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerCenter}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />
@@ -5838,6 +5943,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />

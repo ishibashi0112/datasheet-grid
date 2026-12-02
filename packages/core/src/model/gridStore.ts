@@ -39,6 +39,16 @@ export type GridViewState = {
   //   scrollSyncController がブラウザに合わせて書きます(Firefox だけ FIREFOX_MAX_BODY_PX。utils/browserLimits)。
   //   省略可なのは editorInitialValue と同じ理由。
   maxBodyPx?: number;
+  // 追加(1.10.0 / 入力行): 入力行の下書き(engine/newRowController が書く)。base = createRow で作った行(入力行で初めて
+  //   編集したときに 1 回だけ作り、何も書かずに閉じても使い回す)、draft = 値を書いた後の行(あれば「下書き」)。
+  //   省略可なのは editorInitialValue と同じ理由。
+  newRowDraft?: GridNewRowDraft | null;
+};
+
+// 追加(1.10.0 / 入力行): 入力行の下書き。
+export type GridNewRowDraft = {
+  base: unknown;
+  draft: unknown;
 };
 
 // 追加(motion-4 / M-3): コピー範囲。view はコピー時点のビュー形状を参照で控えたもの(描画側が現在値と比較)。

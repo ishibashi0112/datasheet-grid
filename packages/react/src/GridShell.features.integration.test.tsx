@@ -21,6 +21,7 @@ import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
 import { excelShortcutsFeature } from './features/excelShortcuts';
+import { newRowFeature } from './features/newRow';
 import { treeDataFeature } from './features/treeData';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
@@ -73,6 +74,7 @@ const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: s
 const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
 const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
 const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcuts: excelShortcutsFeature } });
+const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -803,6 +805,48 @@ describe('差し込み式: excelShortcuts', () => {
       { id: 1, name: 'alpha' },
       { id: 2, name: 'alpha' },
     ]);
+  });
+});
+
+describe('差し込み式: newRow', () => {
+  function Controlled({ Grid, onRows }: { Grid: typeof MinimalGrid; onRows: (next: Row[]) => void }) {
+    const [current, setCurrent] = useState(rows);
+    return (
+      <Grid
+        rows={current}
+        columns={[{ ...columns[0], editable: true }]}
+        rowKeyGetter={(r) => r.id}
+        createRow={() => ({ id: 99, name: '' })}
+        onRowsChange={(next) => {
+          onRows(next);
+          setCurrent(next);
+        }}
+        newRow
+      />
+    );
+  }
+
+  it('機能セットに無ければ入力行は出ず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(<Controlled Grid={MinimalGrid} onRows={vi.fn()} />);
+    expect(container.querySelectorAll('.ssg-body-row--new')).toHaveLength(0);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`newRow`'))).toHaveLength(1);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('newRowFeature'))).toBe(true);
+  });
+
+  it('newRow だけを入れた構成では入力行が出て、打つと行が増える', () => {
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={NewRowOnlyGrid} onRows={onRows} />);
+    expect(container.querySelectorAll('.ssg-body-row--new').length).toBeGreaterThan(0);
+    const shell = container.querySelector('.ssg-shell') as HTMLElement;
+    const cell = container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]') as HTMLElement;
+    fireEvent.pointerDown(cell, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(cell, { button: 0, pointerId: 1 });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input')!;
+    fireEvent.change(input, { target: { value: 'gamma' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRows).toHaveBeenCalledWith([...rows, { id: 99, name: 'gamma' }]);
   });
 });
 

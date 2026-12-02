@@ -71,6 +71,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
       isUsed: (props) => usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
     },
   ],
+  // 追加(1.10.0 / 入力行)。
+  newRow: [{ prop: 'newRow', isUsed: (props) => props.newRow !== undefined && props.newRow !== false }],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },
@@ -264,6 +266,8 @@ export type ShellDevWarningArgs = {
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
   trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | 'onRowsChange' | null;
+  // 追加(1.10.0 / 入力行): 入力行が出ない理由(機能があり newRow を指定したときだけ。出るなら null)。
+  newRowUnavailable: () => 'serverSide' | 'rowGroup' | { missing: string } | null;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
   treeDataWarnings: () => readonly { id: string; message: string }[];
 };
@@ -363,6 +367,39 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       );
     }
   });
+  // 追加(1.10.0): 入力行が出ないとき(React 版の GridShell.tsx と同じ id・文言で、グリッド 1 つにつき 1 回ずつ)。
+  const newRowWarned = new Set<string>();
+  createChangeEffect(
+    () => {
+      const reason = args.newRowUnavailable();
+      return reason === null || typeof reason === 'string' ? reason : `missing:${reason.missing}`;
+    },
+    (reason) => {
+      if (reason === 'serverSide') {
+        warnOncePerGrid(
+          newRowWarned,
+          'newRowServerSide',
+          '[SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。\n' +
+            '[SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.',
+        );
+      } else if (reason === 'rowGroup') {
+        warnOncePerGrid(
+          newRowWarned,
+          'newRowRowGroup',
+          '[SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。\n' +
+            '[SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.',
+        );
+      } else if (reason !== null) {
+        const missing = reason.slice('missing:'.length);
+        warnOncePerGrid(
+          newRowWarned,
+          'newRowMissing',
+          `[SpreadsheetGrid] newRow には ${missing} が要ります(指定するまで入力行は出ません)。\n` +
+            `[SpreadsheetGrid] newRow needs ${missing}. No entry row is shown until you set it.`,
+        );
+      }
+    },
+  );
   // ツリーデータの警告(React 版の GridShell.tsx と同じ id で、グリッド 1 つにつき 1 回ずつ)。
   const treeDataWarned = new Set<string>();
   createChangeEffect(args.treeDataWarnings, (warnings) => {

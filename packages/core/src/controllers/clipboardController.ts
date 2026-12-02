@@ -39,6 +39,7 @@ import {
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ValidationLocaleText } from '../logic/validation';
 import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRows';
+import { getSelectableRowCount } from '../logic/newRow';
 import { expandPasteMatrixToSelection } from '../logic/pasteFill';
 import { buildClearCellEdits, clearCellsInSelection, resolveClearTarget } from '../logic/clearCells';
 import { isSyntheticColumnKey } from '../logic/detailRow';
@@ -249,9 +250,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
   // 選択のコピーの文字(全体を選んでいれば表の全体)。
   const serializeCopyText = (current: ClipboardControllerArgs<T>, selection: GridSelection): string => {
     const { rowModel, visibleColumns } = current;
+    // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで。
     const wholeGrid = computeIsWholeGridSelected(
       selection,
-      rowModel.getRowCount(),
+      getSelectableRowCount(rowModel),
       visibleColumns.length,
     );
     return wholeGrid
@@ -560,8 +562,12 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       return;
     }
 
+    // 追加(1.10.0 / 入力行): 入力行(最後のビュー行)はデータの行に数えず、そこから先は末尾へ足す行です。入力行から貼ると、
+    //   貼った行数だけすぐ行になります(下書きを通さない。最初の行は入力行の下書き / createRow で作った行を使う)。
+    const entry = rowModel.newRow;
+    const fromEntry = entry !== undefined && startFilteredRowIndex >= entry.index;
     const startOriginalRowIndex = rowModel.getSourceIndex(startFilteredRowIndex);
-    if (startOriginalRowIndex === undefined) {
+    if (startOriginalRowIndex === undefined && !fromEntry) {
       return;
     }
     const startColIndex = anchor.col;
@@ -584,7 +590,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const cleared = baseRows !== rows;
     const workingRows = [...baseRows];
     const workingColumns = [...visibleColumns];
-    const viewRowCountForPaste = rowModel.getRowCount();
+    const viewRowCountForPaste = entry !== undefined ? entry.index : rowModel.getRowCount();
     const appendBaseSource = workingRows.length;
     // view index → source index(ペーストで行が増える分は末尾へ追記した source index を割り当て)。
     // 変更(label-row ③): ラベル行を読み飛ばした貼り付け先(targetViewIndex)で解決します。
@@ -601,7 +607,12 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     //   ラベル行経路と同じ「view 行数を超えたぶんを末尾へ追記」に統一する(恒等 order では同値)。
     const appendCount = Math.max(lastTargetViewIndex + 1 - viewRowCountForPaste, 0);
     const requiredOriginalRowCount = workingRows.length + appendCount;
+    // 入力行から貼るときは、入力行の行(下書き / 作った行)を最初に足す行にします。
+    const entryRow = fromEntry && appendCount > 0 ? entry?.peekRow() : undefined;
     if (requiredOriginalRowCount > workingRows.length && createRow) {
+      if (entryRow !== undefined) {
+        workingRows.push(entryRow);
+      }
       while (workingRows.length < requiredOriginalRowCount) {
         workingRows.push(createRow());
       }
@@ -678,6 +689,13 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const endCol = clamp(lastPasteColIndex, 0, Math.max((wrote ? workingColumns : visibleColumns).length - 1, 0));
 
     if (wrote) {
+      // 追加(1.10.0 / 入力行): 足した行は選択の範囲に入れます(親が描き直すまで入力行の先まで選べるように、範囲を決める前に)。
+      if (entry !== undefined && workingRows.length > baseRows.length) {
+        if (entryRow !== undefined) {
+          entry.takeRow();
+        }
+        entry.noteAppended(workingRows.length - baseRows.length);
+      }
       if (overflowColumns.length > 0) {
         onColumnsChange?.(columns ? [...columns, ...overflowColumns] : workingColumns);
       }

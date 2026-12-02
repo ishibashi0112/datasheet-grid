@@ -6,8 +6,8 @@
 
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
-| 1 | Excel のキー 7 つ(core・React 版・Solid 版・`/lite` の `excelShortcutsFeature`・テスト・API リファレンス) | 済み(このコミット) |
-| 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言) | まだ |
+| 1 | Excel のキー 7 つ(core・React 版・Solid 版・`/lite` の `excelShortcutsFeature`・テスト・API リファレンス) | 済み(d172f6b) |
+| 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言・API リファレンス・型のテスト) | 済み(このコミット) |
 | 3 | 行の追加と削除の追跡 `trackChanges={{ rows: true }}` | まだ |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | まだ(API リファレンスの Excel のキーは段 1 で済み) |
 | 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
@@ -36,8 +36,34 @@
 - 6 つのキーは `GridCoreFeatures.excelShortcuts`(無い構成では `createInertExcelShortcutCommands`)。キーボードは core `keyboardController` の `onShortcutKeyDown`(`Ctrl+Z` / `Ctrl+Y` の後)、一括入力はエディタの `onCommitToSelection`(core `logic/editorKeys` の `isCommitToSelectionKey`)。検索できる選択エディタは取得中に押した `Ctrl+Enter` を、結果が届いて確定するときに一括入力へ回す。
 - `/lite` で部品を入れずに 6 つのどれかを書くと開発時に 1 回警告(React 版 `useUnregisteredFeatureWarnings` / Solid 版 `devWarnings`)。
 
+## 決まったこと(入力行)
+
+引き継ぎの「API の案」「動き」「効く条件」と「実装しながら決める点」のおすすめのまま。
+
+| 場面 | 決まり |
+| --- | --- |
+| prop | `newRow?: boolean \| GridNewRowOptions<T>`(`{ placeholder?: string \| ((column) => string \| null \| undefined) }`)。既定は出さない。ハンドル `focusNewRow()`(入力行の最初の編集できるセルへ移って見える所へ。移れたら `true`) |
+| 出る条件 | clientSide・`onRowsChange`・`createRow`・`rowKeyGetter` があり、`readOnly` でない。serverSide・行のグループ化の間は出さない。足りないときは開発時に 1 回警告(React 版 `useUnregisteredFeatureWarnings` の隣 / Solid 版 `devWarnings`) |
+| 印と文言 | 行番号の所に `＊`(下書きは `✎`)。読み上げの名前は文言 `newRowHeader` / `newRowDraftHeader`。案内の文字は文言 `newRowPlaceholder`(「ここに入力して行を追加」)を最初の編集できる列にだけ。`placeholder` の文字はそこへ、関数は列ごと、空文字は出さない |
+| `createRow` | 入力行で初めてエディタを開く(か値を書く)ときに 1 回だけ呼び、何も書かずに閉じても次に使い回す。空の入力行を描くだけでは呼ばない |
+| 下書き | 値を書いたら下書き(view スライス `newRowDraft`)。下書きの間は `onRowsChange` を呼ばず、履歴にも積まない。行を出たら(ほかの行へ移る / 下書きの行の `Enter`・最後の列の `Tab` の確定 / フォーカスがグリッドの外)末尾へ 1 行足して `onRowsChange` 1 回 = 元に戻す 1 回 |
+| `Esc` | 編集していない入力行で下書きを捨てる(作った行は残す)。利用側には何も届かない |
+| 貼り付け | 入力行から貼ると貼った行の数だけすぐ行になる(はみ出した貼り付けと同じ道。下書きを通さない) |
+| 数えないもの | 件数・集計・合計行・エクスポート・検索・コピー・範囲の選択・全選択・フィルハンドル・行ドラッグ(落とし先は入力行より前)・行のチェックボックス・展開トグル。入力行にはアクティブセルだけが入る |
+| 足した行 | ふつうの行として並べ替えと絞り込みに従う(末尾に留めない) |
+| 外したとき | 下書きは捨てる(`onRowsChange` を呼ばない) |
+| 下書きの間の検査 | `validate` はふつうのセルと同じ。`getInvalidCells()` には行になってから入る |
+
+## 設計(入力行)
+
+- 入力行は機能の部品 core `engine/newRowController`(`GridCoreFeatures.newRow`、無い構成では代役が行モデルを包まない)。`wrapRowModel` が最後のビュー行を 1 つ足し、口 `RowModel.newRow`(`index` / `peekRow` / `ensureRow` / `writeDraft` / `commit` ほか)を付ける。入力行の `getRow` は `undefined` なので、データの行を読む所(件数・集計・コピー・検索・エクスポート)は何もしなくても数えない。
+- 編集の経路だけが core `logic/newRow` の `resolveEditRow` / `peekEditRow` で下書きの行を読み、`editController` の確定は入力行なら `newRow.writeDraft` へ書く。範囲の選択は reducer の包みの `confineSelection` で入力行の外へ寄せる。
+- 入力行の行キーは `NEW_ROW_KEY`(まだ行が無いとき。行があれば `rowKeyGetter` の値 = 行になった後も同じキー)。Solid 版は入力行を使い回しの対象にしない(キーが変わらない `keyed` の行)。
+- 入力行の番号が変わったとき(外から行が増えた・減った)、編集していない入力行にいたアクティブセルは新しい入力行へ付いていく。グリッドが足した行のときは付いていかない(足した行に留まる)。
+
 ## テスト
 
 - core: `logic/excelShortcuts.test.ts`(指定の読み替え)・`logic/editorKeys.test.ts`(`Ctrl` / `⌘+Enter`)。
 - React 版: `SpreadsheetGrid.excelShortcuts.integration.test.tsx`(切り取り 11・既定の表 2・6 つのキー 10・serverSide 2)・`GridShell.features.integration.test.tsx`(部品なし / 部品だけ)。
 - Solid 版: `parity/excelShortcuts.parity.test.tsx`(React 版と同じ操作で DOM と通知を比べる 6 場面)。
+- 入力行: core `logic/newRow.test.ts`・`engine/newRowController.test.ts`、React 版 `SpreadsheetGrid.newRow.integration.test.tsx`(14)・`GridShell.features.integration.test.tsx`(部品なし / 部品だけ)、Solid 版 `parity/newRow.parity.test.tsx`(4 場面)、型 `type-tests/src/entryRow.tsx` / `type-tests/solid/src/entryRow.tsx`。
