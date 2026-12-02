@@ -80,6 +80,10 @@ export type {
   GridChangedRow,
   GridChangesSummary,
   GridChangesSavedTarget,
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 行の追加と削除の追跡。
+  GridAddedRow,
+  GridRemovedRow,
+  GridTrackChangesOptions,
   // 追加(1.9.0 / ツリーデータ): treeData prop・行の木の情報・renderCell の ctx.tree・開閉の通知。
   GridTreeDataOptions,
   GridTreeRow,

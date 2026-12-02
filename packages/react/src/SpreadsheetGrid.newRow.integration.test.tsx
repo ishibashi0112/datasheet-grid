@@ -307,3 +307,118 @@ describe('newRow: focusNewRow() と出す条件', () => {
     expect(entryRows(readOnly.container)).toHaveLength(0);
   });
 });
+
+// 追加(1.10.0 / trackChanges={{ rows: true }}): 入力行・貼り付け・applyRows で足した行と消した行の追跡。
+describe('trackChanges={{ rows: true }}: 行の追加と削除', () => {
+  const addedHeaders = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>('.ssg-row-header-cell--added')).map((el) => el.textContent);
+  const barText = (container: HTMLElement) => container.querySelector('.ssg-bar-chip--unsaved')?.textContent ?? null;
+
+  it('入力行で足した行は「追加」(行番号に縦の線・読み上げの説明)。セルの三角は付けず、件数は「未保存 追加 1 行」', async () => {
+    const onChangesChange = vi.fn();
+    const utils = setup({ trackChanges: { rows: true }, onChangesChange });
+    typeAndKey(utils, 2, 1, 'gamma', 'Enter');
+    await flush();
+    expect(addedHeaders(utils.container)).toEqual(['3']);
+    const header = utils.container.querySelector('.ssg-row-header-cell--added');
+    expect(header?.getAttribute('aria-description')).toBe('追加した行(未保存)');
+    expect(utils.container.querySelectorAll('.ssg-body-row--added').length).toBeGreaterThan(0);
+    expect(utils.container.querySelectorAll('.ssg-unsaved-mark')).toHaveLength(0);
+    expect(barText(utils.container)).toBe('未保存 追加 1 行');
+    expect(onChangesChange).toHaveBeenLastCalledWith({ rowCount: 0, cellCount: 0, addedCount: 1, removedCount: 0 });
+    expect(utils.ref.current?.getChanges()).toEqual({
+      rows: [],
+      rowCount: 0,
+      cellCount: 0,
+      added: [{ rowKey: 101, row: { id: 101, name: 'gamma', qty: null, note: '' } }],
+      removed: [],
+      addedCount: 1,
+      removedCount: 0,
+    });
+  });
+
+  it('下書きは数えない。足した後に直したセルも三角を付けず、added の row に今の値', async () => {
+    const utils = setup({ trackChanges: { rows: true } });
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    expect(barText(utils.container)).toBeNull();
+    expect(utils.ref.current?.getChanges().addedCount).toBe(0);
+    fireEvent.keyDown(utils.shell, { key: 'ArrowUp' });
+    await flush();
+    typeAndKey(utils, 2, 3, 'memo', 'Enter');
+    await flush();
+    expect(utils.container.querySelectorAll('.ssg-unsaved-mark')).toHaveLength(0);
+    expect(utils.ref.current?.getChanges().added?.[0]?.row).toMatchObject({ name: 'gamma', note: 'memo' });
+  });
+
+  it('入力行からの貼り付けで足した行と applyRows で消した行を数え、下部バーは「未保存 2 行・… 」の形でつなぐ', async () => {
+    const utils = setup({ trackChanges: { rows: true } });
+    typeAndKey(utils, 0, 1, 'ALPHA', 'Enter');
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    act(() => {
+      fireEvent.paste(utils.shell, { clipboardData: { getData: () => 'gamma\t3\ndelta\t4' } });
+    });
+    act(() => {
+      utils.ref.current?.applyRows((prev) => prev.filter((row) => row.id !== 2));
+    });
+    await flush();
+    expect(barText(utils.container)).toBe('未保存 1 行・1 セル・追加 2 行・削除 1 行');
+    expect(utils.ref.current?.getChanges().removed).toEqual([{ rowKey: 2, row: { id: 2, name: 'beta', qty: 2, note: '' } }]);
+  });
+
+  it('revertChanges() は足した行を消し、消した行を元の場所へ戻す(元に戻すで取り消せる)', async () => {
+    const utils = setup({ trackChanges: { rows: true } });
+    act(() => {
+      utils.ref.current?.applyRows((prev) => prev.filter((row) => row.id !== 1));
+    });
+    typeAndKey(utils, 1, 1, 'gamma', 'Enter');
+    await flush();
+    expect(currentRows.map((row) => row.id)).toEqual([2, 101]);
+    act(() => {
+      utils.ref.current?.revertChanges();
+    });
+    await flush();
+    expect(currentRows.map((row) => row.id)).toEqual([1, 2]);
+    expect(barText(utils.container)).toBeNull();
+    act(() => {
+      utils.ref.current?.undo();
+    });
+    await flush();
+    expect(currentRows.map((row) => row.id)).toEqual([2, 101]);
+    expect(utils.ref.current?.getChanges()).toMatchObject({ addedCount: 1, removedCount: 1 });
+  });
+
+  it('markChangesSaved(getChanges()) で行の追加と削除も保存済みになる。外からの差し替えは数えない', async () => {
+    const utils = setup({ trackChanges: { rows: true } });
+    typeAndKey(utils, 2, 1, 'gamma', 'Enter');
+    await flush();
+    act(() => {
+      utils.ref.current?.markChangesSaved(utils.ref.current.getChanges());
+    });
+    await flush();
+    expect(addedHeaders(utils.container)).toEqual([]);
+    expect(utils.ref.current?.getChanges()).toMatchObject({ addedCount: 0, removedCount: 0 });
+    act(() => {
+      utils.ref.current?.applyRows([...currentRows, { id: 500, name: 'x', qty: 0, note: '' }], { undoable: false });
+    });
+    await flush();
+    expect(utils.ref.current?.getChanges()).toMatchObject({ addedCount: 0 });
+  });
+
+  it('trackChanges が true のときは行を追わない(1.9 と同じ形)', async () => {
+    const onChangesChange = vi.fn();
+    const utils = setup({ trackChanges: true, onChangesChange });
+    typeAndKey(utils, 2, 1, 'gamma', 'Enter');
+    typeAndKey(utils, 0, 1, 'ALPHA', 'Enter');
+    await flush();
+    expect(addedHeaders(utils.container)).toEqual([]);
+    expect(utils.ref.current?.getChanges()).toEqual({
+      rows: [expect.objectContaining({ rowKey: 1 })],
+      rowCount: 1,
+      cellCount: 1,
+    });
+    expect(onChangesChange).toHaveBeenLastCalledWith({ rowCount: 1, cellCount: 1 });
+  });
+});

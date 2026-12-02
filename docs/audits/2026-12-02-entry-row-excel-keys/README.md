@@ -7,8 +7,8 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1 | Excel のキー 7 つ(core・React 版・Solid 版・`/lite` の `excelShortcutsFeature`・テスト・API リファレンス) | 済み(d172f6b) |
-| 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言・API リファレンス・型のテスト) | 済み(このコミット) |
-| 3 | 行の追加と削除の追跡 `trackChanges={{ rows: true }}` | まだ |
+| 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言・API リファレンス・型のテスト) | 済み(045065b) |
+| 3 | 行の追加と削除の追跡 `trackChanges={{ rows: true }}`(core の changeTracker・React 版・Solid 版・文言・API リファレンス・テスト) | 済み(このコミット) |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | まだ(API リファレンスの Excel のキーは段 1 で済み) |
 | 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
 | 6 | 別視点のレビュー 2 回・実アプリ 約 6 本の点検(`audit/dogfood/2026-12-02-entry-row-excel-keys/`) | まだ |
@@ -61,9 +61,33 @@
 - 入力行の行キーは `NEW_ROW_KEY`(まだ行が無いとき。行があれば `rowKeyGetter` の値 = 行になった後も同じキー)。Solid 版は入力行を使い回しの対象にしない(キーが変わらない `keyed` の行)。
 - 入力行の番号が変わったとき(外から行が増えた・減った)、編集していない入力行にいたアクティブセルは新しい入力行へ付いていく。グリッドが足した行のときは付いていかない(足した行に留まる)。
 
+## 決まったこと(行の追加と削除の追跡)
+
+引き継ぎの「行の追加と削除の追跡」のまま。1 つだけ、引き継ぎの書き方から少し変えた所がある(下の「`true` の表」)。
+
+| 場面 | 決まり |
+| --- | --- |
+| prop | `trackChanges?: boolean \| GridTrackChangesOptions`(`{ rows?: boolean }`)。`true` は 1.9 と同じ(セルだけ) |
+| 追うもの | 1.8.0 と同じく、グリッドが出した変更だけ: 入力行で足した行・はみ出した貼り付けで足した行・ハンドルの `applyRows` で足した行と消した行・それらの元に戻すとやり直す。外から `rows` を差し替えて増えた行と減った行は数えない(非同期に読み込んだ行が全部「追加」にならない) |
+| 足した行 | `getChanges().added`(`{ rowKey, row }`。`rows` の並び)に入り、セルの未保存には数えない(直したセルにも三角を付けない)。行番号の左に縦の線(3px。色は `--ssg-unsaved-indicator` = 新しいトークンは足さない)、行に `.ssg-body-row--added`、行番号に `.ssg-row-header-cell--added`、読み上げの説明は文言 `unsavedAddedRow`。足した行を消すと何も無かったことになる |
+| 消した行 | `getChanges().removed`(`{ rowKey, row }`。`row` は消す前の保存済みの値の行)。表の中には出さない。元に戻すで戻すと外れ、そのセルの未保存の控えも戻る |
+| 件数 | `addedCount` / `removedCount`。既定のバーは「未保存 2 行・3 セル・追加 1 行・削除 1 行」(セルが無ければ「未保存 追加 1 行」)。入力行の下書きは数えない |
+| 保存済みにする | `markChangesSaved(changes)` は送った `added` / `removed` も。`{ rows }` だけの一覧では行の追加と削除は未保存のまま |
+| 取り消す | `revertChanges()` は足した行を消し、消した行を元の場所(すぐ前にあった行の後ろ。その行も無ければ消したときの位置)へ保存済みの値で戻す。セルの取り消しと合わせて 1 回の変更 |
+| `asSaved` | 届いた行に無い足した行は「まだ保存していない行」として残し(すぐ前にあった行の後ろへ足し直す)、届いた行にある消した行は「まだ消したまま」(届いた行から外し、控えの行を届いた値にする)。保存を待つ間に足した行と消した行が消えない |
+| `true` の表 | **引き継ぎから変えた所**: `getChanges()` の結果と件数の `added` / `removed` / `addedCount` / `removedCount` は、型では省略可にして `{ rows: true }` のときだけ入れる(`true` の表は 1.9 と同じ形 `{ rows, rowCount, cellCount }` のまま)。`true` の表で `toEqual` を書いている利用側のテストを壊さないため |
+
+## 設計(行の追加と削除の追跡)
+
+- 控えは core `controllers/changeTracker` の `rowChanges`(`added: Map<key, { index }>` / `removed: Map<key, { row, index, afterKey }>`)。セルの控えと同じ「待ち」の仕組みに乗せ、`onGridRowsChange` の前後の `rows` を `logic/changeTracking` の `recordGridRowsAddRemove` で比べる(先頭と末尾の同じ行を飛ばしてから、キーの集合の差を取る)。消した行を足し直すと控えは打ち消し合う。
+- 足した行の中のセルの変化は `recordGridRowsChange` の `skipKeys` で飛ばす。親が `rows` を描いたら `reconcileRowChangeRecords` で、もう無い足した行と、また出てきた消した行の控えを捨てる(外からの差し替えに合わせる)。
+- 元の場所へ戻すのは `insertRowsAfterAnchors`(すぐ前の行のキーで差し込む。鎖が長くても再帰しない)。
+- シェルは `isAddedRow(rowKey)` で行の印を決め、件数は `getSummary()`。Solid 版も同じ部品。
+
 ## テスト
 
 - core: `logic/excelShortcuts.test.ts`(指定の読み替え)・`logic/editorKeys.test.ts`(`Ctrl` / `⌘+Enter`)。
 - React 版: `SpreadsheetGrid.excelShortcuts.integration.test.tsx`(切り取り 11・既定の表 2・6 つのキー 10・serverSide 2)・`GridShell.features.integration.test.tsx`(部品なし / 部品だけ)。
 - Solid 版: `parity/excelShortcuts.parity.test.tsx`(React 版と同じ操作で DOM と通知を比べる 6 場面)。
 - 入力行: core `logic/newRow.test.ts`・`engine/newRowController.test.ts`、React 版 `SpreadsheetGrid.newRow.integration.test.tsx`(14)・`GridShell.features.integration.test.tsx`(部品なし / 部品だけ)、Solid 版 `parity/newRow.parity.test.tsx`(4 場面)、型 `type-tests/src/entryRow.tsx` / `type-tests/solid/src/entryRow.tsx`。
+- 行の追加と削除の追跡: core `controllers/changeTracker.test.ts`(13 場面を追加)、React 版 `SpreadsheetGrid.newRow.integration.test.tsx`(6 場面を追加)、Solid 版 `parity/newRow.parity.test.tsx`(1 場面を追加)、型 `type-tests/src/entryRow.tsx` / `type-tests/solid/src/entryRow.tsx`。

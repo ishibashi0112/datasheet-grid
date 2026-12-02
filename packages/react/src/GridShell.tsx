@@ -660,8 +660,11 @@ export function useGridShell<T extends object>({
   //   知らせ(元に戻す / やり直す・applyRows も)、外からの rows の差し替えは控えません。clientSide + onRowsChange + rowKeyGetter
   //   のときだけ効きます(行のキーで追うため。serverSide は 1.8.0 では対象外)。機能セットに無ければ代役(何も控えない)。
   const changeTrackingParts = features.changeTracking;
+  // 変更(1.10.0): trackChanges はオブジェクトでも書ける({ rows: true } で行の追加と削除も追う。{} は true と同じ)。
+  const trackChangesOn = trackChanges === true || (typeof trackChanges === 'object' && trackChanges !== null);
   const changeTrackingActive =
-    trackChanges && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
+    trackChangesOn && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
+  const trackRowChanges = changeTrackingActive && typeof trackChanges === 'object' && trackChanges.rows === true;
   const changeTracker = engine.changeTracker;
   const hasRowKeyGetter = rowKeyGetter !== undefined;
   const hasOnRowsChange = onRowsChange != null;
@@ -669,7 +672,7 @@ export function useGridShell<T extends object>({
   //   (StrictMode の effect の 2 回目で同じ警告を出さない)。
   const trackChangesWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !trackChanges || changeTrackingParts === undefined) {
+    if (process.env.NODE_ENV === 'production' || !trackChangesOn || changeTrackingParts === undefined) {
       return;
     }
     trackChangesWarnedRef.current ??= new Set();
@@ -695,7 +698,7 @@ export function useGridShell<T extends object>({
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
       );
     }
-  }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
+  }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
   // ── 追加(1.9.0): ツリーデータ(treeData)──
   //   rows は平らなまま、treeData.getParentKey が返す親の行のキーで木にします(行の並びの段 = core engine/rowPipeline のツリーの段)。
   //   clientSide + rowKeyGetter のときだけ効き(親を行のキーで探すため)、行グルーピング・ラベル行・行ドラッグより優先します
@@ -3009,15 +3012,33 @@ export function useGridShell<T extends object>({
     columns,
     rowKeyGetter,
     applyRows: applyRowsWithHistory,
+    trackRows: trackRowChanges,
   });
   const changeSnapshot = useSyncExternalStore(changeTracker.subscribe, changeTracker.getSnapshot, changeTracker.getSnapshot);
   useEffect(() => {
     changeTracker.notifyChanges(onChangesChange);
   });
+  // 変更(1.10.0): 行の追加と削除を追っているときは addedCount / removedCount も入れます(追っていなければ 1.9 と同じ形)。
   const unsavedChanges = useMemo(
     () =>
-      changeTrackingActive ? { rowCount: changeSnapshot.rowCount, cellCount: changeSnapshot.cellCount } : null,
-    [changeTrackingActive, changeSnapshot.rowCount, changeSnapshot.cellCount],
+      !changeTrackingActive
+        ? null
+        : trackRowChanges
+          ? {
+              rowCount: changeSnapshot.rowCount,
+              cellCount: changeSnapshot.cellCount,
+              addedCount: changeSnapshot.addedCount,
+              removedCount: changeSnapshot.removedCount,
+            }
+          : { rowCount: changeSnapshot.rowCount, cellCount: changeSnapshot.cellCount },
+    [
+      changeTrackingActive,
+      trackRowChanges,
+      changeSnapshot.rowCount,
+      changeSnapshot.cellCount,
+      changeSnapshot.addedCount,
+      changeSnapshot.removedCount,
+    ],
   );
   // 本体の行の印(未保存のセルの三角・行番号の点・説明)。効いていなければ undefined(描かない)。
   const describeUnsaved = changeTrackingParts?.describeUnsavedCell;
@@ -3033,7 +3054,7 @@ export function useGridShell<T extends object>({
   const treeOpenState = uiState.treeOpen;
   const closedTreeUnsaved = useMemo(
     () =>
-      changeTrackingActive && treeStage && changeSnapshot.rowCount > 0
+      changeTrackingActive && treeStage && (changeSnapshot.rowCount > 0 || changeSnapshot.addedCount > 0)
         ? rowPipeline.getClosedTreeAncestorKeys(treeOpenState, changeTracker.getUnsavedRowKeys())
         : null,
     [changeTrackingActive, treeStage, changeSnapshot, rowPipeline, treeOpenState, changeTracker],
@@ -3050,10 +3071,14 @@ export function useGridShell<T extends object>({
             rowDescription: (localeTexts as ChangeTrackingTexts).unsavedRow,
             closedTreeUnsaved,
             closedTreeDescription: (localeTexts as ChangeTrackingTexts).unsavedInClosedTreeRow,
+            // 追加(1.10.0): グリッドで足した行(行を追っているときだけ)。
+            isAddedRow: trackRowChanges ? changeTracker.isAddedRow : undefined,
+            addedRowDescription: (localeTexts as ChangeTrackingTexts).unsavedAddedRow,
           }
         : undefined,
     [
       changeTrackingActive,
+      trackRowChanges,
       describeUnsaved,
       describeUnsavedCell,
       changeSnapshot.version,

@@ -2004,6 +2004,18 @@
     background-color: var(--ssg-unsaved-indicator);
     pointer-events: none;
   }
+  /* 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行の行番号の左の縦の線(足した行のセルには三角を付けない
+     ので、行ごとの印。点 = 未保存のセルがある行とは形で見分ける)。 */
+  .ssg-row-header-cell--added::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background-color: var(--ssg-unsaved-indicator);
+    pointer-events: none;
+  }
   .ssg-bar-chip--unsaved::before {
     content: '';
     flex: none;
@@ -2040,6 +2052,7 @@
       filter: none;
     }
     .ssg-row-header-cell--unsaved::before,
+    .ssg-row-header-cell--added::after,
     .ssg-bar-chip--unsaved::before {
       forced-color-adjust: none;
       background-color: Highlight;

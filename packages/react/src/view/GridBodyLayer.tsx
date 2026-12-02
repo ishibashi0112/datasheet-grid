@@ -79,6 +79,12 @@ type VirtualRowLike = {
   size?: number;
 };
 
+// 追加(1.10.0): 行番号の読み上げの説明をつなぎます(無ければ undefined)。
+const joinRowDescriptions = (...parts: (string | undefined)[]): string | undefined => {
+  const present = parts.filter((part): part is string => part !== undefined && part !== '');
+  return present.length === 0 ? undefined : present.join(' / ');
+};
+
 // 追加(1.8.0 / 変更の追跡): 未保存の印の描画設定(trackChanges が効いているときだけ。親で memo 済み)。
 export type GridUnsavedMarks<T> = {
   // 控えが変わるたびに増える(親がこの値で作り直す)。
@@ -94,6 +100,9 @@ export type GridUnsavedMarks<T> = {
   //   ものの行のキー(無ければ null)と、その行番号の読み上げの説明。
   closedTreeUnsaved: ReadonlySet<GridRowKey> | null;
   closedTreeDescription: string;
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行か(行を追っていなければ undefined)と、その行番号の説明。
+  isAddedRow: ((rowKey: GridRowKey) => boolean) | undefined;
+  addedRowDescription: string;
 };
 
 // 追加(label-row ②): ラベル行の描画設定(親で memo 済み。labelRow prop 有効時のみ渡る)。
@@ -236,6 +245,9 @@ type GridBodyRowProps<T> = {
   // 追加(1.9.0 の点検 T1-04 / T3-05): ツリーデータの閉じた親の中に未保存の行があるときの読み上げの説明(無ければ undefined)。
   //   行番号に未保存の行と同じ点を出します(行の .ssg-body-row--unsaved は付けない = その行のセルは直していない)。
   closedTreeUnsavedDescription?: string | undefined;
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行の行番号の読み上げの説明(足した行でなければ undefined)。
+  //   行に .ssg-body-row--added、行番号に .ssg-row-header-cell--added(左の縦の線)を付けます。
+  addedRowDescription?: string | undefined;
   // 追加(1.9.0 / ツリーデータ): 木の行の情報(ツリーデータのときだけ。プリミティブ = memo 安全)。treeColumnKey は字下げと
   //   開閉の印を出す列(セルに .ssg-tree-cell)、treeLevel は深さ(一番上 = 0)、treeExpanded は見えている子がある行の開閉
   //   (子が無ければ undefined)、treePosInSet / treeSetSize はきょうだいの中の位置と数、treeUnmatched は絞り込みで当たって
@@ -321,6 +333,7 @@ function GridBodyRowInner<T>({
   describeUnsavedCell,
   unsavedRowDescription,
   closedTreeUnsavedDescription,
+  addedRowDescription,
   treeColumnKey,
   treeLevel,
   treeExpanded,
@@ -376,6 +389,8 @@ function GridBodyRowInner<T>({
         treeUnmatched && 'ssg-body-row--tree-unmatched',
         // 追加(1.8.0): 未保存のセルがある行(行番号の点は行番号のセル)。
         rowUnsaved && 'ssg-body-row--unsaved',
+        // 追加(1.10.0): グリッドで足した行(trackChanges={{ rows: true }})。
+        addedRowDescription !== undefined && 'ssg-body-row--added',
         // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
         newRowState !== undefined && 'ssg-body-row--new',
         rowClassName,
@@ -397,13 +412,12 @@ function GridBodyRowInner<T>({
           // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を付けます。
           aria-label={newRowLabel}
           // 追加(1.8.0): 未保存のセルがある行は「未保存の変更あり」を説明として読ませます(点は見た目だけ)。
-          aria-description={
-            rowUnsaved && closedTreeUnsavedDescription !== undefined
-              ? `${unsavedRowDescription ?? ''} / ${closedTreeUnsavedDescription}`
-              : rowUnsaved
-                ? unsavedRowDescription
-                : closedTreeUnsavedDescription
-          }
+          //   変更(1.10.0): グリッドで足した行は「追加した行(未保存)」(足した行のセルは未保存に数えない)。
+          aria-description={joinRowDescriptions(
+            addedRowDescription,
+            rowUnsaved ? unsavedRowDescription : undefined,
+            closedTreeUnsavedDescription,
+          )}
           onPointerDown={(event) => onRowHeaderPointerDown(rowIndex, event)}
           onPointerEnter={(event) => onRowHeaderPointerEnter(rowIndex, event)}
           onPointerLeave={() => onRowHeaderPointerLeave(rowIndex)}
@@ -416,6 +430,8 @@ function GridBodyRowInner<T>({
             newRowState !== undefined && 'ssg-row-header-cell--new',
             // 追加(1.8.0): 未保存のセルがある行の行番号(左上の点)。
             (rowUnsaved || closedTreeUnsavedDescription !== undefined) && 'ssg-row-header-cell--unsaved',
+            // 追加(1.10.0): グリッドで足した行の行番号(左の縦の線)。
+            addedRowDescription !== undefined && 'ssg-row-header-cell--added',
             (isWholeGridSelected || isRowSelected) &&
               'ssg-header-cell--selected',
             isRowHovered && 'ssg-header-cell--hovered',
@@ -1394,6 +1410,7 @@ export function GridBodyLayer<T>({
             closedTreeUnsavedDescription={
               unsavedMarks?.closedTreeUnsaved?.has(rowKey) === true ? unsavedMarks.closedTreeDescription : undefined
             }
+            addedRowDescription={unsavedMarks?.isAddedRow?.(rowKey) === true ? unsavedMarks.addedRowDescription : undefined}
             treeColumnKey={treeRow ? treeColumnKey : undefined}
             treeLevel={treeRow?.level}
             treeExpanded={treeRow?.hasChildren ? treeRow.open : undefined}

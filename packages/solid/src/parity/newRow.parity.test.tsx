@@ -163,4 +163,39 @@ describe('React 版と同じ入力行(newRow)', () => {
       },
     });
   });
+
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 入力行で足した行・applyRows で消した行・取り消す・保存済みにする。
+  it('trackChanges={{ rows: true }}: 足した行の印と件数・消した行・revertChanges・markChangesSaved', async () => {
+    await expectParity({
+      features: ['newRow', 'changeTracking'],
+      props: props({ trackChanges: { rows: true } }),
+      watch: ['onRowsChange', 'onChangesChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'focusNewRow');
+        });
+        await press(ctx, 'F2', { key: 'F2' });
+        await typeInto(ctx, 'gamma');
+        await press(ctx, 'Enter', { key: 'Enter' }, editorInput(ctx));
+        ctx.snapshot('足した行');
+        await ctx.act(() => {
+          call(ctx, 'applyRows', (prev: Row[]) => prev.filter((row) => row.id !== 1));
+        });
+        ctx.log('getChanges', call(ctx, 'getChanges'));
+        ctx.snapshot('足して消した');
+        await ctx.act(() => {
+          call(ctx, 'revertChanges');
+        });
+        logState(ctx, '取り消した');
+        ctx.snapshot('取り消した');
+        await press(ctx, 'Ctrl+Z', { key: 'z', ctrlKey: true });
+        logState(ctx, '元に戻した');
+        await ctx.act(() => {
+          call(ctx, 'markChangesSaved', call(ctx, 'getChanges'));
+        });
+        ctx.log('保存済みにした', call(ctx, 'getChanges'));
+        ctx.snapshot('保存済み');
+      },
+    });
+  });
 });

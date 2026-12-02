@@ -75,6 +75,9 @@ export type GridUnsavedTracking<T> = {
   rowDescription: string;
   // 追加(1.9.0 の点検 T1-04 / T3-05): ツリーデータの閉じた親の中に未保存の行があるときの行番号の読み上げの説明。
   closedTreeDescription: string;
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行か(行を追っていなければ undefined)と、その行番号の説明。
+  isAddedRow: ((rowKey: GridRowKey) => boolean) | undefined;
+  addedRowDescription: string;
 };
 
 // 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
@@ -576,10 +579,15 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 );
                 const rowUnsaved = () => rowUnsavedTexts() !== undefined;
                 const closedTreeUnsaved = () => props.closedTreeUnsaved?.has(rowKey()) === true;
+                // 追加(1.10.0): グリッドで足した行(trackChanges={{ rows: true }}。React 版と同じ)。
+                const rowAdded = () => props.unsavedTracking?.isAddedRow?.(rowKey()) === true;
                 const rowHeaderDescription = (): string | undefined => {
-                  const own = rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined;
-                  const inside = closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined;
-                  return own !== undefined && inside !== undefined ? `${own} / ${inside}` : (own ?? inside);
+                  const parts = [
+                    rowAdded() ? props.unsavedTracking?.addedRowDescription : undefined,
+                    rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined,
+                    closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined,
+                  ].filter((part): part is string => part !== undefined && part !== '');
+                  return parts.length === 0 ? undefined : parts.join(' / ');
                 };
                 // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
                 //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
@@ -1048,6 +1056,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       props.slots.bodyRow?.className,
                       isRowChecked() && 'ssg-body-row--checked',
                       rowUnsaved() && 'ssg-body-row--unsaved',
+                      // 追加(1.10.0): グリッドで足した行。
+                      rowAdded() && 'ssg-body-row--added',
                       treeRow()?.matched === false && 'ssg-body-row--tree-unmatched',
                       // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
                       isEntry && 'ssg-body-row--new',
@@ -1083,6 +1093,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           // 追加(1.10.0): 入力行の行番号(＊ / 下書きは ✎)。
                           isEntry && 'ssg-row-header-cell--new',
                           (rowUnsaved() || closedTreeUnsaved()) && 'ssg-row-header-cell--unsaved',
+                          // 追加(1.10.0): グリッドで足した行の行番号(左の縦の線)。
+                          rowAdded() && 'ssg-row-header-cell--added',
                           ((props.isWholeGridSelected && !isEntry) || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}

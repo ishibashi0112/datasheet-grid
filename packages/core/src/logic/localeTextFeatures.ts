@@ -89,6 +89,12 @@ export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
   unsavedRow: '未保存の変更あり',
   // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」)。
   unsavedInClosedTreeRow: '閉じた中に未保存の変更あり',
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行の件数と、足した行の行番号の説明。
+  unsavedAddedRows: '追加 {rows} 行',
+  unsavedRemovedRows: '削除 {rows} 行',
+  unsavedRowChanges: '未保存 {changes}',
+  unsavedSeparator: '・',
+  unsavedAddedRow: '追加した行(未保存)',
   revertCellChanges: 'このセルの変更を取り消す',
   revertRowChanges: 'この行の変更を取り消す',
   revertSelectionChanges: '選択範囲の変更を取り消す',

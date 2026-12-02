@@ -237,12 +237,20 @@ export const createInertSaveStatusController = (): SaveStatusController => ({
 });
 
 // 追加(1.8.0 / 変更の追跡): changeTracking が無いときの代役: 何も控えない(印も一覧も無い)。
-const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = { version: 0, rowCount: 0, cellCount: 0 };
+const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = {
+  version: 0,
+  rowCount: 0,
+  cellCount: 0,
+  addedCount: 0,
+  removedCount: 0,
+};
 export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   update: noop,
   noteGridRowsChange: noop,
   getUnsavedCells: () => undefined,
   getUnsavedRowKeys: () => [],
+  isAddedRow: () => false,
+  getSummary: () => ({ rowCount: 0, cellCount: 0 }),
   getSavedValue: () => undefined,
   getChanges: (): GridChanges<T> => ({ rows: [], rowCount: 0, cellCount: 0 }),
   markChangesSaved: noop,

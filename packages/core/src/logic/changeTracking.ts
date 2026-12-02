@@ -87,6 +87,9 @@ export const recordGridRowsChange = <T,>(
   next: readonly T[],
   rowKeyGetter: RowKeyGetter<T>,
   trackedColumns: ReadonlyMap<string, GridColumn<T>>,
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 控えない行のキー(グリッドが足した行。行ごと「追加」に数えるので、
+  //   セルの未保存には数えない)。
+  skipKeys?: ReadonlyMap<GridRowKey, unknown> | undefined,
 ): number => {
   if (prev === next || trackedColumns.size === 0) {
     return 0;
@@ -112,6 +115,9 @@ export const recordGridRowsChange = <T,>(
       continue;
     }
     const key = rowKeyGetter(nextRow, i);
+    if (skipKeys?.has(key)) {
+      continue;
+    }
     const positional = prev[i];
     let prevRow: T | undefined;
     if (positional !== undefined && rowKeyGetter(positional, i) === key) {
@@ -271,6 +277,260 @@ export const countUnsaved = (records: UnsavedRecords): { rowCount: number; cellC
   return { rowCount, cellCount };
 };
 
+// ── 追加(1.10.0 / trackChanges={{ rows: true }}): 行の追加と削除の控え ──
+//   追うのはグリッドが出した変更(入力行・はみ出した貼り付け・ハンドルの applyRows・元に戻す / やり直す)で足した行と消した行
+//   だけです(外からの rows の差し替えで増えた行と減った行は数えない = 非同期に読み込んだ行が全部「追加」にならない)。
+//   - 足した行は added に 1 回だけ入り、セルの未保存には数えません(recordGridRowsChange の skipKeys)。
+//   - 消した行は removed に、消す前の保存済みの値の行で入ります(未保存のセルは保存済みの値に戻す)。セルの控えは
+//     present: false で残ります(元に戻すで戻ると印も戻る)。
+//   - 足した行を消した = 何も無かった(added から外す)。消した行が戻った(元に戻す)= removed から外す。
+export type AddedRowRecord = {
+  // 最後に見た rows の中の位置(並べる手がかり)。
+  index: number;
+};
+
+export type RemovedRowRecord<T> = {
+  // 消す前の保存済みの値の行。
+  row: T;
+  // 消したときの rows の中の位置と、すぐ前にあった行のキー(元に戻すときの場所。null = 先頭)。
+  index: number;
+  afterKey: GridRowKey | null;
+};
+
+export type RowChangeRecords<T> = {
+  added: Map<GridRowKey, AddedRowRecord>;
+  removed: Map<GridRowKey, RemovedRowRecord<T>>;
+};
+
+export const createRowChangeRecords = <T,>(): RowChangeRecords<T> => ({ added: new Map(), removed: new Map() });
+
+export const cloneRowChangeRecords = <T,>(records: RowChangeRecords<T>): RowChangeRecords<T> => ({
+  added: new Map(records.added),
+  removed: new Map(records.removed),
+});
+
+export const isRowChangeRecordsEmpty = <T,>(records: RowChangeRecords<T>): boolean =>
+  records.added.size === 0 && records.removed.size === 0;
+
+// 行の保存済みの値(セルの控えがあれば、未保存の列だけ保存済みの値に戻した行。無ければ行そのもの)。
+const resolveSavedRow = <T,>(
+  row: T,
+  saved: UnsavedCells | undefined,
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>,
+): T => {
+  if (saved === undefined || saved.size === 0) {
+    return row;
+  }
+  const columnKeys = resolveUnsavedColumnKeys(row, saved, trackedColumns);
+  return columnKeys.length === 0 ? row : buildOriginalRow(row, saved, columnKeys, trackedColumns);
+};
+
+// グリッドの変更で足した行と消した行を控えます。変えたら true。
+//   位置ごとに同じキーの行が並ぶ先頭と末尾を飛ばし、間の行だけキーで比べます(セルの書き換え・入力行の 1 行の追加・
+//   続いた行の削除は、行の数に比例する参照の比較だけで済む)。
+export const recordGridRowsAddRemove = <T,>(
+  rowChanges: RowChangeRecords<T>,
+  cellRecords: UnsavedRecords,
+  prev: readonly T[],
+  next: readonly T[],
+  rowKeyGetter: RowKeyGetter<T>,
+  trackedColumns: ReadonlyMap<string, GridColumn<T>>,
+): boolean => {
+  if (prev === next) {
+    return false;
+  }
+  const sameAt = (prevIndex: number, nextIndex: number): boolean => {
+    const a = prev[prevIndex];
+    const b = next[nextIndex];
+    if (a === undefined || b === undefined) {
+      return false;
+    }
+    return a === b || rowKeyGetter(a, prevIndex) === rowKeyGetter(b, nextIndex);
+  };
+  const shorter = Math.min(prev.length, next.length);
+  let head = 0;
+  while (head < shorter && sameAt(head, head)) {
+    head += 1;
+  }
+  if (head === prev.length && head === next.length) {
+    return false;
+  }
+  let tail = 0;
+  while (tail < shorter - head && sameAt(prev.length - 1 - tail, next.length - 1 - tail)) {
+    tail += 1;
+  }
+  const prevEnd = prev.length - tail;
+  const nextEnd = next.length - tail;
+  const prevKeys = new Map<GridRowKey, number>();
+  for (let i = head; i < prevEnd; i += 1) {
+    const row = prev[i];
+    if (row !== undefined) {
+      const key = rowKeyGetter(row, i);
+      if (!prevKeys.has(key)) {
+        prevKeys.set(key, i);
+      }
+    }
+  }
+  const nextKeys = new Set<GridRowKey>();
+  for (let i = head; i < nextEnd; i += 1) {
+    const row = next[i];
+    if (row !== undefined) {
+      nextKeys.add(rowKeyGetter(row, i));
+    }
+  }
+  let changed = false;
+  // 消した行(前の並びの順)。
+  for (const [key, index] of prevKeys) {
+    if (nextKeys.has(key)) {
+      continue;
+    }
+    changed = true;
+    if (rowChanges.added.delete(key) || rowChanges.removed.has(key)) {
+      continue;
+    }
+    const row = prev[index] as T;
+    const before = index > 0 ? prev[index - 1] : undefined;
+    rowChanges.removed.set(key, {
+      row: resolveSavedRow(row, cellRecords.get(key)?.saved, trackedColumns),
+      index,
+      afterKey: before === undefined ? null : rowKeyGetter(before, index - 1),
+    });
+  }
+  // 足した行(次の並びの順)。
+  for (let i = head; i < nextEnd; i += 1) {
+    const row = next[i];
+    if (row === undefined) {
+      continue;
+    }
+    const key = rowKeyGetter(row, i);
+    if (prevKeys.has(key)) {
+      continue;
+    }
+    changed = true;
+    if (rowChanges.removed.delete(key)) {
+      continue;
+    }
+    rowChanges.added.set(key, { index: i });
+  }
+  return changed;
+};
+
+// 描いた rows に行の控えを合わせます: 今の rows に無くなった足した行(外からの差し替えで消えた)を外し、今の rows に
+//   戻ってきた消した行(外からの差し替えで届いた)を外します。足した行の位置の手がかりも直します。変えたら true。
+export const reconcileRowChangeRecords = <T,>(
+  rowChanges: RowChangeRecords<T>,
+  rows: readonly T[],
+  rowKeyGetter: RowKeyGetter<T>,
+): boolean => {
+  if (isRowChangeRecordsEmpty(rowChanges)) {
+    return false;
+  }
+  const locate = createRowLocator(rows, rowKeyGetter);
+  const lookup = createKeyIndex(rows, rowKeyGetter);
+  let changed = false;
+  for (const [key, record] of rowChanges.added) {
+    const index = locate(key, record.index);
+    if (index === undefined) {
+      rowChanges.added.delete(key);
+      changed = true;
+    } else if (index !== record.index) {
+      rowChanges.added.set(key, { index });
+    }
+  }
+  for (const key of rowChanges.removed.keys()) {
+    if (lookup(key) !== undefined) {
+      rowChanges.removed.delete(key);
+      changed = true;
+    }
+  }
+  return changed;
+};
+
+// 行を差し込む: inserts の各行を、anchor のキーの行のすぐ後ろ(null = 先頭)へ置きます。anchor が差し込む別の行なら、その行の
+//   後ろへ続けて置きます(同じ anchor の行は inserts の順)。anchor の行が無ければ fallbackIndex の位置へ。
+export const insertRowsAfterAnchors = <T,>(
+  base: readonly T[],
+  inserts: readonly { key: GridRowKey; row: T; anchor: GridRowKey | null; fallbackIndex: number }[],
+  rowKeyGetter: RowKeyGetter<T>,
+): T[] => {
+  if (inserts.length === 0) {
+    return base.slice();
+  }
+  const baseKeys = new Set<GridRowKey>();
+  base.forEach((row, index) => {
+    if (row !== undefined) {
+      baseKeys.add(rowKeyGetter(row, index));
+    }
+  });
+  const insertKeys = new Set(inserts.map((item) => item.key));
+  // anchor → 後ろへ置く行。anchor が見つからない行は位置で(base の fallbackIndex 番目の行の前 = その前の行の後ろ)。
+  const after = new Map<GridRowKey | null, (typeof inserts)[number][]>();
+  const atIndex = new Map<number, (typeof inserts)[number][]>();
+  for (const item of inserts) {
+    if (item.anchor === null || baseKeys.has(item.anchor) || (insertKeys.has(item.anchor) && item.anchor !== item.key)) {
+      const list = after.get(item.anchor) ?? [];
+      list.push(item);
+      after.set(item.anchor, list);
+    } else {
+      const index = Math.max(0, Math.min(item.fallbackIndex, base.length));
+      const list = atIndex.get(index) ?? [];
+      list.push(item);
+      atIndex.set(index, list);
+    }
+  }
+  const out: T[] = [];
+  const placed = new Set<GridRowKey>();
+  // 続けて置く行は深さ優先(差し込む行の後ろへ、その行を anchor にする行を先に)。消した行が長く続いても再帰しない。
+  const emitAfter = (anchor: GridRowKey | null) => {
+    const stack: (typeof inserts)[number][] = [];
+    const pushFollowers = (key: GridRowKey | null) => {
+      const list = after.get(key);
+      if (!list) {
+        return;
+      }
+      after.delete(key);
+      for (let j = list.length - 1; j >= 0; j -= 1) {
+        stack.push(list[j] as (typeof inserts)[number]);
+      }
+    };
+    pushFollowers(anchor);
+    while (stack.length > 0) {
+      const item = stack.pop() as (typeof inserts)[number];
+      if (placed.has(item.key)) {
+        continue;
+      }
+      placed.add(item.key);
+      out.push(item.row);
+      pushFollowers(item.key);
+    }
+  };
+  const emitAt = (index: number) => {
+    for (const item of atIndex.get(index) ?? []) {
+      if (!placed.has(item.key)) {
+        placed.add(item.key);
+        out.push(item.row);
+        emitAfter(item.key);
+      }
+    }
+  };
+  emitAfter(null);
+  for (let i = 0; i < base.length; i += 1) {
+    emitAt(i);
+    const row = base[i] as T;
+    out.push(row);
+    emitAfter(rowKeyGetter(row, i));
+  }
+  emitAt(base.length);
+  // 輪になった anchor(互いの後ろを指す)などで置けなかった行は末尾へ。
+  for (const item of inserts) {
+    if (!placed.has(item.key)) {
+      placed.add(item.key);
+      out.push(item.row);
+    }
+  }
+  return out;
+};
+
 // 行の保存済みの値(今の行へ、未保存の列だけ保存済みの値を書いたもの。列の setValue を通す)。
 export const buildOriginalRow = <T,>(
   row: T,
@@ -413,10 +673,27 @@ export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValu
 };
 
 // 下部バーの件数の文字(未保存が無ければ null = 出さない)。
+//   変更(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行の数も後ろへつなぎます(「未保存 2 行・3 セル・追加 1 行」。
+//   セルが無ければ「未保存 追加 1 行」)。
 export const formatUnsavedSummary = (
-  summary: { rowCount: number; cellCount: number } | null | undefined,
+  summary: { rowCount: number; cellCount: number; addedCount?: number | undefined; removedCount?: number | undefined } | null | undefined,
   texts: ChangeTrackingTexts,
-): string | null =>
-  summary && summary.cellCount > 0
-    ? formatLocaleText(texts.unsavedChanges, { rows: summary.rowCount, cells: summary.cellCount })
-    : null;
+): string | null => {
+  if (!summary) {
+    return null;
+  }
+  const rowParts: string[] = [];
+  if ((summary.addedCount ?? 0) > 0) {
+    rowParts.push(formatLocaleText(texts.unsavedAddedRows, { rows: summary.addedCount ?? 0 }));
+  }
+  if ((summary.removedCount ?? 0) > 0) {
+    rowParts.push(formatLocaleText(texts.unsavedRemovedRows, { rows: summary.removedCount ?? 0 }));
+  }
+  if (summary.cellCount > 0) {
+    const cells = formatLocaleText(texts.unsavedChanges, { rows: summary.rowCount, cells: summary.cellCount });
+    return rowParts.length === 0 ? cells : [cells, ...rowParts].join(texts.unsavedSeparator);
+  }
+  return rowParts.length === 0
+    ? null
+    : formatLocaleText(texts.unsavedRowChanges, { changes: rowParts.join(texts.unsavedSeparator) });
+};

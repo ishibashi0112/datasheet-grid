@@ -61,7 +61,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   // 変更の追跡(React 版と同じ)。
   changeTracking: [
-    { prop: 'trackChanges', isUsed: (props) => props.trackChanges === true },
+    {
+      prop: 'trackChanges',
+      // 変更(1.10.0): オブジェクトの形({ rows: true } / {})も指定したことになります。
+      isUsed: (props) => props.trackChanges === true || (typeof props.trackChanges === 'object' && props.trackChanges !== null),
+    },
     { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
   ],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。

@@ -1372,6 +1372,31 @@ export type GridApplyRowsOptions = {
 export type GridChangesSummary = {
   rowCount: number;
   cellCount: number;
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行の数(rows: true のときだけ入る。省略可にしてあるのは、
+  //   利用側が { rowCount: 0, cellCount: 0 } を初期値に書けるように = 1.9 までと同じ形のまま)。
+  /** グリッドで足した行の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  addedCount?: number | undefined;
+  /** グリッドで消した行の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  removedCount?: number | undefined;
+};
+
+// 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行(getChanges() の added / removed の 1 行)。
+/** `getChanges()` の `added` の 1 行。`row` は今の行(足した後に直した値も含む)。 */
+export type GridAddedRow<T> = {
+  rowKey: GridRowKey;
+  row: T;
+};
+
+/** `getChanges()` の `removed` の 1 行。`row` は消す前の保存済みの値の行(未保存のセルは保存済みの値に戻したもの)。 */
+export type GridRemovedRow<T> = {
+  rowKey: GridRowKey;
+  row: T;
+};
+
+/** 変更の追跡の設定(`trackChanges` のオブジェクトの形。1.10.0 から)。 */
+export type GridTrackChangesOptions = {
+  /** `true` で行の追加と削除も追う(`getChanges()` の `added` / `removed`、件数の `addedCount` / `removedCount`、足した行の印)。 */
+  rows?: boolean | undefined;
 };
 
 /**
@@ -1390,6 +1415,15 @@ export type GridChanges<T> = {
   rows: GridChangedRow<T>[];
   rowCount: number;
   cellCount: number;
+  // 追加(1.10.0): trackChanges={{ rows: true }} のときだけ入る(省略可 = 利用側が結果を組み立てる形を壊さない)。
+  /** グリッドで足した行(`rows` の並び。`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  added?: GridAddedRow<T>[] | undefined;
+  /** グリッドで消した行(消した順。`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  removed?: GridRemovedRow<T>[] | undefined;
+  /** `added` の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  addedCount?: number | undefined;
+  /** `removed` の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  removedCount?: number | undefined;
 };
 
 // 追加(1.8.0 の実アプリの点検 C2-05 / C3-06): markChangesSaved に渡す「送った内容」。getChanges() の結果のほか、行を絞った
@@ -1400,6 +1434,12 @@ export type GridChanges<T> = {
  */
 export type GridChangesSavedTarget<T> = {
   rows: readonly { rowKey: GridRowKey; row: T; columnKeys: readonly string[] }[];
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 保存した足した行(送った値。送った後に直した列は未保存のまま残す)と、
+  //   保存した消した行。書かなければ行の追加と削除はそのまま(未保存のまま)。
+  /** 保存した足した行(`getChanges()` の `added`。1.10.0 から)。送った後に直した列は未保存のセルとして残る。 */
+  added?: readonly { rowKey: GridRowKey; row: T }[] | undefined;
+  /** 保存した消した行(`getChanges()` の `removed`。1.10.0 から)。 */
+  removed?: readonly { rowKey: GridRowKey }[] | undefined;
 };
 
 // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-09): 貼り付けで書かなかったセル(onPasteSkipped)です。
@@ -2634,6 +2674,16 @@ export type GridLocaleText = {
   unsavedRow: string;
   /** 同上で、ツリーデータ(`treeData`)の閉じた親の中に未保存の行があるときの、その親の行番号の読み上げの説明。既定 `閉じた中に未保存の変更あり`、英語 `Has unsaved changes inside`。 */
   unsavedInClosedTreeRow: string;
+  /** 同上の `trackChanges={{ rows: true }}` で、グリッドで足した行の数(下部バーの件数の一部)。既定 `追加 {rows} 行`、英語は数で変わる(関数)。1.10.0 から。 */
+  unsavedAddedRows: GridLocaleTextTemplate<{ rows: number }>;
+  /** 同上で、グリッドで消した行の数。既定 `削除 {rows} 行`、英語は数で変わる(関数)。1.10.0 から。 */
+  unsavedRemovedRows: GridLocaleTextTemplate<{ rows: number }>;
+  /** 同上で、未保存のセルが無く行の追加か削除だけがあるときの件数。`{changes}` は `unsavedAddedRows` / `unsavedRemovedRows` をつないだ文字。既定 `未保存 {changes}`、英語 `Unsaved: {changes}`。1.10.0 から。 */
+  unsavedRowChanges: GridLocaleTextTemplate<{ changes: string }>;
+  /** 同上の件数をつなぐ文字。既定 `・`、英語 `, `。1.10.0 から。 */
+  unsavedSeparator: string;
+  /** 同上で、グリッドで足した行の行番号の読み上げの説明。既定 `追加した行(未保存)`、英語 `Added row (unsaved)`。1.10.0 から。 */
+  unsavedAddedRow: string;
   /** 同上の右クリックメニューの項目(`revertItems`)。既定 `このセルの変更を取り消す`、英語 `Revert this cell`。 */
   revertCellChanges: string;
   /** 同上。既定 `この行の変更を取り消す`、英語 `Revert this row`。 */
@@ -3675,10 +3725,12 @@ export type SpreadsheetGridHandle<T> = {
 
   // ── 変更の追跡(trackChanges。1.8.0)──
   /**
-   * 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`)を返す(1.8.0 から)。`rows`
-   * は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の
-   * `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、
-   * `columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
+   * 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`。
+   * `trackChanges={{ rows: true }}` のときは足した行と消した行の `added` / `removed` / `addedCount`
+   * / `removedCount` も。1.10.0 から)を返す(1.8.0 から)。`rows` は未保存のセルがある行の
+   * `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の `rows` の並び順。`row`
+   * は今の行、`original` は未保存の列だけを保存済みの値に戻した行、`columnKeys`
+   * は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
    * その変更を含む(親が受け取らなかった変更は含まない)。
    * 一覧は呼ぶたびに新しく作る(配列を書き換えてもグリッドに影響しない。`row` は `rows`
    * の行そのものなので書き換えない)。外したグリッドのハンドルでは外したときの一覧を返す。
@@ -3688,15 +3740,17 @@ export type SpreadsheetGridHandle<T> = {
    * 保存済みにする(1.8.0 から)。省略ですべて、行のキーの配列でその行、`getChanges()`
    * の結果を渡すと送った値だけ(送った後に打ち直したセルは、
    * 送った値を保存済みの値にして未保存のまま残す)。`GridChangesSavedTarget<T>` =
-   * `{ rows: { rowKey, row, columnKeys }[] }` の形なので、`rows`
+   * `{ rows: { rowKey, row, columnKeys }[], added?, removed? }` の形なので(`added` / `removed` は
+   * `trackChanges={{ rows: true }}` の足した行と消した行。1.10.0 から)、`rows`
    * を絞った一覧(一部の行だけ保存できたとき)や、`row`
    * をサーバーの行にした一覧(その値を保存済みの値にする)も渡せる(件数と `original` は見ない)。
    * 値は変えないので元に戻すの履歴に積まない。
    */
   markChangesSaved: (target?: readonly GridRowKey[] | GridChangesSavedTarget<T> | undefined) => void;
   /**
-   * 未保存のセルを保存済みの値へ戻す(1.8.0 から)。省略ですべての行、配列でその行。1
-   * 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。
+   * 未保存のセルを保存済みの値へ戻す(1.8.0 から)。`trackChanges={{ rows: true }}`
+   * のときは足した行を消し、消した行を元の場所へ戻す(1.10.0 から)。省略ですべての行、配列でその行。
+   * 1 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。
    * 戻すセルが無ければ何もしない。
    */
   revertChanges: (rowKeys?: readonly GridRowKey[] | undefined) => void;
@@ -4712,17 +4766,19 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら
    * `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter`
    * があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。
-   * 追うのはセルの値の変更だけで、行の追加・削除は追わない。計算列(`getValue` だけで `setValue`
-   * の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
+   * `true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、
+   * グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。計算列(`getValue`
+   * だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
    *
    * @defaultValue `false`
    */
-  trackChanges?: boolean | undefined;
+  trackChanges?: boolean | GridTrackChangesOptions | undefined;
   /**
-   * 未保存の行とセルの数(`{ rowCount, cellCount }`)が変わったときに呼ばれる(保存ボタンの有効 /
-   * 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。1
-   * 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0 件から始まるので、
-   * 親が持つ件数を戻す)。`trackChanges` が効いているときだけ。
+   * 未保存の行とセルの数(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}`
+   * のときは足した行と消した行の数 `addedCount` / `removedCount` も)
+   * が変わったときに呼ばれる(保存ボタンの有効 / 無効など。1.8.0 から)。最初に描いたときは呼ばない(0
+   * のまま)。1 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0
+   * 件から始まるので、親が持つ件数を戻す)。`trackChanges` が効いているときだけ。
    */
   onChangesChange?: ((summary: GridChangesSummary) => void) | undefined;
   /**

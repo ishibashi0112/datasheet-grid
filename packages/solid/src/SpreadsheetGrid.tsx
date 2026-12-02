@@ -204,6 +204,8 @@ const NO_COLUMN_FILTERS: Record<string, never> = {};
 //   行見出しと同じ番号を入れるため。番号はラベル行を数えないので行の並びが要る。React 版の renderDetailToggleCell と同じ)。
 const renderDetailToggleCell = (): JSX.Element => null;
 const noop = () => {};
+// 追加(1.10.0): trackChanges を指定したか(true か、オブジェクトの形 = { rows: true } / {})。React 版と同じ。
+const isTrackChangesOn = (value: unknown): boolean => value === true || (typeof value === 'object' && value !== null);
 // 追加(段階 3-3 のレビュー): ref(solid-js の Ref)へハンドルを渡します。関数はそのまま呼び、配列は中の関数を順に呼ぶ
 //   (@solidjs/web の applyRef と同じ。変数の ref はコンパイラが代入の関数に書き換えて渡す)。関数でない値は何もしない。
 //   変更(段 3-1): ref の関数は部品の外(owner の無いところ)で呼びます。`ref={setGrid}`(signal の setter)で受けると、部品の
@@ -977,7 +979,7 @@ function GridShellBody<T extends object>(
     globalFilterText,
     columnFilterCount: () => Object.keys(columnFilters()).length,
     trackChangesUnavailable: () =>
-      !(props.trackChanges ?? false) || features.changeTracking === undefined
+      !isTrackChangesOn(props.trackChanges) || features.changeTracking === undefined
         ? null
         : isServerSide()
           ? 'serverSide'
@@ -1902,11 +1904,15 @@ function GridShellBody<T extends object>(
   const changeTracker = engine.changeTracker;
   const changeTrackingActive = createMemo(
     () =>
-      (props.trackChanges ?? false) &&
+      isTrackChangesOn(props.trackChanges) &&
       changeTrackingParts !== undefined &&
       !isServerSide() &&
       props.rowKeyGetter !== undefined &&
       props.onRowsChange != null,
+  );
+  // 追加(1.10.0): trackChanges={{ rows: true }} で行の追加と削除も追う(React 版と同じ)。
+  const trackRowChanges = createMemo(
+    () => changeTrackingActive() && typeof props.trackChanges === 'object' && props.trackChanges.rows === true,
   );
 
   // ── 元に戻す(履歴) ──
@@ -1943,6 +1949,7 @@ function GridShellBody<T extends object>(
     columns: columns(),
     rowKeyGetter: props.rowKeyGetter,
     applyRows: props.onRowsChange ? history.applyRows : undefined,
+    trackRows: trackRowChanges(),
   }), 'render', 'changeTracker');
   const changeSnapshot = createExternalStoreSignal(changeTracker, 'changeTrackerStore');
   connectController(
@@ -1955,10 +1962,32 @@ function GridShellBody<T extends object>(
     'changeNotifier',
   );
   // 下部バーと slotContext の件数(効いていなければ null)。
+  //   変更(1.10.0): 行の追加と削除を追っているときは addedCount / removedCount も入れます(React 版と同じ)。
   const unsavedChanges = createMemo(
-    (): GridChangesSummary | null =>
-      changeTrackingActive() ? { rowCount: changeSnapshot().rowCount, cellCount: changeSnapshot().cellCount } : null,
-    { equals: (a, b) => a === b || (a !== null && b !== null && a.rowCount === b.rowCount && a.cellCount === b.cellCount) },
+    (): GridChangesSummary | null => {
+      if (!changeTrackingActive()) {
+        return null;
+      }
+      const snapshot = changeSnapshot();
+      return trackRowChanges()
+        ? {
+            rowCount: snapshot.rowCount,
+            cellCount: snapshot.cellCount,
+            addedCount: snapshot.addedCount,
+            removedCount: snapshot.removedCount,
+          }
+        : { rowCount: snapshot.rowCount, cellCount: snapshot.cellCount };
+    },
+    {
+      equals: (a, b) =>
+        a === b ||
+        (a !== null &&
+          b !== null &&
+          a.rowCount === b.rowCount &&
+          a.cellCount === b.cellCount &&
+          a.addedCount === b.addedCount &&
+          a.removedCount === b.removedCount),
+    },
   );
   type ChangeTrackingTexts = Parameters<NonNullable<typeof changeTrackingParts>['describeUnsavedCell']>[3];
   // 本体の行の印(未保存のセルの三角・行番号の点・説明)。効いていなければ undefined(描かない)。控えが変わるたびに作り直す
@@ -1977,12 +2006,15 @@ function GridShellBody<T extends object>(
         parts.describeUnsavedCell(column as unknown as UnboundGridColumn<T>, row, savedValue, texts),
       rowDescription: texts.unsavedRow,
       closedTreeDescription: texts.unsavedInClosedTreeRow,
+      // 追加(1.10.0): グリッドで足した行(行を追っているときだけ)。
+      isAddedRow: trackRowChanges() ? changeTracker.isAddedRow : undefined,
+      addedRowDescription: texts.unsavedAddedRow,
     };
   });
   // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行が
   //   あるもの(控えか開閉が変わったときだけ求め直す。React 版と同じ)。
   const closedTreeUnsaved = createMemo((): ReadonlySet<GridRowKey> | null =>
-    changeTrackingActive() && treeStage() && changeSnapshot().rowCount > 0
+    changeTrackingActive() && treeStage() && (changeSnapshot().rowCount > 0 || changeSnapshot().addedCount > 0)
       ? engine.rowPipeline.getClosedTreeAncestorKeys(treeOpenState(), changeTracker.getUnsavedRowKeys())
       : null,
   );
