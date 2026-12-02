@@ -32,6 +32,16 @@ export const resolveStaticColumnEditor = <C extends RowEditorColumn>(column: C):
 // 行ごとにエディタが変わる列か。
 export const hasRowEditor = (column: RowEditorColumn): boolean => typeof column.editorForRow === 'function';
 
+// エディタの種類です(エディタの無い列は 'text'、複数選択の select は 'select:multiple')。行ごとのエディタの列で、行によって
+//   種類が違うかを比べるのに使います(編集の間に種類が替わったら取り消す・値を写す先の種類が違えば文字から読む)。
+export const editorKindOf = (editor: { type?: unknown; multiple?: unknown } | undefined | null): string => {
+  if (editor == null) {
+    return 'text';
+  }
+  const type = String(editor.type);
+  return editor.multiple === true ? `${type}:multiple` : type;
+};
+
 // この列のどこかの行で、エディタがこの種類になりうるか(editorForRow のある列は true)。行を読む前の早い判定に使います
 //   (例: チェックボックスの列でなければ、入力行の下書きの行を作らずに済む)。
 export const mayHaveEditorType = (column: RowEditorColumn, type: string): boolean =>

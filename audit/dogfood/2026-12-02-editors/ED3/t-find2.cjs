@@ -1,0 +1,21 @@
+const { open, shot, cell } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  const log = (...a) => console.log(...a)
+  await cell(page, 1, 'title').click()
+  await page.keyboard.press('Control+f'); await page.waitForTimeout(300)
+  await page.keyboard.type('、'); await page.waitForTimeout(2000)
+  log('find bar', await page.evaluate(() => document.querySelector('.ssg-find-bar')?.innerText.split('\n')[0]))
+  const marks = await page.evaluate(() => [...document.querySelectorAll('.ssg-find-mark')].map(m => { const c = m.closest('[data-ssg-col-key]'); const r = m.closest('[data-row-key]'); return r.getAttribute('data-row-key') + ':' + c.getAttribute('data-ssg-col-key') + ':' + m.parentElement.className + ':' + m.parentElement.textContent }))
+  log('marks', marks.slice(0, 20))
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(200); log('active', JSON.stringify(await page.evaluate(() => window.__app.grid().getActiveCell()))) }
+  await shot(page, 'find-sep')
+  // 期待: 名前に「、」を含むセルの数
+  const exp = await page.evaluate(() => window.__app.rows().filter(r => r.labels.includes('design-review')).length)
+  log('cells with 設計、レビュー待ち', exp)
+  await page.locator('.ssg-find-bar input').fill('UI、'); await page.waitForTimeout(1500)
+  log('find UI、', await page.evaluate(() => document.querySelector('.ssg-find-bar')?.innerText.split('\n')[0]))
+  await page.locator('.ssg-find-bar input').fill('バグ 機能'); await page.waitForTimeout(1500)
+  log('find バグ 機能', await page.evaluate(() => document.querySelector('.ssg-find-bar')?.innerText.split('\n')[0]))
+  await browser.close()
+})()

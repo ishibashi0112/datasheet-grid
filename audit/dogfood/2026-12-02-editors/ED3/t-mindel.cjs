@@ -1,0 +1,15 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage()
+  await page.goto('http://localhost:5653/?min=del'); await page.waitForSelector('.ssg-body-cell'); await page.waitForTimeout(500)
+  const calls = () => page.evaluate(() => window.__calls)
+  await page.locator('[data-row-key="1"] [data-ssg-col-key="qty"]').first().click(); await page.keyboard.press('Delete'); await page.waitForTimeout(200)
+  console.log('number null Delete → calls', await calls())
+  await page.locator('[data-row-key="1"] [data-ssg-col-key="tags"]').first().click()
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('Delete'); await page.waitForTimeout(200) }
+  console.log('multi [] Delete x3 → calls', await calls())
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200)
+  console.log('Ctrl+Z → calls', await calls())
+  await browser.close()
+})()

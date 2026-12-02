@@ -26,6 +26,7 @@ import {
   placeDateTimePopup,
   resolveDateTimeTypedText,
   resolveDefaultTime,
+  resolveTimePartRange,
   resolveTimeStep,
   type DateTimeEditorKind,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateTimeEditor';
@@ -217,6 +218,9 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
     },
     get invalidMessage() {
       return invalidMessage();
+    },
+    get invalidTimeMessage() {
+      return texts().enterTime;
     },
   };
   // コントローラは 1 回だけ作ります。
@@ -517,6 +521,26 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
       }
     },
     { name: 'dateTimeEditorInputText' },
+  );
+  // 追加(1.11.0 の実アプリの点検 ED1-03): 日時のカレンダーで日を選んだら、入力欄の時刻の部分を選びます(続けて打つと時刻を
+  //   置き換える)。文字を先に入れてから選びます(上の書き込みと同じ回に走っても順に依らない)。
+  const timeSelection = createMemo(() => snapshot().timeSelection);
+  createRenderEffect(
+    () => [input(), timeSelection()] as const,
+    ([element, timeSelection]) => {
+      if (!element || timeSelection === 0) {
+        return;
+      }
+      const text = untrack(() => snapshot().text);
+      if (element.value !== text) {
+        element.value = text;
+      }
+      const range = resolveTimePartRange(text);
+      if (range) {
+        element.setSelectionRange(range[0], range[1]);
+      }
+    },
+    { name: 'dateTimeEditorTimeSelection' },
   );
   return view;
 }

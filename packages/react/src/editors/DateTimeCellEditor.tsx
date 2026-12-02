@@ -35,6 +35,7 @@ import {
   placeDateTimePopup,
   resolveDateTimeTypedText,
   resolveDefaultTime,
+  resolveTimePartRange,
   resolveTimeStep,
   type DateTimeEditorKind,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateTimeEditor';
@@ -206,6 +207,7 @@ function TypedDateTimeEditor({
 }: DateTimeCellEditorProps & { kind: DateTimeEditorKind; defaultTime: string; typedText: string | undefined }) {
   const texts = useFeatureLocaleText<typeof DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT>();
   const invalidMessage = kind === 'date' ? texts.enterDate : kind === 'time' ? texts.enterTime : texts.enterDateTime;
+  const invalidTimeMessage = texts.enterTime;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -220,15 +222,26 @@ function TypedDateTimeEditor({
       step: editor.type === 'date' ? undefined : editor.step,
       list: editor.type === 'time' && editor.picker === 'list',
       invalidMessage,
+      invalidTimeMessage,
       onCommit,
       onCancel,
       onCommitToSelection,
     }),
   );
   useIsomorphicLayoutEffect(() => {
-    controller.setHandlers({ onCommit, onCancel, onCommitToSelection, invalidMessage });
+    controller.setHandlers({ onCommit, onCancel, onCommitToSelection, invalidMessage, invalidTimeMessage });
   });
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  // 追加(1.11.0 の実アプリの点検 ED1-03): 日時のカレンダーで日を選んだら、入力欄の時刻の部分を選びます(続けて打つと時刻を
+  //   置き換える)。
+  const timeSelection = snapshot.timeSelection;
+  useIsomorphicLayoutEffect(() => {
+    const element = inputRef.current;
+    const range = timeSelection === 0 || !element ? null : resolveTimePartRange(element.value);
+    if (element && range) {
+      element.setSelectionRange(range[0], range[1]);
+    }
+  }, [timeSelection]);
   useIsomorphicLayoutEffect(() => {
     onRegisterFlush?.(controller.flush);
   }, [onRegisterFlush, controller]);

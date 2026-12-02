@@ -1,0 +1,75 @@
+const { open, cell, row, editorInfo } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/');
+  const log = (...a) => console.log(...a);
+  const clip = () => page.evaluate(() => navigator.clipboard.readText());
+  const setClip = (t) => page.evaluate((t) => navigator.clipboard.writeText(t), t);
+  const paste = async (id, col, text) => {
+    await setClip(text);
+    await (await cell(page, id, col)).click();
+    await page.keyboard.press('Control+v');
+    await page.waitForTimeout(200);
+    return (await row(page, id))[col];
+  };
+  await (await cell(page, 1, 'tags')).click();
+  await page.keyboard.press('Control+c');
+  log('copy tags r1', JSON.stringify(await clip()));
+  await (await cell(page, 9, 'attendees')).click();
+  await page.keyboard.press('Control+c');
+  log('copy attendees r9', JSON.stringify(await clip()));
+  await (await cell(page, 1, 'time')).click();
+  await page.keyboard.press('Control+c');
+  log('copy time r1', JSON.stringify(await clip()));
+  await (await cell(page, 1, 'approvedAt')).click();
+  await page.keyboard.press('Control+c');
+  log('copy approvedAt r1', JSON.stringify(await clip()));
+  // range copy r1..r2, date..attendees
+  await (await cell(page, 1, 'date')).click();
+  await (await cell(page, 2, 'attendees')).click({ modifiers: ['Shift'] });
+  await page.keyboard.press('Control+c');
+  const tsv = await clip();
+  log('range copy', JSON.stringify(tsv));
+  // paste back into r20..r21
+  await (await cell(page, 20, 'date')).click();
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(200);
+  const r1 = await row(page, 1), r20 = await row(page, 20), r2 = await row(page, 2), r21 = await row(page, 21);
+  const pick = (r) => JSON.stringify([r.date, r.time, r.category, r.tags, r.attendees]);
+  log('r1', pick(r1), '\nr20', pick(r20), '\nr2', pick(r2), '\nr21', pick(r21));
+  // pastes
+  log('paste tags "Urgent, Client" ->', JSON.stringify(await paste(30, 'tags', 'Urgent, Client')));
+  log('paste tags "urgent、client" ->', JSON.stringify(await paste(31, 'tags', 'urgent、client')));
+  log('paste tags "Foo, Client" ->', JSON.stringify(await paste(32, 'tags', 'Foo, Client')));
+  log('paste tags "" ->', JSON.stringify(await paste(33, 'tags', '')));
+  log('paste attendees "Smith, John, 佐藤 健" ->', JSON.stringify(await paste(34, 'attendees', 'Smith, John, 佐藤 健')));
+  log('paste attendees display text "鈴木 翔太, 伊藤 花子, Smith, John" ->', JSON.stringify(await paste(35, 'attendees', '鈴木 翔太, 伊藤 花子, Smith, John')));
+  log('paste attendees "u009, u026, x001" ->', JSON.stringify(await paste(36, 'attendees', 'u009, u026, x001')));
+  log('paste attendees "García, María,Smith, John" ->', JSON.stringify(await paste(37, 'attendees', 'García, María,Smith, John')));
+  log('paste time "9:30 PM" ->', JSON.stringify(await paste(30, 'time', '9:30 PM')));
+  log('paste time "09:30:00" ->', JSON.stringify(await paste(31, 'time', '09:30:00')));
+  log('paste time "930" ->', JSON.stringify(await paste(32, 'time', '930')));
+  log('paste time "9時30分" ->', JSON.stringify(await paste(33, 'time', '9時30分')));
+  log('paste dt "2026/12/5 9:30" ->', JSON.stringify(await paste(30, 'approvedAt', '2026/12/5 9:30')));
+  log('paste dt "2026-12-05" ->', JSON.stringify(await paste(31, 'approvedAt', '2026-12-05')));
+  log('paste dt "2026-12-05T09:30:00Z" ->', JSON.stringify(await paste(32, 'approvedAt', '2026-12-05T09:30:00Z')));
+  log('paste dt "12/5/2026 9:30 AM" ->', JSON.stringify(await paste(33, 'approvedAt', '12/5/2026 9:30 AM')));
+  log('paste date "12/5/2026" ->', JSON.stringify(await paste(34, 'date', '12/5/2026')));
+  log('paste date "2026/12/5" ->', JSON.stringify(await paste(35, 'date', '2026/12/5')));
+  // undo last few
+  const before = JSON.stringify((await row(page, 35)).date);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  log('undo date r35', before, '->', JSON.stringify((await row(page, 35)).date));
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  log('after 6 undos r30..r34 approvedAt', JSON.stringify(await Promise.all([30, 31, 32, 33].map(async (i) => (await row(page, i)).approvedAt))), 'r34 date', (await row(page, 34)).date);
+  const ch = await page.evaluate(() => window.__grid.getChanges());
+  log('changes', ch.rowCount, ch.cellCount, JSON.stringify(ch.rows.map((r) => [r.rowKey, r.columnKeys])));
+  log('r37 original vs row', JSON.stringify(ch.rows.find((r) => r.rowKey === 37)?.original.attendees), JSON.stringify(ch.rows.find((r) => r.rowKey === 37)?.row.attendees));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

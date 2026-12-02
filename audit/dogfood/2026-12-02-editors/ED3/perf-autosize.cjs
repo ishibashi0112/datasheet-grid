@@ -1,0 +1,17 @@
+const { chromium } = require('playwright')
+const mode = process.argv[2] || 'new'
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  await page.goto('http://localhost:5653/' + (mode === 'text' ? '?mode=text' : ''))
+  await page.waitForSelector('[data-ssg-col-key="labels"].ssg-body-cell'); await page.waitForTimeout(1000)
+  await page.locator('[role=columnheader][data-ssg-col-key="labels"]').hover()
+  await page.locator('[aria-label="ラベル の列メニュー"]').click()
+  const item = page.locator('[role=menu] [role^=menuitem]', { hasText: 'すべての列の幅を自動調整' }).first()
+  await item.waitFor()
+  await page.evaluate(() => { window.__w0 = document.querySelector('[role=columnheader][data-ssg-col-key="labels"]').getBoundingClientRect().width })
+  const p = page.evaluate(() => new Promise((res) => { const s = performance.now(); const tick = () => { const w = document.querySelector('[role=columnheader][data-ssg-col-key="labels"]').getBoundingClientRect().width; if (w !== window.__w0) res([Math.round(performance.now() - s), w]); else if (performance.now() - s > 30000) res([-1, w]); else requestAnimationFrame(tick) }; requestAnimationFrame(tick) }))
+  await item.click()
+  console.log(mode, 'autosize ms, new width', JSON.stringify(await p))
+  await browser.close()
+})()

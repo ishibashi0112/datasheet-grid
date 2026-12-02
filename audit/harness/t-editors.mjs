@@ -875,6 +875,107 @@ await page.screenshot({ path: `${OUT}editors-${FRAMEWORK}-${BROWSER}.png` });
 check('ページの例外・警告なし', unexpectedPageErrors(pageErrors).length === 0 && (await page.evaluate(() => window.__errors.length)) === 0, [...unexpectedPageErrors(pageErrors), ...(await page.evaluate(() => window.__errors))].slice(0, 5));
 await close();
 
+// ── 実アプリの点検の修正(段 6b) ──
+{
+  const fx = await open('basic', { query: 'ed=1&n=40&xk=1', viewport: { width: 1700, height: 900 } });
+  const p6 = fx.page;
+  await waitIdle(p6, 300);
+  // ED4-01 / ED5-02: 行ごとのエディタの列で、種類の違う行へ Ctrl+D で写すときは文字にしてから写す先の行で読む
+  //   (数値の行 A の 0 を select の行 B へ = 文字の '0'。前は数の 0 をそのまま書いた)。
+  const valCol = await p6.evaluate(() => window.__grid.getColIndex('val'));
+  await p6.evaluate((col) => {
+    window.__grid.selectRange({ start: { row: 0, col }, end: { row: 1, col } });
+    window.__grid.focus();
+  }, valCol);
+  await waitIdle(p6, 100);
+  await p6.keyboard.press('Control+d');
+  await waitIdle(p6, 200);
+  const filled = await rowAt(p6, 1);
+  check('ED4-01: Ctrl+D で種類の違う行へ写すときは写す先の行のパーサで読む(数の 0 → select の行は文字の "0")', filled.val === '0', { val: filled.val, type: typeof filled.val });
+  await p6.keyboard.press(undoKey);
+  await waitIdle(p6, 150);
+
+  // ED1-03: 日時のエディタで日を押した後は時刻の部分が選ばれ、打った時刻で置き換わる。
+  await cell(p6, 2, 'at2').click();
+  await p6.keyboard.press('F2');
+  await until(() => dtEditor(p6), (value) => value.popover?.visible === true);
+  await p6.locator('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)').nth(14).click();
+  await waitIdle(p6, 150);
+  const afterDay = await dtEditor(p6);
+  await p6.keyboard.type('1015');
+  await p6.keyboard.press('Enter');
+  await waitIdle(p6, 200);
+  const at2 = (await rowAt(p6, 2)).at2;
+  check(
+    'ED1-03: 日時で日を押すと時刻の部分が選ばれ、打った「1015」で時刻を置き換える',
+    afterDay.open && afterDay.value !== null && afterDay.selected?.[0] === afterDay.value.lastIndexOf(' ') + 1 && typeof at2 === 'string' && at2.endsWith('-15T10:15'),
+    { afterDay: { value: afterDay.value, selected: afterDay.selected }, at2 },
+  );
+
+  // ED4-02: 検索のある複数選択で、打って Enter はハイライトの候補を足して打った文字を消す(閉じない)。もう一度 Enter で確定。
+  await cell(p6, 1, 'members').click();
+  await p6.keyboard.press('F2');
+  await waitIdle(p6, 200);
+  await p6.keyboard.type('高橋 1');
+  await waitIdle(p6, 300);
+  await p6.keyboard.press('Enter');
+  await waitIdle(p6, 150);
+  const stillOpen = await msEditor(p6);
+  await p6.keyboard.press('Enter');
+  await waitIdle(p6, 200);
+  const members = (await rowAt(p6, 1)).members;
+  check(
+    'ED4-02: 検索のある複数選択で打って Enter は候補を足して続け、もう一度 Enter で確定',
+    stillOpen.popoverOpen === true && Array.isArray(members) && members.includes('m2') && members.includes('m1'),
+    { stillOpen: stillOpen.popoverOpen, members },
+  );
+
+  // ED5-01: 貼り付けの発火元(文書のキャレットの位置)が見出しのボタンでも、フォーカスがグリッドにあれば貼り付ける。
+  await cell(p6, 3, 'name').click();
+  await waitIdle(p6, 100);
+  await p6.evaluate(() => {
+    const buttons = document.querySelectorAll('.ssg-header-cell .ssg-icon-btn');
+    const target = buttons[buttons.length - 1];
+    const dt = new DataTransfer();
+    dt.setData('text/plain', 'キャレット');
+    const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+    if (ev.clipboardData !== dt) Object.defineProperty(ev, 'clipboardData', { value: dt });
+    target.dispatchEvent(ev);
+  });
+  await waitIdle(p6, 200);
+  const pastedName = (await rowAt(p6, 3)).name;
+  check('ED5-01: 見出しのボタンが発火元の貼り付けでも、フォーカスがグリッドにあればセルへ貼り付ける', pastedName === 'キャレット', { pastedName });
+  await p6.keyboard.press(undoKey);
+  await waitIdle(p6, 150);
+
+  // ED6-02: 固定行の複数選択のセルもチップ(候補の順)。
+  await p6.evaluate(() => window.__setProps({ pinnedTopRows: [{ ...window.__rows()[1], id: -1, tags: ['go', 'ts'] }] }));
+  await waitIdle(p6, 250);
+  const pinnedChips = await p6.evaluate(() =>
+    [...document.querySelectorAll('.ssg-pinned-rows--top .ssg-body-cell[data-ssg-col-key="tags"] .ssg-multi-select-chip')].map((chip) => chip.textContent),
+  );
+  check('ED6-02: 固定行の複数選択のセルも候補の順のチップ', JSON.stringify(pinnedChips) === JSON.stringify(['TypeScript', 'Go']), { pinnedChips });
+  await p6.evaluate(() => window.__setProps({ pinnedTopRows: undefined }));
+  await waitIdle(p6, 200);
+
+  // ED3-09 / ED6-01: 複数選択の列の並べ替えは画面の名前(候補の順につないだ文字)で比べる(「デザイン」は英字の名前の後ろ)。
+  await p6.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'tags', direction: 'asc' }] }));
+  await waitIdle(p6, 250);
+  const sortedLabels = await p6.evaluate(() => {
+    const data = window.__grid.getExportData({ scope: 'view' });
+    const index = data.columns.findIndex((column) => column.key === 'tags');
+    return data.rows.map((row) => row[index]?.text ?? '');
+  });
+  const collator = new Intl.Collator('ja', { numeric: true, sensitivity: 'base' });
+  const filledLabels = sortedLabels.filter((label) => label !== '');
+  const ordered = filledLabels.every((label, index) => index === 0 || collator.compare(filledLabels[index - 1], label) <= 0);
+  const blanksLast = sortedLabels.slice(filledLabels.length).every((label) => label === '');
+  check('ED3-09: 複数選択の列は名前で並べ、何も選んでいない行は末尾', filledLabels.length > 5 && ordered && blanksLast, { head: sortedLabels.slice(0, 8) });
+  await p6.evaluate(() => window.__grid.applyState({ sort: [] }));
+  check('段 6b: ページの例外・警告なし', unexpectedPageErrors(fx.pageErrors).length === 0, unexpectedPageErrors(fx.pageErrors).slice(0, 5));
+  await fx.close();
+}
+
 // ── 英語(?lang=en) ──
 {
   const en = await open('basic', { query: `ed=1&n=40&lang=en`, viewport: { width: 1700, height: 900 } });

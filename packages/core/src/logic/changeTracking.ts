@@ -677,8 +677,9 @@ export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValu
   } else if (editor?.type === 'checkbox') {
     text = isCheckboxChecked(savedValue, editor) ? texts.unsavedChecked : texts.unsavedUnchecked;
   } else {
-    // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
-    text = formatEditorValueText(editor, savedValue);
+    // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。複数選択は候補の名前を文言の区切りでつなぐ(1.11.0 の
+    //   実アプリの点検 ED2-02。英語の表でも「、」でつないでいた)。
+    text = formatEditorValueText(editor, savedValue, row, texts.multiSelectSeparator);
   }
   return formatLocaleText(texts.unsavedCell, { value: text.trim() === '' ? texts.unsavedEmptyValue : text });
 };

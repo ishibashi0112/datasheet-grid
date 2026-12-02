@@ -14,7 +14,7 @@ export type FindNavigateCause = 'query' | 'step';
 import { runChunked } from '../logic/chunkedLoop';
 import {
   buildFindIndex,
-  findRangesInText,
+  findRangesInCell,
   resolveCurrentAfterRescan,
   resolveFindCellText,
   isFindableColumn,
@@ -251,7 +251,7 @@ export const createFindController = <T,>(): FindController<T> => {
               },
           separator,
         );
-        for (const range of findRangesInText(text, query, caseSensitive)) {
+        for (const range of findRangesInCell(column, row, text, query, caseSensitive, separator)) {
           hits.push({ colIndex, columnKey: String(column.key), start: range.start, length: range.length });
         }
       });

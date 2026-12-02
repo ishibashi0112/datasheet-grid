@@ -1,0 +1,27 @@
+const { open, shot, clickCell, rowOf } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '')
+  const clip = () => page.evaluate(() => navigator.clipboard.readText())
+  // cut
+  const r30 = await rowOf(page, 'b30'), r32 = await rowOf(page, 'b32')
+  console.log('b30', r30.attendees, 'b32', r32.attendees)
+  await page.evaluate(() => navigator.clipboard.writeText('SENTINEL'))
+  await clickCell(page, 'b30', 'attendees'); await page.keyboard.press('Control+x'); await page.waitForTimeout(300)
+  console.log('clip after ctrl+x:', JSON.stringify(await clip()))
+  await shot(page, 'dbg-cut')
+  await clickCell(page, 'b32', 'attendees'); await page.keyboard.press('Control+v'); await page.waitForTimeout(400)
+  console.log('after paste b30', (await rowOf(page, 'b30')).attendees, 'b32', (await rowOf(page, 'b32')).attendees)
+  // same with text column
+  await page.evaluate(() => navigator.clipboard.writeText('SENTINEL'))
+  await clickCell(page, 'b30', 'title'); await page.keyboard.press('Control+x'); await page.waitForTimeout(300)
+  console.log('clip after ctrl+x title:', JSON.stringify(await clip()))
+  await clickCell(page, 'b32', 'title'); await page.keyboard.press('Control+v'); await page.waitForTimeout(400)
+  console.log('after paste title b30', (await rowOf(page, 'b30')).title, 'b32', (await rowOf(page, 'b32')).title)
+  // fill datetime
+  await clickCell(page, 'b16', 'createdAt')
+  const h = page.locator('.ssg-fill-handle')
+  console.log('fill handles', await h.count(), JSON.stringify(await h.first().boundingBox()))
+  await shot(page, 'dbg-fill-dt')
+  console.log('LOGS', logs.filter((l) => !l.includes('[vite]') && !/UNSTABLE_LIST|^  (in|at) /.test(l)).map((l) => l.slice(0, 300)).join('\n'))
+  await browser.close()
+})()

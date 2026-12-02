@@ -1,0 +1,26 @@
+const { open } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/min-sep', { noReset: true });
+  const c = page.locator('.ssg-body-row[data-row-key="1"] [data-ssg-col-key="rev"]').first();
+  await c.click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  console.log('loading:', JSON.stringify(await page.locator('.ssg-select-editor-popover').innerText()));
+  await page.waitForTimeout(900);
+  console.log('loaded:', JSON.stringify(await page.locator('.ssg-select-editor-popover').innerText()));
+  await page.keyboard.type('fail');
+  await page.waitForTimeout(1200);
+  console.log('failed:', JSON.stringify(await page.locator('.ssg-select-editor-popover').innerText()));
+  await page.screenshot({ path: 'shots/loadopts-failed.png', clip: { x: 300, y: 0, width: 500, height: 250 } });
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('al');
+  await page.waitForTimeout(1200);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('value', JSON.stringify(await page.evaluate(() => globalThis.__r[0].rev)), 'cell text', JSON.stringify(await c.innerText()));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

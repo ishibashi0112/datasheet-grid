@@ -70,9 +70,22 @@ export const formatDateParts = (year: number, month: number, day: number): strin
     ? `${year}-${pad2(month)}-${pad2(day)}`
     : null;
 
+// 追加(1.11.0 の実アプリの点検 ED1-01): 月 / 日 / 年(米国の Excel の既定の形。date の列の貼り付けと同じく、2 桁の年は
+//   00〜49 を 2000 年代、50〜99 を 1900 年代)。
+const MDY_DATE_PART_PATTERN = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/;
+
 const readDatePart = (text: string): string | null => {
   const match = DATE_PART_PATTERN.exec(text);
-  return match ? formatDateParts(Number(match[1]), Number(match[2]), Number(match[3])) : null;
+  if (match) {
+    return formatDateParts(Number(match[1]), Number(match[2]), Number(match[3]));
+  }
+  const mdy = MDY_DATE_PART_PATTERN.exec(text);
+  if (!mdy) {
+    return null;
+  }
+  const writtenYear = Number(mdy[3]);
+  const year = mdy[3]!.length === 2 ? (writtenYear < 50 ? 2000 + writtenYear : 1900 + writtenYear) : writtenYear;
+  return formatDateParts(year, Number(mdy[1]), Number(mdy[2]));
 };
 
 /**

@@ -52,6 +52,9 @@ export type DateTimeEditorSnapshot = {
   // 時刻の一覧で見せる所(読めた時刻を含む刻み。無ければ今の時刻)と、読めた時刻が刻みの上にあればその位置(無ければ -1)。
   listAnchor: number;
   listHighlight: number;
+  // 追加(1.11.0 の実アプリの点検 ED1-03): 日時のカレンダーで日を選ぶたびに 1 増やします。エディタはセルの入力欄の時刻の
+  //   部分を選びます(続けて打った時刻が後ろへつながらず、時刻を置き換える)。
+  timeSelection: number;
 };
 
 export type DateTimeEditorInit = {
@@ -66,6 +69,9 @@ export type DateTimeEditorInit = {
   list?: boolean | undefined;
   // 読めない文字を確定しようとしたときの知らせ(localeText の enterDate / enterTime / enterDateTime)。
   invalidMessage: string;
+  // 追加(1.11.0 の実アプリの点検 ED1-04): 日時の時刻の入力欄(timeInput)に読めない時刻があるときの知らせ(enterTime。
+  //   無ければ invalidMessage)。
+  invalidTimeMessage?: string | undefined;
   onCommit: (value: unknown, direction?: EditorCommitDirection) => EditorCommitResult | void;
   onCancel: () => void;
   // Ctrl / ⌘ + Enter の一括入力(未指定は Enter と同じ)。
@@ -74,7 +80,10 @@ export type DateTimeEditorInit = {
   now?: (() => Date) | undefined;
 };
 
-export type DateTimeEditorHandlers = Pick<DateTimeEditorInit, 'onCommit' | 'onCancel' | 'onCommitToSelection' | 'invalidMessage'>;
+export type DateTimeEditorHandlers = Pick<
+  DateTimeEditorInit,
+  'onCommit' | 'onCancel' | 'onCommitToSelection' | 'invalidMessage' | 'invalidTimeMessage'
+>;
 
 export type DateTimeEditorKeyEventLike = {
   key: string;
@@ -128,6 +137,7 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
     onCancel: init.onCancel,
     onCommitToSelection: init.onCommitToSelection,
     invalidMessage: init.invalidMessage,
+    invalidTimeMessage: init.invalidTimeMessage,
   };
   // 打ったか(打っていなければ、確定は今の値のまま = 書かない)。
   let edited = init.initialText !== undefined;
@@ -171,6 +181,7 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
     selectedTime: startParts.time,
     timeText: startParts.time ?? currentTime ?? '',
     ...listPositions(startParts.time),
+    timeSelection: 0,
   });
   const patch = (next: Partial<DateTimeEditorSnapshot>) => {
     store.setSnapshot({ ...store.getSnapshot(), ...next });
@@ -231,7 +242,8 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
     }
     const value = resolveCommitValue();
     if (value === null) {
-      patch({ notice: handlers.invalidMessage });
+      const timeInvalid = kind === 'datetime' && readTypedTime(store.getSnapshot().timeText) === null;
+      patch({ notice: (timeInvalid ? handlers.invalidTimeMessage : undefined) ?? handlers.invalidMessage });
       return;
     }
     showRejected(
@@ -318,6 +330,7 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
     const { selectedTime, timeText } = store.getSnapshot();
     const typedTime = readTypedTime(timeText);
     setValue(`${key}T${selectedTime ?? (typedTime || null) ?? currentTime ?? defaultTime}`);
+    patch({ timeSelection: store.getSnapshot().timeSelection + 1 });
   };
 
   return {

@@ -7,6 +7,7 @@ import { getCellValue } from '../utils/permissions';
 import { resolveChipSpec } from './conditionalFormat';
 import { resolveColumnEditor } from './columnEditor';
 import { formatCellText } from './cellText';
+import { DEFAULT_MULTI_SELECT_SEPARATOR, isMultiSelectEditor, resolveMultiSelectChipLabels } from './multiSelect';
 
 export type FindMatch = {
   rowIndex: number;
@@ -69,6 +70,36 @@ export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatSho
   column.renderCell !== undefined ||
   (resolveColumnEditor(column, row)?.type !== 'checkbox' &&
     (!conditionalFormatShown || column.conditionalFormat?.dataBar?.showValue !== false));
+
+// 追加(1.11.0 の実アプリの点検 ED3-02): セルの文字(resolveFindCellText)の中のヒットの範囲です。複数選択のチップのセル
+//   (文字が名前を区切りでつないだもの)は名前ごとに探します(区切りの文字と、名前の境目をまたいだ文字には当たらない。
+//   グローバルフィルターと同じ)。範囲はつないだ文字の中の位置。
+export const findRangesInCell = <T,>(
+  column: GridColumn<T>,
+  row: T,
+  text: string,
+  query: string,
+  caseSensitive: boolean,
+  separator?: string,
+): Array<{ start: number; length: number }> => {
+  const editor = column.valueFormatter === undefined && query.length > 0 ? resolveColumnEditor(column, row) : undefined;
+  if (isMultiSelectEditor(editor)) {
+    const labels = resolveMultiSelectChipLabels(editor, getCellValue(row, column), row);
+    const joiner = separator ?? DEFAULT_MULTI_SELECT_SEPARATOR;
+    if (labels !== undefined && labels.join(joiner) === text) {
+      const ranges: Array<{ start: number; length: number }> = [];
+      let offset = 0;
+      for (const label of labels) {
+        for (const range of findRangesInText(label, query, caseSensitive)) {
+          ranges.push({ start: range.start + offset, length: range.length });
+        }
+        offset += label.length + joiner.length;
+      }
+      return ranges;
+    }
+  }
+  return findRangesInText(text, query, caseSensitive);
+};
 
 // text 内の query の出現位置(重ならない範囲)を返します。query が空なら空配列。
 export const findRangesInText = (

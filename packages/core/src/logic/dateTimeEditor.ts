@@ -197,6 +197,13 @@ export const readTypedDateTimeValue = (
 export const formatDateTimeEditorText = (kind: DateTimeEditorKind, value: string): string =>
   kind === 'datetime' ? value.replace('T', ' ') : value;
 
+// 追加(1.11.0 の実アプリの点検 ED1-03): 日時のエディタの文字('YYYY-MM-DD HH:mm')の時刻の部分の位置(最後の空白の後ろ)。
+//   時刻の部分が無ければ null。
+export const resolveTimePartRange = (text: string): [number, number] | null => {
+  const space = text.trimEnd().lastIndexOf(' ');
+  return space < 0 || space === text.length - 1 ? null : [space + 1, text.length];
+};
+
 // セルの値から開いたときの入力欄の文字。
 export const formatDateTimeEditorStartText = (
   kind: DateTimeEditorKind,

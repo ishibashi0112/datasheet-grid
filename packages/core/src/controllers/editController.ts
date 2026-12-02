@@ -31,7 +31,7 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
-import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
+import { editorKindOf, hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 
 export type EditControllerArgs<T extends object> = {
   uiState: GridUiState;
@@ -125,11 +125,7 @@ const editorKindAt = <T extends object>(current: EditControllerArgs<T>, cell: Ce
   if (!column || !hasRowEditor(column) || isNewRowAt(current.rowModel, cell.row)) {
     return undefined;
   }
-  const editor = resolveColumnEditor(column, current.rowModel.getRow(cell.row) as T | undefined);
-  if (editor === undefined) {
-    return '';
-  }
-  return (editor as { multiple?: unknown }).multiple === true ? `${editor.type}:multiple` : editor.type;
+  return editorKindOf(resolveColumnEditor(column, current.rowModel.getRow(cell.row) as T | undefined));
 };
 
 // 追加(確定後のアクティブセル上書き): 方向なしの確定(エディタの blur / custom の commit(value) / select の

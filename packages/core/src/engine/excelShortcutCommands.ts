@@ -43,6 +43,7 @@ import {
 import { readLiveUiState } from '../controllers/liveUiState';
 import { resolveEditRow } from '../logic/newRow';
 import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
+import { copyCellValue, isEditorKindChange, transferCellValue } from '../logic/cellValueTransfer';
 import type { GridKeyboardEventLike } from '../controllers/keyboardController';
 
 export type ExcelShortcutCommandsArgs<T> = {
@@ -79,7 +80,9 @@ export type ExcelShortcutCommands<T> = {
 
 type ShortcutCellWrite<T> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown };
 
-const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
+// 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
+const isEmptyCellValue = (value: unknown): boolean =>
+  value == null || value === '' || (Array.isArray(value) && value.length === 0);
 
 // 端末の日付の 'YYYY-MM-DD'。
 const formatLocalDate = (date: Date): string => {
@@ -98,11 +101,6 @@ const isDataRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getRow(viewIndex) != null &&
   rowModel.getLabelRow?.(viewIndex) === undefined &&
   rowModel.getGroupRow?.(viewIndex) === undefined;
-
-// 追加(1.11.0 / レビュー EA-9): 配列(複数選択の値)と Date は行ごとに写します(同じ実体を複数の行で共有すると、
-//   1 つの行の値を書き換えたときにほかの行も変わる)。
-const freshCellValue = (value: unknown): unknown =>
-  Array.isArray(value) ? value.slice() : value instanceof Date ? new Date(value.getTime()) : value;
 
 export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
   let args: ExcelShortcutCommandsArgs<T> | null = null;
@@ -278,7 +276,14 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const source = sourceRow < 0 ? undefined : (rowModel.getRow(sourceRow) as T | undefined);
       if (column !== undefined && source != null && !isAggregateCell(rowModel, sourceRow, column)) {
-        writeEntryCell(current, liveActive, column, () => freshCellValue(getCellValue(source, column)));
+        writeEntryCell(current, liveActive, column, (draft) =>
+          transferCellValue(
+            getCellValue(source, column),
+            { column, row: source },
+            { column, row: draft },
+            current.localeTexts?.multiSelectSeparator,
+          ),
+        );
       }
       return;
     }
@@ -318,7 +323,14 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const value = getCellValue(source, column);
       for (const viewIndex of targetRows) {
-        writes.push({ viewIndex, colIndex, column, value: freshCellValue(value) });
+        // 変更(1.11.0 の実アプリの点検 ED4-01): editorForRow の列で、書く先の行のエディタの種類が違えば文字から読みます。
+        const target = { column, row: rowModel.getRow(viewIndex) as T | undefined };
+        writes.push({
+          viewIndex,
+          colIndex,
+          column,
+          value: transferCellValue(value, { column, row: source }, target, current.localeTexts?.multiSelectSeparator),
+        });
       }
     }
     writeCells(current, writes);
@@ -570,11 +582,13 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       const row = rowModel.getRow(viewIndex);
       for (const colIndex of dataColumnsIn(orderedColumns, region.startCol, region.endCol)) {
         const column = orderedColumns[colIndex];
+        // 変更(1.11.0 の実アプリの点検 ED4-01): 同じ列でも editorForRow で行のエディタの種類が違えば、ほかの列と同じく文字から。
         const value =
           viewIndex === editing.row && colIndex === editing.col
             ? editingValue
-            : column.key === editingColumn.key
-              ? freshCellValue(parseCommittedValue(column, committedValue, row, separator))
+            : column.key === editingColumn.key &&
+                !isEditorKindChange({ column: editingColumn, row: editingRow }, { column, row: row as T | undefined })
+              ? copyCellValue(parseCommittedValue(column, committedValue, row, separator))
               : resolveCellParser(column, separator)(text, row);
         writes.push({ viewIndex, colIndex, column, value });
       }

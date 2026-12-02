@@ -1,0 +1,28 @@
+const { open, cell, row } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/', { dsf: 2 });
+  await page.evaluate(() => navigator.clipboard.writeText('client, internal, billable, urgent, conference, reimbursed'));
+  await (await cell(page, 2, 'tags')).click();
+  await page.keyboard.press('Control+v');
+  await page.evaluate(() => navigator.clipboard.writeText('u001, u002, u003, u004, u005, u006, x001'));
+  await (await cell(page, 2, 'attendees')).click();
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(200);
+  await (await cell(page, 2, 'tags')).click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  const b = await (await cell(page, 2, 'tags')).boundingBox();
+  await page.screenshot({ path: 'shots/manychips-tags.png', clip: { x: b.x - 20, y: b.y - 20, width: 480, height: 120 } });
+  await page.keyboard.press('Escape');
+  await (await cell(page, 2, 'attendees')).click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('yam');
+  await page.waitForTimeout(300);
+  const b2 = await (await cell(page, 2, 'attendees')).boundingBox();
+  await page.screenshot({ path: 'shots/manychips-att.png', clip: { x: b2.x - 20, y: b2.y - 20, width: 480, height: 120 } });
+  const info = await page.evaluate(() => { const ed = document.querySelector('.ssg-cell-editor-input--multi'); const inp = ed.querySelector('input'); const r = ed.getBoundingClientRect(); const ri = inp.getBoundingClientRect(); return { ed: [r.left, r.right, r.height], input: [ri.left, ri.right], scrollLeft: ed.scrollLeft, sw: ed.scrollWidth, cw: ed.clientWidth }; });
+  console.log(JSON.stringify(info));
+  await page.keyboard.press('Escape');
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

@@ -241,3 +241,38 @@ describe('監査 L-07 / L-08: 空値は末尾・比較は全順序', () => {
     expect(Array.from(order)).toEqual([1, 2, 0]);
   });
 });
+
+describe('複数選択の列は画面の名前で並べる(1.11.0 の実アプリの点検 ED3-09 / ED2-10)', () => {
+  type Tagged = { id: number; tags: string[] };
+  const tagsColumn: GridColumn<Tagged> = {
+    key: 'tags',
+    title: 'タグ',
+    width: 120,
+    editor: {
+      type: 'select',
+      multiple: true,
+      options: [
+        { value: 'z', label: 'あ' },
+        { value: 'a', label: 'う' },
+        { value: 'm', label: 'い' },
+      ],
+    },
+  };
+  const rows: Tagged[] = [
+    { id: 0, tags: ['a'] },
+    { id: 1, tags: [] },
+    { id: 2, tags: ['m', 'a'] },
+    { id: 3, tags: ['z'] },
+  ];
+  const ids = (direction: 'asc' | 'desc') =>
+    Array.from(
+      sortOrder(rows, createSourceOrder(rows.length), [tagsColumn], [{ columnKey: 'tags', direction }]),
+      (index) => rows[index]?.id,
+    );
+
+  it('値のコードではなく候補の順に並べた名前をつないだ文字で比べ、空は末尾', () => {
+    // 名前: 0 = 「う」、2 = 「う、い」(候補の順 = z, a, m)、3 = 「あ」、1 = 空。値のままだと「a」「m,a」「z」の順だった。
+    expect(ids('asc')).toEqual([3, 0, 2, 1]);
+    expect(ids('desc')).toEqual([2, 0, 3, 1]);
+  });
+});

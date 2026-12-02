@@ -2,6 +2,7 @@
 //   日と表示・時刻の一覧・日時の時刻の入力欄・フォーカスが外れたときを固定します。
 import { describe, expect, it, vi } from 'vitest';
 import { createDateTimeEditorController, type DateTimeEditorInit } from './dateTimeEditorController';
+import { resolveTimePartRange } from '../logic/dateTimeEditor';
 
 const NOW = new Date(2026, 11, 2, 10, 7);
 
@@ -197,6 +198,29 @@ describe('datetime', () => {
     controller.inputTime('', false);
     controller.keyDown(key('Enter'), undefined);
     expect(onCommit).toHaveBeenLastCalledWith('2026-11-20T08:00', 'down');
+  });
+
+  it('時刻の入力欄の読めない時刻は時刻の知らせ。日を選ぶと時刻の部分を選ぶ合図を増やす(1.11.0 の点検 ED1-03 / ED1-04)', () => {
+    const { controller, snapshot } = setup({
+      kind: 'datetime',
+      value: '2026-11-20T08:00',
+      invalidTimeMessage: '時刻で入力してください',
+    });
+    expect(snapshot().timeSelection).toBe(0);
+    controller.chooseDay('2026-11-24');
+    expect(snapshot()).toMatchObject({ text: '2026-11-24 08:00', timeSelection: 1 });
+    controller.chooseDay('2026-11-25');
+    expect(snapshot().timeSelection).toBe(2);
+    controller.inputTime('99:99', false);
+    controller.keyDownTime(key('Enter'), undefined);
+    expect(snapshot().notice).toBe('時刻で入力してください');
+    // 入力欄の日時が読めないときは日時の知らせ。
+    controller.inputTime('', false);
+    controller.input('xyz', false);
+    controller.keyDown(key('Enter'), undefined);
+    expect(snapshot().notice).toBe('読めません');
+    expect(resolveTimePartRange('2026-11-24 08:00')).toEqual([11, 16]);
+    expect(resolveTimePartRange('2026-11-24')).toBeNull();
   });
 
   it('Ctrl / ⌘ + Enter は一括入力、無ければ Enter と同じ', () => {

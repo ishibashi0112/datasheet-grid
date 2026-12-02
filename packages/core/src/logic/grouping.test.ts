@@ -197,6 +197,27 @@ describe('buildGroupTree', () => {
     ]);
   });
 
+  // 追加(1.11.0 の実アプリの点検 ED6-01)
+  it('配列は値の集まりで分ける(並びの違う ["go", "ts"] と ["ts", "go"] は同じグループ)', () => {
+    const SKILLS = col('skills', {
+      rowGroup: true,
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'ts', label: 'TypeScript' },
+          { value: 'go', label: 'Go' },
+        ],
+      },
+    });
+    const rows: Row[] = [{ skills: ['ts', 'go'] }, { skills: ['go', 'ts'] }, { skills: ['go'] }, { skills: ['go', 'go'] }];
+    const tree = buildGroupTree(rows, createSourceOrder(rows.length), [SKILLS], []);
+    expect(tree.roots.map((n) => [n.groupRow.label, n.groupRow.leafCount])).toEqual([
+      ['TypeScript、Go', 2],
+      ['Go', 2],
+    ]);
+  });
+
   it('数値 1 と文字列 "1" は別グループになる(型タグ付き bucket)', () => {
     const rows: Row[] = [{ region: 1 }, { region: '1' }, { region: 1 }];
     const tree = buildGroupTree(

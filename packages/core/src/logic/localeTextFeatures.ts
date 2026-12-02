@@ -83,6 +83,8 @@ export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
 //   同じ文だが、機能ごとに表を分けるので別のキー)
 export const DEFAULT_MULTI_SELECT_LOCALE_TEXT = {
   multiSelectHint: 'Space で選ぶ、Enter で確定、Esc で取り消し',
+  // 追加(1.11.0 の実アプリの点検 ED4-02 / ED4-10): 検索のある列(打った文字があれば Enter で候補を足す)。
+  multiSelectSearchHint: '打って Enter で足す、Enter で確定、Esc で取り消し',
   multiSelectLoading: '候補を取得中…',
   multiSelectFailed: '候補の取得に失敗しました',
   multiSelectNoMatch: '一致する候補がありません',

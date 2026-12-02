@@ -57,11 +57,14 @@ type GridPinnedRowsProps<T> = {
   showCellOverflowTooltip: boolean;
   conditionalFormat: ReactGridFeatures['conditionalFormat'];
   conditionalFormatStats: ConditionalFormatStatsMap;
+  // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルを本体と同じチップで描くための部品(機能が無ければ文字)。
+  multiSelect?: ReactGridFeatures['multiSelect'] | undefined;
   slots?: GridResolvedSlots;
   onPointerEnter?: () => void;
 };
 
 const noop = () => {};
+const plainLabel = (label: string) => label;
 
 // 本体のセルと同じ(view/GridBodyLayer の CHIP_COMPACT_MAX_WIDTH)。細い列の状態チップは余白を詰めてアイコンを外す。
 const CHIP_COMPACT_MAX_WIDTH = 80;
@@ -91,6 +94,7 @@ function GridPinnedRowsInner<T>({
   showCellOverflowTooltip,
   conditionalFormat,
   conditionalFormatStats,
+  multiSelect,
   slots,
   onPointerEnter,
 }: GridPinnedRowsProps<T>) {
@@ -123,6 +127,16 @@ function GridPinnedRowsInner<T>({
     const rules = conditionalFormat ? column.conditionalFormat : undefined;
     if (rules?.dataBar?.showValue === false) {
       return null;
+    }
+    // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
+    const chipLabels =
+      multiSelect && column.valueFormatter === undefined
+        ? multiSelect.resolveChipLabels(cellEditor, ctx.value, row)
+        : undefined;
+    if (multiSelect && chipLabels !== undefined) {
+      return (
+        <multiSelect.MultiSelectChips labels={chipLabels} separator={texts.multiSelectSeparator} renderLabel={plainLabel} />
+      );
     }
     const text = formatCellText(column, ctx.value, row, texts.multiSelectSeparator);
     const chip = conditionalFormat && rules?.chips ? conditionalFormat.resolveChipSpec(rules.chips, ctx) : null;

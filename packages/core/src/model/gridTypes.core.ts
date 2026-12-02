@@ -2075,8 +2075,8 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   //   編集可否は従来どおり editable / readOnly / canEditCell で判定されます(editor は種別のみ)。
   /**
    * セルエディタ種別(判別共用体)。
-   * `{ type: 'text' | 'number' | 'select' | 'date' | 'checkbox' | 'custom', ... }`。
-   * 詳細は「セルエディタ」節。
+   * `{ type: 'text' | 'number' | 'select' | 'date' | 'time' | 'datetime' | 'checkbox' | 'custom', ... }`(`time`
+   * / `datetime` は 1.11.0 から)。行ごとに変えるときは `editorForRow`。詳細は「セルエディタ」節。
    *
    * @defaultValue text 相当
    */
@@ -2765,6 +2765,8 @@ export type GridLocaleText = {
   selectSearchNoMatch: string;
   /** 複数選択のエディタ(select の `multiple`。1.11.0 から)の一覧の下の操作の説明(空の文字なら出さない)。既定 `Space で選ぶ、Enter で確定、Esc で取り消し`、英語 `Space to select, Enter to save, Esc to cancel`。 */
   multiSelectHint: string;
+  /** 同上の検索のある列(`search` / `loadOptions`)の操作の説明(空の文字なら出さない。打った文字があれば `Enter` で候補を足す)。既定 `打って Enter で足す、Enter で確定、Esc で取り消し`、英語 `Type and press Enter to add, Enter to save, Esc to cancel`。 */
+  multiSelectSearchHint: string;
   /** 同上の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
   multiSelectLoading: string;
   /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
@@ -4859,12 +4861,15 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、
    * エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText`
    * に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)
-   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。それ以外の列(select / date / checkbox /
-   * 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 /
-   * コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由:
-   * 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、
-   * 入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)
-   * が効かなくなるため。詳細は「IME オンのままの直接入力」節。
+   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの
+   * date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、
+   * 複数選択の列は検索のある列なら確定した文字で絞った一覧から、
+   * 検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1
+   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)
+   * と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab`
+   * は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ
+   * `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine
+   * の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。
    *
    * @defaultValue `false`
    */

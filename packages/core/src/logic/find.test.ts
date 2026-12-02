@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildFindIndex,
+  findRangesInCell,
   findRangesInText,
   resolveCurrentAfterRescan,
   resolveFindCellText,
@@ -29,6 +30,36 @@ describe('findRangesInText', () => {
       { start: 2, length: 2 },
     ]);
     expect(findRangesInText('abc', '', false)).toEqual([]);
+  });
+});
+
+describe('findRangesInCell', () => {
+  it('複数選択のチップのセルは名前ごとに探し、区切りと名前の境目には当たらない(1.11.0 の点検 ED3-02)', () => {
+    type TagRow = { tags: string[] };
+    const column = {
+      key: 'tags',
+      width: 100,
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'ui', label: 'UI' },
+          { value: 'design', label: '設計、レビュー待ち' },
+        ],
+      },
+    } as GridColumn<TagRow>;
+    const row: TagRow = { tags: ['ui', 'design'] };
+    const text = resolveFindCellText(column, row);
+    expect(text).toBe('UI、設計、レビュー待ち');
+    // 名前の中の「、」だけ(値どうしの区切りには当たらない)。
+    expect(findRangesInCell(column, row, text, '、', false)).toEqual([{ start: 5, length: 1 }]);
+    expect(findRangesInCell(column, row, text, 'UI、', false)).toEqual([]);
+    expect(findRangesInCell(column, row, text, '設計', false)).toEqual([{ start: 3, length: 2 }]);
+    // 文字の列はそのまま。
+    const plain = { key: 'tags', width: 100 } as GridColumn<TagRow>;
+    expect(findRangesInCell(plain, { tags: 'UI、設計' as unknown as string[] }, 'UI、設計', 'UI、', false)).toEqual([
+      { start: 0, length: 3 },
+    ]);
   });
 });
 

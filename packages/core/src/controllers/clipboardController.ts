@@ -23,6 +23,7 @@ import { formatCellClipboardText } from '../logic/selectLabels';
 import { isMultiSelectCell, isSameMultiSelectValue } from '../logic/multiSelect';
 import { clamp } from '../logic/geometry';
 import { shouldIgnoreGridKeydown } from '../logic/domGuards';
+import { getActiveElement } from '../utils/shadowDom';
 import { getCellValue, isCellEditable, isViewCellEditable } from '../utils/permissions';
 import { resolveCellParser } from '../logic/editorValues';
 import {
@@ -106,6 +107,15 @@ export type ClipboardController<T extends object> = {
 
 // 追加(1.10.0 / 切り取り): クリップボードの文字を比べるための形(Windows の CRLF と末尾の改行の違いを無視)。
 const normalizeClipboardTextForCompare = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+
+// 追加(1.11.0 の実アプリの点検 ED5-01): 貼り付けのイベントの発火元は、フォーカスではなく文書の選択(キャレット)の位置に
+//   なります(Chromium)。表の右の余白を押すと最後の列の見出しのボタン(列メニュー)にキャレットが残り、セルを押しても
+//   動かないため、その後の Ctrl+V がボタンからの貼り付けとして捨てられていました(1.10.0 から)。フォーカスのある要素が
+//   あればそれで決め、無いとき(body)だけ発火元で決めます。
+const resolvePasteGuardTarget = (target: EventTarget | null): EventTarget | null => {
+  const active = getActiveElement(target instanceof Node ? target : null);
+  return active instanceof HTMLElement && active !== active.ownerDocument.body ? active : target;
+};
 
 // セル範囲選択が「グリッド全体」を覆っているか(行 0..last × 列 0..last)。
 export const computeIsWholeGridSelected = (
@@ -437,7 +447,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     //   従来はここで preventDefault + セル範囲貼り付けが走り、input には貼り付かず rows が直接
     //   書き換わっていました)。
     //   変更(Solid 版 段階 0-1 の見直し): 編集中かは描いた時点か今のどちらか(controllers/liveUiState)。
-    if (isEditingAtEvent(args) || shouldIgnoreGridKeydown(event.target ?? null)) {
+    if (isEditingAtEvent(args) || shouldIgnoreGridKeydown(resolvePasteGuardTarget(event.target ?? null))) {
       return;
     }
     if (

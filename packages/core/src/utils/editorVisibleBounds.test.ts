@@ -107,4 +107,22 @@ describe('isEditorOutOfView / withAnchorVisibility', () => {
     document.body.append(element);
     expect(isEditorOutOfView(element)).toBe(false);
   });
+
+  // 追加(1.11.0 の実アプリの点検 ED6-05): installJsdomLayoutStubs のようにすべての要素が同じ矩形のときは、見えている帯の
+  //   高さが 0 になる(見出しの行の下端 = 枠の下端)。判断せずに外れていないとする。
+  it('見えている帯の高さが 0 以下(すべてが同じ矩形のスタブ)なら外れていない', () => {
+    const container = document.createElement('div');
+    container.className = 'ssg-scroll-container';
+    Object.defineProperty(container, 'clientHeight', { value: 400 });
+    Object.defineProperty(container, 'clientWidth', { value: 1000 });
+    const header = document.createElement('div');
+    header.className = 'ssg-header-row';
+    const element = document.createElement('input');
+    for (const node of [container, header, element]) {
+      node.getBoundingClientRect = () => box(0, 400, 0, 1000);
+    }
+    container.append(header, element);
+    document.body.append(container);
+    expect(isEditorOutOfView(element)).toBe(false);
+  });
 });

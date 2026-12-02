@@ -1,0 +1,11 @@
+const { open, selectCell, rowById } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open({ url: 'http://localhost:5654/' })
+  await selectCell(page, 'S0017', 'defaultValue'); await page.keyboard.press('Space'); await page.waitForTimeout(150)
+  const cb = page.locator('[role=row][aria-rowindex="18"] [role=gridcell][aria-colindex="6"] [role=checkbox]').first()
+  await cb.click(); await page.waitForTimeout(150)
+  console.log('read-only checkbox after Space+click:', JSON.stringify((await rowById(page, 'S0017')).defaultValue), await cb.getAttribute('aria-disabled'), await cb.getAttribute('aria-readonly'))
+  await selectCell(page, 'S0017', 'defaultValue'); await page.keyboard.press('Enter'); await page.waitForTimeout(150)
+  console.log('Enter on read-only → editing', await page.evaluate(() => !!document.querySelector('.ssg-cell-editor')))
+  await browser.close()
+})()

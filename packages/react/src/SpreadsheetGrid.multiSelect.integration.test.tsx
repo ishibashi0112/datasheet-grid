@@ -3,7 +3,7 @@
 //   何も変えない確定・列フィルターとグローバルフィルター・英語の区切り・/lite で機能が無いとき・開発時の警告)。
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import { render, cleanup, act, fireEvent } from '@testing-library/react';
+import { render, cleanup, act, fireEvent, screen } from '@testing-library/react';
 import { createRef, useEffect, useState } from 'react';
 import type { Ref } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
@@ -126,6 +126,23 @@ describe('セル', () => {
     ]);
     expect(chips.getAttribute('data-ssg-tooltip-overflow')).toBe('TypeScript、Rust');
     expect(cell(1, 'skills')!.querySelector('.ssg-multi-select-chips')).toBeNull();
+  });
+
+  // 追加(1.11.0 の実アプリの点検 ED6-05): installJsdomLayoutStubs のもとでも一覧は隠れない(getByRole で取れる)。
+  it('jsdom のスタブのもとでも一覧を role で取れる', () => {
+    const { openAt } = setup();
+    openAt(0, 1);
+    expect(document.querySelector('.ssg-select-editor-popover--multi')?.contains(screen.getByRole('listbox'))).toBe(true);
+  });
+
+  // 追加(1.11.0 の実アプリの点検 ED6-02)
+  it('固定行のセルも本体と同じチップで描く', () => {
+    const { container } = setup({ extra: { pinnedTopRows: [{ id: 99, skills: ['go', 'ts'], tags: null }] } });
+    const pinned = container.querySelector<HTMLElement>('.ssg-pinned-rows--top .ssg-body-cell[data-ssg-col-key="skills"]')!;
+    expect(Array.from(pinned.querySelectorAll('.ssg-multi-select-chip')).map((chip) => chip.textContent)).toEqual([
+      'TypeScript',
+      'Go',
+    ]);
   });
 });
 

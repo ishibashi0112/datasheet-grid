@@ -1,6 +1,8 @@
 import type { GridColumn, GridSortState } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import type { RowOrder } from './filtering';
+import { resolveColumnEditor } from './columnEditor';
+import { DEFAULT_MULTI_SELECT_SEPARATOR, resolveMultiSelectChipLabels } from './multiSelect';
 
 // 追加(DS-1 / perf): 文字列比較用の共有コレーターです。
 //   従来は compareUnknownValues 内で String.prototype.localeCompare(_, 'ja', opts) を
@@ -26,6 +28,19 @@ const SORT_KIND_BLANK = 2;
 //   フィルターの isBlankCellValue と同じ規則ですが、filtering ⇄ sorting の依存を増やさないためここに置きます。
 const isBlankSortValue = (value: unknown): boolean =>
   value === null || value === undefined || String(value).trim() === '';
+
+// 追加(1.11.0 の実アプリの点検 ED3-09 / ED2-10): 複数選択の列(値が配列)は画面の文字(候補の順に並べた名前を「、」で
+//   つないだ文字)で並べます(値のコードをつないだ文字の順になり、画面からは読めない並びだった)。何も選んでいなければ空。
+const toSortValue = <T,>(column: GridColumn<T>, value: unknown, row: T | undefined): unknown => {
+  if (!Array.isArray(value)) {
+    return value;
+  }
+  const labels = resolveMultiSelectChipLabels(resolveColumnEditor(column, row), value, row);
+  if (labels === undefined) {
+    return value;
+  }
+  return labels.length === 0 ? null : labels.join(DEFAULT_MULTI_SELECT_SEPARATOR);
+};
 
 // 追加: 値比較を行います(昇順の比較子)。
 // 変更(DS-1 / perf): 文字列フォールバックを共有 Intl.Collator 経由にしました。
@@ -323,7 +338,8 @@ export const decorateSortKeys = <T,>(
     const keys = new Float64Array(length);
     let columnIsNumeric = true;
     for (let pos = 0; pos < length; pos += 1) {
-      const value = valueAt ? valueAt(order[pos], column) : getCellValue(rows[order[pos]], column);
+      const row = rows[order[pos]];
+      const value = toSortValue(column, valueAt ? valueAt(order[pos], column) : getCellValue(row, column), row);
       // 変更(監査 L-07): 空値は NaN キー(比較子で常に末尾へ)。空値以外の非有限値は fallback へ。
       if (isBlankSortValue(value)) {
         keys[pos] = Number.NaN;
@@ -359,7 +375,8 @@ export const decorateSortKeys = <T,>(
     const numbers = new Float64Array(length);
     const strings = new Array<string>(length);
     for (let pos = 0; pos < length; pos += 1) {
-      const value = valueAt ? valueAt(order[pos], column) : getCellValue(rows[order[pos]], column);
+      const row = rows[order[pos]];
+      const value = toSortValue(column, valueAt ? valueAt(order[pos], column) : getCellValue(row, column), row);
       if (isBlankSortValue(value)) {
         kinds[pos] = SORT_KIND_BLANK;
         continue;

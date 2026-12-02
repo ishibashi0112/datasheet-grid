@@ -47,11 +47,14 @@ type GridPinnedRowsProps<T> = {
   showCellOverflowTooltip: boolean;
   conditionalFormat: SolidGridFeatures['conditionalFormat'];
   conditionalFormatStats: ConditionalFormatStatsMap;
+  // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルを本体と同じチップで描くための部品(機能が無ければ文字。React 版と同じ)。
+  multiSelect?: SolidGridFeatures['multiSelect'] | undefined;
   slots: GridResolvedSlots;
   onPointerEnter: () => void;
 };
 
 const noop = () => {};
+const plainLabel = (label: string) => label;
 
 // ピンの印(行見出し)。読み上げの名前(「上に固定 1」)は行見出しではなくこの印(role="img")に付けます(React 版と同じ。
 //   文字の無い行見出しにしない)。
@@ -205,6 +208,21 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       const format = rules();
                       if (format?.dataBar?.showValue === false) {
                         return null;
+                      }
+                      // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
+                      const multiSelect = props.multiSelect;
+                      const chipLabels =
+                        multiSelect && current.valueFormatter === undefined
+                          ? multiSelect.resolveChipLabels(cellEditor, context.value, context.row)
+                          : undefined;
+                      if (multiSelect && chipLabels !== undefined) {
+                        return (
+                          <multiSelect.MultiSelectChips
+                            labels={chipLabels}
+                            separator={texts().multiSelectSeparator}
+                            renderLabel={plainLabel}
+                          />
+                        );
                       }
                       const text = formatCellText(current, context.value, context.row, texts().multiSelectSeparator);
                       // core の関数は描画の型(F)を素通しで受ける(束ねる型だけが違う同じ値)。

@@ -437,6 +437,50 @@ describe('buildFillEdits(下 / 上)', () => {
     expect(horizontal.edits.map((edit) => edit.value)).toEqual(['10:00', '11:00']);
   });
 
+  it('editorForRow の列は、書く先の行のエディタの種類が違えば貼り付けと同じく文字から読む(1.11.0 の点検 ED4-01)', () => {
+    // 行の no が種類(qty)で決まる: text / checkbox / 複数選択 / time。
+    const KIND_EDITORS: Record<string, GridColumn<Row>['editor']> = {
+      checkbox: { type: 'checkbox' },
+      multi: { type: 'select', multiple: true, options: [{ value: 'hello', label: 'こんにちは' }] },
+      time: { type: 'time' },
+    };
+    const rowColumns: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editorForRow: (row) => KIND_EDITORS[String(row.qty)] },
+      { key: 'name', width: 120 },
+      { key: 'qty', width: 80 },
+    ];
+    const rows = rowsOf(4, (index) => ({ qty: ['text', 'checkbox', 'multi', 'time'][index], no: index === 0 ? 'hello' : null }));
+    const result = buildFillEdits({
+      rowModel: modelOf(rows),
+      columns: rowColumns,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'down', range: range(1, 3, 0, 0) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    // checkbox は読めない文字 = false、複数選択は候補の値の配列、time は読めない文字のまま(貼り付けと同じ)。
+    expect(result.edits.map((edit) => edit.value)).toEqual([false, ['hello'], 'hello']);
+    expect(
+      previewFillValue({
+        rowModel: modelOf(rows),
+        columns: rowColumns,
+        source: range(0, 0, 0, 0),
+        target: { direction: 'down', range: range(1, 2, 0, 0) },
+        request: 'auto',
+      })?.value,
+    ).toEqual(['hello']);
+    // 同じ種類の行どうしは値のまま(1.10 と同じ)。editorForRow の無い列も値のまま。
+    const sameKind = buildFillEdits({
+      rowModel: modelOf(rowsOf(3, (index) => ({ qty: 'multi', no: index === 0 ? ['hello'] : [] }))),
+      columns: rowColumns,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'down', range: range(1, 2, 0, 0) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(sameKind.edits.map((edit) => edit.value)).toEqual([['hello'], ['hello']]);
+  });
+
   it('続き方の無い値だけならコピーで、連続データは選べない', () => {
     const rows = rowsOf(3, (index) => (index === 0 ? { name: '東京' } : {}));
     const result = buildFillEdits({

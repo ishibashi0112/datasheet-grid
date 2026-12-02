@@ -187,6 +187,30 @@ describe('tooltipController', () => {
     cell.remove();
     controller.dispose();
   });
+
+  it('切れているマーカーでも、同じセルに文言があればその文言を出す(1.11.0 の点検 ED3-01)', () => {
+    const controller = acquireTooltipController();
+    const cell = document.createElement('div');
+    cell.className = 'ssg-body-cell';
+    cell.setAttribute('data-ssg-tooltip', 'タグは 1 つまでです');
+    const chips = document.createElement('span');
+    chips.setAttribute('data-ssg-tooltip-overflow', 'TypeScript、Rust');
+    cell.appendChild(chips);
+    document.body.appendChild(cell);
+    Object.defineProperty(chips, 'scrollWidth', { value: 80, configurable: true });
+    Object.defineProperty(chips, 'clientWidth', { value: 50, configurable: true });
+    chips.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(findTooltip()?.textContent).toBe('タグは 1 つまでです');
+    // 文言が無いセルなら切れたチップの名前。
+    cell.removeAttribute('data-ssg-tooltip');
+    chips.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+    chips.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    vi.advanceTimersByTime(400);
+    expect(findTooltip()?.textContent).toBe('TypeScript、Rust');
+    cell.remove();
+    controller.dispose();
+  });
 });
 
 // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-35): アクティブセルが検査 NG のセルならメッセージをすぐ出す。

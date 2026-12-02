@@ -108,6 +108,7 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
   const pointerMoved = createPointerMoveFilter();
   const [error, setError] = createSignal<string | null>(null);
   const search = untrack(() => props.search);
+  const hint = () => (search ? texts().multiSelectSearchHint : texts().multiSelectHint);
   const commitWithResult = (committed: unknown, direction?: EditorCommitDirection) => {
     const result = props.onCommit(committed, direction);
     if (result && result.status === 'rejected') {
@@ -457,14 +458,9 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                   </div>
                 }
               >
-                <Show when={texts().multiSelectHint !== ''}>
-                  <div
-                    class="ssg-multi-select-hint"
-                    aria-hidden="true"
-                    title={texts().multiSelectHint}
-                    style={{ height: px(rowHeight), 'line-height': px(rowHeight) }}
-                  >
-                    {texts().multiSelectHint}
+                <Show when={hint() !== ''}>
+                  <div class="ssg-multi-select-hint" aria-hidden="true" style={{ 'min-height': px(rowHeight) }}>
+                    {hint()}
                   </div>
                 </Show>
               </Show>

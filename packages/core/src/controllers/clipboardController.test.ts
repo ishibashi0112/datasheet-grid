@@ -302,6 +302,36 @@ describe('clipboardController', () => {
     expect(t.args.onRowsChange).toHaveBeenCalledTimes(1);
   });
 
+  // 追加(1.11.0 の実アプリの点検 ED5-01): 発火元(文書のキャレットの位置)が見出しのボタンでも、フォーカスがグリッドの
+  //   ルートにあれば貼り付ける。フォーカスが入力欄にあれば発火元に関係なく無視する。
+  it('フォーカスのある要素で決める(キャレットが見出しのボタンに残っていても貼り付ける)', () => {
+    const c = createClipboardController<Row>();
+    const t = makeArgs({
+      uiState: { ...createInitialGridUiState(), activeCell: { row: 0, col: 1 } },
+    });
+    c.update(t.args);
+    const root = document.createElement('div');
+    root.tabIndex = 0;
+    const button = document.createElement('button');
+    const input = document.createElement('input');
+    root.append(button, input);
+    document.body.appendChild(root);
+    try {
+      root.focus();
+      const preventDefault = vi.fn();
+      c.handlePaste({ clipboardData: { getData: () => 'Z' }, preventDefault, target: button });
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      expect(t.args.onRowsChange).toHaveBeenCalledTimes(1);
+      input.focus();
+      const ignored = vi.fn();
+      c.handlePaste({ clipboardData: { getData: () => 'Z' }, preventDefault: ignored, target: root });
+      expect(ignored).not.toHaveBeenCalled();
+      expect(t.args.onRowsChange).toHaveBeenCalledTimes(1);
+    } finally {
+      root.remove();
+    }
+  });
+
   // 追加(motion-4 / M-3): コピー成功でコピー元の選択を onCopied へ通知する(動く点線の描画元)。
   it('コピーが成功したとき onCopied にコピー元の選択を渡し、選択なし(no-op)では呼ばない', async () => {
     const onCopied = vi.fn();

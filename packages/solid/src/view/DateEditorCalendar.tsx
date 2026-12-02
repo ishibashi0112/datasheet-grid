@@ -30,8 +30,9 @@ export type DateEditorCalendarProps = {
 export function DateEditorCalendar(props: DateEditorCalendarProps) {
   const texts = usePopupLocaleText();
   const todayKey = formatDateKey(new Date());
-  const year = () => props.snapshot.calendarYear;
-  const month = () => props.snapshot.calendarMonth;
+  // 年と月は値が変わったときだけ知らせます(打つたびに替わる snapshot で日の一覧を作り直さない。ED5-03)。
+  const year = createMemo(() => props.snapshot.calendarYear);
+  const month = createMemo(() => props.snapshot.calendarMonth);
   const view = () => props.snapshot.calendarView;
   const title = createMemo(() =>
     view() === 'days'
@@ -129,7 +130,9 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
           </For>
         </div>
         <div class="ssg-dp-days">
-          <For each={days()}>
+          {/* 変更(1.11.0 の実アプリの点検 ED5-03): 日のボタンは位置で使い回します(keyed={false})。月を動かすたび・打つたびに
+              作り直した日の記録で 42 個のボタンを作り直し、開発時に UNSTABLE_LIST_IDENTITY が出ていた。 */}
+          <For each={days()} keyed={false}>
             {(cell) => (
               <button
                 type="button"
@@ -137,16 +140,16 @@ export function DateEditorCalendar(props: DateEditorCalendarProps) {
                 class={[
                   'ssg-dp-day',
                   {
-                    'ssg-dp-day--out': !cell.inCurrentMonth,
-                    'ssg-dp-day--today': cell.key === todayKey,
-                    'ssg-dp-day--selected': cell.key === props.snapshot.selectedDate,
+                    'ssg-dp-day--out': !cell().inCurrentMonth,
+                    'ssg-dp-day--today': cell().key === todayKey,
+                    'ssg-dp-day--selected': cell().key === props.snapshot.selectedDate,
                   },
                 ]}
-                aria-label={cell.key}
-                aria-pressed={cell.key === props.snapshot.selectedDate ? 'true' : 'false'}
-                onClick={() => props.controller.chooseDay(cell.key)}
+                aria-label={cell().key}
+                aria-pressed={cell().key === props.snapshot.selectedDate ? 'true' : 'false'}
+                onClick={() => props.controller.chooseDay(untrack(cell).key)}
               >
-                {cell.day}
+                {cell().day}
               </button>
             )}
           </For>

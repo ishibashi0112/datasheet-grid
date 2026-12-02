@@ -3,7 +3,7 @@
 //   入力欄・Escape・セルとコピーの文字・/lite で機能が無いとき)。
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import { render, cleanup, act, fireEvent } from '@testing-library/react';
+import { render, cleanup, act, fireEvent, screen, within } from '@testing-library/react';
 import { createRef, useEffect, useState } from 'react';
 import type { Ref } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
@@ -107,6 +107,22 @@ describe('カレンダーの日付(date の picker: calendar)', () => {
     )!;
     fireEvent.click(day);
     expect(currentRows[1]?.day).toBe(day.getAttribute('aria-label'));
+  });
+});
+
+// 追加(1.11.0 の実アプリの点検 ED6-05): ガイド testing の書き方(installJsdomLayoutStubs のもとで role と名前で取れる)。
+describe('テストでの取り方', () => {
+  it('カレンダー・日のボタン・timeInput の時刻の欄・時刻の一覧を role と名前で取れる', () => {
+    const { openAt } = setup();
+    openAt(0, 1);
+    const calendar = screen.getByRole('dialog', { name: '日付 のカレンダー' });
+    expect(within(calendar).getByRole('button', { name: '2026-12-05' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '日付 を編集' }), { key: 'Escape' });
+    openAt(0, 3);
+    expect(within(screen.getByRole('dialog', { name: '確認 のカレンダー' })).getByRole('textbox', { name: '時刻' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('combobox', { name: '確認 を編集' }), { key: 'Escape' });
+    openAt(0, 4);
+    expect(within(screen.getByRole('listbox', { name: '枠 の時刻' })).getAllByRole('option').length).toBeGreaterThan(0);
   });
 });
 

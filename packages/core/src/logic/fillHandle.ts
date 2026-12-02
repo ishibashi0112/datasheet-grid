@@ -31,6 +31,7 @@ import {
 import { decideCellWrite } from './validation';
 import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
 import { resolveColumnEditor } from './columnEditor';
+import { isEditorKindChange, transferCellValue, type CellValueTransferEnd } from './cellValueTransfer';
 
 export type FillRange = {
   startRow: number;
@@ -317,7 +318,16 @@ export const buildFillEdits = <T,>({
     sourceValues: unknown[],
     positions: number[],
     cellAt: (position: number) => { viewIndex: number; colIndex: number; row: T | undefined; column: GridColumn<T> },
-    { copyByDefault = false, valueKind }: { copyByDefault?: boolean; valueKind?: FillValueKind | undefined } = {},
+    {
+      copyByDefault = false,
+      valueKind,
+      sourceCell,
+    }: {
+      copyByDefault?: boolean;
+      valueKind?: FillValueKind | undefined;
+      // 元の範囲の最後のセル(editorForRow の列で、書く先の行のエディタの種類が違えば値を文字から読む。ED4-01)。
+      sourceCell?: CellValueTransferEnd<T> | undefined;
+    } = {},
   ) => {
     if (sourceValues.length === 0 || positions.length === 0) {
       return;
@@ -336,7 +346,11 @@ export const buildFillEdits = <T,>({
       if (row === undefined || !canWriteCell(viewIndex, colIndex, row, column)) {
         return;
       }
-      const defaultValue = valueAt(index);
+      const lineValue = valueAt(index);
+      const defaultValue =
+        sourceCell !== undefined && isEditorKindChange(sourceCell, { column, row })
+          ? transferCellValue(lineValue, sourceCell, { column, row })
+          : lineValue;
       const value = getFillValue
         ? getFillValue({
             column,
@@ -394,7 +408,11 @@ export const buildFillEdits = <T,>({
           row: rowModel.getRow(viewIndex) as T | undefined,
           column,
         }),
-        { copyByDefault: isSelectFillColumn(column, lastSourceRow), valueKind: fillValueKind([column], lastSourceRow) },
+        {
+          copyByDefault: isSelectFillColumn(column, lastSourceRow),
+          valueKind: fillValueKind([column], lastSourceRow),
+          sourceCell: { column, row: lastSourceRow },
+        },
       );
     }
   } else {
@@ -420,7 +438,10 @@ export const buildFillEdits = <T,>({
         sourceCols.map((colIndex) => getCellValue(row, columns[colIndex])),
         targetCols,
         (colIndex) => ({ viewIndex, colIndex, row, column: columns[colIndex] }),
-        { valueKind: fillValueKind(sourceCols.map((colIndex) => columns[colIndex]), row) },
+        {
+          valueKind: fillValueKind(sourceCols.map((colIndex) => columns[colIndex]), row),
+          sourceCell: { column: columns[sourceCols[sourceCols.length - 1]], row },
+        },
       );
     }
   }
@@ -460,6 +481,7 @@ export const previewFillValue = <T,>({
   let targetRowMissing = false;
   let lastIndex: number;
   let selectSourceRow: T | undefined;
+  let previewSourceCell: CellValueTransferEnd<T>;
   let previewValueKind: FillValueKind | undefined;
   if (vertical) {
     const firstCol = fillPositions(source.startCol, source.endCol, 1, (index) => {
@@ -493,6 +515,7 @@ export const previewFillValue = <T,>({
     lastIndex = targetRows.length - 1;
     viewIndex = targetRows[lastIndex];
     selectSourceRow = lastSourceRow;
+    previewSourceCell = { column, row: lastSourceRow };
     previewValueKind = fillValueKind([column], lastSourceRow);
     row = rowModel.getRow(viewIndex) as T | undefined;
     targetRowMissing = row === undefined;
@@ -522,6 +545,7 @@ export const previewFillValue = <T,>({
     }
     sourceValues = sourceCols.map((colIndex) => getCellValue(sourceRow, columns[colIndex]));
     previewValueKind = fillValueKind(sourceCols.map((index) => columns[index]), sourceRow);
+    previewSourceCell = { column: columns[sourceCols[sourceCols.length - 1]], row: sourceRow };
     lastIndex = targetCols.length - 1;
     colIndex = targetCols[lastIndex];
     column = columns[colIndex];
@@ -533,7 +557,11 @@ export const previewFillValue = <T,>({
     vertical && isSelectFillColumn(column, selectSourceRow),
   );
   const kind = resolveFillLineKind(analysis, request);
-  const defaultValue = createFillLineValues(sourceValues, analysis, kind)(lastIndex);
+  const lineValue = createFillLineValues(sourceValues, analysis, kind)(lastIndex);
+  const defaultValue =
+    !targetRowMissing && isEditorKindChange(previewSourceCell, { column, row })
+      ? transferCellValue(lineValue, previewSourceCell, { column, row })
+      : lineValue;
   const value =
     getFillValue &&
     row !== undefined &&

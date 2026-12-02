@@ -98,6 +98,17 @@ describe('検索の無い列', () => {
     expect(onCommit.mock.calls[0]![1]).toBe('right');
   });
 
+  it('Space と矢印キーでタイプアヘッドの文字を忘れる(続けて打った頭文字で選べる。1.11.0 の点検 ED2-01)', () => {
+    const { controller, snapshot, highlighted } = setup({ value: [] });
+    controller.keyDown(key('g'), undefined);
+    expect(highlighted()).toBe('go');
+    controller.keyDown(key(' '), undefined);
+    controller.keyDown(key('p'), undefined);
+    expect(highlighted()).toBe('py');
+    controller.keyDown(key(' '), undefined);
+    expect(snapshot().selected).toEqual(['go', 'py']);
+  });
+
   it('印字キーはタイプアヘッド、Escape は取り消し', () => {
     const { controller, onCancel, highlighted } = setup();
     controller.keyDown(key('p'), undefined);
@@ -141,6 +152,18 @@ describe('検索のある列', () => {
     controller.toggle(0);
     controller.keyDown(key('Enter'), undefined);
     expect(onCommit).toHaveBeenLastCalledWith(['ts', 'rs'], 'down');
+  });
+
+  it('打った文字があるときの Enter は、ハイライトの候補に印が無ければ足して文字を消す(閉じない。1.11.0 の点検 ED4-02)', () => {
+    const { controller, onCommit, snapshot } = setup({ search: true, value: ['ts'] });
+    controller.input('pyt', false);
+    expect(snapshot().results.map((result) => result.option.value)).toEqual(['py']);
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(snapshot()).toMatchObject({ selected: ['ts', 'py'], text: '', filtered: false });
+    // 打った文字が無ければ確定。
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenLastCalledWith(['ts', 'py'], 'down');
   });
 
   it('IME の変換中は絞らない。打った文字があるときの Backspace は文字を消すだけ(割り当てない)', () => {

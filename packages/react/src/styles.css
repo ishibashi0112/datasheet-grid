@@ -2022,15 +2022,17 @@
     width: 11px;
     height: 11px;
   }
+  /* 変更(1.11.0 の実アプリの点検 ED4-10): 細い列では切らずに折り返します。 */
   .ssg-multi-select-hint {
+    display: flex;
+    align-items: center;
     box-sizing: border-box;
-    padding: 0 10px;
+    padding: 3px 10px;
     border-top: 1px solid var(--ssg-panel-separator);
     font-size: 11px;
+    line-height: 1.4;
     color: var(--ssg-panel-text-muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
   /* 検査で拒まれたときの知らせ(操作の説明の所。色はエラーの吹き出しと同じ。長い文は折り返す)。 */
   .ssg-multi-select-hint--error {
@@ -2046,8 +2048,10 @@
     white-space: normal;
   }
   @media (forced-colors: active) {
+    /* 変更(1.11.0 の実アプリの点検 ED4-05): 枠を内側に引きます(チップの並びの overflow で上下が切れていた)。 */
     .ssg-multi-select-chip {
       outline: 1px solid CanvasText;
+      outline-offset: -1px;
     }
     .ssg-select-editor-option--checked .ssg-multi-select-check {
       background-color: Highlight;
@@ -3908,6 +3912,23 @@
   }
   .ssg-dp-day--selected:hover {
     background-color: var(--ssg-panel-accent);
+  }
+  /* 追加(1.11.0 の実アプリの点検 ED4-04): ハイコントラスト(forced-colors)では塗りと内側の枠が消え、選んだ日・今日・月の外の日が
+     太字だけで見分けられませんでした。選んだ日はシステムの強調色で塗り、今日は枠、月の外の日は薄い文字の色で描きます。 */
+  @media (forced-colors: active) {
+    .ssg-dp-day--today {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .ssg-dp-day--selected,
+    .ssg-dp-day--selected:hover {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    .ssg-dp-day--out {
+      color: GrayText;
+    }
   }
   /* 月 / 年ビュー(3 × 4 グリッド)。 */
   .ssg-dp-grid {

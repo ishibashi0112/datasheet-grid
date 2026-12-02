@@ -3924,6 +3924,7 @@ function GridShellBody<T extends object>(
               showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
               conditionalFormat={conditionalFormatFeature}
               conditionalFormatStats={conditionalFormatStats()}
+              multiSelect={multiSelectParts}
               slots={slots()}
               onPointerEnter={clearHoveredRow}
             />

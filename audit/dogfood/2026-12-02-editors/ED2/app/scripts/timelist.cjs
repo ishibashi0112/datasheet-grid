@@ -1,0 +1,45 @@
+const { open, cell, row, editorInfo } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/');
+  const log = (...a) => console.log(...a);
+  await (await cell(page, 1, 'time')).click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  await page.locator('.ssg-select-editor-option', { hasText: '12:15' }).click();
+  await page.waitForTimeout(150);
+  log('click 12:15 ->', (await row(page, 1)).time, (await editorInfo(page)).cls);
+  await (await cell(page, 1, 'time')).click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  log('hl', await page.locator('.ssg-select-editor-option--highlighted').innerText(), 'input', (await editorInfo(page)).value);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  log('↓↓ Enter ->', (await row(page, 1)).time);
+  await (await cell(page, 1, 'time')).click();
+  await page.keyboard.type('1410');
+  await page.waitForTimeout(150);
+  log('typed 1410 hl', await page.locator('.ssg-select-editor-option--highlighted').innerText().catch(() => 'none'));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  log('typed 1410 ->', (await row(page, 1)).time);
+  // empty cell: open list -> near now?
+  await (await cell(page, 7, 'time')).click();
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(100);
+  log('after Delete', JSON.stringify((await row(page, 7)).time));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  log('empty list visible', (await page.locator('.ssg-select-editor-popover').innerText()).split('\n').slice(0, 4).join(','), 'hl', await page.locator('.ssg-select-editor-option--highlighted').innerText().catch(() => 'none'));
+  await page.keyboard.press('ArrowDown');
+  log('empty ↓ ->input', (await editorInfo(page)).value);
+  await page.keyboard.press('Escape');
+  // Tab commit
+  await (await cell(page, 7, 'time')).click();
+  await page.keyboard.type('8');
+  await page.keyboard.press('Tab');
+  await page.waitForTimeout(150);
+  log('8 Tab ->', (await row(page, 7)).time, 'active', await page.evaluate(() => document.querySelector('.ssg-body-cell[aria-selected="true"]')?.getAttribute('data-ssg-col-key')));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

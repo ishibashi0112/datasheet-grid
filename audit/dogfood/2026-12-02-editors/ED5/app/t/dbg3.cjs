@@ -1,0 +1,26 @@
+const { open, shot, clickCell, rowOf } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '', { width: 1700 })
+  const drag = async (rows, name) => {
+    const h = page.locator('.ssg-fill-handle').first(); const hb = await h.boundingBox()
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2); await page.mouse.down()
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + 36 * rows - 10, { steps: 8 }); await page.waitForTimeout(150)
+    const tip = await page.evaluate(() => [...document.querySelectorAll('[role="tooltip"], .ssg-tooltip, .ssg-fill-tooltip')].map((e) => e.className + ':' + e.textContent))
+    console.log(name, 'tooltip', JSON.stringify(tip))
+    await shot(page, 'dbg3-' + name)
+    await page.mouse.up(); await page.waitForTimeout(300)
+  }
+  await clickCell(page, 'b5', 'createdAt')
+  console.log('b5', (await rowOf(page, 'b5')).createdAt)
+  await drag(2, 'createdAt')
+  console.log('b6', (await rowOf(page, 'b6')).createdAt, 'b7', (await rowOf(page, 'b7')).createdAt)
+  await clickCell(page, 'b5', 'detail'); console.log('b5 detail', (await rowOf(page, 'b5')).detail)
+  await drag(2, 'detailDate')
+  console.log('b6', (await rowOf(page, 'b6')).detail, 'b7', (await rowOf(page, 'b7')).detail)
+  // 仮押さえ(b1) を 2 行(b2 片付け, b3 来客)へ
+  await clickCell(page, 'b1', 'detail')
+  await drag(2, 'detailMixed')
+  console.log('b2', JSON.stringify((await rowOf(page, 'b2')).detail), 'b3', JSON.stringify((await rowOf(page, 'b3')).detail))
+  await shot(page, 'dbg3-after-mixed')
+  await browser.close()
+})()

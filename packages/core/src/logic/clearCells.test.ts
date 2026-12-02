@@ -80,6 +80,27 @@ describe('clearCellsInSelection', () => {
     expect(rows[0].name).toBe('alpha');
   });
 
+  it('何も選んでいない複数選択のセル([] / null)は書かない(1.11.0 の点検 ED3-03)', () => {
+    const tagColumns = [
+      { key: 'tags', width: 80, editor: { type: 'select', multiple: true, options: [{ value: 'a', label: 'A' }] } },
+    ] as unknown as Parameters<typeof clearCellsInSelection>[0]['columns'];
+    const rows = [
+      { id: 1, tags: [] },
+      { id: 2, tags: null },
+    ] as unknown as ReturnType<typeof makeRows>;
+    const { nextRows, changed } = clearCellsInSelection({
+      rows,
+      resolveSourceIndex: identity,
+      columns: tagColumns,
+      selection: { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } },
+      activeCell: null,
+      viewRowCount: 2,
+      canWriteCell: allowAll,
+    });
+    expect(changed).toBe(false);
+    expect(nextRows).toBe(rows);
+  });
+
   it('canWriteCell=false のセルはクリアしない', () => {
     const rows = makeRows();
     const { nextRows, changed } = clearCellsInSelection({

@@ -106,6 +106,7 @@ export function MultiSelectCellEditor({
   alignTop = false,
 }: MultiSelectCellEditorProps) {
   const texts = useFeatureLocaleText<typeof DEFAULT_MULTI_SELECT_LOCALE_TEXT>();
+  const hint = search ? texts.multiSelectSearchHint : texts.multiSelectHint;
   const boxRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -429,14 +430,9 @@ export function MultiSelectCellEditor({
                 <div className="ssg-multi-select-hint ssg-multi-select-hint--error" role="alert" style={{ minHeight: rowHeight }}>
                   {errorMessage}
                 </div>
-              ) : texts.multiSelectHint !== '' ? (
-                <div
-                  className="ssg-multi-select-hint"
-                  aria-hidden="true"
-                  title={texts.multiSelectHint}
-                  style={{ height: rowHeight, lineHeight: `${rowHeight}px` }}
-                >
-                  {texts.multiSelectHint}
+              ) : hint !== '' ? (
+                <div className="ssg-multi-select-hint" aria-hidden="true" style={{ minHeight: rowHeight }}>
+                  {hint}
                 </div>
               ) : null}
             </div>,

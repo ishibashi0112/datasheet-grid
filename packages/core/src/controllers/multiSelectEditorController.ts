@@ -301,6 +301,7 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
       const modified = event.ctrlKey === true || event.metaKey === true || event.altKey === true;
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'PageDown' || key === 'PageUp') {
         event.preventDefault();
+        typeahead = createTypeaheadState();
         move(key);
         return true;
       }
@@ -310,10 +311,28 @@ export const createMultiSelectEditorController = (init: MultiSelectEditorInit): 
         move(key);
         return true;
       }
+      // 変更(1.11.0 の実アプリの点検 ED2-01): 印を切り替えたら頭文字の先読みの文字を忘れます(「a Space b」の b が「ab」と
+      //   読まれて当たらなかった)。
       if (key === ' ' && !modified && (!search || navigated)) {
         event.preventDefault();
+        typeahead = createTypeaheadState();
         toggleHighlighted();
         return true;
+      }
+      // 追加(1.11.0 の実アプリの点検 ED4-02): 検索のある列で文字を打ってあるときの Enter は、ハイライトの候補にまだ印が無ければ
+      //   足して打った文字を消します(Notion / Jira と同じ。閉じない)。打った文字が無いとき・ハイライトの候補に印があるとき・
+      //   当たる候補が無いとき・取得中は確定。
+      if (key === 'Enter' && !modified && search && store.getSnapshot().text.trim() !== '') {
+        const { results, highlight, selected, status } = store.getSnapshot();
+        const result = load && status === 'loading' ? undefined : results[highlight];
+        if (result && !selected.includes(result.option.value)) {
+          event.preventDefault();
+          toggleValue(result.option.value);
+          navigated = false;
+          patch({ text: '' });
+          applyQuery('');
+          return true;
+        }
       }
       if (key === 'Enter' && load && store.getSnapshot().status === 'error' && store.getSnapshot().text.trim() !== '') {
         event.preventDefault();

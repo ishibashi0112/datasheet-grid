@@ -108,6 +108,7 @@ const GRID_LOCALE_TEXT_EN = {
   selectSearchFailed: 'Couldn\'t load the options',
   selectSearchNoMatch: 'No matching options',
   multiSelectHint: 'Space to select, Enter to save, Esc to cancel',
+  multiSelectSearchHint: 'Type and press Enter to add, Enter to save, Esc to cancel',
   multiSelectLoading: 'Loading options…',
   multiSelectFailed: 'Couldn\'t load the options',
   multiSelectNoMatch: 'No matching options',

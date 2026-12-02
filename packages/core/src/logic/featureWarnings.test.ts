@@ -38,6 +38,19 @@ describe('warnUnregisteredFeatureProps', () => {
     expect(warn.mock.calls[1]?.[0]).toContain('`exportCsv()`');
     expect(warn.mock.calls[1]?.[0]).toContain('`export: exportFeature`');
   });
+
+  // 追加(1.11.0 の実アプリの点検 ED2-06)
+  it('列のエディタの指定は「何もしません」ではなく、どのエディタで開くかを書く', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    warnUnregisteredFeatureProps(['columns[].editor.multiple'], 'multiSelect');
+    const message = String(warn.mock.calls[0]?.[0]);
+    expect(message).toContain('列の指定 `columns[].editor.multiple` が使われていますが');
+    expect(message).toContain('文字の入力欄で開き');
+    expect(message).toContain('`multiSelect: multiSelectFeature`');
+    expect(message).toContain('The column option `columns[].editor.multiple` is used');
+    expect(message).not.toContain('何もしません');
+    expect(message).not.toContain('does nothing');
+  });
 });
 
 describe('warnUnregisteredFeatureState', () => {

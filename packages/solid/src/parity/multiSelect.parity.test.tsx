@@ -208,6 +208,27 @@ describe('React 版と同じ複数選択', () => {
     });
   });
 
+  // 追加(1.11.0 の実アプリの点検 ED6-02 / ED3-09): 固定行のチップと、名前の順の並べ替え。
+  it('固定行のセルもチップ・並べ替えは候補の順に並べた名前で比べる', async () => {
+    await expectParity({
+      features: ['multiSelect', 'pinnedRows'],
+      props: props({ pinnedTopRows: [{ id: 99, skills: ['go', 'ts'], tags: null }] }),
+      steps: async (ctx) => {
+        ctx.snapshot('固定行のチップ');
+        await ctx.act(() => {
+          call(ctx, 'applyState', { sort: [{ columnKey: 'skills', direction: 'asc' }] });
+        });
+        const ids = Array.from(
+          ctx.container.querySelectorAll<HTMLElement>('.ssg-body-row[data-row-index] .ssg-body-cell[data-ssg-col-key="id"]'),
+          (element) => element.textContent,
+        );
+        // 名前: 1 = 「TypeScript、Rust」、3 = 「zz」(候補に無い値)、2 = 空(末尾)。
+        expect(Array.from(new Set(ids))).toEqual(['1', '3', '2']);
+        ctx.snapshot('名前の順');
+      },
+    });
+  });
+
   it('機能が無いとき: セルは文字、文字の入力欄で区切りの文字を書ける', async () => {
     await expectParity({
       features: [],

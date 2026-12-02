@@ -1,0 +1,12 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage()
+  let t = Date.now()
+  await page.goto(process.argv[2] || 'http://localhost:5653/', { waitUntil: 'commit' })
+  console.log('commit', Date.now() - t)
+  await page.waitForSelector('.ssg-body-cell'); console.log('cell', Date.now() - t)
+  await page.waitForLoadState('load'); console.log('load', Date.now() - t)
+  console.log(await page.evaluate(() => JSON.stringify(performance.getEntriesByType('navigation')[0].toJSON(), ['domContentLoadedEventEnd', 'loadEventEnd', 'duration'])))
+  await browser.close()
+})()

@@ -228,6 +228,15 @@ function handlePointerOverOrFocusIn(event: Event) {
   while (target !== null && !target.hasAttribute(TOOLTIP_ATTRIBUTE) && !isClipped(target)) {
     target = target.parentElement?.closest(TOOLTIP_SELECTOR) ?? null;
   }
+  // 変更(1.11.0 の実アプリの点検 ED3-01): 切れているマーカーでも、同じセルに文言(エラー・メモ・未保存)があればそちらを出します
+  //   (文字のセルと同じく文言が勝つ。複数選択のチップが切れたセルで、エラーとメモが出なかった)。
+  if (target !== null && !target.hasAttribute(TOOLTIP_ATTRIBUTE)) {
+    const cell = target.closest('.ssg-body-cell');
+    const owner = cell === null ? null : target.parentElement?.closest(`[${TOOLTIP_ATTRIBUTE}]`);
+    if (owner && owner.getAttribute(TOOLTIP_ATTRIBUTE) !== '' && cell?.contains(owner)) {
+      target = owner;
+    }
+  }
   if (target === null || target === currentTarget) {
     return;
   }

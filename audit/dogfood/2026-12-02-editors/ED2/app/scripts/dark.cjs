@@ -1,0 +1,48 @@
+const { open, cell, row } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/', { colorScheme: 'dark', dsf: 2 });
+  const log = (...a) => console.log(...a);
+  log('html class', await page.evaluate(() => document.documentElement.className));
+  await page.screenshot({ path: 'shots/dark-initial.png' });
+  await (await cell(page, 2, 'date')).click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/dark-cal.png', clip: { x: 0, y: 120, width: 640, height: 480 } });
+  await page.keyboard.press('Escape');
+  await (await cell(page, 2, 'time')).click();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('xx');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'shots/dark-timelist.png', clip: { x: 0, y: 120, width: 640, height: 480 } });
+  await page.keyboard.press('Escape');
+  await (await cell(page, 2, 'tags')).click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: 'shots/dark-multi.png', clip: { x: 200, y: 120, width: 640, height: 480 } });
+  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
+  await (await cell(page, 4, 'approvedAt')).click();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'shots/dark-dt.png', clip: { x: 640, y: 120, width: 640, height: 500 } });
+  await page.keyboard.press('Escape');
+  // tooltip on overflow chips
+  await page.evaluate(() => window.__grid.revealRow(9, { columnKey: 'tags' }));
+  await page.waitForTimeout(200);
+  const c9 = await cell(page, 9, 'tags');
+  const b = await c9.boundingBox();
+  await page.mouse.move(b.x + b.width - 20, b.y + b.height / 2);
+  await page.waitForTimeout(900);
+  await page.screenshot({ path: 'shots/dark-chip-tooltip.png', clip: { x: Math.max(0, b.x - 100), y: Math.max(0, b.y - 80), width: 640, height: 260 } });
+  log('tooltip', await page.locator('.ssg-tooltip').allInnerTexts().catch(() => []));
+  // unsaved mark tooltip on row2 tags
+  const c2 = await cell(page, 2, 'tags');
+  const b2 = await c2.boundingBox();
+  await page.mouse.move(b2.x + 4, b2.y + 4);
+  await page.waitForTimeout(900);
+  log('unsaved tooltip', await page.locator('.ssg-tooltip').allInnerTexts().catch(() => []));
+  await page.screenshot({ path: 'shots/dark-unsaved-tooltip.png', clip: { x: Math.max(0, b2.x - 100), y: Math.max(0, b2.y - 80), width: 640, height: 260 } });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

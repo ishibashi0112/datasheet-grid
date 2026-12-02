@@ -4635,6 +4635,7 @@ export function useGridShell<T extends object>({
         showCellOverflowTooltip={showCellOverflowTooltip}
         conditionalFormat={conditionalFormatFeature}
         conditionalFormatStats={conditionalFormatStats}
+        multiSelect={features.multiSelect}
         slots={slots}
         onPointerEnter={handleTotalRowPointerEnter}
       />

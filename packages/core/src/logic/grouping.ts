@@ -87,13 +87,9 @@ export const groupIndexOfOrderValue = (value: number): number => -value - 1;
 //   別型値(数値 1 と文字列 '1' 等)を別グループに保つためです。
 // 変更(1.11.0 / レビュー EA-11): 配列(複数選択の値)は、空の配列を「(空白)」へ、ほかは要素の並びで分けます(文字の値の
 //   「a,b」と 2 つの値の [a, b] を別のグループに)。
-const encodeGroupBucket = (raw: unknown): string => {
-  if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
-    return 'e';
-  }
-  if (Array.isArray(raw)) {
-    return `a:${raw.map((item) => String(item)).join('\u0001')}`;
-  }
+// 変更(1.11.0 の実アプリの点検 ED6-01): 配列は値の集まりで分けます(並びと重なりを見ない。['b', 'a'] と ['a', 'b'] は同じ
+//   グループ = 比べるときに並びの違いを同じとみなすのと同じ。同じ名前のグループが 2 つできていた)。
+const encodeScalarBucket = (raw: unknown): string => {
   const type = typeof raw;
   const tag =
     type === 'number'
@@ -104,6 +100,17 @@ const encodeGroupBucket = (raw: unknown): string => {
           ? 's'
           : 'o';
   return `${tag}:${String(raw)}`;
+};
+
+const encodeGroupBucket = (raw: unknown): string => {
+  if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
+    return 'e';
+  }
+  if (Array.isArray(raw)) {
+    const items = [...new Set(raw)].map(encodeScalarBucket).sort();
+    return `a:${items.join('\u0001')}`;
+  }
+  return encodeScalarBucket(raw);
 };
 
 // 列定義から「グループ対象列(rowGroup、columns 出現順 = 階層順)」と「集計対象列(aggFunc)」を

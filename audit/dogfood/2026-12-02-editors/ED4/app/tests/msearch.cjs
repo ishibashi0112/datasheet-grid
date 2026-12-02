@@ -1,0 +1,21 @@
+const { open, selectCell, rowById, shot } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open({ url: 'http://localhost:5654/' })
+  const client = await page.context().newCDPSession(page)
+  const k = page.keyboard
+  const st = () => page.evaluate(() => { const a = document.activeElement; const ad = a.getAttribute('aria-activedescendant'); const o = ad && document.getElementById(ad); return { v: a.value, hl: o?.textContent, hlSelected: o?.getAttribute('aria-selected'), opts: [...document.querySelectorAll('[role=listbox] [role=option]')].map(x => x.textContent + (x.getAttribute('aria-selected') === 'true' ? '✓' : '')) } })
+  await selectCell(page, 'S0012', 'value'); await k.press('Enter'); await page.waitForTimeout(250)
+  await client.send('Input.imeSetComposition', { text: 'ふく', selectionStart: 2, selectionEnd: 2 }); await client.send('Input.insertText', { text: 'ふく' }); await page.waitForTimeout(400)
+  console.log('typed ふく:', JSON.stringify(await st()))
+  await shot(page, '21-msearch-typed')
+  await k.press('Enter'); await page.waitForTimeout(200)
+  console.log('Enter → value', JSON.stringify((await rowById(page, 'S0012')).value), 'editing=', await page.evaluate(() => !!document.querySelector('.ssg-cell-editor')))
+  // ↓ → Space → Enter
+  await selectCell(page, 'S0012', 'value'); await k.press('Enter'); await page.waitForTimeout(250)
+  await client.send('Input.imeSetComposition', { text: 'ふく', selectionStart: 2, selectionEnd: 2 }); await client.send('Input.insertText', { text: 'ふく' }); await page.waitForTimeout(400)
+  await k.press('ArrowDown'); console.log('↓', JSON.stringify(await st()))
+  await k.press('Space'); console.log('Space', JSON.stringify(await st()))
+  await k.press('Enter'); await page.waitForTimeout(200)
+  console.log('→ value', JSON.stringify((await rowById(page, 'S0012')).value))
+  await browser.close()
+})()

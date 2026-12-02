@@ -26,7 +26,9 @@ import { hasRowEditor, mayHaveEditorType, resolveColumnEditor, resolveStaticColu
 import { resolveFirstDataCell } from '../controllers/keyboardController';
 import { readLiveUiState } from '../controllers/liveUiState';
 
-const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
+// 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
+const isEmptyCellValue = (value: unknown): boolean =>
+  value == null || value === '' || (Array.isArray(value) && value.length === 0);
 
 export type CellCommandsArgs<T extends object> = {
   // clientSide の元の行(書き込みで作り直す)。serverSide では使いません。

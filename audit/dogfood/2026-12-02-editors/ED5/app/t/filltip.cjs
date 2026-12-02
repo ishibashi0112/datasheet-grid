@@ -1,0 +1,13 @@
+const { open, shot, clickCell, rowOf } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open('', {})
+  await clickCell(page, 'b5', 'createdAt')
+  const hb = await page.locator('.ssg-fill-handle').first().boundingBox()
+  await page.mouse.move(hb.x + 1, hb.y + 4); await page.mouse.down()
+  await page.mouse.move(hb.x + 1, hb.y + 36 * 2 - 10, { steps: 8 }); await page.waitForTimeout(200)
+  console.log('tooltip', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.ssg-fill-tooltip')].map((e) => e.textContent))), 'cell text', JSON.stringify(await page.locator('.ssg-body-row[data-row-key="b5"] [data-ssg-col-key="createdAt"]').first().textContent()))
+  await shot(page, 'filltip-' + (process.argv[2] || 'x'), { clip: { x: 1000, y: 250, width: 400, height: 200 } })
+  await page.mouse.up(); await page.waitForTimeout(300)
+  console.log('b6', (await rowOf(page, 'b6')).createdAt)
+  await browser.close()
+})()

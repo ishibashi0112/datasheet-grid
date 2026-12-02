@@ -53,6 +53,11 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
     expect(toDateTimeValue('2026/12/5 9:30')).toBe('2026-12-05T09:30');
     expect(toDateTimeValue('2026-12-05')).toBe('2026-12-05T00:00');
     expect(toDateTimeValue('2026-12-05', '09:00')).toBe('2026-12-05T09:00');
+    // 月 / 日 / 年(米国の Excel の形。1.11.0 の点検 ED1-01)。
+    expect(toDateTimeValue('12/5/2026 9:30')).toBe('2026-12-05T09:30');
+    expect(toDateTimeValue('4/11/2026 9:30 PM')).toBe('2026-04-11T21:30');
+    expect(toDateTimeValue('12/5/2026', '09:00')).toBe('2026-12-05T09:00');
+    expect(toDateTimeValue('2/30/2026 9:30')).toBe('');
     expect(toDateTimeValue('2026-12-05T09:30Z')).toBe('');
     expect(toDateTimeValue('2026-02-30 09:30')).toBe('');
     expect(toDateTimeValue('12/5 9:30')).toBe('');
