@@ -64,6 +64,13 @@ export const DEFAULT_TREE_DATA_LOCALE_TEXT = {
   treeRowNumber: '行 {row}',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.10.0): 入力行の空の行の文字と行番号の読み上げの名前(newRow の機能)
+export const DEFAULT_NEW_ROW_LOCALE_TEXT = {
+  newRowPlaceholder: 'ここに入力して行を追加',
+  newRowHeader: '新しい行',
+  newRowDraftHeader: '新しい行(下書き)',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.7.0): 検索できる選択エディタの一覧の取得中・失敗・0 件(selectSearch の機能。「再試行」と「候補がありません」は本体の
 //   retry / noOptions)
 export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
@@ -82,6 +89,12 @@ export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
   unsavedRow: '未保存の変更あり',
   // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」)。
   unsavedInClosedTreeRow: '閉じた中に未保存の変更あり',
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行の件数と、足した行の行番号の説明。
+  unsavedAddedRows: '追加 {rows} 行',
+  unsavedRemovedRows: '削除 {rows} 行',
+  unsavedRowChanges: '未保存 {changes}',
+  unsavedSeparator: '・',
+  unsavedAddedRow: '追加した行(未保存)',
   revertCellChanges: 'このセルの変更を取り消す',
   revertRowChanges: 'この行の変更を取り消す',
   revertSelectionChanges: '選択範囲の変更を取り消す',

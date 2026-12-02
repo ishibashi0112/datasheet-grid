@@ -1,0 +1,20 @@
+const { openMin, activeMin, focusMin } = require('./min-lib.cjs');
+(async () => {
+  const { browser, page } = await openMin('n=10&delay=2500&apply=none');
+  const p = (...a) => console.log(...a);
+  const click = async (sel) => { const b = await page.locator(sel).first().boundingBox(); await page.mouse.click(b.x + 20, b.y + 10); await page.waitForTimeout(100); };
+  const st = async (t) => p(t, JSON.stringify(await activeMin(page)), await focusMin(page), JSON.stringify(await page.evaluate(() => window.__min.rows().slice(-3))), JSON.stringify(await page.evaluate(() => { const c = window.__min.grid().getChanges(); return { rows: c.rows.map((r) => r.rowKey + ':' + r.columnKeys), added: (c.added || []).map((a) => JSON.stringify(a.row)) }; })));
+  await page.evaluate(() => window.__min.grid().focusNewRow()); await page.waitForTimeout(200);
+  await page.keyboard.type('NEW-B'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  await st('1 after NEW-B Enter');
+  await page.evaluate(() => window.__min.grid().applyRows((prev) => prev.filter((r) => r.id !== 'r6')));
+  await page.waitForTimeout(200);
+  await st('2 after applyRows delete r6');
+  await click('.ssg-body-row[data-row-key="r1"] [data-ssg-col-key="name"]');
+  await st('3 after click r1 name');
+  await page.keyboard.type('changed');
+  await st('4 typed');
+  await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  await st('5 Enter');
+  await browser.close();
+})();

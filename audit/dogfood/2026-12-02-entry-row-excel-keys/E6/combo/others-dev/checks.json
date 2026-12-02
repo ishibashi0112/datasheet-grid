@@ -1,0 +1,181 @@
+{
+ "checks": [],
+ "console": [
+  "G1 行のグループ化: 入力行を出さない [warning] [SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。 / [SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.",
+  "G1 行のグループ化: 入力行を出さない [warning] [SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。 / [SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.",
+  "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.",
+  "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.",
+  "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.",
+  "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch."
+ ],
+ "info": {
+  "G1": {
+   "newRow": false,
+   "focusNewRow": false
+  },
+  "G2leaves": [
+   "s-1",
+   "s-3",
+   "s-14"
+  ],
+  "G2": {
+   "before": "ボルト M6",
+   "after": "ボルト M6",
+   "log": []
+  },
+  "G2view": {
+   "vi": 2
+  },
+  "G3keys": [
+   null,
+   null,
+   "s-1",
+   "s-3",
+   "s-14",
+   "s-26",
+   "s-39",
+   "s-53",
+   "s-83",
+   "s-89",
+   "s-109",
+   "s-120"
+  ],
+  "G3firstGroupEnd": -1,
+  "L1": {
+   "nrTop": 685,
+   "nrBottom": 721,
+   "totalTop": 721,
+   "sticky": [
+    {
+     "cls": "ssg-body-row ssg-label-row ssg-label-row--sticky",
+     "top": 160,
+     "text": ""
+    },
+    {
+     "cls": "ssg-body-row ssg-label-row",
+     "top": -251,
+     "text": ""
+    },
+    {
+     "cls": "ssg-body-row ssg-label-row",
+     "top": 217,
+     "text": ""
+    },
+    {
+     "cls": "ssg-body-row ssg-label-row ssg-label-row--sticky",
+     "top": 160,
+     "text": "仕上工事"
+    },
+    {
+     "cls": "ssg-label-row-content-holder",
+     "top": 160,
+     "text": "仕上工事"
+    },
+    {
+     "cls": "ssg-label-row-content",
+     "top": 160,
+     "text": "仕上工事"
+    }
+   ]
+  },
+  "L2": {
+   "last": {
+    "id": "nq-1",
+    "code": "E-013",
+    "name": "設備工事 追加",
+    "qty": 2,
+    "unitPrice": null
+   },
+   "changes": {
+    "added": 1
+   },
+   "total": ""
+  },
+  "L3": {
+   "q112": "仮設工事 項目12",
+   "q21": "仮設工事 項目12",
+   "label2": "基礎工事"
+  },
+  "L4": [
+   "q-1-11:30:仮設工事 項目11",
+   "q-1-12:30:仮設工事 項目12",
+   "label-2:null:基礎工事",
+   "q-2-1:30:基礎工事 項目1",
+   "q-2-2:30:基礎工事 項目2"
+  ],
+  "L5sel": {
+   "type": "col",
+   "startCol": 1,
+   "endCol": 1
+  },
+  "L5": [
+   "label-1:仮設工事",
+   "label-2:基礎工事",
+   "label-3:躯体工事",
+   "label-4:仕上工事",
+   "label-5:設備工事"
+  ],
+  "L5names": [
+   "q-1-1:",
+   "q-1-2:",
+   "q-1-3:"
+  ],
+  "L6clip": "A-012\t仮設工事 項目12\nB-001\t基礎工事 項目1",
+  "L6": {
+   "tail": [
+    "q-5-12::E-012:設備工事 項目12",
+    "nq-1::E-013:設備工事 追加",
+    "nq-2::A-012:仮設工事 項目12",
+    "nq-3::B-001:基礎工事 項目1"
+   ],
+   "src": [
+    "q-1-12::",
+    "label-2::基礎工事",
+    "q-2-1::"
+   ]
+  },
+  "S1": {
+   "newRow": false,
+   "warnings": [
+    "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not wor",
+    "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with",
+    "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not wor",
+    "S1 SSRM: 入力行なし・警告 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with"
+   ]
+  },
+  "S2": [
+   "api.patchStocks [\"4:name\"]"
+  ],
+  "S3": [
+   "api.patchStocks [\"10:qty\",\"12:qty\"]"
+  ],
+  "S3cells": [
+   "✓",
+   "461\n✓"
+  ],
+  "S4": {
+   "before": [
+    "339",
+    "236"
+   ],
+   "after": [
+    "339\n✕",
+    "236\n✕"
+   ],
+   "log": [
+    "api.patchStocks [\"20:qty\",\"22:qty\"]",
+    "ssrm.writeError \"Error: 保存に失敗(擬似)\""
+   ]
+  },
+  "S5editor": "INPUT:",
+  "S5": {
+   "log": [],
+   "names": [
+    "ベアリング 608",
+    "ベアリング 608",
+    "六角レンチ",
+    "配線カバー"
+   ]
+  }
+ }
+}

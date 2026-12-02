@@ -24,6 +24,8 @@ import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/int
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
+import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+import type { GridNewRowDraft } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import { shouldMarkCellOverflowTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellOverflowTooltip';
 import { getInvalidMessage, hasCellValidation } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/validation';
 import { normalizeCellNote, resolveCellTooltipText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNote';
@@ -73,6 +75,9 @@ export type GridUnsavedTracking<T> = {
   rowDescription: string;
   // 追加(1.9.0 の点検 T1-04 / T3-05): ツリーデータの閉じた親の中に未保存の行があるときの行番号の読み上げの説明。
   closedTreeDescription: string;
+  // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行か(行を追っていなければ undefined)と、その行番号の説明。
+  isAddedRow: ((rowKey: GridRowKey) => boolean) | undefined;
+  addedRowDescription: string;
 };
 
 // 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
@@ -126,6 +131,12 @@ const EMPTY_SLOT = resolveSlotProps<JSX.CSSProperties>(undefined);
 // 飾りの無い列のセルで使わない値(セルごとに関数を作らない)。
 const NO_VALUE = (): null => null;
 const NO_SLOT = () => EMPTY_SLOT;
+const NO_FALSE = (): boolean => false;
+// 追加(1.10.0 / 入力行): 値を書いていない入力行の行(利用側の関数には渡さない。セルの中身は空の入力行の文字だけ)。
+const EMPTY_NEW_ROW: object = /* @__PURE__ */ Object.freeze({});
+// 空の入力行の文字(公開の契約 .ssg-new-row-placeholder。React 版と同じ)。
+const renderNewRowPlaceholder = (text: string | null): JSX.Element =>
+  text === null ? null : <span class="ssg-new-row-placeholder">{text}</span>;
 
 // class の語を空白でつなぐ(偽の値と空の文字列は飛ばす)。
 const joinClasses = (...parts: Array<string | false | null | undefined>): string => {
@@ -171,6 +182,15 @@ export type GridBodyRowItem = {
   // サーバーサイドでまだ届いていない行(読み込み中の行を描く)。キーはデータ行と名前空間を分けた `__ssg_skeleton__:<位置>`
   //   なので、行が届くとキーが変わり、本物の行に差し替わる(React 版と同じ)。
   skeleton: boolean;
+  // 追加(1.10.0 / 入力行): 入力行(最後のビュー行)。キーは入力行で一定(NEW_ROW_KEY)。
+  newRow?: boolean | undefined;
+};
+
+// 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。React 版と同じ)。
+export type GridBodyNewRowLayer<T> = {
+  header: string;
+  draftHeader: string;
+  placeholder: (column: GridColumn<T>) => string | null;
 };
 
 type GridBodyLayerProps<T> = {
@@ -208,6 +228,9 @@ type GridBodyLayerProps<T> = {
   //   通し番号になる。無ければ view index + 1)。
   labelRowLayer: GridBodyLabelRowLayer<T> | undefined;
   labelViewIndexes?: ArrayLike<number> | undefined;
+  // 追加(1.10.0 / 入力行): 入力行の描き方(入力行が無ければ undefined)と下書き(core の newRowController が view スライスに書く)。
+  newRowLayer?: GridBodyNewRowLayer<T> | undefined;
+  newRowDraft?: GridNewRowDraft | null | undefined;
   // 読み込み中の行の部品(サーバーサイドのときだけ。機能 features/serverSide)。
   skeletonRow: NonNullable<SolidGridFeatures['serverSide']>['BodySkeletonRow'] | undefined;
   ariaRowOffset: number;
@@ -302,6 +325,10 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
     if (row.skeleton) {
       return 'skeleton';
     }
+    // 入力行は使い回さない(キーのまま。React 版も key が一定)。
+    if (row.newRow === true) {
+      return 'keyed';
+    }
     const model = props.rowModel;
     return model.getGroupRow?.(row.index) !== undefined || model.getLabelRow?.(row.index) !== undefined ? 'keyed' : 'data';
   };
@@ -349,7 +376,16 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
             />
           );
         }
-        const row = () => props.rowModel.getRow(rowIndex());
+        // 追加(1.10.0 / 入力行): 入力行の要素か(キーが入力行で一定なので、要素の間は変わらない)と、その状態('empty' = 値を
+        //   書いていない / 'draft' = 下書き)。入力行の行は下書きで、値を書くまでは中身の無い行(利用側の関数を呼ばない)。
+        const isEntry = untrack(() => item().newRow === true);
+        const newRowState = isEntry
+          ? createMemo((): 'empty' | 'draft' => (props.newRowDraft?.draft !== undefined ? 'draft' : 'empty'))
+          : undefined;
+        const newRowBlank = newRowState ? () => newRowState() === 'empty' : NO_FALSE;
+        const row = isEntry
+          ? () => (props.newRowLayer ? ((props.newRowDraft?.draft ?? EMPTY_NEW_ROW) as T) : undefined)
+          : () => props.rowModel.getRow(rowIndex());
         // グループ行(グループ化している間だけ rowModel が getGroupRow を持つ。getRow は undefined なので下のデータ行は描かない)。
         //   行のキーの名前空間がデータ行と違う(core の groupRowKey)ので、同じ項目がグループ行とデータ行の間で入れ替わることはない。
         const groupRow = createMemo(() => (props.grouping ? props.rowModel.getGroupRow?.(rowIndex()) : undefined));
@@ -419,29 +455,44 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
             </Show>
             <Show when={row()}>
               {(currentRow) => {
-                const rowKey = createMemo((): GridRowKey => props.rowModel.getRowKey(rowIndex()) ?? rowIndex());
+                // 変更(1.10.0 / 入力行): 入力行の行のキーは、その行(下書き / createRow で作った行)の rowKeyGetter の値(行が
+                //   無ければ NEW_ROW_KEY。React 版と同じ)。下書きが変わったら読み直す。
+                const rowKey = createMemo((): GridRowKey => {
+                  if (isEntry) {
+                    void props.newRowDraft;
+                  }
+                  return props.rowModel.getRowKey(rowIndex()) ?? rowIndex();
+                });
                 // 別の行に使い回した要素(行のキーが変わった)は、次の次のフレームまで transition を止めます(primitives/reusedRow)。
+                //   入力行は使い回さない(キーが変わるのは下書きの行のキーが決まったとき)。
                 let rowElement: HTMLDivElement | undefined;
-                createRenderEffect(
-                  rowKey,
-                  (_next, previous) => {
-                    if (previous !== undefined && rowElement) {
-                      markReusedRow(rowElement);
-                    }
-                  },
-                  { name: 'reusedRow' },
-                );
+                if (!isEntry) {
+                  createRenderEffect(
+                    rowKey,
+                    (_next, previous) => {
+                      if (previous !== undefined && rowElement) {
+                        markReusedRow(rowElement);
+                      }
+                    },
+                    { name: 'reusedRow' },
+                  );
+                }
                 // 元の rows の位置も値の memo(変更、1.5.0 の後)。セルが行モデルを直接読むと、行モデルが変わるたびに(編集・
                 //   絞り込み)見えているセルの 2〜3 倍の購読が一度に走る(canEditCell があると編集できるかの式が読む。Solid の
                 //   開発ビルドの HUGE_FAN_OUT は 2,000 から)。
-                const sourceRowIndex = createMemo(() => props.rowModel.getSourceIndex(rowIndex()) ?? rowIndex());
+                const sourceRowIndex = isEntry
+                  ? () => -1
+                  : createMemo(() => props.rowModel.getSourceIndex(rowIndex()) ?? rowIndex());
                 // 行の高さは値だけの memo(項目のオブジェクトはスクロールのたびに新しくなる)。
                 const rowSize = createMemo(() => item().size ?? props.rowHeight);
+                // 変更(1.10.0 / 入力行): 入力行は行の選択・行のチェックボックス・列の選択に入らない(選べるのはアクティブセルの
+                //   セルだけ。React 版と同じ)。
                 const isRowChecked = createMemo(() =>
-                  props.enableRowSelection ? resolveIsRowSelected(props.rowSelectionState, rowKey()) : false,
+                  props.enableRowSelection && !isEntry ? resolveIsRowSelected(props.rowSelectionState, rowKey()) : false,
                 );
                 const isRowSelected = createMemo(
                   () =>
+                    !isEntry &&
                     props.selection.kind === 'row' &&
                     rowIndex() >= props.selection.startRow &&
                     rowIndex() <= props.selection.endRow,
@@ -449,7 +500,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // この行で選ばれている列の範囲(React 版の selectedColStart / selectedColEnd。無ければ -1)。
                 const selectedColRange = createMemo((): readonly [number, number] => {
                   const selection = props.selection;
-                  if (selection.kind === 'col') {
+                  if (selection.kind === 'col' && !isEntry) {
                     return [selection.startCol, selection.endCol];
                   }
                   if (selection.kind === 'cell' && rowIndex() >= selection.startRow && rowIndex() <= selection.endRow) {
@@ -482,23 +533,28 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 //   HUGE_FAN_OUT は 2,000 から)。
                 const rowAutoHeight = createMemo(() => !!props.autoHeight);
                 const isHovered = createMemo(() => props.hoveredRowIndex === rowIndex());
+                // 変更(1.10.0 / 入力行): 入力行の getRowClassName は下書きのときだけ(React 版と同じ)。
                 const rowSlot = createMemo(() =>
-                  resolveSlotProps<JSX.CSSProperties>(
-                    props.getRowClassName?.(currentRow(), rowIndex(), {
-                      row: currentRow(),
-                      rowIndex: rowIndex(),
-                      sourceRowIndex: sourceRowIndex(),
-                      rowKey: rowKey(),
-                      isSelected: isRowChecked(),
-                    }),
-                  ),
+                  newRowBlank()
+                    ? EMPTY_SLOT
+                    : resolveSlotProps<JSX.CSSProperties>(
+                        props.getRowClassName?.(currentRow(), rowIndex(), {
+                          row: currentRow(),
+                          rowIndex: rowIndex(),
+                          sourceRowIndex: sourceRowIndex(),
+                          rowKey: rowKey(),
+                          isSelected: isRowChecked(),
+                        }),
+                      ),
                 );
                 const rowNumber = () =>
                   props.labelViewIndexes ? resolveDataRowNumber(props.labelViewIndexes, rowIndex()) : rowIndex() + 1;
                 // 追加(1.8.0 / 変更の追跡): この行の未保存のセル(控えのある列で、今の値が保存済みの値と違う = 打ち直して元の値へ
                 //   戻したセルは入らない。React 版と同じく値で決める)と、その説明。印を描かない間は memo を作らない。
+                // 変更(1.10.0 / 入力行): 入力行には未保存の印を付けない(まだ行ではない。React 版と同じ)。
+                const rowTracking = isEntry ? NO_FALSE : trackingOn;
                 const rowUnsavedTexts = createMemoWhen(
-                  trackingOn,
+                  rowTracking,
                   (): UnsavedTexts => {
                     const marks = props.unsavedTracking;
                     const saved = marks?.getUnsavedCells(rowKey());
@@ -523,15 +579,20 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 );
                 const rowUnsaved = () => rowUnsavedTexts() !== undefined;
                 const closedTreeUnsaved = () => props.closedTreeUnsaved?.has(rowKey()) === true;
+                // 追加(1.10.0): グリッドで足した行(trackChanges={{ rows: true }}。React 版と同じ)。
+                const rowAdded = () => props.unsavedTracking?.isAddedRow?.(rowKey()) === true;
                 const rowHeaderDescription = (): string | undefined => {
-                  const own = rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined;
-                  const inside = closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined;
-                  return own !== undefined && inside !== undefined ? `${own} / ${inside}` : (own ?? inside);
+                  const parts = [
+                    rowAdded() ? props.unsavedTracking?.addedRowDescription : undefined,
+                    rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined,
+                    closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined,
+                  ].filter((part): part is string => part !== undefined && part !== '');
+                  return parts.length === 0 ? undefined : parts.join(' / ');
                 };
                 // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
                 //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
                 const treeRow = createMemoWhen(
-                  () => props.treeColumnKey !== undefined,
+                  () => !isEntry && props.treeColumnKey !== undefined,
                   (): GridTreeRow | undefined => props.rowModel.getTreeRow?.(rowIndex()),
                   undefined,
                   sameTreeRow,
@@ -539,9 +600,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // セルの未保存の説明と左上の三角(最後の子。既定セルの文字の span を先頭のままにする = 数値トゥイーン)。印を描くかは
                 //   セルを作ったときに決める(切り替わるとセルを作り直す。下の Show)。
                 const unsavedTextOf = (columnKey: string): (() => string | null) =>
-                  untrack(trackingOn) ? () => rowUnsavedTexts()?.get(columnKey) ?? null : NO_VALUE;
+                  untrack(rowTracking) ? () => rowUnsavedTexts()?.get(columnKey) ?? null : NO_VALUE;
                 const unsavedMarkOf = (unsavedText: () => string | null) =>
-                  untrack(trackingOn)
+                  untrack(rowTracking)
                     ? () => (unsavedText() !== null ? <span class="ssg-unsaved-mark" aria-hidden="true" /> : null)
                     : null;
                 // 追加(Solid 版の速さ): 飾りが無く中身が既定の文字だけの列のセル(下の cellShapeOf が 'text')。下の一般のセルと
@@ -647,10 +708,15 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   memo と Show の数がそのまま手間になる)。列の指定が変わって形が変わったときは、キー(cellKey)が変わって
                       //   セルを作り直します。中身が既定の文字だけならさらに部品の少ないセル(上の renderTextCell)。
                       const shape = untrack(() => cellShapeOf(entry().column));
-                      if (shape === 'text') {
+                      // 入力行は下の一般のセル(空の入力行の文字と、値を書いた後の中身を切り替える)。
+                      if (shape === 'text' && !isEntry) {
                         return renderTextCell(entry);
                       }
-                      const plain = shape === 'plain';
+                      const plain = shape !== 'decorated';
+                      // 追加(1.10.0 / 入力行): 入力行の合成列(行ドラッグの掴み手・展開トグル)は空のセル。値を書いていない入力行は
+                      //   空の入力行の文字だけで、書式・メモ・検査の印・条件付き書式を付けない(利用側の関数を呼ばない。React 版と同じ)。
+                      const newRowSynthetic = isEntry && untrack(() => isSyntheticColumnKey(entry().column.key));
+                      const decorOff = newRowSynthetic ? () => true : newRowBlank;
                       const unbound = createMemo(() => entry().column);
                       const column = () => unbound() as unknown as GridColumn<T>;
                       const colIndex = createMemo(() => entry().logicalIndex);
@@ -664,11 +730,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   セルを作るたびの memo の手間を減らす。段 3-4)。変更(Solid 版の速さ): グリッドの readOnly と列で
                       //   決まるとき(canEditCell が無いときも)は、行や位置を読まない(読むと、行の値や位置が変わるたびに箱の
                       //   属性を計算し直す)。
+                      // 変更(1.10.0 / 入力行): 値を書いていない入力行は列とグリッドの読み取り専用だけで決める(canEditCell は行が要る)。
                       const readOnlyCell = (): boolean => {
                         const env = editPermission();
                         return (
                           !isColumnEditable(env.readOnly, unbound()) ||
                           (env.canEditCell !== undefined &&
+                            !newRowBlank() &&
                             !isCellEditable(env, rowIndex(), colIndex(), currentRow(), unbound(), {
                               sourceRowIndex: sourceRowIndex(),
                               rowKey: rowKey(),
@@ -737,7 +805,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       // セルの書式とメモに渡す文脈(どちらも無い列では作らない。React 版と同じ)。
                       const needsStyleContext = () => typeof column().cellClassName === 'function' || !!column().cellNote;
                       const styleContext = plain ? NO_VALUE : createMemoWhen(
-                        needsStyleContext,
+                        () => !decorOff() && needsStyleContext(),
                         (): CellStyleContext<T, SolidGridTypes> | null => ({
                           row: currentRow(),
                           rowIndex: rowIndex(),
@@ -755,7 +823,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         }),
                         null,
                       );
-                      const conditionalCell = plain ? NO_SLOT : createMemoWhen(
+                      const conditionalCell = plain || newRowSynthetic ? NO_SLOT : createMemoWhen(
                         () => column().cellClassName !== undefined,
                         () => {
                           const cellClassName = column().cellClassName;
@@ -768,7 +836,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       );
                       // 条件付き書式(データバー / カラースケール)。指定のある列だけ値と集計を読みます(React 版と同じ)。
                       //   帯は .ssg-cf-bar(絶対配置・文字の下)、背景色は inline の color-mix()(文字色は変えない)。
-                      const formatRules = () => (props.conditionalFormat ? column().conditionalFormat : undefined);
+                      const formatRules = () =>
+                        props.conditionalFormat && !decorOff() ? column().conditionalFormat : undefined;
                       const dataBar = plain ? NO_VALUE : createMemoWhen(
                         () => formatRules()?.dataBar !== undefined,
                         () => {
@@ -801,12 +870,12 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         return bar ? (bar.negative ? rules?.negativeColor : rules?.color) : undefined;
                       };
                       const invalidMessage = plain ? NO_VALUE : createMemoWhen(
-                        () => !!props.showValidationMarks && hasCellValidation(unbound()),
+                        () => !decorOff() && !!props.showValidationMarks && hasCellValidation(unbound()),
                         () => (treeAggregates() !== undefined ? null : getInvalidMessage(unbound(), currentRow(), value(), texts())),
                         null,
                       );
                       const cellNote = plain ? NO_VALUE : createMemoWhen(
-                        () => !!column().cellNote,
+                        () => !decorOff() && !!column().cellNote,
                         () => {
                           const note = column().cellNote;
                           const context = styleContext();
@@ -874,12 +943,21 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                               </Show>
                             </>
                           );
-                      const cellContent = keyedContent
+                      const dataContent = keyedContent
                         ? () => {
                             rowKey();
                             return cellChildren();
                           }
                         : cellChildren;
+                      // 追加(1.10.0 / 入力行): 合成列は空、値を書いていない入力行は空の入力行の文字だけ(編集中のセルは出さない)。
+                      const cellContent = !isEntry
+                        ? dataContent
+                        : newRowSynthetic
+                          ? NO_VALUE
+                          : () =>
+                              newRowBlank()
+                                ? renderNewRowPlaceholder(isEditing() ? null : (props.newRowLayer?.placeholder(column()) ?? null))
+                                : dataContent();
                       return (
                         <div
                           role="gridcell"
@@ -963,8 +1041,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     data-row-index={rowIndex()}
                     role="row"
                     aria-rowindex={rowIndex() + 2 + props.ariaRowOffset}
-                    aria-selected={props.enableRowSelection ? (isRowChecked() ? 'true' : 'false') : undefined}
+                    aria-selected={props.enableRowSelection && !isEntry ? (isRowChecked() ? 'true' : 'false') : undefined}
                     data-row-key={String(rowKey())}
+                    data-ssg-new-row={newRowState?.()}
                     // 追加(1.9.0 / ツリーデータ): 深さ(一番上 = 1)・開閉(見えている子がある行)・きょうだいの中の位置と数。
                     aria-level={treeRow() !== undefined ? treeRow()!.level + 1 : undefined}
                     aria-expanded={treeRow()?.hasChildren ? (treeRow()!.open ? 'true' : 'false') : undefined}
@@ -977,7 +1056,11 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       props.slots.bodyRow?.className,
                       isRowChecked() && 'ssg-body-row--checked',
                       rowUnsaved() && 'ssg-body-row--unsaved',
+                      // 追加(1.10.0): グリッドで足した行。
+                      rowAdded() && 'ssg-body-row--added',
                       treeRow()?.matched === false && 'ssg-body-row--tree-unmatched',
+                      // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
+                      isEntry && 'ssg-body-row--new',
                     )}
                     style={{
                       ...props.slots.bodyRow?.style,
@@ -998,9 +1081,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           'ssg-header-cell ssg-row-header-cell',
                           rowSlot().className,
                           props.slots.rowHeaderCell?.className,
-                          props.enableRowSelection && 'ssg-row-header-cell--checkbox',
+                          props.enableRowSelection && !isEntry && 'ssg-row-header-cell--checkbox',
+                          // 追加(1.10.0): 入力行の行番号(＊ / 下書きは ✎)。
+                          isEntry && 'ssg-row-header-cell--new',
                           (rowUnsaved() || closedTreeUnsaved()) && 'ssg-row-header-cell--unsaved',
-                          (props.isWholeGridSelected || isRowSelected()) && 'ssg-header-cell--selected',
+                          // 追加(1.10.0): グリッドで足した行の行番号(左の縦の線)。
+                          rowAdded() && 'ssg-row-header-cell--added',
+                          ((props.isWholeGridSelected && !isEntry) || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}
                         style={{
@@ -1011,13 +1098,23 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           height: px(rowSize()),
                         }}
                       >
-                        <Show when={props.enableRowSelection} fallback={rowNumber()}>
-                          <RowSelectionCheckbox
-                            slot={props.slots.checkbox}
-                            label={formatLocaleText(texts().selectRow, { row: rowNumber() })}
-                            state={isRowChecked() ? 'checked' : 'unchecked'}
-                          />
-                        </Show>
+                        {newRowState ? (
+                          // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を見えない文字で添える(E4-08)。
+                          <>
+                            <span aria-hidden="true">{newRowState() === 'draft' ? '\u270E' : '\uFF0A'}</span>
+                            <span class="ssg-visually-hidden">
+                              {newRowState() === 'draft' ? props.newRowLayer?.draftHeader : props.newRowLayer?.header}
+                            </span>
+                          </>
+                        ) : (
+                          <Show when={props.enableRowSelection} fallback={rowNumber()}>
+                            <RowSelectionCheckbox
+                              slot={props.slots.checkbox}
+                              label={formatLocaleText(texts().selectRow, { row: rowNumber() })}
+                              state={isRowChecked() ? 'checked' : 'unchecked'}
+                            />
+                          </Show>
+                        )}
                       </div>
                     </Show>
                     {switchedCells()}

@@ -1,0 +1,20 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "editedAfterMs": 438,
+  "cell": {
+   "got": {
+    "added": [],
+    "rows": []
+   },
+   "expected": {
+    "added": [],
+    "updated": [
+     "o-3:qty"
+    ]
+   },
+   "log": "orders.onActiveCellChange orders.onRowsChange orders.onChangesChange orders.onActiveCellChange orders.save.changes api.saveOrders orders.onRowsChange orders.onChangesChange orders.onActiveCellChange api.saveOrders.ok orders.onRowsChange orders.onChangesChange"
+  }
+ }
+}

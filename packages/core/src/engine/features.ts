@@ -40,6 +40,8 @@ import type {
   wrapRowModelWithLabelRows,
 } from '../logic/labelRows';
 import type { ExportCommands } from './exportCommands';
+import type { ExcelShortcutCommands } from './excelShortcutCommands';
+import type { NewRowController } from './newRowController';
 import type { GridApiArgs } from './gridApi';
 
 export type GridCoreFeatures = {
@@ -102,6 +104,15 @@ export type GridCoreFeatures = {
   //   無ければ控えない(trackChanges は効かず、getChanges() は空)。
   changeTracking?: {
     createChangeTracker: <T>() => ChangeTracker<T>;
+  };
+  // 追加(1.10.0 / Excel のキー excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・
+  //   行を選ぶ・列を選ぶ)のコマンド。無ければ 6 つは効かない(切り取りは本体)。
+  excelShortcuts?: {
+    createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
+  };
+  // 追加(1.10.0 / 入力行 newRow): 表の最後の入力行(行モデルに足す 1 行・下書き・行にする時)。無ければ入力行を出さない。
+  newRow?: {
+    createNewRowController: <T>() => NewRowController<T>;
   };
 };
 
@@ -226,12 +237,20 @@ export const createInertSaveStatusController = (): SaveStatusController => ({
 });
 
 // 追加(1.8.0 / 変更の追跡): changeTracking が無いときの代役: 何も控えない(印も一覧も無い)。
-const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = { version: 0, rowCount: 0, cellCount: 0 };
+const INERT_CHANGE_TRACKER_SNAPSHOT: ChangeTrackerSnapshot = {
+  version: 0,
+  rowCount: 0,
+  cellCount: 0,
+  addedCount: 0,
+  removedCount: 0,
+};
 export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   update: noop,
   noteGridRowsChange: noop,
   getUnsavedCells: () => undefined,
   getUnsavedRowKeys: () => [],
+  isAddedRow: () => false,
+  getSummary: () => ({ rowCount: 0, cellCount: 0 }),
   getSavedValue: () => undefined,
   getChanges: (): GridChanges<T> => ({ rows: [], rowCount: 0, cellCount: 0 }),
   markChangesSaved: noop,
@@ -242,5 +261,24 @@ export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   getTrackedColumns: () => new Map(),
   getSnapshot: () => INERT_CHANGE_TRACKER_SNAPSHOT,
   subscribe: unsubscribeNoop,
+  dispose: noop,
+});
+
+// 追加(1.10.0 / Excel のキー): excelShortcuts が無いときの代役: キーを使わない(一括入力はシェルがエディタへ渡さない)。
+export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T> => ({
+  update: noop,
+  handleKeyDown: () => false,
+  commitToSelection: () => ({ status: 'noop' }),
+});
+
+// 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。
+export const createInertNewRowController = <T,>(): NewRowController<T> => ({
+  update: noop,
+  wrapRowModel: (base) => base,
+  confineSelection: (state) => state,
+  discardAt: () => false,
+  commitDraft: () => false,
+  commitFromLastColumn: () => false,
+  notifyDraft: () => {},
   dispose: noop,
 });

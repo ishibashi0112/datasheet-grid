@@ -1,0 +1,137 @@
+{
+ "checks": [
+  {
+   "step": "T1 入力行の見た目(親 null)",
+   "name": "親 null の行は 1 段目",
+   "ok": true,
+   "detail": {
+    "level": "1",
+    "vi": 36
+   }
+  }
+ ],
+ "console": [],
+ "info": {
+  "T1": {
+   "level": null,
+   "dataLevel": null,
+   "toggle": false,
+   "treeCell": false,
+   "text": "＊"
+  },
+  "T1after": {
+   "rows": [
+    "nd-1<null:品質保証部"
+   ],
+   "ch": {
+    "added": [
+     "nd-1<null"
+    ],
+    "rows": []
+   }
+  },
+  "T1level": {
+   "level": "1",
+   "vi": 36
+  },
+  "T2": {
+   "level": "2",
+   "vi": 36,
+   "active": {
+    "row": 37,
+    "col": 0
+   },
+   "newRowVisible": true
+  },
+  "T2ch": {
+   "added": [
+    "nd-1<hq"
+   ],
+   "rows": []
+  },
+  "T3": {
+   "row": false,
+   "vi": -1,
+   "active": {
+    "row": 33,
+    "col": 0
+   },
+   "dot": [
+    "ssg-header-cell ssg-row-header-cell ssg-row-header-cell--unsaved"
+   ],
+   "bar": "行 37 / 37 列 4 / 4 未保存 追加 1 行 セル A34 範囲 A34 1 セル / 1 行 1 列"
+  },
+  "T3log": [
+   "tree.onTreeRowOpenChange",
+   "tree.onRowsChange",
+   "tree.onChangesChange"
+  ],
+  "T4": {
+   "before": 14,
+   "after": 14,
+   "parentAgg": "35",
+   "log": []
+  },
+  "T4b": [
+   "sales-1-1:14",
+   "sales-1-2:14",
+   "sales-1-3:14"
+  ],
+  "T4c": {
+   "log": [
+    "tree.onRowsChange",
+    "tree.onChangesChange"
+   ],
+   "sales2": null
+  },
+  "T4d": [
+   "sales-2:部長 木村",
+   "sales-2-1:部長 木村",
+   "sales-2-2:部長 木村",
+   "sales-2-3:部長 木村"
+  ],
+  "T4dUndo": [
+   "sales-2:部長 木村",
+   "sales-2-1:課長 森",
+   "sales-2-2:課長 池田",
+   "sales-2-3:課長 森"
+  ],
+  "T5": {
+   "src": {
+    "id": "dev-1-3",
+    "parentId": "dev-1",
+    "name": "",
+    "manager": "",
+    "headcount": null,
+    "budget": null
+   },
+   "last": {
+    "id": "nd-1",
+    "parentId": null,
+    "name": "第3課",
+    "manager": "課長 森",
+    "headcount": 7,
+    "budget": 1400
+   },
+   "ch": {
+    "added": [
+     "nd-1<null"
+    ],
+    "rows": [
+     "dev-1-3:name,manager,headcount,budget"
+    ]
+   }
+  },
+  "T6": {
+   "newRowBottom": 721.1875,
+   "totalTop": 721,
+   "last": "ssg-body-row ssg-body-row--new"
+  },
+  "T7": {
+   "visible": true,
+   "vi": 36,
+   "bar": "行 37 / 37 列 4 / 4 未保存 追加 1 行 セル A38 範囲 A38 1 セル / 1 行 1 列"
+  },
+  "consoleTail": []
+ }
+}

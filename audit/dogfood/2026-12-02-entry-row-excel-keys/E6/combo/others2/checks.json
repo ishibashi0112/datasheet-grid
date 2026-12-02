@@ -1,0 +1,96 @@
+{
+ "checks": [],
+ "console": [
+  "S5 SSRM: Ctrl+Enter 一括入力 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.",
+  "S5 SSRM: Ctrl+Enter 一括入力 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.",
+  "S5 SSRM: Ctrl+Enter 一括入力 [warning] [SpreadsheetGrid] trackChanges は serverSide(dataSource)では使えません(印も getChanges() も出ません)。 / [SpreadsheetGrid] trackChanges does not work with serverSide (dataSource). No marks are shown and getChanges() is empty.",
+  "S5 SSRM: Ctrl+Enter 一括入力 [warning] [SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。 / [SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.",
+  "G2b 2 つ目のグループの最初の葉で Ctrl+D [warning] [SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。 / [SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.",
+  "G2b 2 つ目のグループの最初の葉で Ctrl+D [warning] [SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。 / [SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown."
+ ],
+ "info": {
+  "S5": {
+   "log": [
+    "api.patchStocks [\"30:name\",\"31:name\",\"32:name\",\"33:name\"]"
+   ],
+   "names": [
+    "ABC\n✓",
+    "ABC\n✓",
+    "ABC\n✓",
+    "ABC\n✓"
+   ],
+   "sel": {
+    "type": "cell",
+    "range": {
+     "start": {
+      "row": 29,
+      "col": 1
+     },
+     "end": {
+      "row": 32,
+      "col": 1
+     }
+    }
+   }
+  },
+  "S6": {
+   "log": [
+    "api.patchStocks [\"40:name\"]"
+   ],
+   "name": "2026-12-02\n✓"
+  },
+  "G2bRows": [
+   "G:▾ 関西 (92件) 985 1,588",
+   "G:▾ 鈴木 (20件) 222 360,6",
+   "s-1",
+   "s-3",
+   "s-14",
+   "s-26",
+   "s-39",
+   "s-53",
+   "s-83",
+   "s-89",
+   "s-109",
+   "s-120",
+   "s-121",
+   "s-145",
+   "s-149",
+   "s-152",
+   "s-194",
+   "s-208",
+   "s-220",
+   "s-243",
+   "s-266",
+   "s-383",
+   "G:▾ 高橋 (12件) 117 217,8",
+   "s-4",
+   "s-10",
+   "s-70",
+   "s-146",
+   "s-160",
+   "s-225",
+   "s-233",
+   "s-240",
+   "s-323",
+   "s-351",
+   "s-359",
+   "s-380",
+   "G:▾ 田中 (21件) 198 342,4",
+   "s-17",
+   "s-29",
+   "s-30"
+  ],
+  "G2bPair": {
+   "prevLeaf": "s-383",
+   "target": "s-4"
+  },
+  "G2bBefore": [
+   "s-4:結束バンド:高橋:関西",
+   "s-383:延長コード:鈴木:関西"
+  ],
+  "G2bAfter": [
+   "s-4:延長コード:高橋:関西",
+   "s-383:延長コード:鈴木:関西"
+  ]
+ }
+}

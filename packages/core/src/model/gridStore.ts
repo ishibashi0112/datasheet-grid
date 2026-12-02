@@ -8,7 +8,7 @@
 //     直接読みます(latest-ref イディオムの置き換え先)。Solid 版は subscribe から signal を作るだけで
 //     同じ store を共用できます。
 import type { GridUiAction } from './gridActions';
-import type { GridUiState, GridSelection } from './gridTypes.unbound';
+import type { GridRowKey, GridUiState, GridSelection } from './gridTypes.unbound';
 import { gridUiReducer } from './gridReducer';
 
 export type GridStoreListener = () => void;
@@ -39,12 +39,25 @@ export type GridViewState = {
   //   scrollSyncController がブラウザに合わせて書きます(Firefox だけ FIREFOX_MAX_BODY_PX。utils/browserLimits)。
   //   省略可なのは editorInitialValue と同じ理由。
   maxBodyPx?: number;
+  // 追加(1.10.0 / 入力行): 入力行の下書き(engine/newRowController が書く)。base = createRow で作った行(入力行で初めて
+  //   編集したときに 1 回だけ作り、何も書かずに閉じても使い回す)、draft = 値を書いた後の行(あれば「下書き」)。
+  //   省略可なのは editorInitialValue と同じ理由。
+  newRowDraft?: GridNewRowDraft | null;
+};
+
+// 追加(1.10.0 / 入力行): 入力行の下書き。
+export type GridNewRowDraft = {
+  base: unknown;
+  draft: unknown;
 };
 
 // 追加(motion-4 / M-3): コピー範囲。view はコピー時点のビュー形状を参照で控えたもの(描画側が現在値と比較)。
 export type GridCopiedRange = {
   selection: NonNullable<GridSelection>;
   view: GridCopiedRangeView;
+  // 追加(1.10.0 / Excel のキー): 切り取り(Ctrl / ⌘ + X)のとき、元のセルの控え。このグリッドへ同じ文字を貼ったときに元のセルを
+  //   空にします(controllers/clipboardController)。コピーと readOnly の表の切り取りは無し。
+  cut?: GridCutSource | undefined;
 };
 export type GridCopiedRangeView = {
   sort: unknown;
@@ -53,6 +66,26 @@ export type GridCopiedRangeView = {
   viewRowCount: number;
   columns: unknown;
 };
+// 追加(1.10.0 / Excel のキー): 切り取った元。範囲はビューの座標(両端を含む)で、行と列はキーでも控えます(貼るときに同じ行と
+//   列のままかを確かめる)。text はクリップボードへ入れた文字です。
+export type GridCutSource = {
+  text: string;
+  startRow: number;
+  endRow: number;
+  startCol: number;
+  endCol: number;
+  rowKeys: readonly (GridRowKey | undefined)[];
+  columnKeys: readonly string[];
+};
+
+// 追加(1.10.0 / Excel のキー): コピー範囲が今の見え方のままか(動く点線を描くか・切り取りが生きているかの判定。React 版・
+//   Solid 版で共通)。コピーした時点の見え方(ソート / フィルター / グループの開閉 / 行数 / 列)と今を参照で比べます。
+export const isCopiedRangeCurrent = (copied: GridCopiedRange, view: GridCopiedRangeView): boolean =>
+  copied.view.sort === view.sort &&
+  copied.view.filters === view.filters &&
+  copied.view.collapsedGroupKeys === view.collapsedGroupKeys &&
+  copied.view.viewRowCount === view.viewRowCount &&
+  copied.view.columns === view.columns;
 
 export const createInitialGridViewState = (): GridViewState => ({
   scrollTop: 0,

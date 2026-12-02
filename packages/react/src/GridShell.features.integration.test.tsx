@@ -20,6 +20,8 @@ import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
+import { excelShortcutsFeature } from './features/excelShortcuts';
+import { newRowFeature } from './features/newRow';
 import { treeDataFeature } from './features/treeData';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
@@ -71,6 +73,8 @@ const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirec
 const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
 const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
 const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
+const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcuts: excelShortcutsFeature } });
+const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -747,6 +751,107 @@ describe('差し込み式: changeTracking', () => {
   });
 });
 
+describe('差し込み式: excelShortcuts', () => {
+  function Controlled({
+    Grid,
+    gridRef,
+    onRows,
+  }: {
+    Grid: typeof MinimalGrid;
+    gridRef: { current: SpreadsheetGridHandle<Row> | null };
+    onRows: (next: Row[]) => void;
+  }) {
+    const [current, setCurrent] = useState(rows);
+    return (
+      <Grid
+        ref={gridRef}
+        rows={current}
+        columns={[{ ...columns[0], editable: true }]}
+        rowKeyGetter={(r) => r.id}
+        onRowsChange={(next) => {
+          onRows(next);
+          setCurrent(next);
+        }}
+        excelShortcuts
+      />
+    );
+  }
+  const fillDown = (ref: { current: SpreadsheetGridHandle<Row> | null }, container: HTMLElement) => {
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    act(() => {
+      fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'd', ctrlKey: true });
+    });
+  };
+
+  it('機能セットに無ければ 6 つは効かず(切り取りは本体なので効く)、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={MinimalGrid} gridRef={ref} onRows={onRows} />);
+    fillDown(ref, container);
+    expect(onRows).not.toHaveBeenCalled();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`excelShortcuts`'))).toHaveLength(1);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('excelShortcutsFeature'))).toBe(true);
+    // 切り取りは本体で効くことを添える(E2-08)。
+    expect(warn.mock.calls.some(([message]) => String(message).includes('cut with Ctrl+X'))).toBe(true);
+  });
+
+  it('excelShortcuts だけを入れた構成では効く', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={ExcelShortcutsOnlyGrid} gridRef={ref} onRows={onRows} />);
+    fillDown(ref, container);
+    expect(onRows).toHaveBeenCalledWith([
+      { id: 1, name: 'alpha' },
+      { id: 2, name: 'alpha' },
+    ]);
+  });
+});
+
+describe('差し込み式: newRow', () => {
+  function Controlled({ Grid, onRows }: { Grid: typeof MinimalGrid; onRows: (next: Row[]) => void }) {
+    const [current, setCurrent] = useState(rows);
+    return (
+      <Grid
+        rows={current}
+        columns={[{ ...columns[0], editable: true }]}
+        rowKeyGetter={(r) => r.id}
+        createRow={() => ({ id: 99, name: '' })}
+        onRowsChange={(next) => {
+          onRows(next);
+          setCurrent(next);
+        }}
+        newRow
+      />
+    );
+  }
+
+  it('機能セットに無ければ入力行は出ず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(<Controlled Grid={MinimalGrid} onRows={vi.fn()} />);
+    expect(container.querySelectorAll('.ssg-body-row--new')).toHaveLength(0);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`newRow`'))).toHaveLength(1);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('newRowFeature'))).toBe(true);
+  });
+
+  it('newRow だけを入れた構成では入力行が出て、打つと行が増える', () => {
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={NewRowOnlyGrid} onRows={onRows} />);
+    expect(container.querySelectorAll('.ssg-body-row--new').length).toBeGreaterThan(0);
+    const shell = container.querySelector('.ssg-shell') as HTMLElement;
+    const cell = container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]') as HTMLElement;
+    fireEvent.pointerDown(cell, { button: 0, pointerId: 1 });
+    fireEvent.pointerUp(cell, { button: 0, pointerId: 1 });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    const input = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input')!;
+    fireEvent.change(input, { target: { value: 'gamma' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRows).toHaveBeenCalledWith([...rows, { id: 99, name: 'gamma' }]);
+  });
+});
+
 describe('差し込み式: treeData', () => {
   type TreeRow = { id: number; parentId: number | null; name: string };
   const treeRows: TreeRow[] = [
@@ -952,7 +1057,7 @@ describe('差し込み式: motionExtras', () => {
   it('機能セットに無ければ変更セルの強調 / コピー範囲の点線 / クロスヘアを出さず、明示した prop だけ開発時に 1 回ずつ警告する', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ref = createRef<SpreadsheetGridHandle<Sales>>();
-    const props = { columns: salesColumns, rowKeyGetter: (r: Sales) => r.id, highlightChanges: true, showCopyRange: true };
+    const props = { columns: salesColumns, rowKeyGetter: (r: Sales) => r.id, highlightChanges: true, showCopyRange: true, onRowsChange: () => {} };
     const { container, rerender } = render(
       <MinimalGrid ref={ref} rows={salesRows} hoverHighlight="cross" {...props} />,
     );
@@ -964,6 +1069,13 @@ describe('差し込み式: motionExtras', () => {
     await copyRange(container, ref);
     expect(writeText).toHaveBeenCalled();
     expect(document.querySelector('.ssg-copy-range-overlay')).toBeNull();
+    // 切り取り(本体)の点線は motionExtras が無くても描く(切り取ったことが見えるように。1.10.0 の点検 E2-05)。
+    await act(async () => {
+      fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'x', ctrlKey: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelectorAll('.ssg-copy-range-overlay').length).toBeGreaterThan(0);
     for (const prop of ['highlightChanges', 'showCopyRange', 'hoverHighlight']) {
       expect(warn.mock.calls.filter(([message]) => String(message).includes(`\`${prop}\``))).toHaveLength(1);
     }

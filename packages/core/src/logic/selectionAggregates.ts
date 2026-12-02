@@ -107,7 +107,8 @@ export const accumulateSelectionAggregateRow = <T,>(
 ): void => {
   const row = rowModel.getRow(viewIndex) as T | undefined;
   if (row === undefined) {
-    if (!rowModel.getGroupRow?.(viewIndex) && !rowModel.getLabelRow?.(viewIndex)) {
+    // 変更(1.10.0 の実アプリの点検 E1-06): 入力行(newRow)も未読み込みの行ではありません(列を丸ごと選ぶと範囲に入る)。
+    if (!rowModel.getGroupRow?.(viewIndex) && !rowModel.getLabelRow?.(viewIndex) && rowModel.newRow?.index !== viewIndex) {
       accumulator.partial = true;
     }
     return;

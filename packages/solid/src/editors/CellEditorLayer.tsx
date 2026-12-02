@@ -69,6 +69,9 @@ type CellEditorLayerProps<T> = {
     forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): 組み込みの 1 行のエディタ(text / number / date / select)の Ctrl / ⌘ + Enter の一括入力
+  //   (core engine/excelShortcutCommands の commitToSelection)。未指定(fillSelection が効かない表)は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 追加(1.7.0 / 検索できる選択エディタ): 機能 selectSearch のエディタ(無ければ search の列も今までの select で開く)。
   SearchSelectEditor?: typeof SearchSelectCellEditor | undefined;
   // 打ちかけを確定する関数を預ける先(core editController の registerDraftFlush。1.3.0 / S7-03 / S8-04)。
@@ -194,6 +197,9 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
         forwardText?: string,
       ) => props.onCommit(value, direction, option, forwardText),
       onCancel: () => props.onCancel(),
+      get onCommitToSelection() {
+        return props.onCommitToSelection;
+      },
       onRegisterFlush: (flush: (() => void) | null) => props.onRegisterFlush?.(flush),
     };
     const initialValue = untrack(props.initialValue);

@@ -94,6 +94,9 @@ type CellEditorLayerProps<T> = {
     forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): 組み込みの 1 行のエディタ(text / number / date / select)の Ctrl / ⌘ + Enter の一括入力
+  //   (core engine/excelShortcutCommands の commitToSelection)。未指定(fillSelection が効かない表)は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 追加(1.7.0 / 検索できる選択エディタ): select の search の列で開くエディタ(selectSearch の機能。無ければ今までの select)。
   SearchSelectEditor?: typeof SearchSelectCellEditor | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): エディタの打ちかけを確定する関数を預かる先(core editController の registerDraftFlush)。
@@ -131,6 +134,7 @@ export function CellEditorLayer<T>({
   slots,
   onCommit,
   onCancel,
+  onCommitToSelection,
   onRegisterFlush,
   onRegisterLateCommit,
   SearchSelectEditor,
@@ -224,6 +228,7 @@ export function CellEditorLayer<T>({
         step={editor.step}
         onCommit={onCommit}
         onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
         onRegisterFlush={onRegisterFlush}
         align={align}
         cellHeight={rect.height}
@@ -243,6 +248,7 @@ export function CellEditorLayer<T>({
         initialText={editorSession ? resolveTypedStartText(initialValue, editorSession.value) : undefined}
         onCommit={onCommit}
         onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
         onRegisterFlush={onRegisterFlush}
         align={align}
         cellHeight={rect.height}
@@ -323,6 +329,7 @@ export function CellEditorLayer<T>({
         initialText={initialText}
         onCommit={onCommit}
         onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
         onRegisterFlush={onRegisterFlush}
         align={align}
         themeClassName={themeClassName}
@@ -342,6 +349,7 @@ export function CellEditorLayer<T>({
         initialText={initialText}
         onCommit={onCommit}
         onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
         onRegisterFlush={onRegisterFlush}
         align={align}
         themeClassName={themeClassName}
@@ -360,6 +368,7 @@ export function CellEditorLayer<T>({
         initialValue={initialValue}
         onCommit={onCommit}
         onCancel={onCancel}
+        onCommitToSelection={onCommitToSelection}
         onRegisterFlush={onRegisterFlush}
         align={align}
         // 追加(段階 2 DU-14): editor: { type: 'text', multiline: true } は複数行の入力欄で開きます。

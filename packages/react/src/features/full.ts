@@ -4,6 +4,7 @@
 //   シェルが使う中身の型として読みます(型の付け替えだけ)。
 import { autoHeightFeature } from './autoHeight';
 import { changeTrackingFeature } from './changeTracking';
+import { excelShortcutsFeature } from './excelShortcuts';
 import { columnAutosizeFeature } from './columnAutosize';
 import { columnGroupsFeature } from './columnGroups';
 import { columnMenuFeature } from './columnMenu';
@@ -18,6 +19,7 @@ import { groupingFeature } from './grouping';
 import { imeDirectInputFeature } from './imeDirectInput';
 import { labelRowFeature } from './labelRow';
 import { motionExtrasFeature } from './motionExtras';
+import { newRowFeature } from './newRow';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -42,6 +44,8 @@ export const fullGridFeatures = {
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
   changeTracking: changeTrackingFeature,
+  excelShortcuts: excelShortcutsFeature,
+  newRow: newRowFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

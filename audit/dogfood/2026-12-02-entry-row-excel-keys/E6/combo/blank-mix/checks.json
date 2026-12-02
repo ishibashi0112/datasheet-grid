@@ -1,0 +1,68 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "s0": {
+   "len": 301,
+   "tail": [
+    "o-299:20",
+    "o-300:50",
+    "tmp-1:null"
+   ],
+   "added": [],
+   "undo": [
+    false,
+    false
+   ],
+   "bar": "行 301 / 301 列 9 / 9 セル なし 範囲 なし 0 セル / 0 行 0 列"
+  },
+  "s1": {
+   "len": 303,
+   "tail": [
+    "tmp-1:null",
+    "tmp-3:5",
+    "tmp-4:null"
+   ],
+   "added": [
+    "tmp-3"
+   ],
+   "undo": [
+    false,
+    false
+   ],
+   "bar": "行 303 / 303 列 9 / 9 未保存 追加 1 行 セル D304 範囲 D304 1 セル / 1 行 1 列"
+  },
+  "s2": {
+   "len": 303,
+   "tail": [
+    "tmp-1:null",
+    "tmp-3:5",
+    "tmp-4:null"
+   ],
+   "added": [
+    "tmp-3"
+   ],
+   "undo": [
+    false,
+    false
+   ],
+   "bar": "行 303 / 303 列 9 / 9 未保存 追加 1 行 セル D304 範囲 D304 1 セル / 1 行 1 列"
+  },
+  "s3": {
+   "blank": "tmp-1",
+   "len": 302,
+   "tail": [
+    "o-300:50",
+    "tmp-1:6",
+    "tmp-3:null"
+   ],
+   "added": [],
+   "undo": [
+    false,
+    false
+   ],
+   "bar": "行 302 / 302 列 9 / 9 未保存 1 行・1 セル セル D302 範囲 D302 1 セル / 1 行 1 列"
+  },
+  "log": "orders.onActiveCellChange orders.onRowsChange orders.onChangesChange orders.onActiveCellChange"
+ }
+}

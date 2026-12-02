@@ -1,0 +1,1 @@
+import { createSpreadsheetGrid, standardFeatures } from '@ishibashi0112/spreadsheet-grid/lite'; export default createSpreadsheetGrid({ features: standardFeatures });

@@ -1,0 +1,20 @@
+const { open } = require('./lib.cjs');
+const { cell, createModel, compare, addLine } = require('./flowlib.cjs');
+(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '?rows=100');
+  const m = createModel();
+  await (await cell(page, 'L-000020', 'qty')).click(); await page.keyboard.type('1'); await page.keyboard.press('Enter'); m.edit('L-000020', 'qty');
+  const c1 = await addLine(page, 'new-e', '取り消す行', 1); m.added.add(c1);
+  await page.evaluate(() => { const g = window.__e5.grid(); g.applyRows(window.__e5.rows().filter((r) => r.id !== 'L-000021')); }); m.removed.add('L-000021');
+  await compare(page, m, 'before revert');
+  await page.click('#btn-revert'); await page.waitForTimeout(200);
+  console.log('focus after button', await page.evaluate(() => document.activeElement?.id || document.activeElement?.className));
+  await compare(page, createModel(), 'after revert');
+  await (await cell(page, 'L-000050', 'name')).click();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  await compare(page, m, 'undo revert (Ctrl+Z after clicking grid)');
+  await page.keyboard.press('Control+y'); await page.waitForTimeout(200);
+  await compare(page, createModel(), 'redo revert');
+  console.log(logs.map((l) => l.split('\n')[0].slice(0, 200)).join('\n'));
+  await browser.close();
+})();

@@ -165,6 +165,17 @@ function GridHost({ which, extra }: { which: 1 | 2; extra?: Partial<SpreadsheetG
     scenarioProps.trackChanges = true;
     scenarioProps.onChangesChange = (summary) => log('onChangesChange', summary);
   }
+  // 追加(1.10.0 / 入力行と Excel のキー。t-entry-row): ?tc=rows で行の追加と削除も追う、?nr=1 で入力行、?xk=1 で Excel のキー 7 つ。
+  if (params.get('tc') === 'rows') {
+    scenarioProps.trackChanges = { rows: true };
+    scenarioProps.onChangesChange = (summary) => log('onChangesChange', summary);
+  }
+  if (params.get('nr') === '1') {
+    scenarioProps.newRow = true;
+  }
+  if (params.get('xk') === '1') {
+    scenarioProps.excelShortcuts = true;
+  }
 
   const contextItems = useCallback(
     (p: Parameters<NonNullable<SpreadsheetGridProps<Row>['getContextMenuItems']>>[0]): GridContextMenuItem[] => {

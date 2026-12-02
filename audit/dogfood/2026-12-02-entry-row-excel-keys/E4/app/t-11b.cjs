@@ -1,0 +1,31 @@
+const { open, changes, active, rowsLen, focusInfo, SHOTS } = require('./t-common.cjs');
+(async () => {
+  const { browser, page, logs } = await open({ dsf: 2 });
+  const k = page.keyboard;
+  const sel = () => page.evaluate(() => JSON.stringify(window.__e4.grid().getSelection()));
+  const bar = () => page.evaluate(() => [...document.querySelectorAll('.ssg-root [class*=bar]')].map((e) => e.textContent).join(' || ').slice(0, 300));
+  for (let n = 0; n < 7; n++) await k.press('Tab');
+  await k.press('ArrowDown'); await k.press('Control+End'); await k.press('Home'); await k.press('ArrowRight');
+  console.log('act', JSON.stringify(await active(page)));
+  await k.press('Shift+ArrowDown');
+  console.log('after Shift+Down sel', await sel(), 'act', JSON.stringify(await active(page)));
+  await page.screenshot({ path: SHOTS + '11b-shiftdown-into-new.png', clip: { x: 50, y: 560, width: 700, height: 160 } });
+  await k.press('Control+c');
+  await page.waitForTimeout(100);
+  console.log('copied', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())));
+  await k.press('Shift+ArrowDown');
+  console.log('after 2nd Shift+Down sel', await sel());
+  await k.press('Shift+ArrowRight');
+  console.log('after Shift+Right sel', await sel(), 'act', JSON.stringify(await active(page)));
+  await page.screenshot({ path: SHOTS + '11c-shiftright.png', clip: { x: 50, y: 560, width: 700, height: 160 } });
+  await k.press('Delete');
+  await page.waitForTimeout(100);
+  console.log('after Delete', await rowsLen(page), JSON.stringify(await page.evaluate(() => window.__e4.rows().slice(-1).map((r) => [r.employee, r.clockIn]))), 'new', await page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row')));
+  // 型で打ち始める(範囲が入力行に掛かっている)
+  await k.type('x');
+  await page.waitForTimeout(100);
+  console.log('typing x: editor', await page.evaluate(() => document.querySelector('[role=group][aria-label$="を編集"]')?.getAttribute('aria-label')), 'act', JSON.stringify(await active(page)), 'new', await page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row')));
+  await k.press('Escape');
+  await browser.close();
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+})();

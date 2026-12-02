@@ -1,0 +1,57 @@
+// Save flow: add / edit / delete, save, operations while the save is pending, refresh, second save.
+const { open, reset, debug, SHOTS, printLogs, state, cell, addExpense, selectRowCheckbox } = require('./lib');
+const summarize = (s) => ({ rowsLen: s.rowsLen, bar: s.bar, rows: s.changes.rows.map((c) => `${c.rowKey}:${c.columnKeys.join('+')}=${c.columnKeys.map((k) => JSON.stringify(c.row[k])).join(',')}`), added: s.changes.added.map((a) => `${a.rowKey.slice(0, 8)} ${a.row.description}|${a.row.amount}|no=${a.row.no}`), removed: s.changes.removed.map((r) => `${r.rowKey} amount=${r.row.amount}`) });
+(async () => {
+  await reset('never', 6000);
+  const { browser, page, logs } = await open({});
+  const k = page.keyboard;
+  await addExpense(page, { date: '2026-11-30', cat: 't', desc: '  Taxi   to 名古屋電機  ', amount: 2400 });
+  await cell(page, 'exp-00999', 'amount').dblclick();
+  await k.press('Control+A'); await k.type('9999'); await k.press('Enter');
+  await selectRowCheckbox(page, 'exp-00998');
+  await page.click('[data-testid=delete]');
+  await page.waitForTimeout(100);
+  const s1 = await state(page);
+  console.log('before save', JSON.stringify(summarize(s1), null, 1));
+  const addedX = s1.changes.added[0].rowKey;
+  await page.screenshot({ path: `${SHOTS}/f3-01-before-save.png` });
+  // save, and while pending: add Y, edit exp-00997 memo, delete exp-00996, edit X amount
+  await page.click('[data-testid=save]');
+  await page.waitForTimeout(50);
+  console.log('payload', JSON.stringify(await page.evaluate(() => window.__lastPayload), (k, v) => (k === 'row' ? { ...v, id: v.id.slice(0, 8) } : v)));
+  await addExpense(page, { date: '2026-12-01', cat: 'm', desc: 'Lunch with 中村様', amount: 1200 });
+  await cell(page, 'exp-00997', 'memo').click();
+  await k.press('F2'); await k.type('edited while saving'); await k.press('Enter');
+  await selectRowCheckbox(page, 'exp-00996');
+  await page.click('[data-testid=delete]');
+  await cell(page, addedX, 'amount').dblclick();
+  await k.press('Control+A'); await k.type('2500'); await k.press('Enter');
+  console.log('pending ops done at', Date.now());
+  const s2 = await state(page); console.log('status while pending:', await page.textContent('[data-testid=status]'));
+  console.log('while pending', JSON.stringify(summarize(s2), null, 1));
+  await page.waitForFunction(() => !document.querySelector('[data-testid=status]')?.textContent.includes('Saving'), null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const s3 = await state(page);
+  console.log('after save+refresh', JSON.stringify(summarize(s3), null, 1));
+  console.log('status:', await page.textContent('[data-testid=status]'));
+  const xRow = await page.evaluate((id) => window.__rows.find((r) => r.id === id), addedX);
+  console.log('X row in client:', xRow);
+  await page.screenshot({ path: `${SHOTS}/f3-02-after-save.png` });
+  const dump1 = await debug({ action: 'dump' });
+  console.log('server count', dump1.count, 'X on server:', dump1.rows.find((r) => r.id === addedX), 'exp-00998 on server?', !!dump1.rows.find((r) => r.id === 'exp-00998'), 'exp-00999 amount', dump1.rows.find((r) => r.id === 'exp-00999').amount);
+  // second save
+  await page.click('[data-testid=save]');
+  await page.waitForTimeout(300);
+  await page.waitForFunction(() => !document.querySelector('[data-testid=status]')?.textContent.includes('Saving'), null, { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const s4 = await state(page);
+  console.log('after 2nd save', JSON.stringify(summarize(s4), null, 1));
+  console.log('status:', await page.textContent('[data-testid=status]'));
+  const dump2 = await debug({ action: 'dump' });
+  const yKey = s2.changes.added.find((a) => a.rowKey !== addedX)?.rowKey;
+  console.log('server count', dump2.count, 'X', dump2.rows.find((r) => r.id === addedX), 'Y', dump2.rows.find((r) => r.id === yKey), 'exp-00996?', !!dump2.rows.find((r) => r.id === 'exp-00996'), 'exp-00997 memo', dump2.rows.find((r) => r.id === 'exp-00997').memo);
+  const clientRows = await page.evaluate(() => window.__rows.length);
+  console.log('client rows', clientRows);
+  printLogs(logs, (l) => l.type !== 'info' && !l.text.includes('HMR'));
+  await browser.close();
+})();

@@ -45,18 +45,19 @@ export const isCellEditable = <T,>(
 
 // 追加(audit RD-4): ビュー行 index から canEditCell の context を解決します(行が実在する index で呼ぶこと。
 //   rowKeyGetter が row を読む実装だと、未ロード / 範囲外の index で throw し得るため)。
+// 変更(1.10.0 / 入力行): 入力行(rows にまだ無い行)の sourceRowIndex は -1 です。
 export const resolveCanEditCellContext = <T,>(
-  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey'>,
+  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow'>,
   viewIndex: number,
 ): CanEditCellContext => ({
-  sourceRowIndex: rowModel.getSourceIndex(viewIndex) ?? viewIndex,
+  sourceRowIndex: rowModel.getSourceIndex(viewIndex) ?? (rowModel.newRow?.index === viewIndex ? -1 : viewIndex),
   rowKey: rowModel.getRowKey(viewIndex) ?? viewIndex,
 });
 
 // 追加(audit RD-4): ビュー行 index で編集可否を判定します(context は canEditCell があるときだけ rowModel から解決)。
 export const isViewCellEditable = <T,>(
   props: EditPermissionProps<T>,
-  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey'>,
+  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow'>,
   viewIndex: number,
   colIndex: number,
   row: T,

@@ -94,5 +94,8 @@ describe('cellPlacement', () => {
     expect(isActiveCellRendered({ row: 7, col: 0 }, rendered, rowModel, panes)).toBe(false);
     expect(isActiveCellRendered({ row: 4, col: 0 }, rendered, rowModel, panes)).toBe(false);
     expect(isActiveCellRendered(null, rendered, rowModel, panes)).toBe(false);
+    // 入力行(getRow は undefined でも描いている。1.10.0 の点検 E4-04)。
+    const withEntry = { ...rowModel, newRow: { index: 4 } } as unknown as Pick<RowModel<Row>, 'getRow' | 'newRow'>;
+    expect(isActiveCellRendered({ row: 4, col: 0 }, rendered, withEntry, panes)).toBe(true);
   });
 });

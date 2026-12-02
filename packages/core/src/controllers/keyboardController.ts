@@ -18,7 +18,8 @@ import type {
 } from '../model/gridTypes.unbound';
 import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
-import { isViewCellEditable } from '../utils/permissions';
+import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
+import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 
 export type GridKeyboardEventLike = {
@@ -44,6 +45,17 @@ export type KeyboardControllerArgs<T> = {
   setEditorInitialValue: (value: string) => void;
   dispatch: (action: GridUiAction) => void;
   handleCopy: () => Promise<void>;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(コピーして点線を出し、このグリッドへ貼ったときに元のセルを空にする)。
+  //   未指定(excelShortcuts で切り取りを外した表)はブラウザの既定のまま。
+  handleCut?: (() => Promise<void>) | undefined;
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の Excel のキー(機能の部品 excelShortcutsFeature のコマンド)。キーを使ったら
+  //   true(既定の動きは部品が止める)。編集中・入力部品の中・IME の変換中には呼びません。
+  onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;
+  // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
+  onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
+  //   編集できる列(firstCol)へ移り true(エディタの Tab と同じ。グリッドの外へ出していた)。
+  onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
   // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(未指定ならブラウザ標準の検索に譲る)。
   openFind?: () => void;
   handleCellDoubleClick: (cell: CellCoord) => void;
@@ -122,8 +134,10 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     skipLabelRows(rowModel, row, -1, skipLabelRows(rowModel, row, 1, row));
 
   // 追加(dogfood DU-01): 端の行(ラベル行を飛ばした最後の行)。最初の行 / 列はモジュール直下の firstRowIndex / firstColIndex。
+  // 変更(1.10.0 / 入力行): 入力行はデータの行が 1 つも無いときだけ端の行です(Ctrl+↓ / Ctrl+End は最後のデータの行へ)。
   const lastRowIndex = (rowModel: RowModel<T>): number => {
-    const last = rowModel.getRowCount() - 1;
+    const selectable = getSelectableRowCount(rowModel);
+    const last = (selectable > 0 ? selectable : rowModel.getRowCount()) - 1;
     return skipLabelRows(rowModel, last, -1, last);
   };
 
@@ -290,7 +304,7 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     //   全選択かどうかも同じ状態から求めます(レンダー中に求めた isWholeGridSelected と同じ計算)。
     const uiState = readLiveUiState(args);
     const isWholeGridSelected = args.getUiState
-      ? computeIsWholeGridSelected(uiState.selection, rowModel.getRowCount(), visibleColumns.length)
+      ? computeIsWholeGridSelected(uiState.selection, getSelectableRowCount(rowModel), visibleColumns.length)
       : args.isWholeGridSelected;
 
     // 入力部品(input / textarea / select / button / contenteditable)配下では発火させません。
@@ -310,6 +324,12 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
       event.preventDefault();
       await handleCopy();
+      return;
+    }
+    // 追加(1.10.0 / Excel のキー): 切り取り。
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'x' && args.handleCut) {
+      event.preventDefault();
+      await args.handleCut();
       return;
     }
     // 追加(F-2): セル内検索(グリッドにフォーカスがあるときだけ横取り)。
@@ -345,6 +365,10 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         onRedo();
         return;
       }
+    }
+    // 追加(1.10.0 / Excel のキー): 下へコピー・右へコピー・今日の日付・行を選ぶ・列を選ぶ(機能の部品)。
+    if (args.onShortcutKeyDown?.(event)) {
+      return;
     }
 
     // 追加(dogfood DU-01): Excel と同じ端 / 1 画面ぶんの移動です(Shift で範囲を広げる)。Ctrl / ⌘ + 矢印 = その向きの端の
@@ -476,7 +500,13 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         : currentCol >= args.visibleColumns.length - 1;
       if (atEdge) {
         // 変更(段階 2 C-N2): 最終列の Tab は、その行のカードが開いていればカードの中へ(無ければ別の行のカードを飛ばして外へ)。
-        if (!event.shiftKey && uiState.activeCell && args.onTabPastLastColumn?.(uiState.activeCell.row)) {
+        //   追加(1.10.0 の実アプリの点検 E4-03): 入力行の下書きは行にして次の入力行へ(空の入力行は今までどおり外へ)。
+        if (
+          !event.shiftKey &&
+          uiState.activeCell &&
+          (args.onTabPastLastColumn?.(uiState.activeCell.row) ||
+            args.onTabPastNewRowDraft?.(uiState.activeCell, resolveFirstEditableColIndex(args.visibleColumns, args.readOnly)))
+        ) {
           event.preventDefault();
         }
         return;
@@ -486,6 +516,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       return;
     }
     if (event.key === 'Escape') {
+      // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てます(利用側には何も届かない)。
+      if (uiState.activeCell && args.onEscapeNewRow?.(uiState.activeCell)) {
+        event.preventDefault();
+        return;
+      }
       // 変更(1.0.1 / AP-17): 外す選択があるときだけ既定の動作を止めます(1 セルを選んでいるだけの Escape は、グリッドを入れた
       //   <dialog> などが閉じるのに使えるように)。
       if (isClearableSelection(uiState.selection)) {
@@ -540,8 +575,13 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     }
     // 印字キーは、その文字を初期値にして編集開始(checkbox 列は Space でトグルのみ)。
     if (isPrintableKey(event) && uiState.activeCell) {
-      const row = rowModel.getRow(uiState.activeCell.row);
       const column = visibleColumns[uiState.activeCell.col];
+      // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
+      const row = resolveEditRow(
+        rowModel,
+        uiState.activeCell.row,
+        column !== undefined && isColumnEditable(readOnly, column),
+      );
       if (!row || !column) {
         return;
       }

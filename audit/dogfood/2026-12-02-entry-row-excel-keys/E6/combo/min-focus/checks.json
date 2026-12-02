@@ -1,0 +1,115 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "noop": {
+   "state": "empty",
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3",
+    "n-1:31"
+   ],
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.noop",
+     "data": null
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    }
+   ]
+  },
+  "save": {
+   "state": "empty",
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3"
+   ],
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.save.rows",
+     "data": 3
+    }
+   ]
+  },
+  "checkbox": {
+   "state": null,
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3"
+   ],
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    }
+   ]
+  },
+  "noop-editing": {
+   "state": "draft",
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3"
+   ],
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.noop",
+     "data": null
+    }
+   ]
+  },
+  "save-editing": {
+   "state": "empty",
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3"
+   ],
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.save.rows",
+     "data": 3
+    }
+   ]
+  },
+  "data-editing-save": {
+   "state": "empty",
+   "rows": [
+    "a:1",
+    "b:99",
+    "c:3"
+   ],
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.save.rows",
+     "data": 3
+    }
+   ]
+  }
+ }
+}

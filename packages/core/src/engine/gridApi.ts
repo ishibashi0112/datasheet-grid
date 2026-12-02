@@ -28,6 +28,7 @@ import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
 import { computeSinglePaneColumnExtent, type GridPaneLayout } from '../logic/geometry';
 import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics } from '../logic/verticalGeometry';
 import { findDetailRowIndex, findViewRowIndexByKey, type DetailIndexCache } from '../logic/detailRow';
+import { resolveFirstEditableColIndex } from '../logic/newRow';
 import { resolveDataRowNumber } from '../logic/labelRows';
 import { isScrolledToBottom } from '../utils/scrollBottom';
 import {
@@ -132,6 +133,8 @@ export type GridApiArgs<T> = {
   //   始めたら true。編集できないセルは false)。
   focusGrid?: () => void;
   startEditCell?: (cell: CellCoord) => boolean;
+  // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決めるのに使います(無ければ false)。
+  readOnly?: boolean | undefined;
   // 追加(段階 2 の確かめ直し C-N6): setDetailRowExpanded(key, false) / collapseAllDetailRows() で閉じる直前に、閉じる行の
   //   view index を渡します(カードの中にフォーカスがあれば、その行のセルへ戻すのに使う。カードの DOM がまだあるうちに呼ぶ)。
   beforeDetailRowsCollapse?: (viewRowIndexes: readonly number[]) => void;
@@ -656,6 +659,12 @@ export const createGridApi = <T,>(
       const inView = cell ? clampCellCoord(cell) : null;
       // 変更(N2-1): ラベル行を指したら下のデータ行(無ければ上)へ寄せます。
       const clamped = inView ? { row: toDataRow(s, inView.row), col: inView.col } : null;
+      // 追加(1.10.0 の別視点のレビュー RA-7): 入力行を指したときは選択も 1 セルに置き直します(範囲を選んでいる間は、
+      //   アクティブセルだけを入力行へ送ると最後のデータの行へ寄せられていた。focusNewRow と同じ送り方)。
+      if (clamped !== null && clamped.row === s.rowModel.newRow?.index) {
+        s.dispatch(gridActions.startSelection(clamped));
+        s.dispatch(gridActions.endSelection());
+      }
       s.dispatch(gridActions.activateCell(clamped));
       if (clamped && cellOptions?.scrollIntoView) {
         scrollToCellInternal(clamped.row, clamped.col, 'auto');
@@ -704,6 +713,41 @@ export const createGridApi = <T,>(
       scrollToCellInternal(target.row, target.col, 'auto');
       s.focusGrid?.();
       return true;
+    },
+
+    // 追加(1.10.0 / 入力行): 入力行の最初の編集できるセルへ移り、見える位置へスクロールします(フォーカスもグリッドへ)。
+    focusNewRow: () => {
+      const s = args;
+      const entry = s?.rowModel.newRow;
+      if (!s || !entry) {
+        return false;
+      }
+      const col = resolveFirstEditableColIndex(s.orderedColumns, s.readOnly);
+      if (col < 0) {
+        return false;
+      }
+      const cell = { row: entry.index, col };
+      s.dispatch(gridActions.startSelection(cell));
+      s.dispatch(gridActions.endSelection());
+      s.dispatch(gridActions.activateCell(cell));
+      scrollToCellInternal(cell.row, cell.col, 'auto');
+      s.focusGrid?.();
+      return true;
+    },
+
+    // 追加(1.10.0 の実アプリの点検 E1-03): 入力行の下書きを今すぐ行にします(rows の末尾へ足して onRowsChange 1 回)。入力行を
+    //   編集中なら、先にフォーカスをグリッドへ戻してエディタを確定させます(blur の確定が下書きへ書く)。
+    commitNewRow: () => {
+      const s = args;
+      const entry = s?.rowModel.newRow;
+      if (!s || !entry) {
+        return false;
+      }
+      const editing = currentUi(s).editingCell;
+      if (editing !== null && editing.row === entry.index) {
+        s.focusGrid?.();
+      }
+      return entry.hasDraft() ? entry.commit() : false;
     },
 
     // ── 行キー / 列キーから位置(dogfood DU-03)──
@@ -1327,7 +1371,7 @@ export const createGridApi = <T,>(
             '(getState() and so on) return the values from when it was removed.',
         );
       }
-      return name === 'startEditing' ? false : undefined;
+      return name === 'startEditing' || name === 'focusNewRow' ? false : undefined;
     };
   }
 

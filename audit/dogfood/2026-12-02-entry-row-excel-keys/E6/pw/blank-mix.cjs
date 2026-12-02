@@ -1,0 +1,30 @@
+// 移行の途中: 1.9.0 の「末尾の空の行」を残したまま newRow を付けた
+const { setup } = require('./lib.cjs')
+;(async () => {
+  const t = await setup({ label: 'blank-mix' })
+  const { page, wait, key, step, go, ev, clickCell, clickSel, newRowCellSel, shot, logs } = t
+  t.info = {}
+  const st = () => ev(() => { const c = window.__e6.grids.orders.getChanges(); return { len: window.__e6.app.ordersRows().length, tail: window.__e6.app.ordersRows().slice(-3).map((r) => `${r.id}:${r.qty}`), added: (c.added ?? []).map((a) => a.rowKey), undo: [window.__e6.grids.orders.canUndo(), window.__e6.grids.orders.canRedo()], bar: document.querySelector('.ssg-bar--bottom')?.innerText.replace(/\s+/g, ' ').slice(0, 80) } })
+  step('blank=1: 入力行で足す')
+  await go('orders?blank=1', 'orders')
+  await ev(() => window.__e6.grids.orders.scrollToBottom()); await wait(300)
+  t.info.s0 = await st()
+  await shot('blank-mix-bottom')
+  await clickSel(newRowCellSel('qty'))
+  await page.keyboard.type('5')
+  await key('Enter')
+  await wait(300)
+  t.info.s1 = await st()
+  await key('Control+z')
+  t.info.s2 = await st()
+  step('blank=1: 空の行に打つ')
+  await go('orders?blank=1', 'orders')
+  const blank = await ev(() => window.__e6.app.ordersRows().at(-1).id)
+  await clickCell('orders', blank, 'qty')
+  await page.keyboard.type('6')
+  await key('Enter')
+  await wait(300)
+  t.info.s3 = { blank, ...(await st()) }
+  t.info.log = (await logs()).map((l) => l.name).join(' ')
+  await t.finish({ info: t.info })
+})().catch((e) => { console.error('SCRIPT ERROR', e); process.exit(1) })

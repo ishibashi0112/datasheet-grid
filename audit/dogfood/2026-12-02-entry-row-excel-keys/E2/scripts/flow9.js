@@ -1,0 +1,36 @@
+// Save failure and retry.
+const { open, reset, debug, SHOTS, printLogs, state, cellR, addExpense, selectRowCheckbox } = require('./lib');
+const sum = (s) => ({ rowsLen: s.rowsLen, bar: s.bar, rows: s.changes.rows.map((c) => `${c.rowKey.slice(0, 9)}:${c.columnKeys.join('+')}`), added: s.changes.added.map((a) => `${a.rowKey.slice(0, 8)} ${a.row.description}|no=${a.row.no}`), removed: s.changes.removed.map((r) => r.rowKey) });
+const waitSave = (page) => page.waitForFunction(() => !document.querySelector('[data-testid=status]')?.textContent.includes('Saving'), null, { timeout: 15000 });
+(async () => {
+  await reset('always', 500);
+  const { browser, page, logs } = await open({});
+  const k = page.keyboard;
+  await addExpense(page, { date: '2026-11-30', cat: 's', desc: 'Toner', amount: 5400 });
+  await (await cellR(page, 'exp-00500', 'memo')).click();
+  await k.press('F2'); await k.type('fail test'); await k.press('Enter');
+  await selectRowCheckbox(page, 'exp-00501');
+  await page.click('[data-testid=delete]');
+  const before = sum(await state(page));
+  console.log('before', JSON.stringify(before));
+  await page.click('[data-testid=save]');
+  await page.waitForTimeout(100);
+  await waitSave(page);
+  await page.waitForTimeout(500);
+  console.log('status', await page.textContent('[data-testid=status]'));
+  const afterFail = sum(await state(page));
+  console.log('after fail', JSON.stringify(afterFail), 'same?', JSON.stringify(before) === JSON.stringify(afterFail));
+  await page.screenshot({ path: `${SHOTS}/f9-01-fail.png` });
+  console.log('server', (await debug({ action: 'dump' })).count);
+  await debug({ action: 'failMode', failMode: 'never' });
+  await page.click('[data-testid=save]');
+  await page.waitForTimeout(100);
+  await waitSave(page);
+  await page.waitForTimeout(1200);
+  console.log('status', await page.textContent('[data-testid=status]'));
+  console.log('after retry', JSON.stringify(sum(await state(page))));
+  const d = await debug({ action: 'dump' });
+  console.log('server count', d.count, 'memo500', d.rows.find((r) => r.id === 'exp-00500').memo, 'has501', !!d.rows.find((r) => r.id === 'exp-00501'));
+  printLogs(logs, (l) => l.type !== 'info' && !l.text.includes('HMR') && !l.text.includes('Fast Refresh'));
+  await browser.close();
+})();

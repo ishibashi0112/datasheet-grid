@@ -21,6 +21,7 @@ import type {
   describeUnsavedCell,
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
+import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
 import type { GridTotalRow } from '../view/GridTotalRow';
@@ -116,6 +117,14 @@ export type SolidGridFeatures = {
           buildRevertMenuItems: typeof buildRevertMenuItems;
         })
     | undefined;
+  // 入力行(1.10.0 / newRow): 入力行の下書きと行にする時(core。行モデルに入力行を足すコントローラ)+ 空の入力行の文字の決まりと
+  //   文言の既定(入力行の行と行番号はシェルの本体の行が描く。React 版と同じ)。
+  newRow?:
+    | (NonNullable<GridCoreFeatures['newRow']> &
+        FeatureLocaleDefaults & { resolveNewRowPlaceholder: typeof resolveNewRowPlaceholder })
+    | undefined;
+  // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキーのコマンド(core)。切り取りは本体(React 版と同じ)。
+  excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。
   treeData?:

@@ -1,0 +1,305 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "d1a": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "d1b": {
+   "state": null,
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 2
+   },
+   "focusInGrid": false
+  },
+  "d1c": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 2
+   },
+   "focusInGrid": false
+  },
+  "d1log": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   }
+  ],
+  "d2b": {
+   "state": null,
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "d2c": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "d2log": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   }
+  ],
+  "d3b": {
+   "state": null,
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 0
+   },
+   "focusInGrid": true
+  },
+  "d3c": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 0
+   },
+   "focusInGrid": true
+  },
+  "d3log": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   }
+  ],
+  "d4b": {
+   "state": null,
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 1,
+    "col": 0
+   },
+   "focusInGrid": true
+  },
+  "d4log": [],
+  "aEmpty": {
+   "x": 297,
+   "y": 306.1875,
+   "width": 8,
+   "height": 8
+  },
+  "aDraft": {
+   "x": 297,
+   "y": 306.1875,
+   "width": 8,
+   "height": 8
+  },
+  "aData": {
+   "x": 297,
+   "y": 234.1875,
+   "width": 8,
+   "height": 8
+  },
+  "aDbl": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null",
+    "n-1::5:null"
+   ],
+   "active": {
+    "row": 4,
+    "col": 1
+   },
+   "focusInGrid": true
+  },
+  "alog": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   },
+   {
+    "name": "min.onRowsChange",
+    "data": 4
+   }
+  ],
+  "c0": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "c1": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "c2": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true,
+   "bar": null
+  },
+  "c3": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "clog": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   }
+  ],
+  "kD": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 1
+   },
+   "focusInGrid": true
+  },
+  "kR": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 1
+   },
+   "focusInGrid": true
+  },
+  "kSemi": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 2
+   },
+   "focusInGrid": true
+  },
+  "kD2": {
+   "state": "draft",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:ぶどう:3:null"
+   ],
+   "active": {
+    "row": 3,
+    "col": 1
+   },
+   "focusInGrid": true
+  },
+  "kDdata": {
+   "state": "empty",
+   "rows": [
+    "a:りんご:1:null",
+    "b:みかん:2:null",
+    "c:みかん:3:null"
+   ],
+   "active": {
+    "row": 2,
+    "col": 0
+   },
+   "focusInGrid": true
+  },
+  "klog": [
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   },
+   {
+    "name": "min.onRowsChange",
+    "data": 3
+   }
+  ]
+ }
+}

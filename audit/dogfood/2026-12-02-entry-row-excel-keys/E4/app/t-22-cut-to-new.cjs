@@ -1,0 +1,24 @@
+const { open, changes, active, rowsLen, focusInfo, SHOTS } = require('./t-common.cjs');
+const variant = process.argv[2] || 'cut';
+(async () => {
+  const { browser, page, logs } = await open();
+  const k = page.keyboard;
+  await page.evaluate(() => document.addEventListener('paste', (e) => console.log('paste event target=' + e.target.className + ' data=' + JSON.stringify(e.clipboardData.getData('text/plain')).slice(0, 60) + ' prevented=' + e.defaultPrevented), true));
+  await page.locator('.ssg-body-row[aria-rowindex="3"] .ssg-body-cell').nth(2).click();
+  await k.press('Shift+Space');
+  await k.press(variant === 'cut' ? 'Control+x' : 'Control+c');
+  await page.waitForTimeout(100);
+  console.log('clipboard', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())));
+  const src = await page.evaluate(() => window.__e4.rows()[1]);
+  await k.press('Control+End'); await k.press('ArrowDown'); await k.press('Home');
+  console.log('act', JSON.stringify(await active(page)), 'focus', await focusInfo(page), 'nr', await page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row')));
+  await k.press('Control+v');
+  await page.waitForTimeout(200);
+  console.log('after paste rows', await rowsLen(page), 'last', JSON.stringify(await page.evaluate(() => window.__e4.rows().slice(-1)[0])));
+  console.log('src now', JSON.stringify(await page.evaluate(() => window.__e4.rows()[1])));
+  const c = await changes(page);
+  console.log('changes', c.addedCount, c.rowCount, c.cellCount);
+  await page.screenshot({ path: SHOTS + `22-${variant}-to-new.png` });
+  await browser.close();
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+})();

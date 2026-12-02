@@ -1,0 +1,48 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "above": 6,
+  "diff": [],
+  "sameArray": true,
+  "log": [],
+  "undo": [
+   false,
+   false
+  ],
+  "sameValueLog": [
+   "tree.onRowsChange",
+   "tree.onChangesChange"
+  ],
+  "T7state": {
+   "version": 2,
+   "columnWidths": {},
+   "filters": {
+    "globalText": "営業",
+    "columnFilters": {}
+   },
+   "sort": [],
+   "columns": [
+    {
+     "key": "name"
+    },
+    {
+     "key": "manager"
+    },
+    {
+     "key": "headcount"
+    },
+    {
+     "key": "budget"
+    }
+   ],
+   "closedTreeRows": []
+  },
+  "T7": {
+   "k": "nd-1",
+   "visible": false,
+   "vi": -1,
+   "bar": "行 13 / 37 列 4 / 4 未保存 追加 1 行 セル A15 範囲 A15 1 セル / 1 行 1 列"
+  }
+ }
+}

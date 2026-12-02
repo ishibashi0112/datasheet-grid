@@ -146,6 +146,13 @@ describe('computeSelectionAggregates', () => {
     expect(computeSelectionAggregates(modelOf(view), target)).toMatchObject({ cellCount: 2, sum: 10, partial: true });
   });
 
+  it('入力行(newRow)は飛ばして partial にしない(E1-06)', () => {
+    const view = [rows[0], rows[1], undefined];
+    const target = resolveSelectionAggregateTarget(cellRange(0, 1, 2, 1), view.length, columns)!;
+    const withEntry = modelOf(view, { newRow: { index: 2 } as NonNullable<RowModel<Row>['newRow']> });
+    expect(computeSelectionAggregates(withEntry, target)).toMatchObject({ cellCount: 2, partial: false });
+  });
+
   // 追加(1.2.0 / E-09): JAN のような数字の文字列でも数ではない列を合計 / 平均から外す。
   it('selectionAggregate: false の列は個数だけ数え、合計・平均・最小・最大に入れない(E-09)', () => {
     const janColumns: GridColumn<Row>[] = [

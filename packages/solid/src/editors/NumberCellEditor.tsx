@@ -4,7 +4,7 @@
 //   初期値のときは type="text"(inputmode="decimal")で開きます(core logic/editorStart。セッションの途中で type は変えない)。
 //   入力の検査の NG とフォーカスが外れたときの扱いは text エディタと同じです。
 import { createSignal, onCleanup, onSettled, untrack } from 'solid-js';
-import type { EditorEnterMove } from '@ishibashi0112/spreadsheet-grid-core';
+import type { EditorCommitResult, EditorEnterMove } from '@ishibashi0112/spreadsheet-grid-core';
 import { handleEditorKeyDown } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import {
   resolveNumberEditorCommitValue,
@@ -23,6 +23,8 @@ type NumberCellEditorProps = {
   step?: number | undefined;
   onCommit: EditorCommit;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(打った値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 打ちかけを確定する関数を預ける先(core editController の registerDraftFlush。1.3.0 / S7-03 / S8-04)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right' | undefined;
@@ -87,6 +89,7 @@ export function NumberCellEditor(props: NumberCellEditorProps) {
             onCancel: props.onCancel,
             onRejected: setError,
             enterMove: props.enterMove,
+            onCommitToSelection: props.onCommitToSelection,
           })
         }
         onBlur={(event) => {

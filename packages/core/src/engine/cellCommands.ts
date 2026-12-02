@@ -17,12 +17,15 @@ import { gridActions, type GridUiAction } from '../model/gridActions';
 import type { CellCoord, GridColumn, GridUiState, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { buildClearCellEdits, clearCellsInSelection } from '../logic/clearCells';
 import { toggleCheckboxValue } from '../logic/checkboxEditor';
-import { writeRowsCell } from '../logic/editorValues';
+import { resolveCellParser, writeRowsCell } from '../logic/editorValues';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { decideCellWrite } from '../logic/validation';
-import { getCellValue, isViewCellEditable } from '../utils/permissions';
+import { getCellValue, isColumnEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
+import { getSelectableRowCount, isNewRowAt, resolveEditRow } from '../logic/newRow';
 import { resolveFirstDataCell } from '../controllers/keyboardController';
 import { readLiveUiState } from '../controllers/liveUiState';
+
+const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
 
 export type CellCommandsArgs<T extends object> = {
   // clientSide の元の行(書き込みで作り直す)。serverSide では使いません。
@@ -61,6 +64,15 @@ export const writeCellValueTo = <T extends object>(
   const { rows, rowModel, handleRowsChange, applyServerSideCellEdits } = target;
   // reject の列は検証 NG の値を書きません。
   if (decideCellWrite(column, row, nextValue).action === 'reject') {
+    return;
+  }
+  // 追加(1.10.0 / 入力行): 入力行は下書きへ書きます(変わらなければ書かない)。
+  const entry = rowModel.newRow;
+  if (entry !== undefined && entry.index === viewIndex) {
+    const current = entry.peekRow() ?? row;
+    if (!Object.is(getCellValue(current, column), nextValue)) {
+      entry.writeRow(setCellValue(current, column, nextValue));
+    }
     return;
   }
   // serverSide は書き戻しへ流します(楽観更新は serverSide の機能の側)。
@@ -110,13 +122,14 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     if (args === null) {
       return false;
     }
-    const row = args.rowModel.getRow(cell.row);
     const column = args.orderedColumns[cell.col];
-    if (!row || !column || !canWrite(args, cell.row, cell.col, row, column)) {
+    // チェックボックス列は直接切り替える方式なので編集を開きません(ダブルクリックはクリック 2 回として扱う)。
+    if (!column || column.editor?.type === 'checkbox') {
       return false;
     }
-    // チェックボックス列は直接切り替える方式なので編集を開きません(ダブルクリックはクリック 2 回として扱う)。
-    if (column.editor?.type === 'checkbox') {
+    // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
+    const row = resolveEditRow(args.rowModel, cell.row, isColumnEditable(args.readOnly, column));
+    if (!row || !canWrite(args, cell.row, cell.col, row, column)) {
       return false;
     }
     args.startEditWithValue(cell, String(getCellValue(row, column) ?? ''));
@@ -139,9 +152,13 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     if (!handleRowsChange && !applyServerSideCellEdits) {
       return;
     }
-    const row = rowModel.getRow(cell.row);
     const column = orderedColumns[cell.col];
-    if (!row || !column || column.editor?.type !== 'checkbox' || !canWrite(args, cell.row, cell.col, row, column)) {
+    if (!column || column.editor?.type !== 'checkbox') {
+      return;
+    }
+    // 変更(1.10.0 / 入力行): 入力行では下書きの行(writeCellValue が下書きへ書く)。
+    const row = resolveEditRow(rowModel, cell.row, isColumnEditable(args.readOnly, column));
+    if (!row || !canWrite(args, cell.row, cell.col, row, column)) {
       return;
     }
     writeCellValue(cell.row, row, column, toggleCheckboxValue(getCellValue(row, column), column.editor));
@@ -157,6 +174,23 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     const { rows, rowModel, orderedColumns, handleRowsChange, applyServerSideCellEdits } = current;
     const { selection, activeCell } = readLiveUiState(current);
     const viewRowCount = rowModel.getRowCount();
+    // 追加(1.10.0 / 入力行): 入力行(アクティブセルだけが入る)では下書きのセルを消します(空の文字を貼ったのと同じ値)。
+    if (activeCell !== null && isNewRowAt(rowModel, activeCell.row) && selection?.type !== 'col') {
+      const column = orderedColumns[activeCell.col];
+      const draft = rowModel.newRow?.hasDraft() ? rowModel.newRow.peekRow() : undefined;
+      if (column === undefined || draft === undefined || !canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+        return;
+      }
+      const clearedValue = resolveCellParser(column)('', draft);
+      const value = getCellValue(draft, column);
+      if (Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) {
+        return;
+      }
+      if (decideCellWrite(column, draft, clearedValue).action !== 'reject') {
+        rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
+      }
+      return;
+    }
     // serverSide は見えている行を走査してセルの編集の集まりを作り、書き戻しへ流します(全件の rows が無いため)。
     //   読み込んでいない行(スケルトン)は飛ばします。
     if (applyServerSideCellEdits) {
@@ -197,7 +231,8 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
       return;
     }
     const { rowModel, orderedColumns, dispatch } = args;
-    const viewRowCount = rowModel.getRowCount();
+    // 変更(1.10.0 / 入力行): 入力行は範囲に入れません。
+    const viewRowCount = getSelectableRowCount(rowModel);
     if (viewRowCount === 0 || orderedColumns.length === 0) {
       return;
     }

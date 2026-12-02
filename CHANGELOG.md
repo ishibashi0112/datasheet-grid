@@ -11,6 +11,33 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 入力行。`newRow` を付けると、表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増えます(Excel のテーブル・Airtable の最後の行と同じ)。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、下書きのエディタの `Enter`・最後の列の `Tab`・アクティブセルがほかの行へ移る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ 1 行足します(`onRowsChange` 1 回・元に戻す 1 回。下書きの間は `onRowsChange` を呼ばず、履歴にも積みません)。編集していない入力行の `Escape` は下書きを捨てます。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出ます(足りないとき・serverSide・行のグループ化の間は出さず、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/new-row))。
+  - 入力行は件数・選択範囲の集計・合計行・コピー・検索・エクスポート・範囲の選択・全選択・行のチェックボックス・フィルハンドル・行ドラッグに入りません(入力行に置けるのはアクティブセルだけ)。並べ替えと絞り込みの間もいつも最後の行で、足した行はふつうの行として並べ替えの順に並びます。
+  - 入力行から貼り付けると、貼った行の数だけすぐ行になります(末尾より下へはみ出した貼り付けと同じ)。最後の列の `Tab` は、空の入力行ではグリッドの外へ出ます。
+  - 下書きの変化は `newRow={{ onDraftChange }}`(下書きの行か `null` を描いた後に。下書きは未保存の件数に入らないので、保存ボタンを押せるようにする・ページを離れる前に確かめるのに使う)。
+  - 空の入力行の文字は `newRow={{ placeholder }}`(文字は最初の編集できる列だけ、関数は列ごと、`''` で出さない。既定は文言 `newRowPlaceholder` の「ここに入力して行を追加」)。値を書く前の空の入力行では `renderCell` / `cellClassName` / `cellNote` / `getRowClassName` / `validate` / 条件付き書式を呼びません。
+  - ハンドルの `focusNewRow()`(入力行の最初の編集できるセルへ移って見える所へスクロールし、フォーカスをグリッドへ。移れたら `true`)と `commitNewRow()`(下書きがあれば、入力行のエディタの打ちかけも含めて今すぐ行にする。保存の前に呼ぶ。行にしたら `true`)。
+  - `excelShortcuts` の `Ctrl+D` / `Ctrl+R` / `Ctrl+;` は入力行でも効き、下書きに書きます(`Ctrl+D` は最後のデータの行から写す)。
+  - 公開の CSS: `.ssg-body-row--new` と `[data-ssg-new-row]`(`"empty"` / `"draft"`)/ `.ssg-row-header-cell--new` / `.ssg-new-row-placeholder`。
+  - 型 `GridNewRowOptions`、文言のキー `newRowPlaceholder` / `newRowHeader` / `newRowDraftHeader`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `newRowFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `newRow`(`fullCoreFeatures` に含む)。
+- 変更の追跡で行の追加と削除も追う `trackChanges={{ rows: true }}`。入力行で足した行・末尾より下へはみ出した貼り付けで足した行・ハンドルの `applyRows` で足した行と消した行(とその元に戻す / やり直す)を数えます。外から `rows` を差し替えて増えた行と減った行は数えません。`trackChanges` の `true` の表の動きと `getChanges()` の形は変わりません([ガイド](https://datasheet-grid.vercel.app/docs/guides/change-tracking#行の追加と削除も追う))。
+  - `getChanges()` に `added`(足した行。`{ rowKey, row }`)/ `removed`(消した行。消す前の保存済みの値の行)/ `addedCount` / `removedCount`、`onChangesChange` と `slotContext.unsavedChanges` に `addedCount` / `removedCount`。既定の下部バーは「未保存 2 行・3 セル・追加 1 行・削除 1 行」(セルが無ければ「未保存 追加 1 行」)。足した行のセルは未保存のセルに数えません(行ごと「追加」)。
+  - 足した行は行番号の左に縦の線(色は `--ssg-unsaved-indicator`)、行番号の読み上げの説明は「追加した行(未保存)」。
+  - `markChangesSaved(changes)` は送った `added` / `removed` も保存済みにし、`revertChanges()` は足した行を消して消した行を元の場所へ戻します(1 回の変更)。`applyRows(next, { asSaved: true })` は、届いた行に無い足した行(まだ保存していない行)と、届いた行にある消した行(まだ消したまま)を残します。
+  - 公開の CSS `.ssg-body-row--added` / `.ssg-row-header-cell--added`、型 `GridTrackChangesOptions` / `GridAddedRow` / `GridRemovedRow`(`GridChanges` / `GridChangesSummary` / `GridChangesSavedTarget` に省略可の項目)、文言のキー `unsavedAddedRows` / `unsavedRemovedRows` / `unsavedRowChanges` / `unsavedSeparator` / `unsavedAddedRow`(英語の表にも)。
+- Excel と同じキー `excelShortcuts`。`Ctrl` / `⌘+X` の切り取りは既定で効きます(今までは何も起きなかったキー): 選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ったときに貼り付けと一緒に元のセルを空にします(1 回の変更・元に戻す 1 回。間に元のセルの値が変わっていたら、ふつうの貼り付けにして消しません)。`excelShortcuts` に書いた表だけで、`Ctrl+D`(下へコピー)/ `Ctrl+R`(右へコピー)/ エディタの `Ctrl` / `⌘+Enter`(選んだ範囲すべてへ同じ値)/ `Ctrl+;`(今日の日付)/ `Shift+Space`(行を選ぶ)/ `Ctrl+Space`(列を選ぶ。Mac も `Ctrl`)も効きます。`true` で 7 つすべて、`false` で切り取りも止め、オブジェクトは書かなかったキーが効いて `false` を書いたキーだけ外します(`{ fillDown: false }`)。書き込みは貼り付けと同じ規則(編集できないセル・reject・変わらない値は飛ばす。1 回のキー = 1 回の `onRowsChange` / `updateRows`)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/keyboard#excel-のキーexcelshortcuts))。
+  - 1.9 までに自分で `Ctrl+X` / `Ctrl+D` などを処理していた表は、グリッドと自分の処理の両方が動きます。グリッドが受けたキーは `event.defaultPrevented` が `true` なので、それを見て止めるか、自分の処理を外してください(切り取りだけ止めるなら `excelShortcuts={{ cut: false }}`)。
+  - 切り取りの点線は `showCopyRange={false}` でも、`/lite` で `motionExtrasFeature` を入れていなくても出ます(コピーの点線は今までどおり)。
+  - 型 `GridExcelShortcutsOptions`、`/lite` の機能の部品 `excelShortcutsFeature`(切り取りは本体。Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `excelShortcuts`(`fullCoreFeatures` に含む)。
+
+### 修正
+
+- 変更の追跡(`trackChanges`)の `applyRows(next, { asSaved: true })` で、渡した行のうち今の行と同じもの(`===`)をサーバーの値として扱わないようにしました。保存の応答で返った行だけを今の行に重ねて渡す(`applyRows((prev) => prev.map(...), { asSaved: true })`)と、保存を待つ間に直したセルまで保存済みになり、未保存の印が消えて `getChanges()` から漏れていました(1.8.0 から)。
+
 ## 1.9.0 — 2026-12-02
 
 ### 追加

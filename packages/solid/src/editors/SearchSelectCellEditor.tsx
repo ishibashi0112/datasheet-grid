@@ -43,6 +43,7 @@ import { outsideGraphApply } from '../primitives/effectApply';
 import { createPortalTokens } from '../primitives/portalTokens';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
+import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 import { CellEditorError } from './CellEditorErrorBubble';
 
@@ -63,6 +64,8 @@ export type SearchSelectCellEditorProps = {
     forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(確定する値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right' | undefined;
   themeClassName?: string | undefined;
@@ -102,13 +105,21 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
   const pointerMoved = createPointerMoveFilter();
   // 入力の検査の NG の文言(出ている間も選び直せる)。
   const [error, setError] = createSignal<string | null>(null);
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter で始めた確定は一括入力へ回します(取得中に押したときは、結果が届いて確定する
+  //   ときに回す。React 版と同じ)。
+  let commitToSelectionPending = false;
   const commitWithResult = (
     committed: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
     forwardText?: string,
   ) => {
-    const result = props.onCommit(committed, direction, option, forwardText);
+    const toSelection = commitToSelectionPending ? props.onCommitToSelection : undefined;
+    commitToSelectionPending = false;
+    const result =
+      toSelection !== undefined
+        ? toSelection(committed)
+        : props.onCommit(committed, direction, option, forwardText);
     if (result && result.status === 'rejected') {
       setError(result.message);
     }
@@ -233,6 +244,11 @@ export function SearchSelectCellEditor(props: SearchSelectCellEditorProps) {
       return;
     }
     const before = controller.getSnapshot().highlight;
+    if (props.onCommitToSelection !== undefined && isCommitToSelectionKey(event)) {
+      commitToSelectionPending = true;
+    } else if (controller.getSnapshot().status !== 'loading') {
+      commitToSelectionPending = false;
+    }
     if (controller.keyDown(toEditorKeyEvent(event), props.enterMove) && controller.getSnapshot().highlight !== before) {
       setError(null);
       reveal(untrack(scroller), untrack(viewportHeight));

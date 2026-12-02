@@ -59,6 +59,11 @@ import {
 import { IME_INPUT_ATTRIBUTE } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import {
+  resolveExcelShortcuts,
+  usesExcelShortcutCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 // 変更(Solid 版 段階 1-3): 展開行の開閉と、カードと Tab の順番(最終列 → その行のカード → 表の外。Shift+Tab は逆順)。
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
@@ -218,7 +223,8 @@ import type {
   GridTreeRow,
   CellTreeContext,
 } from './model/gridTypes';
-import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
@@ -252,6 +258,7 @@ import type { SortManagementColumn } from './view/SortManagementPanel';
 import type { ReactGridTypes } from './model/gridTypes';
 // 追加(差し込み式 段階 2): シェルが受け取る機能セットの型です(無い機能の代役と警告は createSpreadsheetGrid 側)。
 import type { GridShellFeatures } from './features/types';
+import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -333,6 +340,10 @@ export function useGridShell<T extends object>({
   onPasteSkipped,
   // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true は clipboardController が持つ)。
   pasteFillsSelection,
+  // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
+  excelShortcuts,
+  // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出す(既定 false = opt-in)。
+  newRow,
   // 変更(THEME-2): rowHeight / headerHeight の既定は density プリセットから解決します(本体冒頭)。
   rowHeight: rowHeightProp,
   autoHeight = false,
@@ -650,8 +661,11 @@ export function useGridShell<T extends object>({
   //   知らせ(元に戻す / やり直す・applyRows も)、外からの rows の差し替えは控えません。clientSide + onRowsChange + rowKeyGetter
   //   のときだけ効きます(行のキーで追うため。serverSide は 1.8.0 では対象外)。機能セットに無ければ代役(何も控えない)。
   const changeTrackingParts = features.changeTracking;
+  // 変更(1.10.0): trackChanges はオブジェクトでも書ける({ rows: true } で行の追加と削除も追う。{} は true と同じ)。
+  const trackChangesOn = trackChanges === true || (typeof trackChanges === 'object' && trackChanges !== null);
   const changeTrackingActive =
-    trackChanges && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
+    trackChangesOn && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
+  const trackRowChanges = changeTrackingActive && typeof trackChanges === 'object' && trackChanges.rows === true;
   const changeTracker = engine.changeTracker;
   const hasRowKeyGetter = rowKeyGetter !== undefined;
   const hasOnRowsChange = onRowsChange != null;
@@ -659,7 +673,7 @@ export function useGridShell<T extends object>({
   //   (StrictMode の effect の 2 回目で同じ警告を出さない)。
   const trackChangesWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
-    if (process.env.NODE_ENV === 'production' || !trackChanges || changeTrackingParts === undefined) {
+    if (process.env.NODE_ENV === 'production' || !trackChangesOn || changeTrackingParts === undefined) {
       return;
     }
     trackChangesWarnedRef.current ??= new Set();
@@ -685,7 +699,7 @@ export function useGridShell<T extends object>({
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
       );
     }
-  }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
+  }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
   // ── 追加(1.9.0): ツリーデータ(treeData)──
   //   rows は平らなまま、treeData.getParentKey が返す親の行のキーで木にします(行の並びの段 = core engine/rowPipeline のツリーの段)。
   //   clientSide + rowKeyGetter のときだけ効き(親を行のキーで探すため)、行グルーピング・ラベル行・行ドラッグより優先します
@@ -1600,7 +1614,7 @@ export function useGridShell<T extends object>({
   // 変更(label-row ②): serverSide では述語ラッパ(ラベル行の viewIndex で getRow を undefined に倒し
   //   getLabelRow が記述子を返す)を被せます。labelRow 未指定なら従来どおり素の rowModel です。
   const serverSideRowModel = serverSide.rowModel;
-  const rowModel = useMemo(() => {
+  const baseRowModel = useMemo(() => {
     if (!isServerSide) {
       return clientSideRowModel;
     }
@@ -1609,6 +1623,88 @@ export function useGridShell<T extends object>({
     }
     return serverSideRowModel;
   }, [isServerSide, clientSideRowModel, serverSideRowModel, labelIsLabelRow, labelGetLabel, labelRowFeature]);
+  // ── 追加(1.10.0): 入力行(newRow)──
+  //   実体は engine.newRow(core engine/newRowController。機能 newRow が無ければ代役 = 入力行を足さない)。行モデルの最後に入力行を
+  //   1 行足し(getRow は undefined = 件数・集計・コピー・検索・エクスポートに入らない)、下書きは store の view スライスに持ちます。
+  //   clientSide + onRowsChange + createRow + rowKeyGetter で readOnly でないときだけ出し、行のグループ化(rowGroup)とは一緒に
+  //   使えません(開発時に警告)。
+  const newRowParts = features.newRow;
+  const newRowGiven = newRow !== undefined && newRow !== false;
+  const newRowHasRowGroup = groupedDisplay != null;
+  const newRowActive =
+    newRowGiven &&
+    newRowParts !== undefined &&
+    !isServerSide &&
+    onRowsChange != null &&
+    createRow !== undefined &&
+    rowKeyGetter !== undefined &&
+    !readOnly &&
+    !newRowHasRowGroup;
+  const rowModel = useMemo(
+    () => engine.newRow.wrapRowModel(baseRowModel, newRowActive),
+    [engine, baseRowModel, newRowActive],
+  );
+  // 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字)。
+  const newRowPlaceholderOption = typeof newRow === 'object' ? newRow.placeholder : undefined;
+  const newRowFirstEditableKey = newRowActive
+    ? orderedColumns[resolveFirstEditableColIndex(orderedColumns, readOnly)]?.key
+    : undefined;
+  const newRowLayer = useMemo(() => {
+    if (!newRowActive || newRowParts === undefined) {
+      return undefined;
+    }
+    // 入力行の文言は機能の既定(newRowFeature.localeText)が本体の既定に重ねてあります。
+    const texts = localeTexts as FeatureLocaleText<NonNullable<typeof newRowParts.localeText>>;
+    return {
+      header: texts.newRowHeader,
+      draftHeader: texts.newRowDraftHeader,
+      placeholder: (column: GridColumn<T>) =>
+        newRowParts.resolveNewRowPlaceholder(
+          newRowPlaceholderOption,
+          texts.newRowPlaceholder,
+          column,
+          newRowFirstEditableKey,
+        ),
+    };
+  }, [newRowActive, newRowParts, localeTexts, newRowPlaceholderOption, newRowFirstEditableKey]);
+  const newRowMissing = newRowGiven
+    ? [
+        onRowsChange == null ? 'onRowsChange' : null,
+        createRow === undefined ? 'createRow' : null,
+        rowKeyGetter === undefined ? 'rowKeyGetter' : null,
+      ]
+        .filter((name) => name !== null)
+        .join(' / ')
+    : '';
+  const newRowWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !newRowGiven || newRowParts === undefined) {
+      return;
+    }
+    newRowWarnedRef.current ??= new Set();
+    if (isServerSide) {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowServerSide',
+        '[SpreadsheetGrid] newRow は serverSide(dataSource)では使えません(入力行は出ません。行はサーバーに足してから取り直します)。\n' +
+          '[SpreadsheetGrid] newRow does not work with serverSide (dataSource). No entry row is shown; add rows on the server and refetch.',
+      );
+    } else if (newRowHasRowGroup) {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowRowGroup',
+        '[SpreadsheetGrid] newRow は行のグループ化(rowGroup)と一緒には使えません(入力行は出ません)。\n' +
+          '[SpreadsheetGrid] newRow does not work together with row grouping (rowGroup). No entry row is shown.',
+      );
+    } else if (newRowMissing !== '') {
+      warnOncePerGrid(
+        newRowWarnedRef.current,
+        'newRowMissing',
+        `[SpreadsheetGrid] newRow には ${newRowMissing} が要ります(指定するまで入力行は出ません)。\n` +
+          `[SpreadsheetGrid] newRow needs ${newRowMissing}. No entry row is shown until you set it.`,
+      );
+    }
+  }, [newRowGiven, newRowParts, isServerSide, newRowHasRowGroup, newRowMissing]);
 
   // 追加(SSRM 書き戻し): 編集可否の合成です。serverSide で dataSource.updateRows が無い間は
   //   全セルを編集不可へ倒します(書き戻し先が無い編集セッションは commit 時に静かに破棄される
@@ -1982,11 +2078,14 @@ export function useGridShell<T extends object>({
   //   含まれるため viewRowCount のまま)。
   // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
   //   親は数えない)。
+  // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数)。
   const leafRowCount = treeStage
     ? treeStage.visibility.matchedCount
     : groupedDisplay || labelDisplay
       ? order.length
-      : viewRowCount;
+      : newRowActive
+        ? viewRowCount - 1
+        : viewRowCount;
 
   // 追加(scrollHint minRows): データ量ゲートの適用です。表示行数(viewRowCount)が minRows 未満の
   //   間は scrollHint 全体を待機(null 扱い)にし、ネイティブスクロールバー表示のまま保ちます。
@@ -2891,6 +2990,29 @@ export function useGridShell<T extends object>({
     rowLocator: historyRowLocator,
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
+    // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする。
+    beforeRestore: newRowActive ? engine.newRow.commitDraft : undefined,
+  });
+  // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た)。
+  //   行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。
+  useControllerLifecycle(engine.newRow, {
+    active: newRowActive,
+    rows,
+    createRow,
+    rowKeyGetter,
+    handleRowsChange,
+    getUiState: gridStore.getState,
+    dispatch,
+    getViewState: gridStore.getViewState,
+    setViewState: gridStore.setViewState,
+    gridRootRef,
+    scrollContainerRef,
+  });
+  // 追加(1.10.0 の実アプリの点検 E2-03 / E3-06): 下書きの変化を newRow.onDraftChange へ(外部通知なので描いた後。前に知らせた
+  //   下書きと同じなら呼ばない = 毎回の描画で呼んでも 1 回)。
+  const onNewRowDraftChange = typeof newRow === 'object' ? newRow.onDraftChange : undefined;
+  useEffect(() => {
+    engine.newRow.notifyDraft(onNewRowDraftChange);
   });
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
@@ -2900,15 +3022,33 @@ export function useGridShell<T extends object>({
     columns,
     rowKeyGetter,
     applyRows: applyRowsWithHistory,
+    trackRows: trackRowChanges,
   });
   const changeSnapshot = useSyncExternalStore(changeTracker.subscribe, changeTracker.getSnapshot, changeTracker.getSnapshot);
   useEffect(() => {
     changeTracker.notifyChanges(onChangesChange);
   });
+  // 変更(1.10.0): 行の追加と削除を追っているときは addedCount / removedCount も入れます(追っていなければ 1.9 と同じ形)。
   const unsavedChanges = useMemo(
     () =>
-      changeTrackingActive ? { rowCount: changeSnapshot.rowCount, cellCount: changeSnapshot.cellCount } : null,
-    [changeTrackingActive, changeSnapshot.rowCount, changeSnapshot.cellCount],
+      !changeTrackingActive
+        ? null
+        : trackRowChanges
+          ? {
+              rowCount: changeSnapshot.rowCount,
+              cellCount: changeSnapshot.cellCount,
+              addedCount: changeSnapshot.addedCount,
+              removedCount: changeSnapshot.removedCount,
+            }
+          : { rowCount: changeSnapshot.rowCount, cellCount: changeSnapshot.cellCount },
+    [
+      changeTrackingActive,
+      trackRowChanges,
+      changeSnapshot.rowCount,
+      changeSnapshot.cellCount,
+      changeSnapshot.addedCount,
+      changeSnapshot.removedCount,
+    ],
   );
   // 本体の行の印(未保存のセルの三角・行番号の点・説明)。効いていなければ undefined(描かない)。
   const describeUnsaved = changeTrackingParts?.describeUnsavedCell;
@@ -2924,7 +3064,7 @@ export function useGridShell<T extends object>({
   const treeOpenState = uiState.treeOpen;
   const closedTreeUnsaved = useMemo(
     () =>
-      changeTrackingActive && treeStage && changeSnapshot.rowCount > 0
+      changeTrackingActive && treeStage && (changeSnapshot.rowCount > 0 || changeSnapshot.addedCount > 0)
         ? rowPipeline.getClosedTreeAncestorKeys(treeOpenState, changeTracker.getUnsavedRowKeys())
         : null,
     [changeTrackingActive, treeStage, changeSnapshot, rowPipeline, treeOpenState, changeTracker],
@@ -2941,10 +3081,14 @@ export function useGridShell<T extends object>({
             rowDescription: (localeTexts as ChangeTrackingTexts).unsavedRow,
             closedTreeUnsaved,
             closedTreeDescription: (localeTexts as ChangeTrackingTexts).unsavedInClosedTreeRow,
+            // 追加(1.10.0): グリッドで足した行(行を追っているときだけ)。
+            isAddedRow: trackRowChanges ? changeTracker.isAddedRow : undefined,
+            addedRowDescription: (localeTexts as ChangeTrackingTexts).unsavedAddedRow,
           }
         : undefined,
     [
       changeTrackingActive,
+      trackRowChanges,
       describeUnsaved,
       describeUnsavedCell,
       changeSnapshot.version,
@@ -2970,7 +3114,13 @@ export function useGridShell<T extends object>({
   // 追加(1.0 前の最終チェック FC-21): コピー範囲(動く点線)のビュー形状の列は、列キーの並びで比べます(列の参照で比べると、
   //   columns をレンダーごとに作り直す利用側では親の再レンダーだけで点線が消えていた)。
   const orderedColumnKeys = useMemo(() => orderedColumns.map((column) => column.key).join('\u0000'), [orderedColumns]);
-  const { isWholeGridSelected, handleCopy, handlePaste } =
+  // 追加(1.10.0 / Excel のキー): キーごとに効くか(core logic/excelShortcuts)。切り取りは本体、ほかの 6 つは機能 excelShortcuts
+  //   (無ければ効かない。開発時に警告)。
+  const resolvedExcelShortcuts = useMemo(() => resolveExcelShortcuts(excelShortcuts), [excelShortcuts]);
+  const excelShortcutCommandsEnabled =
+    features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts);
+  const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
+  const { isWholeGridSelected, handleCopy, handleCut, handlePaste } =
     useGridClipboardController({
       rows,
       // 変更(DS-3-3): filteredRows / filteredRowSourceIndexes 配列 → rowModel シームを渡します
@@ -2992,7 +3142,8 @@ export function useGridShell<T extends object>({
       rowKeyGetter: resolvedRowKeyGetter,
       // 追加(motion-4 / M-3): コピー成功時にコピー元の選択とビュー形状を控えます(動く点線の描画元。
       //   ビュー形状が変わったら描画側が参照比較で無視するため、解除の effect は不要)。
-      onCopied: (selection) =>
+      //   変更(1.10.0 / Excel のキー): 切り取りのときは元のセルの控え(cut)も入れます。
+      onCopied: (selection, cut) =>
         gridStore.setViewState({
           copiedRange: {
             selection,
@@ -3003,8 +3154,25 @@ export function useGridShell<T extends object>({
               viewRowCount,
               columns: orderedColumnKeys,
             },
+            ...(cut === undefined ? {} : { cut }),
           },
         }),
+      // 追加(1.10.0 / Excel のキー): 切り取りが生きているか(点線を描く条件と同じ = 今の見え方のまま)。
+      getLiveCopiedRange: () => {
+        const copied = gridStore.getViewState().copiedRange;
+        const live = gridStore.getState();
+        return copied !== null &&
+          isCopiedRangeCurrent(copied, {
+            sort: live.sort,
+            filters: live.filters,
+            collapsedGroupKeys: live.collapsedGroupKeys,
+            viewRowCount,
+            columns: orderedColumnKeys,
+          })
+          ? copied
+          : null;
+      },
+      onCutPasted: () => gridStore.setViewState({ copiedRange: null }),
       createRow,
       createOverflowColumn,
       // 追加(1.1.0 / AP-09): 貼り付けで書かなかったセルの通知と、そのメッセージの文言。
@@ -3229,6 +3397,12 @@ export function useGridShell<T extends object>({
     setEditorInitialValue,
     dispatch,
     handleCopy,
+    // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(excelShortcuts で外したときは渡さない)と、ほかの 6 つ(機能)。
+    handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
+    // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
+    onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
+    onTabPastNewRowDraft: newRowActive ? engine.newRow.commitFromLastColumn : undefined,
+    onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
     openFind: findShortcut ? openFindFromShortcut : undefined,
     // 変更(Solid 版 段階 0-2): Enter / F2 の編集開始はダブルクリックと同じ core engine/cellCommands の tryStartEdit。
@@ -3303,6 +3477,23 @@ export function useGridShell<T extends object>({
     // 追加(1.7.0 / 検索できる選択エディタ): select の fillRow が書く項目の列(reject の検査に使う。隠した列も含む全部の列)。
     columns,
   }, editController);
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(core engine/excelShortcutCommands。機能 excelShortcuts)。
+  useControllerLifecycle(engine.excelShortcuts, {
+    rows,
+    rowModel,
+    orderedColumns,
+    uiState,
+    getUiState: gridStore.getState,
+    readOnly: editLocked,
+    canEditCell,
+    handleRowsChange,
+    applyServerSideCellEdits,
+    dispatch,
+    shortcuts: resolvedExcelShortcuts,
+    localeTexts,
+    commitEdit,
+    endEdit: cancelEdit,
+  });
   // 追加(Solid 版 段階 0-2): セルの操作のコマンド群(core engine/cellCommands)へ最新の状態を渡します。
   useControllerLifecycle(cellCommands, {
     rows,
@@ -3375,22 +3566,20 @@ export function useGridShell<T extends object>({
 
   // 追加(editor: select): 編集中セルのセッション情報(行 / ビュー座標 / 生値)です。
   //   CellEditorLayer へ渡し、select の動的 options 解決・初期ハイライトに使います(編集中のみ非 null)。
+  // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)。sourceRowIndex は -1。
   const editingRow = uiState.editingCell
-    ? rowModel.getRow(uiState.editingCell.row)
+    ? peekEditRow(rowModel, uiState.editingCell.row)
     : undefined;
+  const editingContext = uiState.editingCell && editingRow ? resolveCanEditCellContext(rowModel, uiState.editingCell.row) : null;
   const editorSession =
-    uiState.editingCell && editingColumn && editingRow
+    uiState.editingCell && editingColumn && editingRow && editingContext
       ? {
           row: editingRow,
           rowIndex: uiState.editingCell.row,
           // 追加(context 拡張): custom エディタの CellEditorContext 用に source 行 index / rowKey
           //   も解決します(editingRow が非 undefined と確定済みのため in-bounds)。
-          sourceRowIndex:
-            rowModel.getSourceIndex(uiState.editingCell.row) ??
-            uiState.editingCell.row,
-          rowKey:
-            rowModel.getRowKey(uiState.editingCell.row) ??
-            uiState.editingCell.row,
+          sourceRowIndex: editingContext.sourceRowIndex,
+          rowKey: editingContext.rowKey,
           colIndex: uiState.editingCell.col,
           column: editingColumn,
           value: getCellValue(editingRow, editingColumn),
@@ -3465,18 +3654,22 @@ export function useGridShell<T extends object>({
 
   // 変更(差し込み式 段階 2): 点線 / クロスヘアの帯の描画部品は機能(features/motionExtras)から。無い構成では
   //   showCopyRange=false / hoverHighlight='row' として扱われ(createSpreadsheetGrid)、何も描きません。
-  const CopyRangeOverlay = features.motionExtras?.CopyRangeOverlay;
+  // 変更(1.10.0 の実アプリの点検 E2-05): 切り取り(Ctrl+X)の点線は motionExtras が無い構成・showCopyRange={false} でも描きます
+  //   (切り取ったことが見えないまま、貼り付けで元が空になっていた)。コピーの点線は今までどおり showCopyRange と motionExtras。
+  const CopyRangeOverlay = features.motionExtras?.CopyRangeOverlay ?? CutRangeOverlay;
   const ColumnHoverOverlay = features.motionExtras?.ColumnHoverOverlay;
   // 追加(motion-4 / M-3): コピー範囲(動く点線)。コピー時点のビュー形状(ソート / フィルター / グループ開閉 / 行数 / 列)
   //   と現在値を参照比較し、変わっていれば描画しません(= ソート等で範囲が崩れたら解除)。幾何はライブ選択と同じ計算。
   const copiedSelection =
-    showCopyRange &&
     copiedRange &&
-    copiedRange.view.sort === uiState.sort &&
-    copiedRange.view.filters === uiState.filters &&
-    copiedRange.view.collapsedGroupKeys === uiState.collapsedGroupKeys &&
-    copiedRange.view.viewRowCount === viewRowCount &&
-    copiedRange.view.columns === orderedColumnKeys
+    (copiedRange.cut !== undefined || (showCopyRange && features.motionExtras !== undefined)) &&
+    isCopiedRangeCurrent(copiedRange, {
+      sort: uiState.sort,
+      filters: uiState.filters,
+      collapsedGroupKeys: uiState.collapsedGroupKeys,
+      viewRowCount,
+      columns: orderedColumnKeys,
+    })
       ? copiedRange.selection
       : null;
   const copiedExtents = useMemo(
@@ -4021,8 +4214,8 @@ export function useGridShell<T extends object>({
         // 追加(context 拡張): source 行 index / rowKey を公開します(view の rowIndex は
         //   ソート / フィルターで source と別空間のため。setValue の解決と同じ seam を使い、
         //   ここは描画対象=ロード済み行のため in-bounds で undefined は実際には発生しません)。
-        const sourceRowIndex = rowModel.getSourceIndex(rowIndex) ?? rowIndex;
-        const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+        // 変更(1.10.0 / 入力行): 入力行の下書きの行は sourceRowIndex が -1、rowKey はその行の rowKeyGetter の値。
+        const { sourceRowIndex, rowKey } = resolveCanEditCellContext(rowModel, rowIndex);
         // 追加(detail ③): detailRow 指定時だけ ctx.detail(T2: 任意セルからのトグル口)を渡します。
         //   未指定ではキー自体を付けず、既存の renderCell 引数を不変に保ちます。
         const detail: CellDetailContext | undefined = detailRowEnabled
@@ -4135,8 +4328,7 @@ export function useGridShell<T extends object>({
         const chip = conditionalFormatFeature.resolveChipSpec(conditionalFormat.chips, {
           row,
           rowIndex,
-          sourceRowIndex: rowModel.getSourceIndex(rowIndex) ?? rowIndex,
-          rowKey: rowModel.getRowKey(rowIndex) ?? rowIndex,
+          ...resolveCanEditCellContext(rowModel, rowIndex),
           colIndex,
           value,
           column,
@@ -4820,6 +5012,8 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(gridApi, {
     scrollContainerRef,
     dispatch,
+    // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
+    readOnly: editLocked,
     rowModel,
     viewRowCount,
     leafRowCount,
@@ -5256,6 +5450,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
@@ -5310,6 +5505,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />
@@ -5491,6 +5687,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
@@ -5545,6 +5742,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerCenter}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />
@@ -5728,6 +5926,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
@@ -5782,6 +5981,7 @@ export function useGridShell<T extends object>({
                   renderCellContent={renderCellContent}
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
+                  newRowLayer={newRowLayer}
                   labelViewIndexes={labelDisplay?.labelViewIndexes}
                   slots={slots}
                 />

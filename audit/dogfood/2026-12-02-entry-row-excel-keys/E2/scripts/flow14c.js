@@ -1,0 +1,28 @@
+const { open, reset, state, cellR } = require('./lib');
+(async () => {
+  await reset('never');
+  const { browser, page, logs } = await open({});
+  const k = page.keyboard;
+  const info = async (label) => console.log(label.padEnd(28), JSON.stringify({ clip: (await page.evaluate(() => navigator.clipboard.readText())).slice(0, 40), active: (await state(page)).active, focus: (await state(page)).focus, bar: (await page.evaluate(() => document.querySelector('.ssg-bar--bottom')?.textContent)).slice(-45) }));
+  await (await cellR(page, 'exp-00010', 'description')).click();
+  await k.press('Shift+Space');
+  await k.press('Control+c');
+  await info('after copy row 10');
+  await page.evaluate(() => window.__grid.focusNewRow());
+  await k.press('Control+v');
+  await page.waitForTimeout(300);
+  await info('after paste in new row');
+  const c = await cellR(page, 'exp-00011', 'description');
+  await info('after revealRow 11');
+  await c.click();
+  await info('after click row 11');
+  await k.press('Shift+Space');
+  await info('after Shift+Space');
+  await k.press('Control+x');
+  await page.waitForTimeout(200);
+  await info('after Ctrl+X');
+  await k.press('Control+c');
+  await page.waitForTimeout(200);
+  await info('after Ctrl+C');
+  await browser.close();
+})();

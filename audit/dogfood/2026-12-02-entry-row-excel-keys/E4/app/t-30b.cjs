@@ -1,0 +1,28 @@
+const { open, changes, active, rowsLen, focusInfo, SHOTS } = require('./t-common.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const k = page.keyboard;
+  const nr = () => page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row'));
+  const bar = () => page.evaluate(() => document.querySelector('.ssg-root .ssg-bar-chip')?.textContent);
+  await page.getByLabel('グローバルフィルター').focus();
+  await k.type('2026-12-17');
+  await page.waitForTimeout(600);
+  console.log('filtered', await bar());
+  await page.locator('.ssg-body-row[aria-rowindex="2"] .ssg-body-cell').nth(1).click();
+  await k.press('Control+End'); await k.press('ArrowDown'); await k.press('Home');
+  console.log('act', JSON.stringify(await active(page)), 'nr', await nr());
+  await k.type('2026-12-17'); await k.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('add matching', await rowsLen(page), await bar(), 'act', JSON.stringify(await active(page)));
+  await k.type('2026-12-30'); await k.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('add non-matching', await rowsLen(page), await bar(), 'act', JSON.stringify(await active(page)), 'nr', await nr());
+  const c = await changes(page);
+  console.log('added', JSON.stringify(c.added.map((a) => a.row.date)), 'bar chip', await page.evaluate(() => document.querySelector('.ssg-bar-chip--unsaved')?.textContent));
+  await page.screenshot({ path: SHOTS + '30b-filtered-add.png' });
+  await k.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('undo', await rowsLen(page), await bar(), 'act', JSON.stringify(await active(page)));
+  await browser.close();
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+})();

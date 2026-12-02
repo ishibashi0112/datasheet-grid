@@ -53,6 +53,7 @@ import { outsideGraphApply } from '../primitives/effectApply';
 import { createTopAlignedInput } from '../primitives/topAlignedInput';
 import { px } from '../primitives/style';
 import { CellEditorError } from './CellEditorErrorBubble';
+import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { toEditorKeyEvent } from '../primitives/eventKey';
 
 type SelectCellEditorProps = {
@@ -67,6 +68,8 @@ type SelectCellEditorProps = {
     option?: GridSelectEditorOption,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(ハイライトした候補を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   align?: 'left' | 'center' | 'right' | undefined;
   // 候補の一覧へ付けるテーマ / モーションの修飾子。
   themeClassName?: string | undefined;
@@ -208,6 +211,21 @@ export function SelectCellEditor(props: SelectCellEditorProps) {
     if (isImeComposingKeyEvent(event)) {
       if (composingNow === null) {
         event.currentTarget.select();
+      }
+      return;
+    }
+    // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter はハイライトした候補を選択範囲の全部のセルへ(React 版と同じ)。
+    const toSelection = props.onCommitToSelection;
+    if (toSelection !== undefined && isCommitToSelectionKey(event)) {
+      event.preventDefault();
+      const option = props.options[currentHighlight];
+      if (!option) {
+        props.onCancel();
+        return;
+      }
+      const result = toSelection(option.value);
+      if (result && result.status === 'rejected') {
+        setError(result.message);
       }
       return;
     }

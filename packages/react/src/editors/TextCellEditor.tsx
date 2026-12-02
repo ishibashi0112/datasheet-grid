@@ -36,6 +36,8 @@ type TextCellEditorProps = {
     direction?: EditorCommitDirection,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(打った値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): 打ちかけを確定する関数を預ける先(CellEditorLayer から。core editController の registerDraftFlush)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right';
@@ -62,6 +64,7 @@ export function TextCellEditor({
   initialValue,
   onCommit,
   onCancel,
+  onCommitToSelection,
   onRegisterFlush,
   align,
   enterMove,
@@ -207,6 +210,7 @@ export function TextCellEditor({
           onCancel,
           onRejected: setErrorMessage,
           enterMove,
+          onCommitToSelection,
         })}
         onBlur={handleCommitOnBlur}
         aria-label={ariaLabel}

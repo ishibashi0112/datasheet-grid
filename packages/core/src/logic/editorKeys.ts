@@ -45,7 +45,19 @@ export type EditorKeyDownOptions = {
   multilineEnter?: GridTextEditorEnterKey | undefined;
   // 追加(段階 2 DU-14): 修飾キー付きの Enter で改行を入れる処理(textarea の既定では入らないため。エディタが渡す)。
   onInsertNewline?: ((element: HTMLTextAreaElement) => void) | undefined;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(打った値を選択範囲の全部のセルへ。excelShortcuts の
+  //   fillSelection)。未指定は Enter と同じ。複数行のエディタ(multilineEnter)では使いません(今の改行か確定のまま)。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
 };
+
+// 追加(1.10.0 / Excel のキー): 一括入力のキーか(Ctrl / ⌘ + Enter。Alt / Shift 付きは違う)。
+export const isCommitToSelectionKey = (event: {
+  key: string;
+  altKey: boolean;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+}): boolean => event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
 
 // 追加(enter-move ②): editorEnterMove('none' を含む)を commit へ渡す方向へ解決します。'none' は「移動しない」=
 //   方向の省略(undefined)です。select エディタも使います。
@@ -83,6 +95,7 @@ export const handleEditorKeyDown = (
     blockHomeEnd = false,
     multilineEnter,
     onInsertNewline,
+    onCommitToSelection,
   }: EditorKeyDownOptions,
 ): void => {
   if (isImeComposingKeyEvent(event)) {
@@ -108,6 +121,15 @@ export const handleEditorKeyDown = (
       if (typeof HTMLTextAreaElement !== 'undefined' && event.currentTarget instanceof HTMLTextAreaElement) {
         onInsertNewline?.(event.currentTarget);
       }
+    }
+    return;
+  }
+
+  if (onCommitToSelection !== undefined && multilineEnter === undefined && isCommitToSelectionKey(event)) {
+    event.preventDefault();
+    const result = onCommitToSelection(value);
+    if (result && result.status === 'rejected') {
+      onRejected?.(result.message);
     }
     return;
   }

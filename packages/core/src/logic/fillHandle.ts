@@ -148,8 +148,11 @@ export const resolveFillTarget = (
 };
 
 // ラベル行 / グループ行(データでない表示行)か。
+// 変更(1.10.0 の実アプリの点検 E6-06): 入力行(newRow)もデータでない行として扱います(入力行のアクティブセルにハンドルが出ていた)。
 const isStructuralRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
-  rowModel.getLabelRow?.(viewIndex) !== undefined || rowModel.getGroupRow?.(viewIndex) !== undefined;
+  rowModel.getLabelRow?.(viewIndex) !== undefined ||
+  rowModel.getGroupRow?.(viewIndex) !== undefined ||
+  rowModel.newRow?.index === viewIndex;
 
 const isFilledCell = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
 

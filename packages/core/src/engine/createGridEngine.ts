@@ -27,9 +27,13 @@ import type { ChangeHighlightController } from '../controllers/changeHighlightCo
 import type { SaveStatusController } from '../controllers/saveStatusController';
 import type { FindController } from '../controllers/findController';
 import type { ChangeTracker } from '../controllers/changeTracker';
+import type { ExcelShortcutCommands } from './excelShortcutCommands';
+import type { NewRowController } from './newRowController';
 import {
   createInertAutoHeightMeasurer,
   createInertChangeTracker,
+  createInertExcelShortcutCommands,
+  createInertNewRowController,
   createInertChangeHighlightController,
   createInertConditionalFormatStatsResolver,
   createInertDateRolloverStore,
@@ -138,6 +142,10 @@ export type GridEngine<T> = {
   find: FindController<T>;
   // 追加(1.8.0 / 変更の追跡 trackChanges): 保存済みの値の控え(履歴のコントローラがグリッドの変更を知らせる)。
   changeTracker: ChangeTracker<T>;
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(機能 excelShortcuts。無ければ代役 = キーを使わない)。
+  excelShortcuts: ExcelShortcutCommands<T>;
+  // 追加(1.10.0 / 入力行): 入力行(機能 newRow。無ければ代役 = 入力行を足さない)。
+  newRow: NewRowController<T>;
   // 追加(F-3): 条件付き書式の列ごとの min / max(ビュー行から集計。内容が同じなら前回の参照)。
   resolveConditionalFormatStats: ConditionalFormatStatsResolver<T>;
   // 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行から集計。内容が同じなら前回の参照)。
@@ -279,7 +287,11 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   const rowPipeline = createRowPipelineResolver<T>(init.features);
   const activeRowFollow = createActiveRowFollowController<T>();
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
-  const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
+  // 追加(1.10.0 / 入力行): 範囲の選択を入力行の外へ寄せます(入力行にはアクティブセルだけが入る)。
+  const newRow = init.features.newRow?.createNewRowController<T>() ?? createInertNewRowController<T>();
+  const reducer = (state: GridUiState, action: GridUiAction): GridUiState =>
+    newRow.confineSelection(followingReducer(state, action));
+  const followingReducer = (state: GridUiState, action: GridUiAction): GridUiState => {
     const next = gridUiReducer(state, action);
     // 追加(1.9.0 / ツリーデータ): 木の開閉が変わったら、開閉の前と後の表示の順で、アクティブセルと選択を行で付け替えます(閉じて
     //   隠れた行にあったものは閉じた親へ)。後の表示の順は行パイプラインの memo に残るので、次の描画はそれをそのまま使います。
@@ -376,6 +388,9 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     saveStatus,
     find,
     changeTracker,
+    excelShortcuts:
+      init.features.excelShortcuts?.createExcelShortcutCommands<T>() ?? createInertExcelShortcutCommands<T>(),
+    newRow,
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??

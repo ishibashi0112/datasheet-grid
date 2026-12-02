@@ -92,10 +92,16 @@ export const resolveColumnHoverRect = <T,>(
 export const isActiveCellRendered = <T,>(
   cell: CellCoord | null,
   renderedRows: { has: (row: number) => boolean },
-  rowModel: Pick<RowModel<T>, 'getRow'>,
+  rowModel: Pick<RowModel<T>, 'getRow' | 'newRow'>,
   paneEntries: ReadonlyArray<ReadonlyArray<PaneColumnEntry<T> | undefined>>,
 ): boolean => {
-  if (cell === null || !renderedRows.has(cell.row) || rowModel.getRow(cell.row) === undefined) {
+  // 変更(1.10.0 の実アプリの点検 E4-04): 入力行(getRow は undefined)のセルも描いているので数えます(入力行にいる間、
+  //   シェルの aria-activedescendant が付かず、読み上げにセルも「新しい行」も伝わらなかった)。
+  if (
+    cell === null ||
+    !renderedRows.has(cell.row) ||
+    (rowModel.getRow(cell.row) === undefined && rowModel.newRow?.index !== cell.row)
+  ) {
     return false;
   }
   return paneEntries.some((entries) => entries.some((entry) => entry?.logicalIndex === cell.col));

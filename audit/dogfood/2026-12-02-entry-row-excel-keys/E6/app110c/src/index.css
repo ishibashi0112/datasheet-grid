@@ -1,0 +1,17 @@
+:root {
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color-scheme: light;
+}
+html, body, #root { height: 100%; margin: 0; }
+body { background: #fff; color: #111; }
+.app { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 10px 14px 14px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs a { padding: 4px 10px; border: 1px solid #ccc; border-radius: 6px; text-decoration: none; color: inherit; font-size: 13px; }
+.tabs a[aria-current='page'] { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.toolbar h1 { font-size: 16px; margin: 0 8px 0 0; }
+.toolbar button { font-size: 13px; padding: 3px 10px; }
+.status { color: #555; }
+.grid-area { flex: 1; min-height: 0; }
+.detail-card { padding: 8px 12px; font-size: 13px; display: flex; gap: 12px; align-items: flex-start; }
+.detail-card textarea { width: 320px; height: 60px; }

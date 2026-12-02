@@ -1,0 +1,1 @@
+export { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';

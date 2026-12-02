@@ -1,0 +1,19 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+html, body, #root { height: 100%; margin: 0; }
+body { background: Canvas; color: CanvasText; }
+.app { box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 12px 16px 16px; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.toolbar h1 { margin: 0 8px 0 0; font-size: 18px; }
+.mode label { margin-left: 6px; }
+.status { margin-left: auto; opacity: 0.8; }
+.message { font-weight: 600; }
+.grid-area { flex: 1; min-height: 0; }
+.cat { padding: 1px 6px; border-radius: 8px; font-size: 12px; }
+.cat[data-cat='製品'] { background: #dbeafe; color: #1e3a8a; }
+.cat[data-cat='部品'] { background: #dcfce7; color: #14532d; }
+.cat[data-cat='作業費'] { background: #fef3c7; color: #78350f; }
+.cat[data-cat='諸経費'] { background: #f3e8ff; color: #581c87; }
+.row-large > .ssg-body-cell { font-weight: 600; }

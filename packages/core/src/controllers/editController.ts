@@ -30,6 +30,7 @@ import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
+import { isNewRowAt, NEW_ROW_KEY, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 
 export type EditControllerArgs<T extends object> = {
   uiState: GridUiState;
@@ -223,6 +224,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (!column || cell.row < 0 || cell.row >= current.rowModel.getRowCount()) {
       return null;
     }
+    // 追加(1.10.0 / 入力行): 入力行は NEW_ROW_KEY(行が増えて入力行の番号が変わっても、入力行の編集として付いていく)。
+    if (isNewRowAt(current.rowModel, cell.row)) {
+      return { rowKey: NEW_ROW_KEY, columnKey: column.key };
+    }
     if (current.rowModel.getRow(cell.row) === undefined) {
       return null;
     }
@@ -239,6 +244,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
     );
     if (col < 0) {
       return null;
+    }
+    if (Object.is(target.rowKey, NEW_ROW_KEY)) {
+      const entry = current.rowModel.newRow;
+      return entry === undefined ? null : { row: entry.index, col };
     }
     const rowCount = current.rowModel.getRowCount();
     for (let row = 0; row < rowCount; row += 1) {
@@ -382,7 +391,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (args === null) {
       return;
     }
-    const row = args.rowModel.getRow(cell.row);
+    const row = resolveEditRow(args.rowModel, cell.row);
     const column = args.visibleColumns[cell.col];
     if (
       !row ||
@@ -489,8 +498,13 @@ export const createEditController = <T extends object>(): EditController<T> => {
         // 行数 / 列数は rAF 時点の最新 args で clamp します(旧 boundsRef 相当)。
         const colCount = args.visibleColumns.length;
         // 変更(1.2.0 の確かめ直し K): 'row' では、確定した時点の並びで決めた行を今の並びで探します(見つからなければ座標)。
+        // 追加(1.10.0 / 入力行): NEW_ROW_KEY は今の入力行(下書きを行にして入力行が 1 つ下へ動いた後も、入力行へ移る)。
         const followed =
-          targetRowKey === undefined ? -1 : findViewRowIndexByKey(args.rowModel, targetRowKey, new Map());
+          targetRowKey === undefined
+            ? -1
+            : Object.is(targetRowKey, NEW_ROW_KEY)
+              ? (args.rowModel.newRow?.index ?? -1)
+              : findViewRowIndexByKey(args.rowModel, targetRowKey, new Map());
         const row = followed >= 0 ? followed : resolveMoveRow(args.rowModel, nextCell.row, fromRow);
         const target = { row, col: clamp(nextCell.col, 0, Math.max(colCount - 1, 0)) };
         activateSingleCell(target);
@@ -538,6 +552,97 @@ export const createEditController = <T extends object>(): EditController<T> => {
           current.localeTexts,
         );
 
+  // 追加(1.10.0 / 入力行): 入力行のエディタの確定です。書き込みの規則(編集できるか・パーサ・検査・fillRow)はほかの行と同じで、
+  //   書く先が下書き(rowModel.newRow)です。値を書いた下書きは、Enter(下へ)と最後の列の Tab(右へ)で行にし、次の入力行へ
+  //   移ります(Enter は同じ列、Tab は最初の編集できる列)。そのほかの移動(上へ・左へ・入力行の中の右へ)は動くだけで、
+  //   行を出たら(上へ)newRowController が行にします。
+  const commitNewRowEdit = (
+    current: EditControllerArgs<T>,
+    editingCell: CellCoord,
+    intendedCell: CellCoord,
+    committedValue: unknown,
+    direction: EditorCommitDirection | undefined,
+    option: GridSelectEditorOption | undefined,
+    forwardText: string | undefined,
+  ): EditorCommitResult => {
+    const { rowModel, visibleColumns, uiState, dispatch, editorActionGuardRef } = current;
+    const entry = rowModel.newRow;
+    const column = visibleColumns[editingCell.col];
+    const row = entry?.ensureRow();
+    if (!entry || !column || !row) {
+      dispatch(gridActions.stopEdit());
+      return { status: 'noop' };
+    }
+    if (
+      !isViewCellEditable(
+        { readOnly: current.readOnly, canEditCell: current.canEditCell },
+        rowModel,
+        editingCell.row,
+        editingCell.col,
+        row,
+        column,
+      )
+    ) {
+      editorActionGuardRef.current = true;
+      dispatch(gridActions.stopEdit());
+      scheduleAfterEdit(null);
+      return { status: 'noop' };
+    }
+    if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue)) {
+      const parsedValue = parseCommittedValue(column, committedValue, row);
+      const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
+      if (decision.action === 'reject') {
+        return { status: 'rejected', message: decision.message };
+      }
+      const fill =
+        option === undefined
+          ? null
+          : resolveSelectFillRow(column, row, current.rowModel.getRowKey(editingCell.row) ?? NEW_ROW_KEY, option, current.columns ?? visibleColumns, current.localeTexts);
+      const next =
+        fill === null ? setCellValue(row, column, parsedValue) : ({ ...(setCellValue(row, column, parsedValue) as object), ...fill } as T);
+      entry.writeRow(next);
+    }
+    // 行にして次の入力行へ(Enter = 下へ、最後の列の Tab = 右へ)。
+    // 変更(1.10.0 の実アプリの点検 E2-04): 右に編集できる列が残っていない(採番の列など、読み取り専用の列が最後にある)ときの
+    //   Tab も最後の列の Tab と同じに行にします(読み取り専用の列へ移って、次の Tab でグリッドの外へ出ていた)。
+    const hasEditableColumnAfter = (): boolean => {
+      const draftRow = entry.peekRow() ?? row;
+      for (let col = editingCell.col + 1; col < visibleColumns.length; col += 1) {
+        const next = visibleColumns[col];
+        if (
+          next !== undefined &&
+          isViewCellEditable({ readOnly: current.readOnly, canEditCell: current.canEditCell }, rowModel, editingCell.row, col, draftRow, next)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const pastLastColumn = direction === 'right' && (intendedCell.col > visibleColumns.length - 1 || !hasEditableColumnAfter());
+    let target = intendedCell;
+    let targetRowKey: GridRowKey | undefined = intendedCell.row === editingCell.row ? NEW_ROW_KEY : undefined;
+    if ((direction === 'down' || pastLastColumn) && entry.hasDraft()) {
+      entry.commit();
+      const firstCol = resolveFirstEditableColIndex(visibleColumns, current.readOnly);
+      target = { row: editingCell.row, col: pastLastColumn && firstCol >= 0 ? firstCol : editingCell.col };
+      targetRowKey = NEW_ROW_KEY;
+    } else if (direction === 'down') {
+      targetRowKey = NEW_ROW_KEY;
+    }
+    editorActionGuardRef.current = true;
+    const immediate = moveFocusToRootFromEditor();
+    scheduleAfterEdit(
+      target,
+      direction === undefined ? { activeCell: uiState.activeCell, selection: uiState.selection } : null,
+      editingCell.row,
+      immediate,
+      targetRowKey,
+      direction === undefined ? undefined : forwardText,
+    );
+    dispatch(gridActions.stopEdit());
+    return { status: 'committed' };
+  };
+
   const commitEdit = (
     committedValue: unknown,
     direction?: EditorCommitDirection,
@@ -581,6 +686,10 @@ export const createEditController = <T extends object>(): EditController<T> => {
                 { row: editingCell.row, col: Math.max(editingCell.col - 1, resolveFirstDataColIndex(visibleColumns)) }
               : editingCell;
 
+    // 追加(1.10.0 / 入力行): 入力行の編集は下書きへ書きます(onRowsChange は行にするときだけ)。
+    if (isNewRowAt(rowModel, editingCell.row)) {
+      return commitNewRowEdit(args, editingCell, intendedCell, committedValue, direction, option, forwardText);
+    }
     const column = visibleColumns[editingCell.col];
     const originalRowIndex = rowModel.getSourceIndex(editingCell.row);
     const row = applyServerSideCellEdits
@@ -704,6 +813,37 @@ export const createEditController = <T extends object>(): EditController<T> => {
       (editingKeys && Object.is(editingKeys.rowKey, target.rowKey) && editingKeys.columnKey === target.columnKey)
     ) {
       return { status: 'noop' };
+    }
+    // 追加(1.10.0 / 入力行): 入力行の遅れた確定は下書きへ書きます。
+    if (Object.is(target.rowKey, NEW_ROW_KEY)) {
+      const entry = current.rowModel.newRow;
+      const entryRow = entry?.peekRow();
+      if (!entry || entryRow === undefined) {
+        return { status: 'noop' };
+      }
+      const colIndex = current.visibleColumns.indexOf(column);
+      if (
+        !isViewCellEditable(
+          { readOnly: current.readOnly, canEditCell: current.canEditCell },
+          current.rowModel,
+          entry.index,
+          colIndex,
+          entryRow,
+          column,
+        )
+      ) {
+        return { status: 'noop' };
+      }
+      if (isUnchangedEditorCommit(column, getCellValue(entryRow, column), committedValue)) {
+        return { status: 'committed' };
+      }
+      const parsedEntryValue = parseCommittedValue(column, committedValue, entryRow);
+      const entryDecision = decideCellWrite(column, entryRow, parsedEntryValue, current.localeTexts);
+      if (entryDecision.action === 'reject') {
+        return lost ? { status: 'noop' } : { status: 'rejected', message: entryDecision.message };
+      }
+      entry.writeRow(setCellValue(entryRow, column, parsedEntryValue));
+      return { status: 'committed' };
     }
     const located = locateIdentity(current, target);
     let row: T | undefined;

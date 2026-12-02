@@ -47,7 +47,9 @@ Tiers reflect each vendor's public documentation as of 2026-10. Please open an i
 - Built-in cell editor types via `column.editor` — `text` (default), `number` (`min` / `max` / `step`), `select` (dropdown with keyboard navigation & type-ahead, including IME input for Japanese option names; static or per-row options; `search: true` turns it into a searchable combobox that filters as you type — width / case / hiragana-katakana insensitive, virtualized for thousands of options — with `allowFreeText`, server-side `loadOptions`, and `fillRow` to fill other fields from the chosen option in one edit), `date` (native date input on `Enter` / `F2` / double-click; typing into a selected cell opens a text input that is read as a date on commit), `checkbox` (direct toggle by click / Space, no edit session, custom checked/unchecked value mapping), and `custom` (render your own editor with `ctx.commit` / `ctx.cancel`; committing a non-string value bypasses parsing). Built-in editors auto-supply a default string→value parser (an explicit `parseClipboardValue` always wins) so paste and clear stay type-consistent.
 - Cell validation via `column.validate` — default `'mark'` mode accepts the value but flags the cell (background + corner marker + a message on hover or when the cell becomes the active cell by keyboard / tap, derived at render time so it always matches `rows`, including after undo or external replacement); opt-in `'reject'` mode (`validationMode: 'reject'`) refuses invalid writes: the editor keeps editing with an inline error bubble, paste / clear skip the offending cells. `getInvalidCells()` on the imperative handle scans all rows for a pre-save check. Mark visibility is controlled declaratively with the `showValidationMarks` prop (default `true`) — flip it from state to show marks only on submit; `getInvalidCells()` and `'reject'` keep working regardless.
 - Undo / redo for grid edits (cell edits, paste, clear) — `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`, plus `undo()` / `redo()` / `canUndo()` / `canRedo()` on the imperative handle and an `onUndoRedoStateChange` callback for toolbars. Restores the edited cell's active cell & selection and scrolls it back into view. History is snapshot-based with structural sharing, capped by `undoHistoryLimit` (default 100), and clears automatically when `rows` is replaced externally (client-side row model only).
-- Change tracking (`trackChanges`) — cells edited in the grid get an unsaved marker (a small triangle in the cell's top-left corner, a dot at the top-left of the row number and an "未保存 2 行・3 セル" / "Unsaved: 2 rows, 3 cells" count in the bottom bar) until you mark them saved. `getChanges()` returns only the changed rows with their changed column keys and original values, `markChangesSaved(changes)` clears exactly what you sent (cells edited while the save is in flight stay unsaved), and `revertChanges()` or the context menu's `params.revertItems` restore the saved values (undoable). Retyping the original value clears the marker. Pass server rows (a save response, someone else's update, a refetch) with `applyRows(rows, { asSaved: true })` to make them the saved values while cells being edited keep the user's value; plain external `rows` updates keep the saved values (edited columns keep being compared with them).
+- Entry row (`newRow`) — an empty row at the end of the table (row number "＊") where typing adds a row, like the last row of an Excel table. The row becomes a draft ("✎") while you type and is appended to `rows` with one `onRowsChange` (one undo step) when you leave it; `Escape` drops the draft. `createRow` is called once when editing starts there, and the entry row is never counted, copied, searched, exported or selected as a range. `focusNewRow()` moves to it.
+- Excel keys (`excelShortcuts`) — `Ctrl/Cmd+X` cut works by default (it did nothing before): the range is copied with a marching outline and emptied when you paste it in the same grid (one undo step). With `excelShortcuts`, `Ctrl+D` / `Ctrl+R` (fill down / right), `Ctrl/Cmd+Enter` in an editor (write to every selected cell), `Ctrl+;` (today), `Shift+Space` / `Ctrl+Space` (select row / column) work too; pick keys with `{ fillDown: false }` etc.
+- Change tracking (`trackChanges`) — cells edited in the grid get an unsaved marker (a small triangle in the cell's top-left corner, a dot at the top-left of the row number and an "未保存 2 行・3 セル" / "Unsaved: 2 rows, 3 cells" count in the bottom bar) until you mark them saved. `getChanges()` returns only the changed rows with their changed column keys and original values, `markChangesSaved(changes)` clears exactly what you sent (cells edited while the save is in flight stay unsaved), and `revertChanges()` or the context menu's `params.revertItems` restore the saved values (undoable). Retyping the original value clears the marker. Pass server rows (a save response, someone else's update, a refetch) with `applyRows(rows, { asSaved: true })` to make them the saved values while cells being edited keep the user's value; plain external `rows` updates keep the saved values (edited columns keep being compared with them). With `trackChanges={{ rows: true }}` the rows added and removed in the grid are tracked too (`getChanges().added` / `removed`, a bar on the left of an added row's number, "追加 1 行" / "1 row added" in the bar), so one save can send inserts, updates and deletes.
 - Tree data (`treeData`) — pass flat `rows` and a `getParentKey(row)` that returns the parent row's key, and the grid shows them as an expandable hierarchy: the tree column is indented with an expand toggle (click, `Alt+Shift+↓` / `↑`, or `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows` / `revealRow`), columns with `aggFunc` show the totals of the rows below on parent rows (read-only), sorting stays within siblings, filtering keeps the matching rows, everything under them and their parents (unmatched parents are dimmed), find opens collapsed parents, the open state is saved in `getState().closedTreeRows`, and exports keep every row with its depth (`treeLevels`, CSV `treeIndent`). The body is a `treegrid` with `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset`.
 - Optional auto-height rows for wrapped, variable-height content.
 - Auto-fit column widths to content on data load — `autoSizeColumns="onMount"` (once, on first data) or `"onDataChange"` (every time `rows` changes, e.g. after a form submit). Same engine as the column menu's "Autosize All Columns"; opt individual columns out with `suppressAutoSize`.
@@ -308,7 +310,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 183KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 194KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -320,9 +322,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~183KB |
-| `/lite`, no features | ~100KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~125KB |
+| `SpreadsheetGrid` (everything) | ~194KB |
+| `/lite`, no features | ~104KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~129KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 22 features and their sizes.
 
@@ -480,7 +482,9 @@ Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japane
 - `column.editor` による組み込みエディタ種別 — `text`（既定）/ `number`（`min` / `max` / `step`）/ `select`（キーボード操作・タイプアヘッド付きドロップダウン。日本語の名前は IME でも引ける。候補は静的配列 or 行依存関数。`search: true` で打って絞り込む検索できる選択に（全角半角・大文字小文字・ひらがなカタカナを区別せず、数千件でも一覧は見えている分だけ描く）。候補に無い文字も入れる `allowFreeText`、サーバーから候補を取る `loadOptions`、選んだ候補でほかの項目も 1 回の編集で埋める `fillRow`）/ `date`（`Enter` / `F2` / ダブルクリックはブラウザの日付の入力欄。セルを選んで打ち始めると文字の入力欄で開き、確定で日付として読む）/ `checkbox`（クリック / Space の直接トグル。編集セッションなし、checked/unchecked の値マッピング可）/ `custom`（`ctx.commit` / `ctx.cancel` で自作エディタを差し込み。非 string の commit はパースをバイパス）。組み込みエディタは「文字列 → 値」の既定パーサを自動供給し（明示の `parseClipboardValue` が常に優先）、貼り付け・クリアでも型が揃います。
 - `column.validate` によるセル検証 — 既定の `'mark'` モードは値を受け入れつつセルへ invalid 表示（背景 + 右上マーカー + メッセージ。メッセージはマウスを乗せたときと、キーボード / タップでそのセルがアクティブセルになったときに出る。表示時導出のため undo や外部差し替え後も常に `rows` と整合）。`validationMode: 'reject'` で不正な書き込み自体を拒否（エディタはエラーバブル表示で編集継続、貼り付け / クリアは該当セルのみスキップ）。ハンドルの `getInvalidCells()` で保存前の全行チェックができます。マークの表示可否は `showValidationMarks` prop（既定 `true`）で宣言的に切り替えられ、「送信時にだけマークを出す」UX を state 1 つで実現できます（`getInvalidCells()` / `'reject'` は表示状態と無関係に機能）。
 - グリッド編集の undo / redo（セル編集・貼り付け・クリア）— `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` に加え、ハンドルの `undo()` / `redo()` / `canUndo()` / `canRedo()` とツールバー向けの `onUndoRedoStateChange` コールバック。編集時のアクティブセル・選択範囲まで復元し、画面外なら可視位置へスクロールで追従。履歴は構造共有のスナップショット方式で `undoHistoryLimit`（既定 100）まで保持し、`rows` が外部から差し替えられたときは自動破棄（クライアントサイド行モデル専用）。
-- 変更の追跡（`trackChanges`）— グリッドで直したセルに未保存の印（セルの左上の三角・行番号の左上の点・下部バーの「未保存 2 行・3 セル」）を付けます。`getChanges()` で直した行・列・変更前の値を取り出し、保存したら `markChangesSaved(changes)`（送った内容だけ。保存を待つ間に直したセルは未保存のまま）、やめるなら `revertChanges()` か右クリックメニューの `params.revertItems`（元に戻すで戻せる）。元の値へ打ち直すと印が消えます。サーバーから届いた行(保存の応答・ほかの人の更新・取り直し)は `applyRows(rows, { asSaved: true })` で渡すと保存済みの値になり、直しているセルは自分の値のまま残ります(外から `rows` を差し替えただけでは保存済みの値は変わらず、直した列は保存済みの値と比べ続けます)。
+- 入力行（`newRow`）— 表の最後に空の入力行（行番号は「＊」）を出し、そこに打つと行が増えます（Excel のテーブルの最後の行と同じ）。打っている間は下書き（「✎」）で、行を出ると `rows` の末尾へ足します（`onRowsChange` 1 回・元に戻す 1 回。`Escape` で下書きを捨てる）。`createRow` は入力行で編集を始めたときに 1 回だけ呼び、入力行は件数・コピー・検索・エクスポート・範囲の選択に入りません。`focusNewRow()` で入力行へ移れます。
+- Excel のキー（`excelShortcuts`）— `Ctrl/Cmd+X` の切り取りは既定で効きます（今までは何も起きなかったキー。点線で囲み、同じグリッドへ貼ると元を空にする。元に戻す 1 回）。`excelShortcuts` を書くと `Ctrl+D` / `Ctrl+R`（下 / 右へコピー）・エディタの `Ctrl/Cmd+Enter`（選んだ範囲すべてへ）・`Ctrl+;`（今日の日付）・`Shift+Space` / `Ctrl+Space`（行 / 列を選ぶ）も効きます（`{ fillDown: false }` のようにキーごとに外せる）。
+- 変更の追跡（`trackChanges`）— グリッドで直したセルに未保存の印（セルの左上の三角・行番号の左上の点・下部バーの「未保存 2 行・3 セル」）を付けます。`getChanges()` で直した行・列・変更前の値を取り出し、保存したら `markChangesSaved(changes)`（送った内容だけ。保存を待つ間に直したセルは未保存のまま）、やめるなら `revertChanges()` か右クリックメニューの `params.revertItems`（元に戻すで戻せる）。元の値へ打ち直すと印が消えます。サーバーから届いた行(保存の応答・ほかの人の更新・取り直し)は `applyRows(rows, { asSaved: true })` で渡すと保存済みの値になり、直しているセルは自分の値のまま残ります(外から `rows` を差し替えただけでは保存済みの値は変わらず、直した列は保存済みの値と比べ続けます)。`trackChanges={{ rows: true }}` ではグリッドで足した行と消した行も追い(`getChanges().added` / `removed`・足した行の行番号の左の縦の線・バーの「追加 1 行」)、挿入・更新・削除を 1 回の保存で送れます。
 - ツリーデータ（`treeData`）— 平らな `rows` と、親の行のキーを返す `getParentKey(row)` を渡すと、開閉できる階層の表になります。木の列は深さぶん字下げして開閉の印を出し（クリック・`Alt+Shift+↓` / `↑`・`setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows` / `revealRow`）、`aggFunc` の列は親の行に下の行の集計を出し（読み取り専用）、並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を残し（当たっていない親は薄く）、検索は閉じた親を開き、開閉は `getState().closedTreeRows` に保存でき、エクスポートは深さ付きで全部の行を出します（`treeLevels`・CSV の `treeIndent`）。表は `treegrid` で `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset` を付けます。
 - 折り返し・可変行高に対応する auto-height 行（任意）。
 - データ投入時に列幅を内容へ自動フィット — `autoSizeColumns="onMount"`（初回にデータが載った一度きり）/ `"onDataChange"`（`rows` が変わるたび。フォーム送信結果の差し替え等）。列メニュー「すべての列の幅を自動調整」と同一エンジンで、列個別の除外は `suppressAutoSize`。
@@ -741,7 +745,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 183KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 194KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -753,9 +757,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 183KB |
-| `/lite` 機能なし | 約 100KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 125KB |
+| `SpreadsheetGrid`(全部入り) | 約 194KB |
+| `/lite` 機能なし | 約 104KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 129KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。22 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 

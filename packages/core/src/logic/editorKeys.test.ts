@@ -91,4 +91,24 @@ describe('editorKeys', () => {
     });
     expect(t.onCommit).toHaveBeenLastCalledWith('b', 'down');
   });
+
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力。
+  it('onCommitToSelection があれば Ctrl / ⌘ + Enter は一括入力(rejected は onRejected)、無ければ Enter と同じ', () => {
+    const t = setup();
+    const onCommitToSelection = vi.fn(() => ({ status: 'rejected' as const, message: 'NG' }));
+    handleEditorKeyDown(key('Enter', { ctrlKey: true }), { value: 'v', ...t, onCommitToSelection });
+    expect(onCommitToSelection).toHaveBeenLastCalledWith('v');
+    expect(t.onRejected).toHaveBeenLastCalledWith('NG');
+    expect(t.onCommit).not.toHaveBeenCalled();
+    handleEditorKeyDown(key('Enter', { metaKey: true }), { value: 'w', ...t, onCommitToSelection });
+    expect(onCommitToSelection).toHaveBeenLastCalledWith('w');
+    // Shift / Alt 付き・onCommitToSelection 無し・複数行のエディタはふつうの Enter。
+    handleEditorKeyDown(key('Enter', { ctrlKey: true, shiftKey: true }), { value: 'x', ...t, onCommitToSelection });
+    expect(t.onCommit).toHaveBeenLastCalledWith('x', 'down');
+    handleEditorKeyDown(key('Enter', { ctrlKey: true }), { value: 'y', ...t });
+    expect(t.onCommit).toHaveBeenLastCalledWith('y', 'down');
+    handleEditorKeyDown(key('Enter', { ctrlKey: true }), { value: 'z', ...t, onCommitToSelection, multilineEnter: 'newline' });
+    expect(t.onCommit).toHaveBeenLastCalledWith('z', 'down');
+    expect(onCommitToSelection).toHaveBeenCalledTimes(2);
+  });
 });

@@ -26,6 +26,8 @@ import { PinnedRowsDemo } from '@/components/demo/pinned-rows-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
 import { ChangeTrackingDemo } from '@/components/demo/change-tracking-demo';
+import { NewRowDemo } from '@/components/demo/new-row-demo';
+import { ExcelKeysDemo } from '@/components/demo/excel-keys-demo';
 import { TreeDataDemo } from '@/components/demo/tree-data-demo';
 import { SizingDemo } from '@/components/demo/sizing-demo';
 import { CellEventsDemo } from '@/components/demo/cell-events-demo';
@@ -78,6 +80,8 @@ export function getMDXComponents(components?: MDXComponents) {
     FillHandleDemo,
     SelectSearchDemo,
     ChangeTrackingDemo,
+    NewRowDemo,
+    ExcelKeysDemo,
     TreeDataDemo,
     SizingDemo,
     CellEventsDemo,

@@ -83,6 +83,8 @@ export function createRowDrag<T>(inputs: RowDragInputs<T>): RowDrag {
       getDragRow,
       locateDragRow: locateDragRow(),
       canDropAt: canDropAt(),
+      // 追加(1.10.0 / 入力行): 入力行の下へは落とせない(落とせる最後のスロット = 入力行の上。React 版と同じ)。
+      maxDropSlot: inputs.rowModel().newRow?.index,
     }),
     'effect',
     'rowDrag',

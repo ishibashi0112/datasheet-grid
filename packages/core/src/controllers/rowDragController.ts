@@ -88,6 +88,8 @@ export type RowDragArgs = {
   //   'live' では落とせる最後の位置に留まる(最初から落とせなければ元の位置)。同じ from / スロットは聞き直さず、関数が
   //   変わったら(行が変わった等)控えを捨てます。未指定ならどこでも落とせる(従来どおり)。
   canDropAt?: (fromIndex: number, slot: number) => boolean;
+  // 追加(1.10.0 / 入力行): 落とせる最後のスロット(入力行の上 = データの行の数)。入力行の下へは落とせません。省略は制限なし。
+  maxDropSlot?: number | undefined;
 };
 
 // ハンドルの pointerdown イベント(構造的型。React の合成 PointerEvent をそのまま渡せます)。
@@ -520,6 +522,9 @@ export const createRowDragController = (): RowDragController => {
       if (downSlot > from + 1) {
         slot = downSlot;
       }
+    }
+    if (args.maxDropSlot !== undefined && slot > args.maxDropSlot) {
+      slot = args.maxDropSlot;
     }
     const slotTop = resolveRowDropSlotTop(slot, rowMetrics);
     return { slot, top: headerHeight + slotTop - windowBaseOffsetPx };

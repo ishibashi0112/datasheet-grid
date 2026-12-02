@@ -23,6 +23,8 @@ export { columnGroupsFeature } from './features/columnGroups';
 export { imeDirectInputFeature } from './features/imeDirectInput';
 export { selectSearchFeature } from './features/selectSearch';
 export { changeTrackingFeature } from './features/changeTracking';
+export { excelShortcutsFeature } from './features/excelShortcuts';
+export { newRowFeature } from './features/newRow';
 export { contextMenuFeature } from './features/contextMenu';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { selectionAggregatesFeature } from './features/selectionAggregates';

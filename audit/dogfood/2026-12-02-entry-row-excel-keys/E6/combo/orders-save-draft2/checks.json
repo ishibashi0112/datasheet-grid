@@ -1,0 +1,73 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "draft-then-save": {
+   "trace": [
+    "tick added=n-1 rows=o-2",
+    "tick added=n-1 rows=o-2",
+    "tick added=n-1 rows=o-2",
+    "before mark added=n-1 rows=o-2",
+    "after mark added=n-1 rows=",
+    "before apply added=n-1 rows=",
+    "after apply(sync) added= rows=",
+    "tick added= rows=",
+    "after apply(+100ms) added= rows=",
+    "tick added= rows=",
+    "tick added= rows=",
+    "tick added= rows="
+   ],
+   "log": [
+    "orders.onActiveCellChange",
+    "orders.onRowsChange",
+    "orders.onChangesChange",
+    "orders.onActiveCellChange",
+    "orders.onActiveCellChange",
+    "orders.createRow",
+    "orders.save.changes",
+    "api.saveOrders",
+    "orders.onRowsChange",
+    "orders.onActiveCellChange",
+    "orders.onChangesChange",
+    "api.saveOrders.ok",
+    "orders.onRowsChange",
+    "orders.onChangesChange"
+   ],
+   "summary": "未保存 0 行 / 0 セル・追加 0・削除 0"
+  },
+  "enter-then-save": {
+   "trace": [
+    "tick added=n-1 rows=o-2",
+    "tick added=n-1 rows=o-2",
+    "tick added=n-1 rows=o-2",
+    "before mark added=n-1 rows=o-2",
+    "after mark added= rows=",
+    "before apply added= rows=",
+    "after apply(sync) added= rows=",
+    "tick added= rows=",
+    "after apply(+100ms) added= rows=",
+    "tick added= rows=",
+    "tick added= rows=",
+    "tick added= rows="
+   ],
+   "log": [
+    "orders.onActiveCellChange",
+    "orders.onRowsChange",
+    "orders.onChangesChange",
+    "orders.onActiveCellChange",
+    "orders.onActiveCellChange",
+    "orders.createRow",
+    "orders.onRowsChange",
+    "orders.onActiveCellChange",
+    "orders.onChangesChange",
+    "orders.onActiveCellChange",
+    "orders.save.changes",
+    "api.saveOrders",
+    "api.saveOrders.ok",
+    "orders.onRowsChange",
+    "orders.onChangesChange"
+   ],
+   "summary": "未保存 0 行 / 0 セル・追加 0・削除 0"
+  }
+ }
+}
