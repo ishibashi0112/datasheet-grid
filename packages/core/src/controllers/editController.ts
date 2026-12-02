@@ -30,7 +30,8 @@ import { resolveSelectFillRow, toFillRowColumn } from '../logic/selectFillRow';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
-import { isNewRowAt, NEW_ROW_KEY, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
+import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
+import { resolveColumnEditor } from '../logic/columnEditor';
 
 export type EditControllerArgs<T extends object> = {
   uiState: GridUiState;
@@ -396,7 +397,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (
       !row ||
       !column ||
-      column.editor?.type === 'checkbox' ||
+      resolveColumnEditor(column, row)?.type === 'checkbox' ||
       !isViewCellEditable(
         { readOnly: args.readOnly, canEditCell: args.canEditCell },
         args.rowModel,
@@ -588,7 +589,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       scheduleAfterEdit(null);
       return { status: 'noop' };
     }
-    if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue)) {
+    if (!isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
       const parsedValue = parseCommittedValue(column, committedValue, row);
       const decision = decideCellWrite(column, row, parsedValue, current.localeTexts);
       if (decision.action === 'reject') {
@@ -719,7 +720,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
     // 追加(1.0 前の最終チェック FC-09): 何も変えずに確定したら書き込まず(onRowsChange / updateRows を呼ばず、履歴も
     //   積まない)、確定と同じ後処理(フォーカス復帰 + 方向への移動)だけをします。
-    const unchanged = isUnchangedEditorCommit(column, getCellValue(row, column), committedValue);
+    const unchanged = isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row);
     if (!unchanged && applyServerSideCellEdits) {
       const parsedValue = parseCommittedValue(column, committedValue, row);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
@@ -834,7 +835,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       ) {
         return { status: 'noop' };
       }
-      if (isUnchangedEditorCommit(column, getCellValue(entryRow, column), committedValue)) {
+      if (isUnchangedEditorCommit(column, getCellValue(entryRow, column), committedValue, entryRow)) {
         return { status: 'committed' };
       }
       const parsedEntryValue = parseCommittedValue(column, committedValue, entryRow);
@@ -870,7 +871,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     ) {
       return { status: 'noop' };
     }
-    if (isUnchangedEditorCommit(column, getCellValue(row, column), committedValue)) {
+    if (isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row)) {
       return { status: 'committed' };
     }
     const parsedValue = parseCommittedValue(column, committedValue, row);
@@ -908,7 +909,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       return;
     }
     const column = current.visibleColumns[editingCell.col];
-    if (column?.editor?.type !== 'custom') {
+    if (column === undefined || resolveColumnEditor(column, peekEditRow(current.rowModel, editingCell.row))?.type !== 'custom') {
       return;
     }
     const keys = identity ?? readKeysAt(current, editingCell);

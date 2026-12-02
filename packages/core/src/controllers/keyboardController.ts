@@ -20,6 +20,7 @@ import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
 import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
+import { resolveColumnEditor } from '../logic/columnEditor';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 
 export type GridKeyboardEventLike = {
@@ -597,7 +598,7 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       ) {
         return;
       }
-      if (column.editor?.type === 'checkbox') {
+      if (resolveColumnEditor(column, row)?.type === 'checkbox') {
         event.preventDefault();
         if (event.key === ' ') {
           onToggleCheckboxCell(uiState.activeCell);

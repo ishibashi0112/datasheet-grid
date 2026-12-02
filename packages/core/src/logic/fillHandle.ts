@@ -29,6 +29,7 @@ import {
 } from './fillSeries';
 import { decideCellWrite } from './validation';
 import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import { resolveColumnEditor } from './columnEditor';
 
 export type FillRange = {
   startRow: number;
@@ -261,7 +262,9 @@ export type FillEditsResult<T> = {
 
 // 変更(1.7.0 / 実アプリの点検 S1-04・S5-03): select の列を上下へ引いたときは既定をコピーにします(値の末尾の数字を進めると、
 //   別の候補(別の得意先)や候補に無いコードになっていた。1.6.0 から)。連続データは `Ctrl` / `⌘` と埋めたあとのボタンで選べます。
-const isSelectFillColumn = <T,>(column: GridColumn<T>): boolean => column.editor?.type === 'select';
+// 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、元の範囲の最後の行のエディタで決めます。
+const isSelectFillColumn = <T,>(column: GridColumn<T>, sourceRow: T | undefined): boolean =>
+  resolveColumnEditor(column, sourceRow)?.type === 'select';
 const withCopyByDefault = (analysis: FillLineAnalysis, copyByDefault: boolean): FillLineAnalysis =>
   copyByDefault && analysis.defaultKind === 'series' ? { ...analysis, defaultKind: 'copy' } : analysis;
 
@@ -354,12 +357,14 @@ export const buildFillEdits = <T,>({
       }
       const sourceValues: unknown[] = [];
       let complete = true;
+      let lastSourceRow: T | undefined;
       for (const viewIndex of sourceRows) {
         const row = rowModel.getRow(viewIndex) as T | undefined;
         if (row === undefined) {
           complete = false;
           break;
         }
+        lastSourceRow = row;
         sourceValues.push(getCellValue(row, column));
       }
       if (!complete) {
@@ -374,7 +379,7 @@ export const buildFillEdits = <T,>({
           row: rowModel.getRow(viewIndex) as T | undefined,
           column,
         }),
-        isSelectFillColumn(column),
+        isSelectFillColumn(column, lastSourceRow),
       );
     }
   } else {
@@ -438,6 +443,7 @@ export const previewFillValue = <T,>({
   let row: T | undefined;
   let targetRowMissing = false;
   let lastIndex: number;
+  let selectSourceRow: T | undefined;
   if (vertical) {
     const firstCol = fillPositions(source.startCol, source.endCol, 1, (index) => {
       const candidate = columns[index];
@@ -469,6 +475,7 @@ export const previewFillValue = <T,>({
     }
     lastIndex = targetRows.length - 1;
     viewIndex = targetRows[lastIndex];
+    selectSourceRow = lastSourceRow;
     row = rowModel.getRow(viewIndex) as T | undefined;
     targetRowMissing = row === undefined;
     // 未読み込みの行は表示の整形に元の行を使います(valueFormatter が row を読む列でも投げないように)。
@@ -502,7 +509,7 @@ export const previewFillValue = <T,>({
     viewIndex = firstRow;
     row = sourceRow;
   }
-  const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), vertical && isSelectFillColumn(column));
+  const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), vertical && isSelectFillColumn(column, selectSourceRow));
   const kind = resolveFillLineKind(analysis, request);
   const defaultValue = createFillLineValues(sourceValues, analysis, kind)(lastIndex);
   const value =

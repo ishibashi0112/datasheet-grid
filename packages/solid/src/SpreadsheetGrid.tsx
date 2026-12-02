@@ -117,6 +117,12 @@ import {
   peekEditRow,
   resolveFirstEditableColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import {
+  hasRowEditor,
+  mayHaveEditorType,
+  resolveColumnEditor,
+  resolveStaticColumnEditor,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { IME_INPUT_ATTRIBUTE, isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import {
   createKeyboardController,
@@ -152,6 +158,7 @@ import type {
   CellRenderContext,
   GridClassNames,
   GridColumn,
+  GridColumnEditor,
   SolidGridTypes,
   SpreadsheetGridProps,
   SpreadsheetGridSlotContext,
@@ -2629,7 +2636,7 @@ function GridShellBody<T extends object>(
         startEdit: edit.startEditWithValue,
         // number の列は確定した文字を半角の数値の表記へ直して編集を始めます(読めない変換は捨てる)。
         resolveEditText: (cell: CellCoord, text: string) =>
-          imeFeature ? imeFeature.resolveImeEditText(untrack(orderedColumns), cell, text) : text,
+          imeFeature ? imeFeature.resolveImeEditText(untrack(orderedColumns), cell, text, untrack(rowModel)) : text,
       };
     },
     'effect',
@@ -3450,6 +3457,19 @@ function GridShellBody<T extends object>(
       value: getCellValue(row, column),
     };
   });
+  // 追加(1.11.0 / 行ごとのエディタ): 編集しているセルのエディタ(editorForRow のある列はその行で決める)。編集中の位置が一瞬行の無い所を
+  //   指す間(session が null)は、同じ編集の最後のエディタのまま(エディタの種類を変えない = 打ちかけを残す)。
+  const editingEditor = createMemo((previous: GridColumnEditor<T> | undefined): GridColumnEditor<T> | undefined => {
+    const column = editingColumn();
+    if (column === undefined) {
+      return undefined;
+    }
+    if (!hasRowEditor(column)) {
+      return resolveStaticColumnEditor(column);
+    }
+    const session = editingSessionInfo();
+    return session ? resolveColumnEditor(column, session.row) : previous;
+  });
   // ポップアップ(select の候補の一覧)へ付ける修飾子(テーマ + モーション。React 版の portalClassName)。
   const portalClassName = () =>
     [themeClassName(), resolvedMotion() === 'off' ? MOTION_OFF_CLASS_NAME : undefined].filter(Boolean).join(' ') || undefined;
@@ -3529,10 +3549,11 @@ function GridShellBody<T extends object>(
   // 追加(Solid 版の速さ): 中身が既定の文字だけになる列か(下の renderCellContent の既定の分かれ道と同じ条件。行ドラッグの
   //   ハンドル列・checkbox 列・renderCell・状態チップ・showValue: false のデータバーでない)。GridBodyLayer は飾りの無い
   //   そういう列のセルを、中身の span と文字の式だけで作ります(cellText)。
+  // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は行ごとにチェックボックスになりうるので外します。
   const isTextCellColumn = (column: GridColumn<T>): boolean =>
     column.key !== ROW_DRAG_HANDLE_COLUMN_KEY &&
     !column.renderCell &&
-    column.editor?.type !== 'checkbox' &&
+    !mayHaveEditorType(column, 'checkbox') &&
     !(
       conditionalFormatFeature &&
       (column.conditionalFormat?.chips !== undefined || column.conditionalFormat?.dataBar?.showValue === false)
@@ -3550,6 +3571,8 @@ function GridShellBody<T extends object>(
     column: GridColumn<T>,
     cell: GridCellContentContext,
     treeAggregate?: TreeCellAggregate,
+    // 追加(1.11.0 / 行ごとのエディタ): editorForRow のある列で、チェックボックスでない行の中身を作るとき(下の分かれ道から)。
+    notCheckbox = false,
   ): JSX.Element => {
     // 行ドラッグのハンドル列(合成列)の中身(機能 rowDrag)。
     if (column.key === ROW_DRAG_HANDLE_COLUMN_KEY) {
@@ -3558,17 +3581,32 @@ function GridShellBody<T extends object>(
     const unbound = column as unknown as UnboundGridColumn<T>;
     // checkbox 列の既定のセルは、行が変わっても作り直さず印だけを追従させます(値は描いた後に読む)。押すたびに作り直すと
     //   ダブルクリックの 2 回目の的が外れた要素になり、onCellDoubleClick が届かなかった(React 版は同じ要素を使い回す)。
-    if (!column.renderCell && column.editor?.type === 'checkbox') {
-      const editor = column.editor;
+    const renderCheckbox = (editor: () => Parameters<typeof isCheckboxChecked>[1]) => (
+      <CheckboxCell
+        slot={slots().checkbox}
+        label={column.title || column.key}
+        checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor())}
+        readOnly={cell.readOnly}
+        onToggle={() => cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex })}
+      />
+    );
+    if (!column.renderCell && !notCheckbox && hasRowEditor(column)) {
+      // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、行ごとにチェックボックスかを決めます(使い回した行が替わったら
+      //   切り替える)。チェックボックスでない行の中身は下の分かれ道で作ります。
+      const checkboxEditor = createMemo(() => {
+        const editor = resolveColumnEditor(unbound, currentRow());
+        return editor?.type === 'checkbox' ? editor : undefined;
+      });
+      const otherwise = renderDefaultCellContent(currentRow, column, cell, treeAggregate, true);
       return (
-        <CheckboxCell
-          slot={slots().checkbox}
-          label={column.title || column.key}
-          checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor)}
-          readOnly={cell.readOnly}
-          onToggle={() => cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex })}
-        />
+        <Show when={checkboxEditor() !== undefined} fallback={otherwise}>
+          {renderCheckbox(() => checkboxEditor() ?? {})}
+        </Show>
       );
+    }
+    const staticEditor = resolveStaticColumnEditor(column);
+    if (!column.renderCell && staticEditor?.type === 'checkbox') {
+      return renderCheckbox(() => staticEditor);
     }
     if (column.renderCell) {
       // 変更(段 3-3 / R5-3): ctx.row / ctx.value は読んだときに引きます(位置や状態と同じ)。これまでは行が変わるたびに
@@ -4043,7 +4081,7 @@ function GridShellBody<T extends object>(
             leadingWidth={leadingWidth()}
             baseOffset={vertical().overlayBaseOffset}
             initialValue={() => view().editorInitialValue ?? store.getViewState().editorInitialValue ?? ''}
-            editor={editingColumn()?.editor}
+            editor={editingEditor()}
             session={editingSessionInfo()}
             themeClassName={portalClassName()}
             slots={slots()}

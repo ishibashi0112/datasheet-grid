@@ -7,15 +7,17 @@ import { resolveMoveTargetIndex } from './rowReorder';
 import { getCellValue } from '../utils/permissions';
 import type { GridRowKey, RowModel } from '../model/gridTypes.core';
 import type { GridColumn, GridLocaleTextTemplate, SpreadsheetGridProps } from '../model/gridTypes.unbound';
+import { resolveColumnEditor } from './columnEditor';
 
 // ゴーストのラベルに使う列: 先頭の(合成列でない)文字を出す表示列。
 // 変更(1.0.2 / 2026-11-09 実アプリの総点検 E-06): 値を文字で出さない列(valueFormatter の無い renderCell の列 = 画像など /
 //   チェックボックスのエディタ / showValue: false のデータバー)は飛ばします(先頭が画像の列だと、ゴーストに画像の URL が出て
 //   どの行を掴んでいるか分からなかった)。
-const isRowDragLabelColumn = <T,>(column: GridColumn<T>): boolean =>
+// 変更(1.11.0 / 行ごとのエディタ): editor はその行で解決します。
+const isRowDragLabelColumn = <T,>(column: GridColumn<T>, row: T): boolean =>
   !isSyntheticColumnKey(column.key) &&
   (column.renderCell === undefined || column.valueFormatter !== undefined) &&
-  column.editor?.type !== 'checkbox' &&
+  resolveColumnEditor(column, row)?.type !== 'checkbox' &&
   column.conditionalFormat?.dataBar?.showValue !== false;
 
 // ゴーストのラベル: 上の列の表示値。空なら fallback の文言(localeText の dragRowLabel。既定「行 {row}」)。
@@ -30,7 +32,7 @@ export const resolveRowDragLabel = <T,>(
   if (!row) {
     return fallback;
   }
-  const column = visibleColumns.find(isRowDragLabelColumn);
+  const column = visibleColumns.find((candidate) => isRowDragLabelColumn(candidate, row));
   if (!column) {
     return fallback;
   }

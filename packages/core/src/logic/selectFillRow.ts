@@ -8,6 +8,7 @@
 //   - 値が変わらない確定・打った文字の確定(候補が無い)・貼り付け・フィルでは呼びません(呼ぶ側が option を渡さない)。
 import type { GridColumn, GridRowKey, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { decideCellWrite, type ValidationLocaleText } from './validation';
+import { resolveColumnEditor } from './columnEditor';
 
 export const resolveSelectFillRow = <T,>(
   column: GridColumn<T>,
@@ -17,7 +18,8 @@ export const resolveSelectFillRow = <T,>(
   columns: readonly GridColumn<T>[],
   texts?: ValidationLocaleText,
 ): Record<string, unknown> | null => {
-  const editor = column.editor;
+  // 変更(1.11.0 / 行ごとのエディタ): editor はその行(選ぶ前の行)で解決します。
+  const editor = resolveColumnEditor(column, row);
   if (option === undefined || editor?.type !== 'select' || editor.fillRow === undefined) {
     return null;
   }

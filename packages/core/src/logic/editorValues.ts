@@ -2,10 +2,11 @@
 //   「文字列 → セル値」パース解決と、単一セル書き込みの rows 再構築の純粋ロジックです。
 //   従来は各経路(useGridEditController / clipboard / clearCells / renderCell setValue)が
 //   個別に parseClipboardValue 分岐と rows.map を持っていたため、ここへ集約します。
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { GridColumn, GridColumnEditor } from '../model/gridTypes.unbound';
 import { setCellValue } from '../utils/permissions';
 import { parseCheckboxEditorValue } from './checkboxEditor';
-import { resolveSelectLabelParser } from './selectLabels';
+import { isSelectLabelEditor, readSelectLabelText, resolveSelectLabelParser } from './selectLabels';
+import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 
 // 追加(全角数値): 数値として読む前に、全角の数字・符号・小数点・スペース(全角の英数字・記号 U+FF01〜U+FF5E と
 //   U+3000 を半角へ)、IME のひらがな入力で「-」キーから入る長音「ー」やマイナス記号「−」、句読点の設定が「、。」の
@@ -209,30 +210,45 @@ const parseDateEditorValue = (raw: string): unknown => {
   return normalized !== '' ? normalized : raw;
 };
 
+// editor の種類ごとの既定のパーサです(無い種類は undefined = 生の文字のまま)。
+const resolveEditorParser = <T,>(editor: GridColumnEditor<T> | undefined): ((raw: string) => unknown) | undefined => {
+  if (editor?.type === 'number') {
+    return parseNumberEditorValue;
+  }
+  if (editor?.type === 'date') {
+    return parseDateEditorValue;
+  }
+  if (editor?.type === 'checkbox') {
+    return (raw) => parseCheckboxEditorValue(raw, editor);
+  }
+  return undefined;
+};
+
 // 列のパーサを解決します。明示指定の parseClipboardValue が常に勝ち、未指定なら
 //   editor 種別の既定パーサ(なければ identity = 生文字列のまま)を供給します。
+// 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、読むたびにその行のエディタで決めます。
 export const resolveCellParser = <T,>(
   column: GridColumn<T>,
 ): ((raw: string, row: T) => unknown) => {
   if (column.parseClipboardValue) {
     return column.parseClipboardValue;
   }
+  if (hasRowEditor(column)) {
+    return (raw, row) => {
+      const editor = resolveColumnEditor(column, row);
+      if (isSelectLabelEditor(editor)) {
+        return readSelectLabelText(column, raw, row);
+      }
+      const parse = resolveEditorParser(editor);
+      return parse ? parse(raw) : raw;
+    };
+  }
   // 追加(1.1.0 / AP-08): select エディタの `clipboard: 'label'` は、候補の label を value へ読み替えます。
   const selectLabelParser = resolveSelectLabelParser(column);
   if (selectLabelParser) {
     return selectLabelParser;
   }
-  if (column.editor?.type === 'number') {
-    return parseNumberEditorValue;
-  }
-  if (column.editor?.type === 'date') {
-    return parseDateEditorValue;
-  }
-  if (column.editor?.type === 'checkbox') {
-    const editor = column.editor;
-    return (raw) => parseCheckboxEditorValue(raw, editor);
-  }
-  return (raw) => raw;
+  return resolveEditorParser(resolveColumnEditor(column, undefined)) ?? ((raw) => raw);
 };
 
 // commit 値の共通規則です: string なら列パーサを通し(組み込みエディタのドラフトは
@@ -249,7 +265,7 @@ export const parseCommittedValue = <T,>(
   if (typeof committedValue !== 'string') {
     return committedValue;
   }
-  if (!column.parseClipboardValue && resolveSelectLabelParser(column)) {
+  if (!column.parseClipboardValue && isSelectLabelEditor(resolveColumnEditor(column, row))) {
     return committedValue;
   }
   return resolveCellParser(column)(committedValue, row);
@@ -258,8 +274,9 @@ export const parseCommittedValue = <T,>(
 // 追加(1.0 前の最終チェック FC-09): 組み込みエディタをセルの値から開いたとき(F2 / Enter / ダブルクリック)の欄の文字列です。
 //   text はセル値の文字列、number は数値の表記に直した文字列(直せなければセル値の文字列のまま = NumberCellEditor が text で
 //   開く)、date は 'YYYY-MM-DD'(読めない値は '')。
-export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown): string => {
-  const type = column.editor?.type;
+// 変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます(無ければ列の editor)。
+export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown, row?: T): string => {
+  const type = resolveColumnEditor(column, row)?.type;
   if (type === 'date') {
     return toDateInputValue(value);
   }
@@ -274,19 +291,21 @@ export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown): st
 //   数値 5 が文字列 '5' になる、効果の無い undo を積む、を防ぐ)。確定した値が今の値と同じ(Object.is)か、text / number /
 //   date のエディタで欄の文字列がセルの値から開いたときのまま(toEditorStartText)なら「変えていない」とみなします。
 //   select / checkbox / custom は値そのものを確定するので Object.is だけで比べます。
+// 変更(1.11.0 / 行ごとのエディタ): row(編集している行)を渡すと、editorForRow のある列もその行のエディタで決めます。
 export const isUnchangedEditorCommit = <T,>(
   column: GridColumn<T>,
   currentValue: unknown,
   committedValue: unknown,
+  row?: T,
 ): boolean => {
   if (Object.is(committedValue, currentValue)) {
     return true;
   }
-  const type = column.editor?.type;
+  const type = resolveColumnEditor(column, row)?.type;
   if (typeof committedValue !== 'string' || type === 'select' || type === 'checkbox' || type === 'custom') {
     return false;
   }
-  return committedValue === toEditorStartText(column, currentValue);
+  return committedValue === toEditorStartText(column, currentValue, row);
 };
 
 // 単一セルの書き込みで rows を再構築します(該当 source 行のみ setCellValue で差し替え、

@@ -11,6 +11,7 @@
 import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -56,7 +57,7 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   selectSearch: [
     {
       prop: 'columns[].editor.search / loadOptions / allowFreeText',
-      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
+      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(resolveStaticColumnEditor(column))),
     },
   ],
   // 変更の追跡(React 版と同じ)。

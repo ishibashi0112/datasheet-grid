@@ -68,6 +68,7 @@ import type {
   GridFeature,
   GridFeatureParts,
 } from './types';
+import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 
 const useFilterOrder = <T,>({
   rows,
@@ -180,7 +181,8 @@ const useFilterPopover = <T,>({
         return cached;
       }
       const result = inferColumnFilterType({
-        editorType: column.editor?.type,
+        // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で推定します(editorForRow は見ない)。
+        editorType: resolveStaticColumnEditor(column)?.type,
         isServerSide,
         rowCount: rows.length,
         // 変更(別視点のレビュー): ラベル行は空として数えません(見出しの文字で数値の列が文字の列に推定されていた)。

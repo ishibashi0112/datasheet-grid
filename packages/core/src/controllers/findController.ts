@@ -228,7 +228,7 @@ export const createFindController = <T,>(): FindController<T> => {
     const hitsOf = (row: T, rowIndex: number): readonly RowFindHit[] => {
       const hits: RowFindHit[] = [];
       columns.forEach((column, colIndex) => {
-        if (isSyntheticColumnKey(column.key) || !isFindableColumn(column, conditionalFormatShown)) {
+        if (isSyntheticColumnKey(column.key) || !isFindableColumn(column, conditionalFormatShown, row)) {
           return;
         }
         const text = resolveFindCellText(

@@ -34,6 +34,7 @@ import type { ReactGridFeatures } from '../features/types';
 import { CheckboxCell } from '../editors/CheckboxCell';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -105,12 +106,14 @@ function GridPinnedRowsInner<T>({
       // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
       return column.renderCell({ ...ctx, tree: undefined, setValue: noop });
     }
-    if (column.editor?.type === 'checkbox') {
+    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その固定行で決めます(固定行は編集しないので見た目だけ)。
+    const cellEditor = resolveColumnEditor(column, row);
+    if (cellEditor?.type === 'checkbox') {
       return (
         <CheckboxCell
           slot={slots?.checkbox}
           label={column.title || column.key}
-          checked={isCheckboxChecked(ctx.value, column.editor)}
+          checked={isCheckboxChecked(ctx.value, cellEditor)}
           readOnly
           onToggle={noop}
         />

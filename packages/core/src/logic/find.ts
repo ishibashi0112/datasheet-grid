@@ -5,6 +5,7 @@
 import type { CellStyleContext, GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { resolveChipSpec } from './conditionalFormat';
+import { resolveColumnEditor } from './columnEditor';
 
 export type FindMatch = {
   rowIndex: number;
@@ -55,9 +56,10 @@ export const resolveFindCellText = <T,>(column: GridColumn<T>, row: T, chipPosit
 //   renderCell の列は renderCell が中身を描く(この 2 つより先に効く)ので、従来どおり対象にします。
 //   変更(1.0.2 / レビュー QB-1): 条件付き書式を描かない構成(`/lite` で機能が無い)では、データバーの showValue: false の
 //   列も値の文字を出すので対象にします(conditionalFormatShown = false)。
-export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatShown = true): boolean =>
+//   変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます。
+export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatShown = true, row?: T): boolean =>
   column.renderCell !== undefined ||
-  (column.editor?.type !== 'checkbox' &&
+  (resolveColumnEditor(column, row)?.type !== 'checkbox' &&
     (!conditionalFormatShown || column.conditionalFormat?.dataBar?.showValue !== false));
 
 // text 内の query の出現位置(重ならない範囲)を返します。query が空なら空配列。

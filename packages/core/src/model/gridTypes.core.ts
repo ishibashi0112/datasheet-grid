@@ -1998,6 +1998,17 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * @defaultValue text 相当
    */
   editor?: GridColumnEditor<T, F> | undefined;
+  // 追加(1.11.0 / 行ごとのエディタ): 行ごとにエディタを変える関数です。返した値が editor に勝ち、undefined なら editor を使います。
+  //   描く途中で呼ぶので純粋にします(select の options の関数と同じ決まり)。行が無い所(列フィルターの filterType: 'auto' の推定・
+  //   条件の要約の select の名前・/ai の条件・focusNewRow() の列)は editor を使います。解決は core logic/columnEditor の resolveColumnEditor。
+  //   editor の型を広げなかったのは、column.editor?.type を読む利用側のコードを型エラーにしないため。
+  /**
+   * 行ごとのエディタ(1.11.0 から)。返したエディタが `editor` に勝ち、`undefined` を返した行は
+   * `editor`。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使う。
+   * 描く途中で呼ばれるので純粋で軽いこと(select の `options` の関数と同じ)。
+   * 詳細は「行ごとのエディタ」節。
+   */
+  editorForRow?: ((row: T) => GridColumnEditor<T, F> | undefined) | undefined;
   // 追加(validation): セル値の検証関数です。純粋・軽量であること(cellClassName 関数と同じ
   //   コスト階級で、描画中の可視セルごとに毎レンダー評価されます)。
   /**

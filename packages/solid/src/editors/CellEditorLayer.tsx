@@ -19,7 +19,7 @@ import { resolveTypedStartText } from '@ishibashi0112/spreadsheet-grid-core/inte
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
 import type { LateEditCommitReceiver } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/editController';
-import type { GridColumn, GridResolvedSlots, SolidGridTypes } from '../model/gridTypes';
+import type { GridColumn, GridColumnEditor, GridResolvedSlots, SolidGridTypes } from '../model/gridTypes';
 import { useGridLocaleText } from '../context/localeText';
 import { px } from '../primitives/style';
 import { TextCellEditor } from './TextCellEditor';
@@ -57,7 +57,8 @@ type CellEditorLayerProps<T> = {
   initialValue: () => string;
   // 編集中の列のエディタ(列から引く。React 版と同じく行に依らない。編集中の位置が一瞬グループ行を指して session が null に
   //   なっても、エディタの種類を変えない = 打ちかけを残す)。
-  editor: GridColumn<T>['editor'];
+  // 変更(1.11.0 / 行ごとのエディタ): 行で解決したエディタ(editorForRow のある列はシェルが編集中の行で決める)。
+  editor: GridColumnEditor<T> | undefined;
   session: CellEditorSession<T> | null;
   themeClassName?: string | undefined;
   slots: GridResolvedSlots;

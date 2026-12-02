@@ -19,6 +19,7 @@ import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/per
 import { isCheckboxChecked } from './checkboxEditor';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';
 import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
+import { resolveColumnEditor } from './columnEditor';
 
 // 1 行の控え(列のキー → 保存済みの値)。描画が参照の比較で変化を知れるよう、変えるときは作り直します。
 export type UnsavedCells = ReadonlyMap<string, unknown>;
@@ -665,10 +666,11 @@ export type ChangeTrackingTexts = FeatureLocaleText<typeof DEFAULT_CHANGE_TRACKI
 //   チェックボックスはオン / オフ、ほかは値の文字。空は「(空)」)。
 export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValue: unknown, texts: ChangeTrackingTexts): string => {
   let text: string;
+  const editor = resolveColumnEditor(column, row);
   if (column.valueFormatter) {
     text = column.valueFormatter({ value: savedValue, row, column });
-  } else if (column.editor?.type === 'checkbox') {
-    text = isCheckboxChecked(savedValue, column.editor) ? texts.unsavedChecked : texts.unsavedUnchecked;
+  } else if (editor?.type === 'checkbox') {
+    text = isCheckboxChecked(savedValue, editor) ? texts.unsavedChecked : texts.unsavedUnchecked;
   } else {
     text = String(savedValue ?? '');
   }

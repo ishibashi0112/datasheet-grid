@@ -42,6 +42,7 @@ import {
 } from '../utils/permissions';
 import { readLiveUiState } from '../controllers/liveUiState';
 import { resolveEditRow } from '../logic/newRow';
+import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 import type { GridKeyboardEventLike } from '../controllers/keyboardController';
 
 export type ExcelShortcutCommandsArgs<T> = {
@@ -394,8 +395,17 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       return;
     }
     const column = orderedColumns[activeCell.col];
-    const type = column?.editor?.type;
-    if (column === undefined || isSyntheticColumnKey(column.key) || type === 'number' || type === 'checkbox' || type === 'select') {
+    if (column === undefined || isSyntheticColumnKey(column.key)) {
+      return;
+    }
+    // 変更(1.11.0 / 行ごとのエディタ): エディタはその行で決めます(入力行で editorForRow のある列は、下書きの行を作ってから)。
+    const editorRow = onEntry
+      ? hasRowEditor(column)
+        ? resolveEditRow(rowModel, activeCell.row, isColumnEditable(current.readOnly, column))
+        : undefined
+      : rowModel.getRow(activeCell.row);
+    const type = resolveColumnEditor(column, editorRow)?.type;
+    if (type === 'number' || type === 'checkbox' || type === 'select') {
       return;
     }
     const text = formatLocalDate(current.now?.() ?? new Date());
@@ -535,7 +545,7 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     // 編集中のセルの値は今のエディタの確定と同じく読み、通らなければエディタに知らせて編集を続けます。何も変えていなければ
     //   今の値のまま(書かない。FC-09 と同じ)。
     const currentValue = getCellValue(editingRow, editingColumn);
-    const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue)
+    const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue, editingRow)
       ? currentValue
       : parseCommittedValue(editingColumn, committedValue, editingRow);
     const decision = decideCellWrite(editingColumn, editingRow, editingValue, current.localeTexts);

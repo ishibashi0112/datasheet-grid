@@ -225,6 +225,7 @@ import type {
 } from './model/gridTypes';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import { CheckboxCell } from './editors/CheckboxCell';
 // 変更(lazy-popups): 列フィルターポップオーバーとツールパネル(+ 3 タブ)は別チャンクへ分けて遅延読み込みします
@@ -3531,7 +3532,7 @@ export function useGridShell<T extends object>({
     startEdit: startEditWithValue,
     // 追加(全角数値): number 列は確定した文字列を半角の数値表記へ直して編集を始めます(読めない変換は捨てる)。
     resolveEditText: (cell: CellCoord, text: string) =>
-      imeFeature ? imeFeature.resolveImeEditText(orderedColumns, cell, text) : text,
+      imeFeature ? imeFeature.resolveImeEditText(orderedColumns, cell, text, rowModel) : text,
   });
   // 入力受けの ref コールバック(React Compiler の lint が ref に渡した値を ref 扱いするため、コントローラを直接渡さず
   //   ローカル関数で包みます)。
@@ -3571,6 +3572,8 @@ export function useGridShell<T extends object>({
     ? peekEditRow(rowModel, uiState.editingCell.row)
     : undefined;
   const editingContext = uiState.editingCell && editingRow ? resolveCanEditCellContext(rowModel, uiState.editingCell.row) : null;
+  // 追加(1.11.0 / 行ごとのエディタ): 編集しているセルのエディタ(editorForRow のある列はその行で決める)。
+  const editingEditor = editingColumn ? resolveColumnEditor(editingColumn, editingRow) : undefined;
   const editorSession =
     uiState.editingCell && editingColumn && editingRow && editingContext
       ? {
@@ -4278,12 +4281,14 @@ export function useGridShell<T extends object>({
       }
       // 追加(editor: checkbox): checkbox 列の既定セルは組み込みのトグルセルを描画します
       //   (renderCell 指定時は上の分岐が優先)。書き込みは toggleCheckboxCell(履歴ラッパ経由)。
-      if (column.editor?.type === 'checkbox') {
+      // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その行のエディタで決めます。
+      const cellEditor = resolveColumnEditor(column, row);
+      if (cellEditor?.type === 'checkbox') {
         return (
           <CheckboxCell
             slot={slots.checkbox}
             label={column.title || column.key}
-            checked={isCheckboxChecked(value, column.editor)}
+            checked={isCheckboxChecked(value, cellEditor)}
             readOnly={cellState.readOnly}
             onToggle={() =>
               toggleCheckboxCell({ row: rowIndex, col: colIndex })
@@ -5445,7 +5450,7 @@ export function useGridShell<T extends object>({
                   baseOffset={overlayBaseOffset}
                   leadingWidth={leftLeadingWidth}
                   initialValue={editorInitialValue}
-                  editor={editingColumn?.editor}
+                  editor={editingEditor}
                   editorSession={editorSession}
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
@@ -5682,7 +5687,7 @@ export function useGridShell<T extends object>({
                   baseOffset={overlayBaseOffset}
                   leadingWidth={centerLeadingWidth}
                   initialValue={editorInitialValue}
-                  editor={editingColumn?.editor}
+                  editor={editingEditor}
                   editorSession={editorSession}
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
@@ -5921,7 +5926,7 @@ export function useGridShell<T extends object>({
                   baseOffset={overlayBaseOffset}
                   leadingWidth={rightLeadingWidth}
                   initialValue={editorInitialValue}
-                  editor={editingColumn?.editor}
+                  editor={editingEditor}
                   editorSession={editorSession}
                   themeClassName={portalClassName}
                   onCommit={commitEdit}

@@ -1176,6 +1176,7 @@ class InventoryGrid extends HTMLElement {
 | `dateFilterPresets` | `false \| DateFilterPresetOption[]` | ビルトイン 3 種 | dateSet の相対プリセットチップの構成。`false` / `[]` でチップ行を非表示(オプトアウト)。配列はビルトイン ID(`'today'` / `'thisMonth'` / `'last30days'`)の再利用とカスタム定義 `{ id, label, resolve }` を表示順のまま混在可。詳細は下記「dateSet の相対プリセット(dateFilterPresets)」節。 |
 | `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
 | `editor` | `GridColumnEditor<T>` | text 相当 | セルエディタ種別(判別共用体)。`{ type: 'text' \| 'number' \| 'select' \| 'date' \| 'checkbox' \| 'custom', ... }`。詳細は「セルエディタ」節。 |
+| `editorForRow` | `(row: T) => GridColumnEditor<T> \| undefined` | — | 行ごとのエディタ(1.11.0 から)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor`。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使う。描く途中で呼ばれるので純粋で軽いこと(select の `options` の関数と同じ)。詳細は「行ごとのエディタ」節。 |
 | `validate` | `(ctx: CellValidationContext<T>) => CellValidationResult` | — | セル値の検証。`true`=有効 / `false`=無効(既定メッセージ)/ `string`・`{ message }`=無効+メッセージ。**純粋・軽量であること**(描画中の可視セルごとに毎レンダー評価。`cellClassName` 関数と同コスト階級)。number エディタの `min` / `max` / `integer` の検査は `validate` の後(`validate` の NG はそのメッセージ、通した値だけ組み込みの検査)。詳細は「バリデーション」節。 |
 | `validationMode` | `'mark' \| 'reject'` | `'mark'` | 検証 NG 時の動作。`'mark'`=値は入るがセルに invalid 表示 / `'reject'`=書き込み自体を拒否。 |
 | `parseClipboardValue` | `(raw: string, row: T) => unknown` | editor 既定パーサ | 「文字列 → セル値」のパーサ(貼り付け / クリア / エディタ commit で共通)。**明示指定が常に優先**。未指定で `editor` が number / date / checkbox のときは種別の既定パーサが自動供給されます(「セルエディタ」節の表参照)。number の既定と同じ読み方に通貨記号などを足すときは組み込みの `numberParser({ strip })`(1.1.0 から。「貼り付けで読めない値」節)。 |
@@ -1386,6 +1387,30 @@ const columns: GridColumn<Expense>[] = [
 - **checkbox のダブルクリックは click 2 回**(トグル往復)として扱われます(Excel / AG Grid と同様)。`renderCell` 指定時はそちらが優先され、組み込みチェックボックスセルは描画されません。
 - **custom の `ctx.commit(value)`** は、`value` が string なら列パーサ(`parseClipboardValue` ?? editor 既定)を通し、**非 string ならパースをバイパスしてドメイン値をそのまま書き込みます**。`ctx` には `row` / `rowIndex`(ビュー行)/ `sourceRowIndex`・`rowKey`(source 基準)/ `colIndex` / `column` / `value`(編集開始時の生値)/ `initialText`(文字のキーで打ち始めたときはそのキー、エディタの定義に `imeDirectInput: true` があれば IME で確定した文字。それ以外 = ダブルクリック / `Enter` / `F2` / `startEditing()` で開いたときは `String(value ?? '')`。打ち始めたかどうかで分けたいとき(検索欄を空で開くなど)は `ctx.initialText !== String(ctx.value ?? '')` で見分ける)/ `align` / `commit` / `cancel` が入ります。`commit` の返り値(`EditorCommitResult`)で reject 列の検証結果を受け取れます(無視しても安全)。`commit(value, direction)` の第 2 引数(`'down' | 'up' | 'right' | 'left'`)で確定後のアクティブセル移動を指定できます(省略時は移動しない。`editorEnterMove` prop は custom エディタには効かないため、Enter で下へ進めたい場合は `'down'` を明示)。編集が終わった後(確定 / 取消 / 別のセルの編集が始まった後)に呼んだ前の編集の `ctx.commit` / `ctx.cancel` は何もしない(`ctx.commit` は `{ status: 'noop' }` を返す)。非同期の検査の後で確定する作りでも、遅れて届いた値が別のセルへ書かれることはない。同じ編集が続いている間は `render(ctx)` の部品を作り直さない(1.3.0 から。グループの先頭の行の編集中に上のグループへ行が足され、編集中の位置が一瞬グループ行を指すときも。1.2.x までは作り直して打ちかけが消えた)。
 - **custom の枠**: `render(ctx)` の返り値は、編集中のセルと同じ位置・大きさの枠(`.ssg-cell-editor`。`position: absolute`)の中に描く。枠は透明なので、返す要素の根に `width: 100%; height: 100%; box-sizing: border-box` と背景色(`var(--ssg-cell-bg)` など)を付ける(付けないと内容の高さにしかならず、下のセルの文字が透ける)。デザインシステムの入力部品は、外側の要素だけでなく内側の入力欄にも高さを渡す(Mantine なら `styles={{ wrapper: { height: '100%' }, input: { height: '100%', minHeight: 0 } }}`)。枠より少し大きい部品(星のピッカーなど)ははみ出して描いてよいが、枠はスクロール領域の中にあるので、領域の端で切れ、下端に固定した合計行(`totalRow`)の下に隠れる。候補の一覧のように表の外まで伸びる部品は、`createPortal(…, document.body)` + `position: fixed`(セルの `getBoundingClientRect()` から位置を決める)で描く。portal の部品の `onMouseDown`(`onPointerDown`)で `preventDefault()` すると、押したときに入力欄の blur(確定)が起きない。表をスクロールしても portal の部品は付いてこないので、表(エディタを含む要素)や文書がスクロールしたら閉じる(`useEffect` で `window.addEventListener('scroll', onScroll, true)` とし、`onScroll` では `event.target === document || (event.target instanceof Node && event.target.contains(エディタの根の要素))` のときだけ閉じる。capture で聞くので、候補の一覧そのもののスクロールも届く。それでは閉じない。Mantine の `Select` などデザインシステムの部品も同じ)。見えていないセルで `startEditing()` を呼んだとき(行を足してすぐ編集するなど)は、エディタを出した直後にグリッドがセルまでスクロールするので、このスクロールで閉じないよう、見張りと位置の計測は開いてから 2 フレーム後(`requestAnimationFrame` を 2 回)に始める(先に `scrollToCell` で見せておいてもよい)。枠の中身はクリックを受ける(0.61.0 までは受けず、下のセルに当たっていた)。
+
+### 行ごとのエディタ(`editorForRow`)
+
+列の `editorForRow` で、同じ列でも行ごとにエディタを変えられます(1.11.0 から)。項目の種類ごとに値の型が違う表(設定値の一覧で「数量」の行は数値、「状態」の行は選択、「有効」の行はチェックボックス)向けです。
+
+```tsx
+const EDITORS: Record<Setting['kind'], GridColumnEditor<Setting> | undefined> = {
+  qty: { type: 'number', min: 0 },
+  status: { type: 'select', options: STATUS_OPTIONS },
+  enabled: { type: 'checkbox' },
+  note: undefined, // 列の editor(ここでは text)
+};
+
+const columns: GridColumn<Setting>[] = [
+  { key: 'name', title: '項目', width: 160 },
+  { key: 'value', title: '値', width: 160, editable: true, editor: { type: 'text' }, editorForRow: (row) => EDITORS[row.kind] },
+];
+```
+
+- 返したエディタが `editor` に勝ちます。`undefined` を返した行は列の `editor`(無ければ text)です。
+- 行のエディタで決まるもの: 開くエディタ、既定パーサ(確定・貼り付け・`Delete`)、number の組み込みの検査(`min` / `max` / `integer`)、date / number の `strict`、チェックボックスのセルの描画と `Space`、`imeDirectInput` で打ち始められるか、select の `clipboard: 'label'`、フィルハンドルの既定(元の範囲の最後の行が select ならコピー)、検索の対象(チェックボックスの行は外す)、`Ctrl+;`(`excelShortcuts`)が書けるか。入力行(`newRow`)では下書きの行で決めます。
+- 行の無い所は列の `editor` で決めます: 列フィルターの `filterType: 'auto'` の推定、条件の要約に出す select の名前、`/ai` の条件、`focusNewRow()` が最初に入る列。列フィルターの種類を決めたいときは `filterType` を書きます。
+- 関数は描く途中で何度も呼ばれます。純粋で軽くします(行の値で表を引くだけにする。毎回新しいオブジェクトを作っても動きますが、定数の表を返す方が速い)。
+- 列の `editor` を読んで分かれる自分のコード(`renderCell` の中など)で行ごとのエディタも見たいときは、`column.editorForRow?.(row) ?? column.editor` と書きます(`editor` の型は 1.10 と同じで、関数は入りません)。
 
 ### 検索できる選択エディタ(`search` / `loadOptions` / `fillRow`)
 

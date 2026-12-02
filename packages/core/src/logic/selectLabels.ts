@@ -7,8 +7,13 @@
 //   select エディタに `clipboard: 'label'` を書くと、コピー / CSV / getExportData の text は label、貼り付けた文字が label なら
 //   その value へ読み替えます(value はそのまま通す。どちらでもない文字は生のまま = 1.0 と同じ)。既定('value')は 1.0 と同じ。
 //   列の formatClipboardValue / parseClipboardValue があればそちらが勝ちます。
-import type { GridColumn, GridSelectEditorOption } from '../model/gridTypes.unbound';
+import type { GridColumn, GridColumnEditor, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { hasRowEditor, resolveColumnEditor } from './columnEditor';
+
+// 追加(1.11.0 / 行ごとのエディタ): `clipboard: 'label'` の select エディタか(行で解決した editor を渡す)。
+export const isSelectLabelEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
+  editor?.type === 'select' && editor.clipboard === 'label';
 
 type SelectLabelLookup = {
   size: number;
@@ -40,8 +45,9 @@ const lookupOf = (options: readonly GridSelectEditorOption[]): SelectLabelLookup
 };
 
 // `clipboard: 'label'` の select 列の候補です(それ以外の列 / 行に依る候補で行が無いときは undefined)。
+// 変更(1.11.0 / 行ごとのエディタ): エディタはその行で解決します(行が無ければ列の editor)。
 const labelOptionsOf = <T,>(column: GridColumn<T>, row: T | undefined): readonly GridSelectEditorOption[] | undefined => {
-  const editor = column.editor;
+  const editor = resolveColumnEditor(column, row);
   if (editor?.type !== 'select' || editor.clipboard !== 'label') {
     return undefined;
   }
@@ -76,31 +82,35 @@ export const formatCellClipboardText = <T,>(column: GridColumn<T>, value: unknow
 // 変更(1.1.0 / AP-08 の見直し): label を先に見ます(ある候補の label が別の候補の value と同じ文字のとき、表の中でコピーして
 //   貼り付けると別の値になっていた。この列のコピーは label を出すので、label として読む)。
 // 変更(1.7.0): 今の値の label と同じ文字なら今の値(同じ名前の候補がいくつあっても値を変えない)。
+// 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は undefined(行ごとの読み替えは editorValues の resolveCellParser が
+//   readSelectLabelText で行う)。
 export const resolveSelectLabelParser = <T,>(column: GridColumn<T>): ((raw: string, row: T) => unknown) | undefined => {
-  const editor = column.editor;
-  if (editor?.type !== 'select' || editor.clipboard !== 'label') {
+  if (hasRowEditor(column) || !isSelectLabelEditor(resolveColumnEditor(column, undefined))) {
     return undefined;
   }
-  return (raw, row) => {
-    const options = labelOptionsOf(column, row);
-    if (options === undefined) {
-      return raw;
-    }
-    const lookup = lookupOf(options);
-    const trimmed = raw.trim();
-    // 変更(1.7.0 / 実アプリの点検 S6-01): 今の値の label と同じ文字なら今の値のままにします(名前の重なる候補 = description だけ
-    //   違う候補で、表の中でコピーして貼り直すと、同じ名前の最初の候補の値へ変わっていた。1.1.0 から)。
-    const current = getCellValue(row, column);
-    if (trimmed !== '' && typeof current === 'string' && lookup.labelByValue.get(current)?.trim() === trimmed) {
-      return current;
-    }
-    const byLabel = lookup.valueByLabel.get(trimmed);
-    if (byLabel !== undefined) {
-      return byLabel;
-    }
-    if (lookup.labelByValue.has(raw)) {
-      return raw;
-    }
-    return lookup.labelByValue.has(trimmed) ? trimmed : raw;
-  };
+  return (raw, row) => readSelectLabelText(column, raw, row);
+};
+
+// 貼り付けた文字を `clipboard: 'label'` の select 列の値へ読みます(行の editor がそうでなければ生のまま)。
+export const readSelectLabelText = <T,>(column: GridColumn<T>, raw: string, row: T): unknown => {
+  const options = labelOptionsOf(column, row);
+  if (options === undefined) {
+    return raw;
+  }
+  const lookup = lookupOf(options);
+  const trimmed = raw.trim();
+  // 変更(1.7.0 / 実アプリの点検 S6-01): 今の値の label と同じ文字なら今の値のままにします(名前の重なる候補 = description だけ
+  //   違う候補で、表の中でコピーして貼り直すと、同じ名前の最初の候補の値へ変わっていた。1.1.0 から)。
+  const current = getCellValue(row, column);
+  if (trimmed !== '' && typeof current === 'string' && lookup.labelByValue.get(current)?.trim() === trimmed) {
+    return current;
+  }
+  const byLabel = lookup.valueByLabel.get(trimmed);
+  if (byLabel !== undefined) {
+    return byLabel;
+  }
+  if (lookup.labelByValue.has(raw)) {
+    return raw;
+  }
+  return lookup.labelByValue.has(trimmed) ? trimmed : raw;
 };

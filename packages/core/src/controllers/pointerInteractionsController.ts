@@ -13,6 +13,7 @@ import type { CellCoord, GridColumn, GridUiState } from '../model/gridTypes.unbo
 import { nextSortEntries } from '../logic/sorting';
 import { readLiveUiState } from './liveUiState';
 import { isSyntheticColumnKey } from '../logic/detailRow';
+import { mayHaveEditorType } from '../logic/columnEditor';
 import {
   clamp,
   findLogicalIndexFromPaneOffset,
@@ -569,13 +570,15 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     }
     // 追加(1.4.1 / AP-11 のレビュー): custom エディタで編集中のセルそのもの(エディタの中身が覆わない余白)を押したときは
     //   何もしません(フォーカスもエディタに残す。押しただけで編集を終えて打ちかけを捨てない)。
+    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列も同じにします(組み込みのエディタは入力欄がセルを覆うので、セルそのものを
+    //   押せるのは custom エディタのときだけ)。
     const editing = readLiveUiState(args).editingCell;
     if (
       target.kind === 'cell' &&
       editing !== null &&
       editing.row === target.cell.row &&
       editing.col === target.cell.col &&
-      args.orderedColumns[editing.col]?.editor?.type === 'custom'
+      mayHaveEditorType(args.orderedColumns[editing.col] ?? {}, 'custom')
     ) {
       return false;
     }

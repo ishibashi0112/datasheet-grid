@@ -11,6 +11,12 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 行ごとのエディタ。列の `editorForRow: (row) => GridColumnEditor | undefined` で、同じ列でも行ごとにエディタを変えられます(項目の種類ごとに値の型が違う設定値の表など)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor` です。開くエディタ・既定パーサ(確定・貼り付け・`Delete`)・number の組み込みの検査・チェックボックスのセルの描画と `Space`・`imeDirectInput`・select の `clipboard: 'label'`・フィルハンドルの既定・検索の対象・`Ctrl+;` を行のエディタで決めます。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使います。関数は描く途中で呼ばれるので純粋で軽くしてください。`editor` の型は今までと同じです(関数は入らないので、`column.editor?.type` を読むコードはそのまま通ります。行ごとのエディタも見たいときは `column.editorForRow?.(row) ?? column.editor`)。
+
 ## 1.10.0 — 2026-12-02
 
 ### 追加

@@ -13,6 +13,7 @@ import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-
 import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
+import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
@@ -186,12 +187,14 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                         // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
                         return current.renderCell({ ...context, tree: undefined, setValue: noop });
                       }
-                      if (current.editor?.type === 'checkbox') {
+                      // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列はこの固定行で決めます。
+                      const cellEditor = resolveColumnEditor(current, context.row);
+                      if (cellEditor?.type === 'checkbox') {
                         return (
                           <CheckboxCell
                             slot={props.slots.checkbox}
                             label={current.title || current.key}
-                            checked={isCheckboxChecked(context.value, current.editor)}
+                            checked={isCheckboxChecked(context.value, cellEditor)}
                             readOnly
                             onToggle={noop}
                           />

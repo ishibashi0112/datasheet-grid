@@ -22,6 +22,7 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { decideCellWrite } from '../logic/validation';
 import { getCellValue, isColumnEditable, isViewCellEditable, setCellValue } from '../utils/permissions';
 import { getSelectableRowCount, isNewRowAt, resolveEditRow } from '../logic/newRow';
+import { hasRowEditor, mayHaveEditorType, resolveColumnEditor, resolveStaticColumnEditor } from '../logic/columnEditor';
 import { resolveFirstDataCell } from '../controllers/keyboardController';
 import { readLiveUiState } from '../controllers/liveUiState';
 
@@ -124,12 +125,13 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     }
     const column = args.orderedColumns[cell.col];
     // チェックボックス列は直接切り替える方式なので編集を開きません(ダブルクリックはクリック 2 回として扱う)。
-    if (!column || column.editor?.type === 'checkbox') {
+    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その行のエディタで決めます(行を読んだ後)。
+    if (!column || (!hasRowEditor(column) && resolveStaticColumnEditor(column)?.type === 'checkbox')) {
       return false;
     }
     // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
     const row = resolveEditRow(args.rowModel, cell.row, isColumnEditable(args.readOnly, column));
-    if (!row || !canWrite(args, cell.row, cell.col, row, column)) {
+    if (!row || resolveColumnEditor(column, row)?.type === 'checkbox' || !canWrite(args, cell.row, cell.col, row, column)) {
       return false;
     }
     args.startEditWithValue(cell, String(getCellValue(row, column) ?? ''));
@@ -153,15 +155,17 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
       return;
     }
     const column = orderedColumns[cell.col];
-    if (!column || column.editor?.type !== 'checkbox') {
+    if (!column || !mayHaveEditorType(column, 'checkbox')) {
       return;
     }
     // 変更(1.10.0 / 入力行): 入力行では下書きの行(writeCellValue が下書きへ書く)。
     const row = resolveEditRow(rowModel, cell.row, isColumnEditable(args.readOnly, column));
-    if (!row || !canWrite(args, cell.row, cell.col, row, column)) {
+    // 変更(1.11.0 / 行ごとのエディタ): その行のエディタがチェックボックスのときだけ。
+    const editor = row === undefined ? undefined : resolveColumnEditor(column, row);
+    if (!row || editor?.type !== 'checkbox' || !canWrite(args, cell.row, cell.col, row, column)) {
       return;
     }
-    writeCellValue(cell.row, row, column, toggleCheckboxValue(getCellValue(row, column), column.editor));
+    writeCellValue(cell.row, row, column, toggleCheckboxValue(getCellValue(row, column), editor));
   };
 
   // 書き込みは貼り付けと同じく view → 元の行の解決 + 書き換えてよいかの判定で、1 セルも変わらなければ書きません
