@@ -1,0 +1,1 @@
+import { createSpreadsheetGrid, standardFeatures, newRowFeature, changeTrackingFeature, excelShortcutsFeature } from '@ishibashi0112/spreadsheet-grid/lite'; export default createSpreadsheetGrid({ features: { ...standardFeatures, newRow: newRowFeature, changeTracking: changeTrackingFeature, excelShortcuts: excelShortcutsFeature } });

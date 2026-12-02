@@ -1,0 +1,176 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "A0": {
+   "rows": [
+    "a:41",
+    "b:2",
+    "c:3"
+   ],
+   "changes": {
+    "cellCount": 1,
+    "rowKeys": [
+     "a"
+    ],
+    "added": [],
+    "addedCount": 0,
+    "removedCount": 0
+   },
+   "addedMarks": [],
+   "unsavedCells": 1,
+   "bar": "行 3 / 3 列 3 / 3 未保存 1 行・1 セル セル C4 範囲 C4 1 セル / 1 行 1 列"
+  },
+  "A1": {
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3",
+    "n-1:42"
+   ],
+   "changes": {
+    "cellCount": 0,
+    "rowKeys": [],
+    "added": [],
+    "addedCount": 0,
+    "removedCount": 0
+   },
+   "addedMarks": [],
+   "unsavedCells": 0,
+   "bar": "行 4 / 4 列 3 / 3 セル B1 範囲 B1 1 セル / 1 行 1 列"
+  },
+  "B1": {
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3",
+    "n-1:42"
+   ],
+   "changes": {
+    "cellCount": 0,
+    "rowKeys": [],
+    "added": [
+     "n-1"
+    ],
+    "addedCount": 1,
+    "removedCount": 0
+   },
+   "addedMarks": [
+    "n-1"
+   ],
+   "unsavedCells": 0,
+   "bar": "行 4 / 4 列 3 / 3 未保存 追加 1 行 セル B5 範囲 B5 1 セル / 1 行 1 列"
+  },
+  "C1": {
+   "rows": [
+    "a:1",
+    "b:2",
+    "c:3",
+    "n-1:42"
+   ],
+   "changes": {
+    "cellCount": 0,
+    "rowKeys": [],
+    "added": [
+     "n-1"
+    ],
+    "addedCount": 1,
+    "removedCount": 0
+   },
+   "addedMarks": [
+    "n-1"
+   ],
+   "unsavedCells": 0,
+   "bar": "行 4 / 4 列 3 / 3 未保存 追加 1 行 セル B1 範囲 B1 1 セル / 1 行 1 列"
+  },
+  "D1": {
+   "rows": [
+    "a:41",
+    "b:2",
+    "c:3",
+    "n-1:42"
+   ],
+   "changes": {
+    "cellCount": 1,
+    "rowKeys": [
+     "a"
+    ],
+    "added": [
+     "n-1"
+    ],
+    "addedCount": 1,
+    "removedCount": 0
+   },
+   "addedMarks": [
+    "n-1"
+   ],
+   "unsavedCells": 1,
+   "bar": "行 4 / 4 列 3 / 3 未保存 1 行・1 セル・追加 1 行 セル B2 範囲 B2 1 セル / 1 行 1 列"
+  },
+  "D2": {
+   "rows": [
+    "a:41",
+    "b:2",
+    "c:3"
+   ],
+   "changes": {
+    "cellCount": 1,
+    "rowKeys": [
+     "a"
+    ],
+    "added": [],
+    "addedCount": 0,
+    "removedCount": 0
+   },
+   "addedMarks": [],
+   "unsavedCells": 1,
+   "bar": "行 3 / 3 列 3 / 3 未保存 1 行・1 セル セル B2 範囲 B2 1 セル / 1 行 1 列"
+  },
+  "D3": {
+   "rows": [
+    "a:41",
+    "b:2",
+    "c:3",
+    "n-1:42"
+   ],
+   "changes": {
+    "cellCount": 1,
+    "rowKeys": [
+     "a"
+    ],
+    "added": [
+     "n-1"
+    ],
+    "addedCount": 1,
+    "removedCount": 0
+   },
+   "addedMarks": [
+    "n-1"
+   ],
+   "unsavedCells": 1,
+   "bar": "行 4 / 4 列 3 / 3 未保存 1 行・1 セル・追加 1 行 セル B2 範囲 B2 1 セル / 1 行 1 列"
+  },
+  "log": [
+   {
+    "name": "min.onRowsChange",
+    "data": 3
+   },
+   {
+    "name": "min.createRow",
+    "data": "n-1"
+   },
+   {
+    "name": "min.onRowsChange",
+    "data": 4
+   },
+   {
+    "name": "min.onRowsChange",
+    "data": 3
+   },
+   {
+    "name": "min.onRowsChange",
+    "data": 4
+   }
+  ]
+ }
+}

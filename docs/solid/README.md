@@ -599,6 +599,9 @@ S6-01。`primitives/clickTarget.ts`)/ テーマの CSS のコメントのパッ�
   | `EFFECT_WRITES_OWN_SOURCE` | `autoHeightMeasurer` | `autoHeight` の列があるとき | 描いた行の高さを DOM で測って行の高さの表へ書き、その高さで並べ直して新しく描いた行をまた測る |
   | `EFFECT_WRITES_OWN_SOURCE` | `activeRowFollow` | `activeCellFollows: 'row'` で並びが変わったとき | アクティブセルを押した行の新しい位置へ付け直す |
   | `EFFECT_WRITES_OWN_SOURCE` | `edit` | 編集中に並びが変わったとき | エディタとアクティブセルを編集している行の新しい位置へ付け直す |
+  | `EFFECT_WRITES_OWN_SOURCE` | `newRow` | 入力行にいる間に行の数が変わったとき(1.10.0 から) | アクティブセルを新しい入力行の位置へ付け直す・入力行から出たら下書きを行にする |
+  | `EFFECT_WRITES_OWN_SOURCE` | `history` | 元に戻す / やり直すの後(1.9.0 で確認) | 戻した rows を描いた後に履歴の控えを合わせる |
+  | `EFFECT_WRITES_OWN_SOURCE` | `rowSelectionCommands` | 行を消した後(1.9.0 で確認) | 消えた行のキーを行の選択から外す |
 
   どれも「変化の後に状態を合わせ直す」処理で、React 版も同じ描き直しをしている(レイアウト effect / effect の中の dispatch。
   React は知らせない)。手間は DOM を 2 回書くぶん。Solid が勧める直し方(合わせ直した値を memo で

@@ -19,7 +19,7 @@ import type {
 import { clamp } from '../logic/geometry';
 import { isImeInputTarget, isPrintableKey, shouldIgnoreGridKeydown } from '../logic/domGuards';
 import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
-import { getSelectableRowCount, resolveEditRow } from '../logic/newRow';
+import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
 
 export type GridKeyboardEventLike = {
@@ -53,6 +53,9 @@ export type KeyboardControllerArgs<T> = {
   onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;
   // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
+  // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
+  //   編集できる列(firstCol)へ移り true(エディタの Tab と同じ。グリッドの外へ出していた)。
+  onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
   // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(未指定ならブラウザ標準の検索に譲る)。
   openFind?: () => void;
   handleCellDoubleClick: (cell: CellCoord) => void;
@@ -497,7 +500,13 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         : currentCol >= args.visibleColumns.length - 1;
       if (atEdge) {
         // 変更(段階 2 C-N2): 最終列の Tab は、その行のカードが開いていればカードの中へ(無ければ別の行のカードを飛ばして外へ)。
-        if (!event.shiftKey && uiState.activeCell && args.onTabPastLastColumn?.(uiState.activeCell.row)) {
+        //   追加(1.10.0 の実アプリの点検 E4-03): 入力行の下書きは行にして次の入力行へ(空の入力行は今までどおり外へ)。
+        if (
+          !event.shiftKey &&
+          uiState.activeCell &&
+          (args.onTabPastLastColumn?.(uiState.activeCell.row) ||
+            args.onTabPastNewRowDraft?.(uiState.activeCell, resolveFirstEditableColIndex(args.visibleColumns, args.readOnly)))
+        ) {
           event.preventDefault();
         }
         return;

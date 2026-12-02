@@ -1,0 +1,44 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "save-editing": {
+   "blank": "tmp-1",
+   "len": 302,
+   "msg": "保存しました(追加 1・更新 0・削除 0)",
+   "last2": [
+    "tmp-1:J2026301:5",
+    "tmp-3::null"
+   ],
+   "log": "orders.onActiveCellChange orders.onRowsChange orders.onChangesChange orders.save.changes api.saveOrders api.saveOrders.ok orders.onRowsChange orders.onChangesChange"
+  },
+  "save-tab": {
+   "blank": "tmp-1",
+   "len": 302,
+   "msg": "保存しました(追加 1・更新 0・削除 0)",
+   "last2": [
+    "tmp-1:J2026301:5",
+    "tmp-3::null"
+   ],
+   "log": "orders.onActiveCellChange orders.onRowsChange orders.onChangesChange orders.onActiveCellChange orders.save.changes api.saveOrders api.saveOrders.ok orders.onRowsChange orders.onChangesChange"
+  },
+  "ro": {
+   "note": "",
+   "log": "orders.onActiveCellChange"
+  },
+  "undo": {
+   "o1": 41,
+   "last2": [
+    "tmp-1::42",
+    "tmp-3::null"
+   ]
+  },
+  "redo": {
+   "o1": 41,
+   "last2": [
+    "tmp-1::42",
+    "tmp-3::null"
+   ]
+  }
+ }
+}

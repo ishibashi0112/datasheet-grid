@@ -28,8 +28,9 @@ const entryInfo = (page) =>
       state: row?.getAttribute('data-ssg-new-row') ?? null,
       index: row ? Number(row.getAttribute('data-row-index')) : null,
       ariaRowIndex: row?.getAttribute('aria-rowindex') ?? null,
-      mark: header?.textContent?.trim() ?? null,
-      label: header?.getAttribute('aria-label') ?? null,
+      // 印は aria-hidden、読み上げの名前は見えない文字(E4-08)。
+      mark: header?.querySelector('[aria-hidden="true"]')?.textContent?.trim() ?? null,
+      label: header?.querySelector('.ssg-visually-hidden')?.textContent ?? null,
       placeholder: document.querySelector('.ssg-new-row-placeholder')?.textContent ?? null,
       placeholderColumn: document.querySelector('.ssg-new-row-placeholder')?.closest('.ssg-body-cell')?.getAttribute('data-ssg-col-key') ?? null,
     };
@@ -184,6 +185,7 @@ const clickEntry = async (page, key) => {
       return cells.at(-1)?.getAttribute('data-ssg-col-key') ?? null;
     });
     await page.evaluate(() => {
+      if (document.getElementById('after-grid')) return;
       const button = document.createElement('button');
       button.id = 'after-grid';
       button.textContent = 'after';
@@ -324,6 +326,53 @@ const clickEntry = async (page, key) => {
     await waitIdle(page, 150);
   } else {
     skip('IME: 入力行でも確定した文字でエディタが開く', 'CDP が要る');
+  }
+
+  // ── 編集中・下書きのままグリッドの外のボタンを押す: ボタンの click の時点で行になっている(別視点のレビュー RB-1 / 実アプリの
+  //   点検 E2-01・E2-02・E5-01)。末尾にいたら足した後も末尾に留める(E1-05)──
+  {
+    await page.evaluate(() => {
+      const button = document.getElementById('after-grid');
+      window.__clickAdded = [];
+      if (button) button.onclick = () => window.__clickAdded.push(window.__grid.getChanges().addedCount ?? null);
+    });
+    await page.evaluate(() => window.__grid.scrollToBottom());
+    await waitIdle(page, 250);
+    const before = await rowCountOf(page);
+    const addedBefore = await page.evaluate(() => window.__grid.getChanges().addedCount ?? 0);
+    await typeIntoEntry(page, 'name', 'editing-out');
+    const editing = await page.locator('.ssg-cell-editor').count();
+    await page.locator('#after-grid').click();
+    await waitIdle(page, 300);
+    const clicked = await page.evaluate(() => window.__clickAdded.slice());
+    check(
+      '編集中に外のボタンを押す: click の時点で行になっている(RB-1 / E2-01)',
+      editing === 1 && (await rowCountOf(page)) === before + 1 && (await lastRow(page)).name === 'editing-out' && clicked[0] === addedBefore + 1,
+      { editing, n: await rowCountOf(page), before, last: (await lastRow(page))?.name, clicked, addedBefore },
+    );
+    const entryVisible = () =>
+      page.evaluate(() => {
+        const row = document.querySelector('.ssg-body-row[data-ssg-new-row][data-pane="center"]');
+        const container = document.querySelector('.ssg-scroll-container');
+        if (!row || !container) return false;
+        const a = row.getBoundingClientRect();
+        const b = container.getBoundingClientRect();
+        const total = document.querySelector('.ssg-total-row');
+        const bottom = total ? Math.min(b.bottom, total.getBoundingClientRect().top) : b.bottom;
+        return a.top >= b.top - 1 && a.bottom <= bottom + 1;
+      });
+    check('外を押して行にした後: 末尾に留まり、入力行が見えている(E1-05)', await entryVisible());
+    await typeIntoEntry(page, 'name', 'draft-out');
+    await page.keyboard.press('Tab');
+    await waitIdle(page, 150);
+    await page.locator('#after-grid').click();
+    await waitIdle(page, 300);
+    const clicked2 = await page.evaluate(() => window.__clickAdded.slice());
+    check(
+      '下書きのまま外のボタンを押す: click の時点で行になっている(E2-02)',
+      (await rowCountOf(page)) === before + 2 && (await lastRow(page)).name === 'draft-out' && clicked2[1] === addedBefore + 2,
+      { n: await rowCountOf(page), last: (await lastRow(page))?.name, clicked2 },
+    );
   }
 
   check('ページの例外が無い', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors));

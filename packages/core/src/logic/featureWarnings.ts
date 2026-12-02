@@ -21,6 +21,17 @@ const hintForEn = (feature: string | undefined): string =>
     ? 'Add the feature to features in createSpreadsheetGrid.'
     : `Add \`${feature}: ${feature}Feature\` to features in createSpreadsheetGrid.`;
 
+// 追加(1.10.0 の実アプリの点検 E2-08): prop の一部だけが機能にあるもの(excelShortcuts の切り取りは本体)。警告の主語を狭め、
+//   本体で効く部分を添えます(「何もしません」を見て prop を消すと、止めていた切り取りが効くようになっていた)。
+const PARTIAL_PROPS: Record<string, readonly [string, string, string, string]> = {
+  excelShortcuts: [
+    '(切り取り以外のキー: Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space / Ctrl+Space)',
+    '(切り取りの Ctrl+X と `cut: false` は本体にあるので効きます)',
+    ' (keys other than cut: Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space / Ctrl+Space)',
+    ' (cut with Ctrl+X and `cut: false` are built in and still work)',
+  ],
+};
+
 // props: 使われているのに機能セットに無い prop の名前。feature: その prop の機能(機能セットのキー)。
 export const warnUnregisteredFeatureProps = (props: readonly string[], feature?: string): void => {
   if (process.env.NODE_ENV === 'production') {
@@ -31,10 +42,11 @@ export const warnUnregisteredFeatureProps = (props: readonly string[], feature?:
       continue;
     }
     warnedProps.add(prop);
+    const partial = PARTIAL_PROPS[prop];
     console.warn(
-      `[spreadsheet-grid] prop \`${prop}\` が渡されましたが、その機能が機能セットに入っていないため何もしません。` +
+      `[spreadsheet-grid] prop \`${prop}\`${partial?.[0] ?? ''} が渡されましたが、その機能が機能セットに入っていないため何もしません${partial?.[1] ?? ''}。` +
         hintFor(feature) +
-        `\n[spreadsheet-grid] prop \`${prop}\` does nothing because its feature is not in the feature set. ` +
+        `\n[spreadsheet-grid] prop \`${prop}\`${partial?.[2] ?? ''} does nothing because its feature is not in the feature set${partial?.[3] ?? ''}. ` +
         hintForEn(feature),
     );
   }

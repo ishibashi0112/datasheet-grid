@@ -603,7 +603,22 @@ export const createEditController = <T extends object>(): EditController<T> => {
       entry.writeRow(next);
     }
     // 行にして次の入力行へ(Enter = 下へ、最後の列の Tab = 右へ)。
-    const pastLastColumn = direction === 'right' && intendedCell.col > visibleColumns.length - 1;
+    // 変更(1.10.0 の実アプリの点検 E2-04): 右に編集できる列が残っていない(採番の列など、読み取り専用の列が最後にある)ときの
+    //   Tab も最後の列の Tab と同じに行にします(読み取り専用の列へ移って、次の Tab でグリッドの外へ出ていた)。
+    const hasEditableColumnAfter = (): boolean => {
+      const draftRow = entry.peekRow() ?? row;
+      for (let col = editingCell.col + 1; col < visibleColumns.length; col += 1) {
+        const next = visibleColumns[col];
+        if (
+          next !== undefined &&
+          isViewCellEditable({ readOnly: current.readOnly, canEditCell: current.canEditCell }, rowModel, editingCell.row, col, draftRow, next)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+    const pastLastColumn = direction === 'right' && (intendedCell.col > visibleColumns.length - 1 || !hasEditableColumnAfter());
     let target = intendedCell;
     let targetRowKey: GridRowKey | undefined = intendedCell.row === editingCell.row ? NEW_ROW_KEY : undefined;
     if ((direction === 'down' || pastLastColumn) && entry.hasDraft()) {

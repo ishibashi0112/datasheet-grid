@@ -1,0 +1,727 @@
+{
+ "checks": [],
+ "console": [
+  "undo tr=none 前の編集あり [warning] [spreadsheet-grid] getChanges: trackChanges が効いていないので、何もしません(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください。/lite では機能セットに changeTracking: changeTrackingFeature も要ります)。 / [spreadsheet-grid] getChanges: does nothing because trackChanges is not active (set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange. With /lite, also add changeTracking: changeTrackingFeature to the features).",
+  "undo tr=none 履歴なし [warning] [spreadsheet-grid] getChanges: trackChanges が効いていないので、何もしません(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください。/lite では機能セットに changeTracking: changeTrackingFeature も要ります)。 / [spreadsheet-grid] getChanges: does nothing because trackChanges is not active (set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange. With /lite, also add changeTracking: changeTrackingFeature to the features).",
+  "undo tr=none handle.undo() [warning] [spreadsheet-grid] getChanges: trackChanges が効いていないので、何もしません(trackChanges と rowKeyGetter を指定し、clientSide の rows + onRowsChange で使ってください。/lite では機能セットに changeTracking: changeTrackingFeature も要ります)。 / [spreadsheet-grid] getChanges: does nothing because trackChanges is not active (set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange. With /lite, also add changeTracking: changeTrackingFeature to the features)."
+ ],
+ "info": {
+  "tr=none prior": {
+   "s0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:41",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "s1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "s2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "s3": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     false,
+     true
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    }
+   ]
+  },
+  "tr=none empty": {
+   "n0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "n1": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "n2": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    }
+   ]
+  },
+  "tr=none handle": {
+   "h1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "h2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    }
+   ]
+  },
+  "tr=true prior": {
+   "s0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:41",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 1,
+     "rows": 1
+    }
+   },
+   "s1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "s2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "s3": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     false,
+     true
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    }
+   ]
+  },
+  "tr=true empty": {
+   "n0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "n1": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "n2": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    }
+   ]
+  },
+  "tr=true handle": {
+   "h1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "h2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    }
+   ]
+  },
+  "tr=rows prior": {
+   "s0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:41",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 1,
+     "added": 0,
+     "rows": 1
+    }
+   },
+   "s1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "s2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "s3": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     false,
+     true
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    }
+   ]
+  },
+  "tr=rows empty": {
+   "n0": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "n1": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "n2": {
+    "state": "draft",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3"
+    ],
+    "active": {
+     "row": 3,
+     "col": 2
+    },
+    "undo": [
+     false,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    }
+   ]
+  },
+  "tr=rows handle": {
+   "h1": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "h2": {
+    "state": "empty",
+    "rows": [
+     "a:りんご:1",
+     "b:みかん:2",
+     "c:ぶどう:3",
+     "n-1::42"
+    ],
+    "active": {
+     "row": 0,
+     "col": 1
+    },
+    "undo": [
+     true,
+     false
+    ],
+    "changes": {
+     "cells": 0,
+     "added": 0,
+     "rows": 0
+    }
+   },
+   "log": [
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.createRow",
+     "data": "n-1"
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 3
+    },
+    {
+     "name": "min.onRowsChange",
+     "data": 4
+    }
+   ]
+  }
+ }
+}

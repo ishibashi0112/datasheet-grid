@@ -110,6 +110,9 @@ export type HistoryControllerArgs<T> = {
   //   (activeCellFollows: 'row' = controllers/activeRowFollowController の noteFollowMove)にそう教えます。教えないと、戻した
   //   描画で「アクティブセルと並びが同時に変わった」とみなし、前の並びでその位置にあった別の行へ付いていっていた(1.8.0 から)。
   noteFollowMove?: ((cell: CellCoord) => void) | undefined;
+  // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に呼びます(入力行の下書きを行にする = engine/newRowController
+  //   の commitDraft。下書きは履歴に積まないので、先に行にして、元に戻すでその行から消す)。
+  beforeRestore?: (() => void) | undefined;
 };
 
 export type HistoryController<T> = {
@@ -422,10 +425,16 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
   };
 
   const undo = () => {
+    if (isActive()) {
+      args?.beforeRestore?.();
+    }
     restoreWith(stack.past[stack.past.length - 1], undoHistory);
   };
 
   const redo = () => {
+    if (isActive()) {
+      args?.beforeRestore?.();
+    }
     restoreWith(stack.future[stack.future.length - 1], redoHistory);
   };
 

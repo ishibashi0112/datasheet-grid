@@ -1,0 +1,71 @@
+// Sort / filter with a draft; undo / redo / revert of added and removed rows.
+const { open, reset, SHOTS, printLogs, state, cell, addExpense, selectRowCheckbox } = require('./lib');
+const sum = (s) => ({ rowsLen: s.rowsLen, newRow: s.newRow, bar: s.bar, active: s.active && `${s.active.row?.slice(0, 9)}/${s.active.col}`, rows: s.changes.rows.map((c) => `${c.rowKey.slice(0, 9)}:${c.columnKeys.join('+')}`), added: s.changes.added.map((a) => `${a.rowKey.slice(0, 8)} ${a.row.description}`), removed: s.changes.removed.map((r) => r.rowKey) });
+(async () => {
+  await reset('never');
+  const { browser, page, logs } = await open({});
+  const k = page.keyboard;
+  await addExpense(page, { date: '2026-11-30', cat: 'o', desc: 'Added first', amount: 100 });
+  // draft
+  await page.evaluate(() => window.__grid.focusNewRow());
+  await k.press('Tab'); await k.press('Tab');
+  await k.type('Zeta draft'); await k.press('Tab'); await k.type('10'); await k.press('Tab');
+  console.log('draft', JSON.stringify(sum(await state(page))));
+  await k.press('ArrowLeft'); await k.press('ArrowLeft'); // back to description
+  await k.press('Alt+ArrowDown');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: `${SHOTS}/f5-01-colmenu.png` });
+  const items = await page.evaluate(() => [...document.querySelectorAll('[role=menuitem],[role=menuitemradio]')].map((e) => e.textContent.trim()));
+  console.log('menu items', items);
+  console.log('after opening column menu', JSON.stringify(sum(await state(page))));
+  const asc = page.locator('[role=menuitem],[role=menuitemradio]').filter({ hasText: /Sort A|ascending|A → Z|A to Z/i }).first();
+  await asc.click();
+  await page.waitForTimeout(400);
+  const s1 = await state(page);
+  console.log('after sort asc', JSON.stringify(sum(s1)));
+  const order = await page.evaluate(() => [...document.querySelectorAll('[data-pane=center][role=row]')].map((r) => r.getAttribute('data-row-key')?.slice(0, 9) + ':' + r.querySelector('[data-ssg-col-key=description]')?.textContent).slice(-4));
+  console.log('last visible rows', order);
+  await page.screenshot({ path: `${SHOTS}/f5-02-sorted.png` });
+  // global filter
+  await page.fill('input[placeholder="Filter all columns"]', 'Taxi');
+  await page.waitForTimeout(600);
+  console.log('after filter Taxi', JSON.stringify(sum(await state(page))));
+  const bottom = await page.evaluate(() => document.querySelector('.ssg-bar--bottom')?.textContent);
+  console.log('bottom bar', bottom);
+  await addExpense(page, { date: '2026-11-30', cat: 't', desc: 'Bus ticket', amount: 230 });
+  await page.waitForTimeout(300);
+  console.log('after adding non-matching row under filter', JSON.stringify(sum(await state(page))));
+  console.log('bottom bar', await page.evaluate(() => document.querySelector('.ssg-bar--bottom')?.textContent));
+  await page.screenshot({ path: `${SHOTS}/f5-03-filtered.png` });
+  await page.fill('input[placeholder="Filter all columns"]', '');
+  await page.waitForTimeout(500);
+  // delete a row and undo
+  await selectRowCheckbox(page, 'exp-00010');
+  await page.click('[data-testid=delete]');
+  console.log('after delete exp-00010', JSON.stringify(sum(await state(page))));
+  await (await require('./lib').cellR(page, 'exp-00020', 'memo')).click();
+  await k.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after undo 1', JSON.stringify(sum(await state(page))));
+  await k.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after undo 2', JSON.stringify(sum(await state(page))));
+  await k.press('Control+y');
+  await page.waitForTimeout(200);
+  console.log('after redo', JSON.stringify(sum(await state(page))));
+  await selectRowCheckbox(page, 'exp-00011');
+  await page.click('[data-testid=delete]');
+  console.log('before discard', JSON.stringify(sum(await state(page))));
+  await page.click('[data-testid=discard]');
+  await page.waitForTimeout(300);
+  const sd = await state(page);
+  console.log('after discard all', JSON.stringify(sum(sd)));
+  const pos = await page.evaluate(() => [window.__rows.findIndex((r) => r.id === 'exp-00010'), window.__rows.findIndex((r) => r.id === 'exp-00011')]);
+  console.log('restored positions (expect 9, 10):', pos);
+  await (await require('./lib').cellR(page, 'exp-00030', 'memo')).click();
+  await k.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after undo of discard', JSON.stringify(sum(await state(page))));
+  printLogs(logs, (l) => l.type !== 'info' && !l.text.includes('HMR') && !l.text.includes('Fast Refresh'));
+  await browser.close();
+})();

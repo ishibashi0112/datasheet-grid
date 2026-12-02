@@ -26,6 +26,8 @@ export function useEntry() {
   const focus = () => {
     const moved = ref.current?.focusNewRow();
     assertType<Equal<typeof moved, boolean | undefined>>();
+    const committed = ref.current?.commitNewRow();
+    assertType<Equal<typeof committed, boolean | undefined>>();
   };
   return { ref, focus };
 }
@@ -34,6 +36,9 @@ const placeholderByColumn: GridNewRowOptions<Product> = {
   placeholder: (column) => {
     assertType<Equal<typeof column, GridColumn<Product>>>();
     return column.key === 'name' ? '品名' : null;
+  },
+  onDraftChange: (draft) => {
+    assertType<Equal<typeof draft, Product | null>>();
   },
 };
 const shortcuts: GridExcelShortcutsOptions = { fillDown: false, cut: flag ? undefined : true };

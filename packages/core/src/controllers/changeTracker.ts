@@ -422,6 +422,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
 
   // 追加(1.10.0): 保存に送った足した行を保存済みにします。送った後に直した列は、送った値を保存済みの値にしたセルの控えとして
   //   残します(セルの markSentSaved と同じ考え)。
+  //   変更(1.10.0 の別視点のレビュー RA-3): 送った後に消した行(サーバーには残る)は「消した行」にします(送った行の値で)。
   const markAddedSaved = (
     map: UnsavedRecords,
     changes: RowChangeRecords<T>,
@@ -432,13 +433,22 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     const locate = rowKeyGetter === undefined ? null : createRowLocator(rows, rowKeyGetter);
     for (const entry of sent) {
       const record = changes.added.get(entry.rowKey);
-      if (record === undefined) {
+      changes.added.delete(entry.rowKey);
+      const index = locate?.(entry.rowKey, record?.index ?? rows.length);
+      const row = index === undefined ? undefined : rows[index];
+      if (row === undefined) {
+        if (record === undefined && locate !== null && isTrackingRows() && !changes.removed.has(entry.rowKey)) {
+          const last = rows[rows.length - 1];
+          changes.removed.set(entry.rowKey, {
+            row: entry.row,
+            index: rows.length,
+            afterKey: last === undefined || rowKeyGetter === undefined ? null : rowKeyGetter(last, rows.length - 1),
+          });
+          map.delete(entry.rowKey);
+        }
         continue;
       }
-      changes.added.delete(entry.rowKey);
-      const index = locate?.(entry.rowKey, record.index);
-      const row = index === undefined ? undefined : rows[index];
-      if (row === undefined || row === entry.row) {
+      if (record === undefined || row === entry.row) {
         continue;
       }
       const saved = new Map<string, unknown>();
@@ -450,6 +460,29 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       }
       if (saved.size > 0) {
         map.set(entry.rowKey, { saved, index: index ?? record.index, present: true });
+      }
+    }
+  };
+
+  // 追加(1.10.0 の別視点のレビュー RA-3 / RA-4): 保存に送った消した行を保存済みにします。セルの控えも消します(消した行を
+  //   保存した後に元に戻すと、「追加」と「セルの変更」の両方に数えていた)。送った後に元に戻して今の rows にある行
+  //   (サーバーでは消えた)は「足した行」にします。
+  const markRemovedSaved = (
+    map: UnsavedRecords,
+    changes: RowChangeRecords<T>,
+    rows: readonly T[],
+    sent: NonNullable<GridChangesSavedTarget<T>['removed']>,
+  ) => {
+    const rowKeyGetter = args?.rowKeyGetter;
+    const locate = rowKeyGetter === undefined ? null : createRowLocator(rows, rowKeyGetter);
+    for (const entry of sent) {
+      const wasRemoved = changes.removed.delete(entry.rowKey);
+      const index = locate?.(entry.rowKey, 0);
+      if (wasRemoved || index === undefined || rows[index] === undefined) {
+        map.delete(entry.rowKey);
+      } else if (isTrackingRows()) {
+        map.delete(entry.rowKey);
+        changes.added.set(entry.rowKey, { index });
       }
     }
   };
@@ -486,9 +519,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
         if (sent.added) {
           markAddedSaved(map, changes, rows, sent.added);
         }
-        for (const entry of sent.removed ?? []) {
-          changes.removed.delete(entry.rowKey);
-        }
+        markRemovedSaved(map, changes, rows, sent.removed ?? []);
       }
     }
     publish(true);
@@ -649,7 +680,9 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       }
       const index = locate(key, record.index);
       const row = index === undefined ? undefined : currentRows[index];
-      if (row === undefined) {
+      // 変更(1.10.0 の実アプリの点検 E1-01): 今の行と同じもの(返った行を今の行に重ねたときの、返っていない行)はサーバーの
+      //   値ではないので、控えはそのまま(待つ間に直したセルが保存済みになって消えていた。1.8.0 から)。
+      if (row === undefined || row === savedRow) {
         continue;
       }
       const merged = createCellWriteDraft(savedRow);
@@ -703,6 +736,10 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
           });
           continue;
         }
+        // 変更(E1-01): 今の行と同じもの(重ねて渡した、まだ返っていない行)は足した行のまま。
+        if (savedRows[at] === row) {
+          continue;
+        }
         nextRowChanges.added.delete(key);
         const savedRow = (result ?? savedRows)[at] as T;
         const merged = createCellWriteDraft(savedRow);
@@ -724,10 +761,20 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
         }
       }
       const stillRemoved = new Set<GridRowKey>();
+      // 変更(E1-01): 渡した行が今の行を含む(返った行を今の行に重ねた)ときは、渡した行に無い消した行はサーバーで消えたとは
+      //   限らないので消したまま(全部の行をサーバーから取り直したときは、今の行と同じものは含まない)。
+      const mergedIntoCurrent =
+        view.rowChanges.removed.size > 0 &&
+        savedRows.some((row, index) => {
+          const at = locate(rowKeyGetter(row, index), index);
+          return at !== undefined && currentRows[at] === row;
+        });
       for (const [key, record] of view.rowChanges.removed) {
         const at = savedIndex.get(key);
         if (at === undefined) {
-          nextRowChanges.removed.delete(key);
+          if (!mergedIntoCurrent) {
+            nextRowChanges.removed.delete(key);
+          }
           continue;
         }
         nextRowChanges.removed.set(key, { ...record, row: savedRows[at] as T });

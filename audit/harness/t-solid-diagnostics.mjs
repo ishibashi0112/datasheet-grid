@@ -14,6 +14,10 @@ import { open, check, skip, summary, cell, focusGrid, waitIdle, FRAMEWORK, SOLID
 const KNOWN = [
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'autoHeightMeasurer' },
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'activeRowFollow' },
+  // 1.10.0 の実アプリの点検 E5-05: 入力行にいる間に行の数が変わったとき / 元に戻す / 行を消した後(後の 2 つは 1.9.0 から)。
+  { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'newRow' },
+  { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'history' },
+  { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'rowSelectionCommands' },
   { code: 'EFFECT_WRITES_OWN_SOURCE', effect: 'edit' },
 ];
 

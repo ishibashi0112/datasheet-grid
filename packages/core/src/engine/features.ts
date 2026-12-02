@@ -277,5 +277,8 @@ export const createInertNewRowController = <T,>(): NewRowController<T> => ({
   wrapRowModel: (base) => base,
   confineSelection: (state) => state,
   discardAt: () => false,
+  commitDraft: () => false,
+  commitFromLastColumn: () => false,
+  notifyDraft: () => {},
   dispose: noop,
 });

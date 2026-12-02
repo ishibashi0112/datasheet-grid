@@ -31,6 +31,18 @@ describe('confineSelectionToDataRows', () => {
     expect(next.activeCell).toEqual({ row: 5, col: 1 });
   });
 
+  it('入力行の 1 セルの選択のままアクティブセルだけをデータの行へ移したら、選択もそのセルへ(E5-03)', () => {
+    const cell = withSelection({
+      activeCell: { row: 2, col: 3 },
+      selection: { type: 'cell', range: { start: { row: 5, col: 1 }, end: { row: 5, col: 1 } } },
+    });
+    const next = confineSelectionToDataRows(cell, entry);
+    expect(next.selection).toEqual({ type: 'cell', range: { start: { row: 2, col: 3 }, end: { row: 2, col: 3 } } });
+    expect(next.activeCell).toEqual({ row: 2, col: 3 });
+    const row = withSelection({ activeCell: { row: 1, col: 0 }, selection: { type: 'row', startRow: 5, endRow: 5 } });
+    expect(confineSelectionToDataRows(row, entry).activeCell).toEqual({ row: 1, col: 0 });
+  });
+
   it('データの行から入力行まで広げた範囲は最後のデータの行まで', () => {
     const state = withSelection({
       activeCell: { row: 1, col: 0 },

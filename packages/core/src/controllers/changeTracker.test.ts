@@ -562,6 +562,53 @@ describe('changeTracker(行の追加と削除)', () => {
     expect(g.tracker.getChanges()).toMatchObject({ rowCount: 0, cellCount: 0, addedCount: 0, removedCount: 0 });
   });
 
+  it('送った後に足した行を消してから markChangesSaved(送ったもの) → 消した行に数える(サーバーには残るため。RA-3)', () => {
+    const g = setup({ trackRows: true });
+    add(g, { id: 4, name: 'd', qty: 4 });
+    const sent = g.tracker.getChanges();
+    remove(g, 4);
+    expect(g.tracker.getSnapshot()).toMatchObject({ addedCount: 0, removedCount: 0 });
+    g.tracker.markChangesSaved(sent);
+    expect(g.tracker.getChanges()).toMatchObject({
+      addedCount: 0,
+      removedCount: 1,
+      removed: [{ rowKey: 4, row: { id: 4, name: 'd', qty: 4 } }],
+    });
+  });
+
+  it('送った後に消した行を元に戻してから markChangesSaved(送ったもの) → 足した行に数える(サーバーでは消えたため。RA-3)', () => {
+    const g = setup({ trackRows: true });
+    remove(g, 2);
+    const sent = g.tracker.getChanges();
+    g.history.undo();
+    g.render();
+    g.tracker.markChangesSaved(sent);
+    expect(g.tracker.getChanges()).toMatchObject({
+      addedCount: 1,
+      removedCount: 0,
+      added: [{ rowKey: 2, row: { id: 2, name: 'b', qty: 2 } }],
+    });
+  });
+
+  it('消した行を保存してから元に戻すと「足した行」だけに数え、セルの変更には数えない(RA-4)', () => {
+    const g = setup({ trackRows: true });
+    g.edit(2, { qty: 20 });
+    remove(g, 2);
+    g.tracker.markChangesSaved(g.tracker.getChanges());
+    expect(g.tracker.getSnapshot()).toMatchObject({ rowCount: 0, cellCount: 0, addedCount: 0, removedCount: 0 });
+    g.history.undo();
+    g.render();
+    expect(g.tracker.getChanges()).toMatchObject({ rowCount: 0, cellCount: 0, addedCount: 1, removedCount: 0 });
+  });
+
+  it('rows: true でないときの送った一覧(行のキーだけの控え)は行の追加と削除へ読み替えない', () => {
+    const g = setup();
+    g.edit(2, { qty: 20 });
+    g.tracker.markChangesSaved({ rows: [], added: [{ rowKey: 9, row: { id: 9, name: 'z', qty: 9 } }], removed: [{ rowKey: 2 }] });
+    expect(g.tracker.getChanges()).toMatchObject({ rowCount: 1, cellCount: 1 });
+    expect(g.tracker.getChanges().added).toBeUndefined();
+  });
+
   it('送った一覧に added / removed が無ければ、行の追加と削除は未保存のまま(1.9 までの形の一覧)', () => {
     const g = setup({ trackRows: true });
     add(g, { id: 4, name: 'd', qty: 4 });
@@ -613,6 +660,49 @@ describe('changeTracker(行の追加と削除)', () => {
     expect(g.getRows().map((row) => row.id)).toEqual([2, 3, 4, 5]);
     expect(g.tracker.getChanges()).toMatchObject({ addedCount: 1, removedCount: 1 });
     expect(g.tracker.getChanges().added?.[0]?.rowKey).toBe(5);
+  });
+
+  it('保存を待つ間に、送った削除を元に戻す / 送った追加を消す → 保存の応答を asSaved で取り込んでも行の変更が残る(E4-01 / E4-02)', () => {
+    const g = setup({ trackRows: true });
+    add(g, { id: 4, name: 'd', qty: 4 });
+    remove(g, 2);
+    const sent = g.tracker.getChanges();
+    // 待つ間: 足した行 4 を消し(元に戻すと同じ)、消した行 2 を戻す。
+    remove(g, 4);
+    g.emit([...g.getRows().slice(0, 1), baseRows()[1] as Row, ...g.getRows().slice(1)]);
+    // 応答: サーバーは 4 を足し、2 を消した。
+    g.tracker.markChangesSaved(sent);
+    const serverRows: Row[] = [{ id: 1, name: 'a', qty: 1 }, { id: 3, name: 'c', qty: 3 }, { id: 4, name: 'd', qty: 4 }];
+    g.history.applyRows((prev) => g.tracker.absorbSavedRows(prev, serverRows), { undoable: false });
+    g.render();
+    // 戻した行 2 は表に残り「追加」(サーバーへ入れ直す)、消した行 4 は表に無く「削除」(サーバーから消す)。
+    expect(g.getRows().map((row) => row.id)).toEqual([1, 2, 3]);
+    const changes = g.tracker.getChanges();
+    expect(changes.added?.map((entry) => entry.rowKey)).toEqual([2]);
+    expect(changes.removed?.map((entry) => entry.rowKey)).toEqual([4]);
+  });
+
+  it('返った行を今の行に重ねて asSaved で渡しても、待つ間の変更(足した・直した・消した)は残る(E1-01)', () => {
+    const g = setup({ trackRows: true });
+    g.edit(1, { name: 'a ' });
+    const sent = g.tracker.getChanges();
+    // 待つ間: 行 4 を足し、行 2 を直し、行 3 を消す。
+    add(g, { id: 4, name: 'd', qty: 4 });
+    g.edit(2, { qty: 20 });
+    remove(g, 3);
+    g.tracker.markChangesSaved(sent);
+    // サーバーは行 1 だけを(空白を詰めて)返し、今の行に重ねて渡す。
+    const returned = new Map([[1, { id: 1, name: 'a', qty: 1 }]]);
+    g.history.applyRows(
+      (prev) => g.tracker.absorbSavedRows(prev, prev.map((row) => returned.get(row.id) ?? row)),
+      { undoable: false },
+    );
+    g.render();
+    expect(g.getRows().map((row) => [row.id, row.name])).toEqual([[1, 'a'], [2, 'b'], [4, 'd']]);
+    const changes = g.tracker.getChanges();
+    expect(changes.rows.map((entry) => [entry.rowKey, entry.columnKeys])).toEqual([[2, ['qty']]]);
+    expect(changes.added?.map((entry) => entry.rowKey)).toEqual([4]);
+    expect(changes.removed?.map((entry) => entry.rowKey)).toEqual([3]);
   });
 
   it('rows: true でなければ added / removed を入れず、件数も 1.9 と同じ形', () => {

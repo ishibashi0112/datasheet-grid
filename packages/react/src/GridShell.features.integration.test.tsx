@@ -794,6 +794,8 @@ describe('差し込み式: excelShortcuts', () => {
     expect(onRows).not.toHaveBeenCalled();
     expect(warn.mock.calls.filter(([message]) => String(message).includes('`excelShortcuts`'))).toHaveLength(1);
     expect(warn.mock.calls.some(([message]) => String(message).includes('excelShortcutsFeature'))).toBe(true);
+    // 切り取りは本体で効くことを添える(E2-08)。
+    expect(warn.mock.calls.some(([message]) => String(message).includes('cut with Ctrl+X'))).toBe(true);
   });
 
   it('excelShortcuts だけを入れた構成では効く', () => {
@@ -1055,7 +1057,7 @@ describe('差し込み式: motionExtras', () => {
   it('機能セットに無ければ変更セルの強調 / コピー範囲の点線 / クロスヘアを出さず、明示した prop だけ開発時に 1 回ずつ警告する', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const ref = createRef<SpreadsheetGridHandle<Sales>>();
-    const props = { columns: salesColumns, rowKeyGetter: (r: Sales) => r.id, highlightChanges: true, showCopyRange: true };
+    const props = { columns: salesColumns, rowKeyGetter: (r: Sales) => r.id, highlightChanges: true, showCopyRange: true, onRowsChange: () => {} };
     const { container, rerender } = render(
       <MinimalGrid ref={ref} rows={salesRows} hoverHighlight="cross" {...props} />,
     );
@@ -1067,6 +1069,13 @@ describe('差し込み式: motionExtras', () => {
     await copyRange(container, ref);
     expect(writeText).toHaveBeenCalled();
     expect(document.querySelector('.ssg-copy-range-overlay')).toBeNull();
+    // 切り取り(本体)の点線は motionExtras が無くても描く(切り取ったことが見えるように。1.10.0 の点検 E2-05)。
+    await act(async () => {
+      fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'x', ctrlKey: true });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelectorAll('.ssg-copy-range-overlay').length).toBeGreaterThan(0);
     for (const prop of ['highlightChanges', 'showCopyRange', 'hoverHighlight']) {
       expect(warn.mock.calls.filter(([message]) => String(message).includes(`\`${prop}\``))).toHaveLength(1);
     }

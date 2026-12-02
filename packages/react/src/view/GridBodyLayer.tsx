@@ -409,8 +409,6 @@ function GridBodyRowInner<T>({
           // 変更(audit V-05 / RD-10): 行番号セルは rowheader。チェックボックスの役割は中の glyph(名前付き)へ。
           role="rowheader"
           aria-colindex={1}
-          // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を付けます。
-          aria-label={newRowLabel}
           // 追加(1.8.0): 未保存のセルがある行は「未保存の変更あり」を説明として読ませます(点は見た目だけ)。
           //   変更(1.10.0): グリッドで足した行は「追加した行(未保存)」(足した行のセルは未保存に数えない)。
           aria-description={joinRowDescriptions(
@@ -446,7 +444,12 @@ function GridBodyRowInner<T>({
           }}
         >
           {newRowState !== undefined ? (
-            <span aria-hidden="true">{newRowState === 'draft' ? '\u270E' : '\uFF0A'}</span>
+            // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を見えない文字で添えます(aria-label だけでは
+            //   axe が empty-table-header を出した。1.3.0 の合成列の見出しと同じ。実アプリの点検 E4-08)。
+            <>
+              <span aria-hidden="true">{newRowState === 'draft' ? '\u270E' : '\uFF0A'}</span>
+              <span className="ssg-visually-hidden">{newRowLabel}</span>
+            </>
           ) : showRowCheckbox ? (
             <RowSelectionCheckbox
               slot={slots?.checkbox}

@@ -1,0 +1,52 @@
+const { open, changes, active, rowsLen, focusInfo, SHOTS } = require('./t-common.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const k = page.keyboard;
+  const calls = () => page.evaluate(() => window.__createRowCalls ?? 0);
+  const nr = () => page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row'));
+  const ed = () => page.evaluate(() => document.querySelector('[role=group][aria-label$="を編集"]')?.getAttribute('aria-label') ?? null);
+  const st = async (l) => console.log(l.padEnd(36), 'calls', await calls(), 'rows', await rowsLen(page), 'nr', await nr(), 'ed', await ed(), 'act', JSON.stringify(await active(page)));
+  await page.locator('.ssg-shell').focus();
+  await k.press('ArrowDown'); await k.press('Control+End'); await k.press('ArrowDown'); await k.press('Home');
+  await st('on new row');
+  await k.press('ArrowRight'); await k.press('ArrowRight');
+  await k.press('F2'); await st('F2 (clockIn)');
+  await k.press('Escape'); await st('Escape editor');
+  await k.press('F2'); await st('F2 again');
+  await k.press('Enter'); await st('Enter empty');
+  await k.press('ArrowUp'); await k.press('ArrowDown'); await st('moved away and back');
+  await k.press('F2'); await k.press('Escape');
+  await st('F2/Esc again');
+  // Ctrl+Enter on new row (1 セル)
+  await k.type('10:00');
+  await k.press('Control+Enter');
+  await page.waitForTimeout(100);
+  await st('Ctrl+Enter on new row editor');
+  await k.press('Escape');
+  await page.waitForTimeout(100);
+  await st('Escape (discard?)');
+  // 範囲を選んだまま入力行へ? 行 1998-1999 の出勤を選び、打って Ctrl+Enter
+  await k.press('ArrowUp'); await k.press('Shift+ArrowDown');
+  await st('range near new row');
+  // 切り取った行を入力行へ貼る(行を最後へ移す)
+  await page.evaluate(() => window.__e4.grid().scrollToRow(1, { align: 'center' }));
+  await page.waitForTimeout(100);
+  await page.locator('.ssg-body-row[aria-rowindex="3"] .ssg-body-cell').nth(2).click();
+  await k.press('Shift+Space'); await k.press('Control+x');
+  const src = await page.evaluate(() => window.__e4.rows()[1]);
+  await k.press('Control+End'); await k.press('ArrowDown'); await k.press('Home');
+  await k.press('Control+v');
+  await page.waitForTimeout(150);
+  await st('cut row → paste on new row');
+  const c = await changes(page);
+  const last = await page.evaluate(() => window.__e4.rows().slice(-1)[0]);
+  console.log('  src now', JSON.stringify(await page.evaluate(() => window.__e4.rows()[1])));
+  console.log('  last  ', JSON.stringify(last), 'same values as src:', JSON.stringify({ ...src, id: last.id }) === JSON.stringify(last));
+  console.log('  changes added', c.addedCount, 'upd', c.rowCount, c.cellCount, JSON.stringify(c.rows.map((r) => r.key + ':' + r.cols.join('+'))));
+  await k.press('Control+z');
+  await page.waitForTimeout(100);
+  const c2 = await changes(page);
+  console.log('  after undo rows', await rowsLen(page), 'src', JSON.stringify(await page.evaluate(() => window.__e4.rows()[1])) === JSON.stringify(src), 'changes', c2.addedCount, c2.rowCount);
+  await browser.close();
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+})();

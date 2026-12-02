@@ -126,6 +126,33 @@ describe('React 版と同じ入力行(newRow)', () => {
     });
   });
 
+  it('newRow.onDraftChange は下書きの変化を描いた後に知らせる(1.10.0 の点検 E2-03)', async () => {
+    // 2 つの版は順に動かすので、知らせは 1 つの配列に貯めて、版ごとに最初に空にして最後に記録します。
+    const drafts: unknown[] = [];
+    await expectParity({
+      features: ['newRow'],
+      props: props({ newRow: { onDraftChange: (draft: Row | null) => drafts.push(draft === null ? null : [draft.name, draft.qty]) } }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        drafts.length = 0;
+        await ctx.act(() => {
+          call(ctx, 'focusNewRow');
+        });
+        await press(ctx, 'F2', { key: 'F2' });
+        await typeInto(ctx, 'draft');
+        await press(ctx, 'Tab', { key: 'Tab' }, editorInput(ctx));
+        await ctx.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        ctx.log('下書きになった後の知らせ', [...drafts]);
+        await press(ctx, 'Escape', { key: 'Escape' });
+        await ctx.act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        ctx.log('捨てた後の知らせ', [...drafts]);
+        if (JSON.stringify(drafts) !== JSON.stringify([['draft', null], null])) {
+          throw new Error(`[${ctx.framework}] 知らせが違います: ${JSON.stringify(drafts)}`);
+        }
+      },
+    });
+  });
+
   it('入力行からの貼り付けで行が増える・範囲の選択と全選択は入力行を含まない', async () => {
     await expectParity({
       features: ['newRow'],
@@ -147,6 +174,45 @@ describe('React 版と同じ入力行(newRow)', () => {
         });
         logState(ctx, '入力行から貼った');
         ctx.snapshot('貼った後');
+      },
+    });
+  });
+
+  // 追加(1.10.0 の別視点のレビュー RA-6 / RA-7 / RB-3): 下書きがある間の元に戻す・範囲の選択からの setActiveCell・readOnly。
+  it('下書きの間の元に戻す / やり直す・範囲を選んだまま setActiveCell(入力行)・下書きのまま readOnly', async () => {
+    await expectParity({
+      features: ['newRow'],
+      props: props(),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: 1 }, end: { row: 1, col: 2 } });
+        });
+        await ctx.act(() => {
+          call(ctx, 'setActiveCell', { row: 2, col: 1 });
+        });
+        logState(ctx, '範囲から入力行へ');
+        await press(ctx, 'F2', { key: 'F2' });
+        await typeInto(ctx, 'draft');
+        await press(ctx, 'Tab', { key: 'Tab' }, editorInput(ctx));
+        await ctx.act(() => {
+          call(ctx, 'undo');
+        });
+        logState(ctx, '下書きの間の元に戻す');
+        ctx.snapshot('元に戻した後');
+        await ctx.act(() => {
+          call(ctx, 'redo');
+        });
+        logState(ctx, 'やり直す');
+        await ctx.act(() => {
+          call(ctx, 'focusNewRow');
+        });
+        await press(ctx, 'F2(もう一度)', { key: 'F2' });
+        await typeInto(ctx, 'second');
+        await press(ctx, 'Tab(もう一度)', { key: 'Tab' }, editorInput(ctx));
+        await ctx.setProps({ readOnly: true });
+        logState(ctx, '下書きのまま readOnly');
+        ctx.snapshot('readOnly の後');
       },
     });
   });

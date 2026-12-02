@@ -411,6 +411,9 @@ export const recordGridRowsAddRemove = <T,>(
       continue;
     }
     rowChanges.added.set(key, { index: i });
+    // 変更(1.10.0 の別視点のレビュー RA-4): 行ごと「追加」に数える行は、セルの控えを残しません(保存した後に消した行を元に
+    //   戻すと、前のセルの控えが残って「セルの変更」にも数えていた)。
+    cellRecords.delete(key);
   }
   return changed;
 };

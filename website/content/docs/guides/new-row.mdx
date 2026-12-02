@@ -91,23 +91,67 @@ const [rows, setRows] = createSignal<Item[]>(initialRows);
 
 | 操作 | 動き |
 | --- | --- |
-| 下書きのエディタで `Enter` | 行にして、次の入力行の同じ列へ |
-| 下書きの最後の列で `Tab` | 行にして、次の入力行の最初の編集できる列へ |
+| 下書きのエディタで `Enter` | 行にして、次の入力行の同じ列へ(`editorEnterMove` が `'down'` 以外のときは下書きのまま) |
+| 下書きの最後の列で `Tab`(編集中でも、編集していなくても。右に編集できる列が無い列 = 採番の列など読み取り専用の列が最後にあるときはその手前) | 行にして、次の入力行の最初の編集できる列へ |
 | アクティブセルがほかの行へ移る | 行にする |
-| フォーカスがグリッドの外へ出る | 行にする |
-| 編集していない入力行で `Escape` | 下書きを捨てる(利用側には何も届かない) |
-| 下書きがあるままグリッドを外す | 捨てる(`onRowsChange` を呼ばない) |
+| フォーカスがグリッドの外へ出る(上部 / 下部のバーを含む) | 行にする。外を押したときは離した時点(その `click` より前) |
+| `readOnly` に切り替える・`createRow` を外すなど、入力行が効かなくなる | 行にする |
+| 元に戻す / やり直す(`Ctrl+Z` / `Ctrl+Y`) | 先に行にする(元に戻すでその行が消え、やり直すで戻る) |
+| ハンドルの `commitNewRow()` | 行にする(下の「保存の前に行にする」) |
+| 編集していない入力行で `Escape` | 下書きを捨てる(利用側には何も届かない。元に戻せない) |
+| 下書きがあるままグリッドを外す(タブの切り替え・Solid の `<Show>` で隠すなど) | 捨てる(`onRowsChange` を呼ばない)。残したいときは外す前に `commitNewRow()` を呼ぶ |
 
 - 行にするときは `rows` の末尾へ 1 行足した配列で `onRowsChange` を 1 回呼びます。元に戻す(`Ctrl+Z`)1 回で消えます。下書きの間のセルの編集は元に戻すの履歴に積みません。
-- 空のまま確定しても(`F2` → `Enter` など)下書きにはしません。
+- 空のまま確定しても(`F2` → `Enter` など)下書きにはしません。値をすべて消して `createRow` の行に戻ったとき(`Delete` など。空 = `null` / `undefined` / `''` は同じに扱う)も空の入力行に戻り、ほかの行へ移っても足しません。
+- 下書きの間に列メニュー(`Alt+↓`)やフィルターを開いても行にしません(ポップアップが開いている間は外へ出たと数えない)。
+- グリッドの外を押して行にしたとき、表が末尾までスクロールしていたら、足した後も末尾に留めます(入力行が表の下端や合計行の裏へ隠れない)。
 - 最後の列の `Tab` は、空の入力行ではグリッドの外へ出ます(キーボードで閉じ込めない)。
+- 入力行で `Ctrl+Enter`(`excelShortcuts`)を押すと、確定して動かないので下書きのままです。
 - 検査(`validate`)は下書きのセルにも効きます。`getInvalidCells()` に入るのは行になってからです。
+
+### 保存の前に行にする(`commitNewRow`)
+
+下書きは `getChanges()` に入りません。グリッドの外の「保存」ボタンを押したときは、押して離した時点で行になるので、ボタンの `onClick` で読む `getChanges()` に入ります。フォーカスがグリッドに残ったまま保存する(`Ctrl+S` のようなキー)ときは、先にハンドルの `commitNewRow()` を呼んでください。入力行を編集中ならエディタを確定してから行にします(行にしたら `true`)。
+
+```tsx
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key === 's') {
+    event.preventDefault();
+    gridRef.current?.commitNewRow();
+    save(gridRef.current?.getChanges());
+  }
+});
+```
+
+### 下書きの有無を受け取る(`onDraftChange`)
+
+保存ボタンを未保存の件数で `disabled` にしていると、下書きだけがあるときは押せません(下書きは件数に入らない)。`newRow.onDraftChange` で下書きの有無を受け取り、条件に入れます。下書きの行(値を書いた)か `null`(行にした・捨てた・空に戻った)を、描いた後に渡します。ページを離れる前の確認にも使えます。
+
+```tsx tab="React"
+const [hasDraft, setHasDraft] = useState(false);
+
+<SpreadsheetGrid {...props} newRow={{ onDraftChange: (draft) => setHasDraft(draft !== null) }} />;
+<button disabled={unsaved === 0 && !hasDraft} onClick={save}>保存</button>;
+```
+```tsx tab="Solid"
+const [hasDraft, setHasDraft] = createSignal(false);
+
+<SpreadsheetGrid {...props} newRow={{ onDraftChange: (draft) => setHasDraft(draft !== null) }} />;
+<button disabled={unsaved() === 0 && !hasDraft()} onClick={save}>保存</button>;
+```
+
+ボタンを押すと、離した時点で下書きが行になり、`onClick` の `getChanges()` に入ります。
 
 ## 貼り付けと選択
 
 - 入力行から貼り付けると、貼った行の数だけすぐ行になります(1 行目は入力行の行、2 行目からは `createRow` で作った行。`onRowsChange` 1 回)。末尾より下へはみ出した貼り付けと同じです。
 - 入力行に置けるのはアクティブセルだけです。範囲の選択・全選択(`Ctrl+A`)・行や列の選択・行のチェックボックス・フィルハンドル・行ドラッグは入力行を含みません(データの行から入力行まで広げた範囲は、最後のデータの行までになります)。
-- 件数・選択範囲の集計・合計行・コピー・検索・エクスポートにも入りません。合計行と下の固定行は入力行の下に留まります。
+- `Ctrl+End` / `Ctrl+↓` は最後のデータの行で止まります。入力行へは `↓` か `focusNewRow()` で移ります。
+- 件数・選択範囲の集計・合計行・コピー・検索・エクスポートにも入りません。合計行と下の固定行は入力行の下に留まります。読み上げの行の数(`aria-rowcount`)には入力行も入ります。
+- 入力行では右クリックメニューを開かず、`onCellClick` / `onCellDoubleClick` も呼びません。
+- `excelShortcuts` の `Ctrl+D` は上のデータの行の値、`Ctrl+R` は左の列の値、`Ctrl+;` は今日の日付を下書きへ書きます(行になるのは行を出たとき)。
+- 空の入力行は `createRow` を呼ぶ前なので、チェックボックスの列も何も描きません(作る行の既定の値が分からないため)。`Space` で切り替えるか、ほかの列に打って下書きにすると描きます。
+- 切り取った範囲を入力行へ貼ると、行の移動になります(貼った行は足した行、元の行は空にした行)。行ごと(`Shift+Space`)切り取った行は、入力行のアクティブセルの列から貼られます。行の値をそのまま移すときは、入力行の最初の列へ移ってから貼ります。
 
 ## キーボードで入力行へ(`focusNewRow`)
 
@@ -136,10 +180,20 @@ grid.markChangesSaved(changes);
 
 入力行の下書きは数えません(行になってから数えます)。詳しくは[変更の追跡の「行の追加と削除も追う」](/docs/guides/change-tracking#行の追加と削除も追う)。
 
+## ほかの機能と一緒に使う
+
+- **ツリーデータ(`treeData`)**: 足した行の親は `createRow` が返す行の `getParentKey` で決まります(`createRow` は引数を受けないので、選んでいる行の下へ足すには、利用側で選んでいる行を覚えておいて `createRow` の中で読みます)。閉じた親の下へ足した行は、足した直後に見えなくなります(親の行番号に未保存の点が出る)。入力行は木の外の行で、`aria-level` を持ちません。
+- **自分で書いたキーの処理**: 1.9 までに自分で `Ctrl+D` / `Ctrl+X` などを処理していた表に `excelShortcuts` を付けると(`Ctrl+X` は付けなくても)、グリッドと自分の処理の両方が動きます。グリッドが受けたキーは `event.defaultPrevented` が `true` なので、自分の処理はそれを見て止めるか、自分の処理を外してください。
+
+### 1.9 までの「末尾の空の行」から移す
+
+`onRowsChange` の中で末尾に空の行を足し続けていた表は、その処理を外してから `newRow` を付けます。残したままだと、空の行が途中に残り、空の行を足すたびに元に戻すの履歴が消え(`rows` を外から差し替えたことになる)、空の行に打った行は「追加」ではなく「セルの未保存」に数えられて保存の `added` から漏れます。
+
 ## 見た目
 
 - 入力行のセルはアクセント色を薄く混ぜた背景で、行番号の印(＊ / ✎)はアクセント色です。
-- 行に `.ssg-body-row--new` と `data-ssg-new-row`(`"empty"` / `"draft"`)、行番号に `.ssg-row-header-cell--new`、空の入力行の文字に `.ssg-new-row-placeholder`(色は `--ssg-readonly-text`)が付きます。
+- 行に `.ssg-body-row--new` と `data-ssg-new-row`(`"empty"` / `"draft"`)、行番号に `.ssg-row-header-cell--new`、空の入力行の文字に `.ssg-new-row-placeholder`(色は `--ssg-readonly-text` を本文の文字色へ少し寄せた色)が付きます。
+- 空の入力行の文字は最初の編集できる列にだけ出すので、その列が狭いと途中で切れます。列ごとに短い文字を出すときは `placeholder` に関数を渡します。
 
 ```css
 /* 入力行の背景を消す */

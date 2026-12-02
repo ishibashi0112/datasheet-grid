@@ -141,6 +141,20 @@ describe('切り取り(Ctrl / ⌘ + X。既定で効く)', () => {
     expect(notes()).toEqual(['n1', 'n2', 'n3']);
   });
 
+  it('showCopyRange={false} でも切り取りの点線は出す(コピーの点線だけ止まる。E2-05)', async () => {
+    const { ref, shell } = setup({ showCopyRange: false });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    await act(async () => {
+      fireEvent.keyDown(shell, { key: 'c', ctrlKey: true });
+      await Promise.resolve();
+    });
+    expect(document.querySelectorAll('.ssg-copy-range-overlay')).toHaveLength(0);
+    await cut(shell);
+    expect(document.querySelectorAll('.ssg-copy-range-overlay').length).toBeGreaterThan(0);
+  });
+
   it('⌘ + X(Mac)でも切り取る', async () => {
     const { ref, shell } = setup();
     act(() => {
@@ -254,6 +268,94 @@ describe('切り取り(Ctrl / ⌘ + X。既定で効く)', () => {
     paste(shell, clipboardText);
     expect(names()).toEqual(['alpha', '', 'gamma']);
     expect(notes()).toEqual(['alpha', 'beta', 'n3']);
+  });
+
+  it('貼り付け先に書けないセルがあると元を空にしない(読み取り専用の列・検査で拒む列。RA-1)', async () => {
+    const onPasteSkipped = vi.fn();
+    const { ref, shell } = setup({
+      canEditCell: (_row, _col, _r, column) => column.key !== 'note',
+      onPasteSkipped,
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(0, 1);
+    });
+    paste(shell, clipboardText);
+    expect(names()).toEqual(['alpha', 'beta', 'gamma']);
+    expect(notes()).toEqual(['n1', 'n2', 'n3']);
+    expect(rowsChanges).toBe(0);
+    expect(onPasteSkipped).toHaveBeenCalledTimes(1);
+  });
+
+  it('検査で拒んだセルが 1 つでもあれば、書けたセルは書き、元は残す(RA-1)', async () => {
+    // メモの列は "beta" を拒む。
+    const { ref, shell } = setup({
+      columns: columns.map((column) =>
+        column.key === 'note'
+          ? { ...column, validate: ({ value }) => value !== 'beta', validationMode: 'reject' as const }
+          : column,
+      ),
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(0, 1);
+    });
+    paste(shell, clipboardText);
+    expect(notes()).toEqual(['alpha', 'n2', 'n3']);
+    expect(names()).toEqual(['alpha', 'beta', 'gamma']);
+  });
+
+  it('行を足せない表で末尾からはみ出すときは元を空にしない(RA-1)', async () => {
+    const { ref, shell } = setup();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(2, 1);
+    });
+    paste(shell, clipboardText);
+    // 書けた 1 行目は書き、はみ出した "beta" は書く先が無いので元も残す。
+    expect(notes()).toEqual(['n1', 'n2', 'alpha']);
+    expect(names()).toEqual(['alpha', 'beta', 'gamma']);
+  });
+
+  it('文字から同じ値に戻らない値(formatClipboardValue で形を変えた値など)は元を空にしない(RA-5)', async () => {
+    const { ref, shell } = setup({
+      columns: columns.map((column) =>
+        column.key === 'note' ? { ...column, formatClipboardValue: (value) => `[${String(value)}]` } : column,
+      ),
+    });
+    act(() => {
+      ref.current?.selectCell(0, 1);
+    });
+    await cut(shell);
+    expect(clipboardText).toBe('[n1]');
+    act(() => {
+      ref.current?.selectCell(2, 1);
+    });
+    paste(shell, clipboardText);
+    expect(notes()).toEqual(['n1', 'n2', '[n1]']);
+  });
+
+  it('貼り付け先がすでに同じ値でも、元は空にする', async () => {
+    const { ref, shell } = setup();
+    act(() => {
+      ref.current?.selectCell(0, 3);
+    });
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(2, 3);
+    });
+    paste(shell, clipboardText);
+    expect(currentRows.map((row) => row.kind)).toEqual(['', 'b', 'a']);
+    expect(rowsChanges).toBe(1);
   });
 
   it('excelShortcuts={false} では Ctrl+X は何もしない(ブラウザの既定のまま)', async () => {
@@ -515,6 +617,19 @@ describe('serverSide(書き戻し)', () => {
       [1, [['name', ''], ['note', 'alpha']]],
       [2, [['name', ''], ['note', 'beta']]],
     ]);
+  });
+
+  it('貼り付け先に書けないときは元を空にする書き込みも送らない(RA-1)', async () => {
+    const { ref, shell, updates } = await renderServer({ canEditCell: (_row, _col, _r, column) => column.key !== 'note' });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    await cut(shell);
+    act(() => {
+      ref.current?.selectCell(0, 1);
+    });
+    paste(shell, clipboardText);
+    expect(updates).toHaveLength(0);
   });
 
   it('Ctrl+D も書き戻しの道を通る', async () => {

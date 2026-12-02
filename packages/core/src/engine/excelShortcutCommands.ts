@@ -16,6 +16,7 @@
 //   押すとブラウザの既定の動き(Ctrl+D のブックマーク・Ctrl+R の再読み込み)を止めます。
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
+  CellCoord,
   EditorCommitResult,
   GridColumn,
   GridUiState,
@@ -181,6 +182,26 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       current.orderedColumns.length,
     );
 
+  // 追加(1.10.0 の別視点のレビュー RA-11): serverSide で範囲にまだ読み込んでいない行があるか(列ごとの選択など)。そのときは
+  //   書きません(読み込んだ行にだけ黙って書いていた。貼り付けの QG-2 と同じ考え)。
+  const hasUnloadedRows = (current: ExcelShortcutCommandsArgs<T>, startRow: number, endRow: number): boolean => {
+    if (!current.applyServerSideCellEdits) {
+      return false;
+    }
+    const { rowModel } = current;
+    for (let viewIndex = startRow; viewIndex <= endRow; viewIndex += 1) {
+      if (
+        rowModel.getRow(viewIndex) == null &&
+        rowModel.getLabelRow?.(viewIndex) === undefined &&
+        rowModel.getGroupRow?.(viewIndex) === undefined &&
+        viewIndex !== rowModel.newRow?.index
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   const dataRowsIn = (rowModel: RowModel<T>, startRow: number, endRow: number): number[] => {
     const result: number[] = [];
     for (let viewIndex = startRow; viewIndex <= endRow; viewIndex += 1) {
@@ -202,10 +223,61 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     return result;
   };
 
+  // 追加(1.10.0 / 入力行): アクティブセルが入力行にあれば、その入力行(無ければ undefined)。
+  const entryAt = (current: ExcelShortcutCommandsArgs<T>, activeCell: CellCoord | null) => {
+    const entry = current.rowModel.newRow;
+    return activeCell !== null && entry !== undefined && entry.index === activeCell.row ? entry : undefined;
+  };
+
+  // 追加(1.10.0 / 入力行): 入力行の 1 セルへ書きます(下書きへ。打って確定したのと同じ = 行になるのは行を出たとき)。
+  //   value は行を受けて値を返す関数(下書きの行ができてから読むため)。
+  const writeEntryCell = (
+    current: ExcelShortcutCommandsArgs<T>,
+    cell: CellCoord,
+    column: GridColumn<T>,
+    resolveValue: (draft: T) => unknown,
+  ) => {
+    const entry = current.rowModel.newRow;
+    if (entry === undefined || isSyntheticColumnKey(column.key)) {
+      return;
+    }
+    const draft = resolveEditRow(current.rowModel, cell.row, isColumnEditable(current.readOnly, column));
+    if (draft === undefined || !canWrite(current, cell.row, cell.col, draft, column)) {
+      return;
+    }
+    const value = resolveValue(draft);
+    const currentValue = getCellValue(draft, column);
+    if (
+      Object.is(currentValue, value) ||
+      (isEmptyCellValue(currentValue) && isEmptyCellValue(value)) ||
+      decideCellWrite(column, draft, value, current.localeTexts).action === 'reject'
+    ) {
+      return;
+    }
+    entry.writeRow(setCellValue(draft, column, value));
+  };
+
   const fillDown = (current: ExcelShortcutCommandsArgs<T>) => {
     const { rowModel, orderedColumns } = current;
+    // 追加(1.10.0 の実アプリの点検 E4-05): 入力行では、上のデータ行の値を下書きへ(Excel の表の最後の行と同じ)。
+    const liveActive = readLiveUiState(current).activeCell;
+    if (entryAt(current, liveActive) !== undefined && liveActive !== null) {
+      const column = orderedColumns[liveActive.col];
+      let sourceRow = -1;
+      for (let viewIndex = liveActive.row - 1; viewIndex >= 0; viewIndex -= 1) {
+        if (isDataRow(rowModel, viewIndex)) {
+          sourceRow = viewIndex;
+          break;
+        }
+      }
+      const source = sourceRow < 0 ? undefined : (rowModel.getRow(sourceRow) as T | undefined);
+      if (column !== undefined && source != null && !isAggregateCell(rowModel, sourceRow, column)) {
+        writeEntryCell(current, liveActive, column, () => getCellValue(source, column));
+      }
+      return;
+    }
     const region = resolveRegion(current, readLiveUiState(current));
-    if (region === null) {
+    if (region === null || hasUnloadedRows(current, region.startRow, region.endRow)) {
       return;
     }
     const regionRows = dataRowsIn(rowModel, region.startRow, region.endRow);
@@ -248,8 +320,28 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
 
   const fillRight = (current: ExcelShortcutCommandsArgs<T>) => {
     const { rowModel, orderedColumns } = current;
+    // 追加(1.10.0 の実アプリの点検 E4-05): 入力行では、左の列の値(下書きの行の)を下書きのこの列へ。
+    const liveActive = readLiveUiState(current).activeCell;
+    if (entryAt(current, liveActive) !== undefined && liveActive !== null) {
+      const column = orderedColumns[liveActive.col];
+      let sourceColumn: GridColumn<T> | undefined;
+      for (let colIndex = liveActive.col - 1; colIndex >= 0; colIndex -= 1) {
+        const candidate = orderedColumns[colIndex];
+        if (candidate !== undefined && !isSyntheticColumnKey(candidate.key)) {
+          sourceColumn = candidate;
+          break;
+        }
+      }
+      if (column !== undefined && sourceColumn !== undefined) {
+        const from = sourceColumn;
+        writeEntryCell(current, liveActive, column, (draft) =>
+          resolveCellParser(column)(formatCellClipboardText(from, getCellValue(draft, from), draft), draft),
+        );
+      }
+      return;
+    }
     const region = resolveRegion(current, readLiveUiState(current));
-    if (region === null) {
+    if (region === null || hasUnloadedRows(current, region.startRow, region.endRow)) {
       return;
     }
     const regionCols = dataColumnsIn(orderedColumns, region.startCol, region.endCol);
@@ -308,19 +400,8 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     }
     const text = formatLocalDate(current.now?.() ?? new Date());
     // 追加(1.10.0 / 入力行): 入力行では下書きへ書きます(打って確定したのと同じ。行になるのは行を出たとき)。
-    if (onEntry && entry !== undefined) {
-      const draft = resolveEditRow(rowModel, activeCell.row, isColumnEditable(current.readOnly, column));
-      if (draft === undefined || !canWrite(current, activeCell.row, activeCell.col, draft, column)) {
-        return;
-      }
-      const value = resolveCellParser(column)(text, draft);
-      if (
-        Object.is(getCellValue(draft, column), value) ||
-        decideCellWrite(column, draft, value, current.localeTexts).action === 'reject'
-      ) {
-        return;
-      }
-      entry.writeRow(setCellValue(draft, column, value));
+    if (onEntry) {
+      writeEntryCell(current, activeCell, column, (draft) => resolveCellParser(column)(text, draft));
       return;
     }
     const row = rowModel.getRow(activeCell.row);
@@ -437,10 +518,12 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       editing.col >= region.startCol &&
       editing.col <= region.endCol;
     // 範囲が無い / 1 セル / 編集中のセルが範囲の外: ふつうの確定(方向なし = 動かない)。入力行もここ(範囲に入らない)。
+    // 変更(RA-11): serverSide で範囲にまだ読み込んでいない行があるときも、ふつうの確定(編集中のセルだけ)。
     if (
       region === null ||
       !inRegion ||
-      (region.startRow === region.endRow && region.startCol === region.endCol)
+      (region.startRow === region.endRow && region.startCol === region.endCol) ||
+      hasUnloadedRows(current, region.startRow, region.endRow)
     ) {
       return current.commitEdit(committedValue);
     }

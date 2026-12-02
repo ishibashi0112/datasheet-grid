@@ -28,6 +28,12 @@ const setup = (initial: Row[] = [{ id: 1, name: 'a' }]) => {
   const root = document.createElement('div');
   root.tabIndex = 0;
   document.body.appendChild(root);
+  // 縦にスクロールする要素(jsdom は寸法を持たないので、テストが scrollHeight / clientHeight を決める)。
+  const scroller = document.createElement('div');
+  let scrollHeight = 400;
+  Object.defineProperty(scroller, 'scrollHeight', { get: () => scrollHeight });
+  Object.defineProperty(scroller, 'clientHeight', { get: () => 200 });
+  root.appendChild(scroller);
   let rows = initial;
   let model = controller.wrapRowModel(baseModel(rows), true);
   const args = (): NewRowControllerArgs<Row> => ({
@@ -41,6 +47,7 @@ const setup = (initial: Row[] = [{ id: 1, name: 'a' }]) => {
     getViewState: store.getViewState,
     setViewState: store.setViewState,
     gridRootRef: { current: root },
+    scrollContainerRef: { current: scroller },
   });
   controller.update(args());
   const rerender = (nextRows: Row[] = rows) => {
@@ -53,7 +60,10 @@ const setup = (initial: Row[] = [{ id: 1, name: 'a' }]) => {
     store.dispatch(gridActions.endSelection());
     store.dispatch(gridActions.activateCell({ row, col }));
   };
-  return { store, controller, createRow, handleRowsChange, root, rerender, activate, model: () => model, cleanup: () => root.remove() };
+  const setScrollHeight = (value: number) => {
+    scrollHeight = value;
+  };
+  return { store, controller, createRow, handleRowsChange, root, scroller, setScrollHeight, rerender, activate, model: () => model, cleanup: () => root.remove() };
 };
 
 afterEach(() => {
@@ -144,19 +154,177 @@ describe('createNewRowController', () => {
     const entry = model().newRow;
     entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
     const popup = document.createElement('div');
-    popup.className = 'ssg-popover';
+    popup.className = 'ssg-menu-panel';
     popup.tabIndex = 0;
     document.body.appendChild(popup);
     root.focus();
     popup.focus();
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     expect(handleRowsChange).not.toHaveBeenCalled();
+    // ポップアップが閉じた後、外へ出たら行にする(開いている間は行にしない。E4-10)。
+    popup.remove();
     const outside = document.createElement('input');
     document.body.appendChild(outside);
     root.focus();
     outside.focus();
     await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
     expect(handleRowsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('focusout の時点で下書きが無くても、その後に書いた下書きを次のフレームで行にする(RA-2: React の onBlur は後)', async () => {
+    const { model, root, handleRowsChange, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    const outside = document.createElement('input');
+    document.body.appendChild(outside);
+    root.focus();
+    // グリッドのルートの focusout の後に、エディタの確定(React の onBlur)が下書きを書く。
+    root.addEventListener('focusout', () => entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'first' }), { once: true });
+    outside.focus();
+    expect(handleRowsChange).not.toHaveBeenCalled();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('グリッドの外を押して離した時点(click より前)で下書きを行にする(RA-2)', () => {
+    const { model, root, handleRowsChange, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    root.focus();
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    button.focus();
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+    // グリッドの部品(ポップアップ)を押したときは行にしない。
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'y' });
+    const popup = document.createElement('div');
+    popup.className = 'ssg-menu-panel';
+    popup.tabIndex = 0;
+    document.body.appendChild(popup);
+    popup.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    popup.focus();
+    popup.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('値をすべて消して createRow の行に戻ったら空の入力行に戻す(空 = null / undefined / \'\' は同じ。E2-07 / E3-04)', () => {
+    const { model } = setup();
+    const entry = model().newRow;
+    const base = entry?.ensureRow() as Row;
+    entry?.writeRow({ ...base, name: 'x' });
+    expect(entry?.hasDraft()).toBe(true);
+    entry?.writeRow({ ...base, name: null as unknown as string });
+    expect(entry?.hasDraft()).toBe(false);
+    expect(entry?.peekRow()).toBe(base);
+  });
+
+  it('外を押して行にしたとき、末尾にいたら親が描いた後も末尾に留める(E1-05)', () => {
+    const { model, root, scroller, setScrollHeight, handleRowsChange, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    scroller.scrollTop = 200;
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    root.focus();
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    button.focus();
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+    setScrollHeight(430);
+    rerender(handleRowsChange.mock.calls[0]?.[0]);
+    expect(scroller.scrollTop).toBe(230);
+    // 末尾にいなかったときは動かさない。
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'y' });
+    scroller.scrollTop = 50;
+    root.focus();
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    button.focus();
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
+    expect(handleRowsChange).toHaveBeenCalledTimes(2);
+    setScrollHeight(460);
+    rerender(handleRowsChange.mock.calls[1]?.[0]);
+    expect(scroller.scrollTop).toBe(50);
+  });
+
+  it('グリッドのバー・ほかの表など、ポップアップでない ssg- の要素へ移っても行にする(RB-4)', async () => {
+    const { model, root, handleRowsChange, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    const chip = document.createElement('button');
+    chip.className = 'ssg-bar-chip ssg-bar-chip--action';
+    document.body.appendChild(chip);
+    root.focus();
+    chip.focus();
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('入力行が効かなくなったら(readOnly など)下書きを行にする。行を足す口が無ければ捨てる(RB-3)', () => {
+    const { model, store, controller, handleRowsChange, createRow } = setup();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    const off = (withHandler: boolean) =>
+      controller.update({
+        active: false,
+        rows: [{ id: 1, name: 'a' }],
+        createRow,
+        rowKeyGetter: (row) => row.id,
+        handleRowsChange: withHandler ? handleRowsChange : undefined,
+        getUiState: store.getState,
+        dispatch: store.dispatch,
+        getViewState: store.getViewState,
+        setViewState: store.setViewState,
+        gridRootRef: { current: null },
+      });
+    off(true);
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+    expect(handleRowsChange.mock.calls[0]?.[0]).toEqual([{ id: 1, name: 'a' }, { id: 101, name: 'x' }]);
+    store.setViewState({ newRowDraft: { base: { id: 102, name: '' }, draft: { id: 102, name: 'y' } } });
+    off(false);
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+    expect(store.getViewState().newRowDraft ?? null).toBeNull();
+  });
+
+  it('commitDraft は下書きがあるときだけ行にする(元に戻すの前。RA-6)', () => {
+    const { model, controller, handleRowsChange } = setup();
+    expect(controller.commitDraft()).toBe(false);
+    const entry = model().newRow;
+    entry?.ensureRow();
+    expect(controller.commitDraft()).toBe(false);
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    expect(controller.commitDraft()).toBe(true);
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('親が足した行を採らずにほかの rows を描いたら、足した行の控えを捨てる(RA-9)', () => {
+    const { store, model, controller, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    entry?.commit();
+    // 親は採らず、同じ長さの別の rows を描いた。
+    rerender([{ id: 1, name: 'a2' }]);
+    const confined = controller.confineSelection({
+      ...store.getState(),
+      activeCell: { row: 0, col: 0 },
+      selection: { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } },
+    });
+    expect(confined.selection).toEqual({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } } });
+    // その後に外から行が増えたら、入力行にいたアクティブセルは付いていく。
+    activate(1);
+    rerender();
+    rerender([{ id: 1, name: 'a2' }, { id: 2, name: 'b' }]);
+    expect(store.getState().activeCell).toEqual({ row: 2, col: 0 });
   });
 
   it('外から行が増えたら、入力行にいたアクティブセルは新しい入力行へ付いていく', () => {

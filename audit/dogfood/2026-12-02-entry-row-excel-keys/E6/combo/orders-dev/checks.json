@@ -1,0 +1,2353 @@
+{
+ "checks": [
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "初期は入力行が見えない(下の方)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "focusNewRow で入力行の得意先へ",
+   "ok": true,
+   "detail": {
+    "active": {
+     "row": 300,
+     "col": 3
+    },
+    "focusInGrid": true,
+    "newRows": 2,
+    "state": "empty",
+    "header": "＊",
+    "aria": "新しい行",
+    "placeholder": [
+     "得意先を選んで受注を追加"
+    ],
+    "rowindex": "303",
+    "rowcount": "305"
+   }
+  },
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "入力行は 1 つ・empty",
+   "ok": true,
+   "detail": {
+    "active": {
+     "row": 300,
+     "col": 3
+    },
+    "focusInGrid": true,
+    "newRows": 2,
+    "state": "empty",
+    "header": "＊",
+    "aria": "新しい行",
+    "placeholder": [
+     "得意先を選んで受注を追加"
+    ],
+    "rowindex": "303",
+    "rowcount": "305"
+   }
+  },
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "行番号の印と名前",
+   "ok": true,
+   "detail": {
+    "active": {
+     "row": 300,
+     "col": 3
+    },
+    "focusInGrid": true,
+    "newRows": 2,
+    "state": "empty",
+    "header": "＊",
+    "aria": "新しい行",
+    "placeholder": [
+     "得意先を選んで受注を追加"
+    ],
+    "rowindex": "303",
+    "rowcount": "305"
+   }
+  },
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "空の入力行の文字",
+   "ok": true,
+   "detail": {
+    "active": {
+     "row": 300,
+     "col": 3
+    },
+    "focusInGrid": true,
+    "newRows": 2,
+    "state": "empty",
+    "header": "＊",
+    "aria": "新しい行",
+    "placeholder": [
+     "得意先を選んで受注を追加"
+    ],
+    "rowindex": "303",
+    "rowcount": "305"
+   }
+  },
+  {
+   "step": "A 初期と行を追加ボタン",
+   "name": "createRow はまだ呼ばない",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "B select で Enter",
+   "name": "編集を始めたら createRow を 1 回",
+   "ok": true,
+   "detail": [
+    "orders.createRow"
+   ]
+  },
+  {
+   "step": "B select で Enter",
+   "name": "Enter で行になり rows が 301",
+   "ok": true,
+   "detail": {
+    "len": 301
+   }
+  },
+  {
+   "step": "B select で Enter",
+   "name": "onRowsChange 1 回",
+   "ok": true,
+   "detail": [
+    "orders.onRowsChange",
+    "orders.onActiveCellChange",
+    "orders.onChangesChange",
+    "orders.onActiveCellChange"
+   ]
+  },
+  {
+   "step": "B select で Enter",
+   "name": "次の入力行の同じ列へ",
+   "ok": true,
+   "detail": {
+    "row": 301,
+    "col": 3
+   }
+  },
+  {
+   "step": "B select で Enter",
+   "name": "入力行は empty に戻る",
+   "ok": true,
+   "detail": "empty"
+  },
+  {
+   "step": "B select で Enter",
+   "name": "getChanges = 答え (B)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "B select で Enter",
+   "name": "added の row は今の行 (B)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "B select で Enter",
+   "name": "removed の row はサーバーの行 (B)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "Tab の後は下書き(draft)",
+   "ok": true,
+   "detail": "draft"
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "Tab の間は rows が増えない",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "入力行の納期に Ctrl+; で今日(下書き)",
+   "ok": true,
+   "detail": {
+    "draftDue": "2026-12-02",
+    "ymd": "2026-12-02"
+   }
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "Ctrl+; でも rows は増えない(下書きのまま)",
+   "ok": true,
+   "detail": 301
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "最後の列の Tab で行になる",
+   "ok": true,
+   "detail": {
+    "len": 302
+   }
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "onRowsChange は 1 回",
+   "ok": true,
+   "detail": [
+    "orders.createRow",
+    "orders.onRowsChange",
+    "orders.onActiveCellChange",
+    "orders.onChangesChange",
+    "orders.onActiveCellChange"
+   ]
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "次の入力行の最初の編集できる列へ",
+   "ok": true,
+   "detail": {
+    "a": {
+     "row": 302,
+     "col": 3
+    },
+    "c": 3
+   }
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "行の中身(数量 5・単価 1200・備考)",
+   "ok": true,
+   "detail": {
+    "id": "n-2",
+    "orderNo": "",
+    "customer": "鈴木電機",
+    "product": "ナット M6",
+    "qty": 5,
+    "price": 1200,
+    "dueDate": "2026-12-02",
+    "status": "受付",
+    "note": "Tab test"
+   }
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "getChanges = 答え (C)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "added の row は今の行 (C)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "C Tab で進めて最後の列の Tab",
+   "name": "removed の row はサーバーの行 (C)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "Enter(text)で行になる",
+   "ok": true,
+   "detail": 303
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "下書き",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "ほかの行を押して行になる",
+   "ok": true,
+   "detail": 304
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "下書き(外の前)",
+   "ok": true,
+   "detail": "draft"
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "グリッドの外を押して行になる",
+   "ok": true,
+   "detail": 305
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "getChanges = 答え (D)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "added の row は今の行 (D)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "D 別の行・外を押す",
+   "name": "removed の row はサーバーの行 (D)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "E Escape で捨てる",
+   "name": "下書き",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "E Escape で捨てる",
+   "name": "Escape で下書きを捨てる",
+   "ok": true,
+   "detail": {
+    "st": "empty",
+    "len": 305
+   }
+  },
+  {
+   "step": "E Escape で捨てる",
+   "name": "捨てたときは onRowsChange なし",
+   "ok": true,
+   "detail": [
+    "orders.onActiveCellChange",
+    "orders.createRow"
+   ]
+  },
+  {
+   "step": "E Escape で捨てる",
+   "name": "開いて閉じただけでは createRow を重ねて呼ばない(使い回し)",
+   "ok": true,
+   "detail": []
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "3 行増える",
+   "ok": true,
+   "detail": {
+    "len": 308,
+    "lenF": 305
+   }
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "onRowsChange 1 回",
+   "ok": true,
+   "detail": [
+    "orders.createRow",
+    "orders.createRow",
+    "orders.onRowsChange",
+    "orders.onActiveCellChange",
+    "orders.onChangesChange"
+   ]
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "getChanges = 答え (F)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "added の row は今の行 (F)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "removed の row はサーバーの行 (F)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "元に戻す 1 回で 3 行とも消える",
+   "ok": true,
+   "detail": 305
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "getChanges = 答え (F undo)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "added の row は今の行 (F undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "removed の row はサーバーの行 (F undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "やり直しで 3 行",
+   "ok": true,
+   "detail": 308
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "getChanges = 答え (F redo)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "added の row は今の行 (F redo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "F 入力行へ 3 行を貼る",
+   "name": "removed の row はサーバーの行 (F redo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "並べ替えの間も入力行は最後",
+   "ok": true,
+   "detail": {
+    "last": "ssg-body-row ssg-body-row--new",
+    "active": {
+     "row": 308,
+     "col": 3
+    }
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "数量 999 の行は並べ替えで先頭へ",
+   "ok": true,
+   "detail": {
+    "vi": 0,
+    "added": {
+     "id": "n-9",
+     "orderNo": "",
+     "customer": "",
+     "product": "",
+     "qty": 999,
+     "price": null,
+     "dueDate": null,
+     "status": "受付",
+     "note": ""
+    },
+    "active": {
+     "row": 309,
+     "col": 5
+    },
+    "scrollTop": {
+     "top": 10677,
+     "left": 0
+    }
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "アクティブセルは次の入力行の数量に留まる",
+   "ok": true,
+   "detail": {
+    "vi": 0,
+    "added": {
+     "id": "n-9",
+     "orderNo": "",
+     "customer": "",
+     "product": "",
+     "qty": 999,
+     "price": null,
+     "dueDate": null,
+     "status": "受付",
+     "note": ""
+    },
+    "active": {
+     "row": 309,
+     "col": 5
+    },
+    "scrollTop": {
+     "top": 10677,
+     "left": 0
+    }
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "getChanges = 答え (G sort)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "added の row は今の行 (G sort)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "removed の row はサーバーの行 (G sort)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "条件に合わない行は見えなくなる(足しては いる)",
+   "ok": true,
+   "detail": {
+    "vi": -1,
+    "added": {
+     "id": "n-10",
+     "customer": "佐藤工業"
+    },
+    "bar": "行 33 / 310 列 9 / 9 未保存 追加 10 行 セル B34 範囲 B34 1 セル / 1 行 1 列"
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "getChanges = 答え (G filter)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "added の row は今の行 (G filter)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "G 並べ替え・絞り込みの間",
+   "name": "removed の row はサーバーの行 (G filter)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "o-2..o-5 の状態が同じ",
+   "ok": true,
+   "detail": [
+    "手配中",
+    "手配中",
+    "手配中",
+    "手配中"
+   ]
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "onRowsChange は 1 回(自前と二重にならない)",
+   "ok": false,
+   "detail": [
+    "orders.onActiveCellChange{\"rowKey\":\"o-2\",\"columnKey\":\"status\"}",
+    "orders.onRowsChange{\"length\":310,\"last\":\"n-10\"}",
+    "orders.customCtrlD.event{\"defaultPrevented\":true}",
+    "orders.customCtrlD{\"from\":\"o-2\",\"to\":[\"o-3\",\"o-4\",\"o-5\"],\"keys\":[\"status\"]}",
+    "orders.onRowsChange{\"length\":310,\"last\":\"n-10\"}",
+    "orders.onChangesChange{\"rowCount\":2,\"cellCount\":2,\"addedCount\":10,\"removedCount\":0}"
+   ]
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "元に戻す 1 回で元へ",
+   "ok": false,
+   "detail": [
+    "手配中",
+    "手配中",
+    "手配中",
+    "手配中"
+   ]
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "getChanges = 答え (H)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status"
+     ]
+    }
+   }
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "added の row は今の行 (H)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "removed の row はサーバーの行 (H)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "1 行の Ctrl+D は上の行を写す",
+   "ok": true,
+   "detail": [
+    "田中製作所",
+    "田中製作所"
+   ]
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "getChanges = 答え (H2)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "added の row は今の行 (H2)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "H Ctrl+D",
+   "name": "removed の row はサーバーの行 (H2)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "Ctrl+Enter で 3 セルに同じ値",
+   "ok": true,
+   "detail": {
+    "notes": [
+     "BULK",
+     "BULK",
+     "BULK"
+    ],
+    "sel": {
+     "type": "cell",
+     "range": {
+      "start": {
+       "row": 9,
+       "col": 10
+      },
+      "end": {
+       "row": 11,
+       "col": 10
+      }
+     }
+    },
+    "active": {
+     "row": 9,
+     "col": 10
+    }
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "選択は残る",
+   "ok": true,
+   "detail": {
+    "notes": [
+     "BULK",
+     "BULK",
+     "BULK"
+    ],
+    "sel": {
+     "type": "cell",
+     "range": {
+      "start": {
+       "row": 9,
+       "col": 10
+      },
+      "end": {
+       "row": 11,
+       "col": 10
+      }
+     }
+    },
+    "active": {
+     "row": 9,
+     "col": 10
+    }
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "Ctrl+Enter の元に戻す 1 回",
+   "ok": true,
+   "detail": [
+    "",
+    "",
+    ""
+   ]
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "Shift+Space で行を選ぶ",
+   "ok": true,
+   "detail": {
+    "sel": {
+     "type": "row",
+     "startRow": 19,
+     "endRow": 19
+    },
+    "editor": false
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "Ctrl+Space で列を選ぶ",
+   "ok": true,
+   "detail": {
+    "type": "col",
+    "startCol": 4,
+    "endCol": 4
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "列の Delete で入力行は下書きにならない",
+   "ok": true,
+   "detail": {
+    "len": 310,
+    "emptied": 310
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "getChanges = 答え (I)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "added の row は今の行 (I)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "I ほかの Excel のキー",
+   "name": "removed の row はサーバーの行 (I)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "切り取った元は空になる",
+   "ok": true,
+   "detail": {
+    "o14": "",
+    "last": {
+     "id": "n-11",
+     "orderNo": "",
+     "customer": "",
+     "product": "",
+     "qty": null,
+     "price": null,
+     "dueDate": null,
+     "status": "受付",
+     "note": "移す備考"
+    },
+    "len": 311
+   }
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "入力行へ貼ると行になる",
+   "ok": true,
+   "detail": {
+    "o14": "",
+    "last": {
+     "id": "n-11",
+     "orderNo": "",
+     "customer": "",
+     "product": "",
+     "qty": null,
+     "price": null,
+     "dueDate": null,
+     "status": "受付",
+     "note": "移す備考"
+    },
+    "len": 311
+   }
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "元に戻す 1 回で両方戻る",
+   "ok": true,
+   "detail": {
+    "o14": "移す備考",
+    "last": ""
+   }
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "重なる位置へ移す",
+   "ok": true,
+   "detail": {
+    "beforeMove": [
+     [
+      "佐藤工業",
+      "ナット M6"
+     ],
+     [
+      "伊藤建設",
+      "六角レンチ"
+     ],
+     [
+      "渡辺食品",
+      "ナット M6"
+     ]
+    ],
+    "after": [
+     [
+      "",
+      ""
+     ],
+     [
+      "佐藤工業",
+      "ナット M6"
+     ],
+     [
+      "伊藤建設",
+      "六角レンチ"
+     ]
+    ]
+   }
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "getChanges = 答え (J)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "added の row は今の行 (J)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "J 切り取り → 入力行へ貼る",
+   "name": "removed の row はサーバーの行 (J)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "入力行にフィルハンドルなし",
+   "ok": false,
+   "detail": {
+    "fill": 1,
+    "toggle": false,
+    "drag": false,
+    "checkbox": false
+   }
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "入力行に展開トグル・掴み手・チェックなし",
+   "ok": true,
+   "detail": {
+    "fill": 1,
+    "toggle": false,
+    "drag": false,
+    "checkbox": false
+   }
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "検索は入力行(下書き)に当たらない",
+   "ok": true,
+   "detail": {
+    "bar": "1 / 5 ↑ ↓ ×",
+    "marksInNewRow": 0,
+    "len": 311
+   }
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "入力行の下へは落ちない(行は末尾まで)",
+   "ok": true,
+   "detail": {
+    "ids": [
+     "n-10",
+     "n-12",
+     "n-9"
+    ],
+    "len": 311
+   }
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "getChanges = 答え (K)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "added の row は今の行 (K)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "K ほかの機能と入力行",
+   "name": "removed の row はサーバーの行 (K)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "getChanges = 答え (L delete)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "added の row は今の行 (L delete)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "removed の row はサーバーの行 (L delete)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "getChanges = 答え (L undo)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "added の row は今の行 (L undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "removed の row はサーバーの行 (L undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "元に戻すで o-2 / o-4 が戻る",
+   "ok": true,
+   "detail": [
+    "o-1",
+    "o-2",
+    "o-3",
+    "o-4",
+    "o-5"
+   ]
+  },
+  {
+   "step": "L 行を消す",
+   "name": "getChanges = 答え (L redo)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "added の row は今の行 (L redo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "removed の row はサーバーの行 (L redo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "revertChanges で 300 行・o-2/o-4 が元の場所",
+   "ok": true,
+   "detail": {
+    "ids": [
+     "o-1",
+     "o-2",
+     "o-3",
+     "o-4",
+     "o-5"
+    ],
+    "len": 300,
+    "added": 0,
+    "removed": 0,
+    "cells": 0
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "revertChanges で 0 件",
+   "ok": true,
+   "detail": {
+    "ids": [
+     "o-1",
+     "o-2",
+     "o-3",
+     "o-4",
+     "o-5"
+    ],
+    "len": 300,
+    "added": 0,
+    "removed": 0,
+    "cells": 0
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "getChanges = 答え (L revert)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "added の row は今の行 (L revert)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "removed の row はサーバーの行 (L revert)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "revertChanges を元に戻す 1 回",
+   "ok": true,
+   "detail": {
+    "now": 309,
+    "before": 309
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "getChanges = 答え (L revert undo)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-6:qty",
+      "o-7:customer"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-1",
+      "n-10",
+      "n-12",
+      "n-2",
+      "n-3",
+      "n-4",
+      "n-5",
+      "n-6",
+      "n-7",
+      "n-8",
+      "n-9"
+     ],
+     "removed": [
+      "o-2",
+      "o-4"
+     ],
+     "updated": [
+      "o-14:note",
+      "o-3:status",
+      "o-5:status",
+      "o-6:qty",
+      "o-7:customer"
+     ]
+    }
+   }
+  },
+  {
+   "step": "L 行を消す",
+   "name": "added の row は今の行 (L revert undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "L 行を消す",
+   "name": "removed の row はサーバーの行 (L revert undo)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "M 保存",
+   "name": "保存の後は 0 件",
+   "ok": true,
+   "detail": {
+    "msg": "保存しました(追加 11・更新 5・削除 2)",
+    "nos": [
+     "J2026304",
+     "J2026305",
+     "J2026306",
+     "J2026307",
+     "J2026308",
+     "J2026309",
+     "J2026310",
+     "J2026311"
+    ],
+    "added": 0,
+    "removed": 0,
+    "cells": 0,
+    "exp": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "M 保存",
+   "name": "足した行に受注番号が入る",
+   "ok": true,
+   "detail": [
+    "J2026304",
+    "J2026305",
+    "J2026306",
+    "J2026307",
+    "J2026308",
+    "J2026309",
+    "J2026310",
+    "J2026311"
+   ]
+  },
+  {
+   "step": "M 保存",
+   "name": "印が消える",
+   "ok": true,
+   "detail": {
+    "added": 0,
+    "unsaved": 0
+   }
+  },
+  {
+   "step": "M 保存",
+   "name": "getChanges = 答え (M)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "M 保存",
+   "name": "added の row は今の行 (M)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "M 保存",
+   "name": "removed の row はサーバーの行 (M)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "待つ間に足した行は追加のまま",
+   "ok": true,
+   "detail": {
+    "msg": "保存しました(追加 1・更新 1・削除 0)",
+    "added": [
+     "n-14"
+    ],
+    "removed": [
+     "o-21"
+    ],
+    "rows": [
+     "o-20:note"
+    ],
+    "midAdded": "n-14"
+   }
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "待つ間に消した行は削除のまま",
+   "ok": true,
+   "detail": {
+    "msg": "保存しました(追加 1・更新 1・削除 0)",
+    "added": [
+     "n-14"
+    ],
+    "removed": [
+     "o-21"
+    ],
+    "rows": [
+     "o-20:note"
+    ],
+    "midAdded": "n-14"
+   }
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "待つ間に直したセルは未保存",
+   "ok": true,
+   "detail": {
+    "msg": "保存しました(追加 1・更新 1・削除 0)",
+    "added": [
+     "n-14"
+    ],
+    "removed": [
+     "o-21"
+    ],
+    "rows": [
+     "o-20:note"
+    ],
+    "midAdded": "n-14"
+   }
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "getChanges = 答え (N)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    }
+   }
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "added の row は今の行 (N)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "N 保存を待つ間",
+   "name": "removed の row はサーバーの行 (N)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "O 保存の失敗",
+   "name": "失敗したら未保存のまま",
+   "ok": true,
+   "detail": {
+    "before": 1,
+    "after": 1
+   }
+  },
+  {
+   "step": "O 保存の失敗",
+   "name": "getChanges = 答え (O)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    }
+   }
+  },
+  {
+   "step": "O 保存の失敗",
+   "name": "added の row は今の行 (O)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "O 保存の失敗",
+   "name": "removed の row はサーバーの行 (O)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "取り込み後も足した行と消した行が残る",
+   "ok": true,
+   "detail": {
+    "added": [
+     "n-14"
+    ],
+    "removed": [
+     "o-21"
+    ],
+    "o50": "保留",
+    "o21Present": false
+   }
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "getChanges = 答え (P)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    },
+    "expected": {
+     "added": [
+      "n-14"
+     ],
+     "removed": [
+      "o-21"
+     ],
+     "updated": [
+      "o-20:note"
+     ]
+    }
+   }
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "added の row は今の行 (P)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "removed の row はサーバーの行 (P)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "getChanges = 答え (P saved)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "added の row は今の行 (P saved)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "P 最新を取り込む",
+   "name": "removed の row はサーバーの行 (P saved)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "Q 下書きのまま readOnly",
+   "name": "下書き",
+   "ok": false,
+   "detail": ""
+  },
+  {
+   "step": "Q 下書きのまま readOnly",
+   "name": "getChanges = 答え (Q)",
+   "ok": true,
+   "detail": {
+    "got": {
+     "added": [
+      "n-15"
+     ],
+     "removed": [],
+     "updated": []
+    },
+    "expected": {
+     "added": [
+      "n-15"
+     ],
+     "removed": [],
+     "updated": []
+    }
+   }
+  },
+  {
+   "step": "Q 下書きのまま readOnly",
+   "name": "added の row は今の行 (Q)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "step": "Q 下書きのまま readOnly",
+   "name": "removed の row はサーバーの行 (Q)",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "console": [
+  "I ほかの Excel のキー [warning] [spreadsheet-grid] 列 `amount` は getValue だけで setValue が無いため、書き込んだ値は行に新しいプロパティ `amount` として足され、表示(getValue)は変わりません。編集させないなら `editable: false`、書き戻すなら `setValue` を渡してください。 / [spreadsheet-grid] Column `amount` has getValue but no setValue, so a written value is added to the row as a new property `amount` and the display (getValue) does not change. Pass `editable: false` to prevent editing, or `setValue` to write the value back."
+ ],
+ "info": {
+  "a11y": {
+   "active": {
+    "row": 300,
+    "col": 3
+   },
+   "focusInGrid": true,
+   "newRows": 2,
+   "state": "empty",
+   "header": "＊",
+   "aria": "新しい行",
+   "placeholder": [
+    "得意先を選んで受注を追加"
+   ],
+   "rowindex": "303",
+   "rowcount": "305"
+  },
+  "tabOverComputed": {
+   "a": {
+    "row": 301,
+    "col": 7
+   },
+   "amount": 7,
+   "due": 8
+  },
+  "cRow": {
+   "id": "n-2",
+   "orderNo": "",
+   "customer": "鈴木電機",
+   "product": "ナット M6",
+   "qty": 5,
+   "price": 1200,
+   "dueDate": "2026-12-02",
+   "status": "受付",
+   "note": "Tab test"
+  },
+  "typeOnSelect": {
+   "editor": true,
+   "state": "empty"
+  },
+  "createRowAfterEsc": 1,
+  "createRowOpenClose": [],
+  "sortedAdd": {
+   "vi": 0,
+   "added": {
+    "id": "n-9",
+    "orderNo": "",
+    "customer": "",
+    "product": "",
+    "qty": 999,
+    "price": null,
+    "dueDate": null,
+    "status": "受付",
+    "note": ""
+   },
+   "active": {
+    "row": 309,
+    "col": 5
+   },
+   "scrollTop": {
+    "top": 10677,
+    "left": 0
+   }
+  },
+  "filteredAdd": {
+   "vi": -1,
+   "added": {
+    "id": "n-10",
+    "customer": "佐藤工業"
+   },
+   "bar": "行 33 / 310 列 9 / 9 未保存 追加 10 行 セル B34 範囲 B34 1 セル / 1 行 1 列"
+  },
+  "ctrlD": {
+   "logs": [
+    "orders.onActiveCellChange{\"rowKey\":\"o-2\",\"columnKey\":\"status\"}",
+    "orders.onRowsChange{\"length\":310,\"last\":\"n-10\"}",
+    "orders.customCtrlD.event{\"defaultPrevented\":true}",
+    "orders.customCtrlD{\"from\":\"o-2\",\"to\":[\"o-3\",\"o-4\",\"o-5\"],\"keys\":[\"status\"]}",
+    "orders.onRowsChange{\"length\":310,\"last\":\"n-10\"}",
+    "orders.onChangesChange{\"rowCount\":2,\"cellCount\":2,\"addedCount\":10,\"removedCount\":0}"
+   ],
+   "statuses": [
+    "手配中",
+    "手配中",
+    "手配中",
+    "手配中"
+   ]
+  },
+  "ctrlDUndo1": [
+   "手配中",
+   "手配中",
+   "手配中",
+   "手配中"
+  ],
+  "ctrlDOnNewRow": {
+   "state": "empty",
+   "text": "",
+   "len": 310,
+   "last": ""
+  },
+  "ctrlRComputed": {
+   "id": "o-9",
+   "orderNo": "J2026009",
+   "customer": "高橋物産",
+   "product": "ワッシャー",
+   "qty": 14,
+   "price": 100,
+   "dueDate": "2026-12-23",
+   "status": "手配中",
+   "note": "",
+   "amount": "100"
+  },
+  "rangeIntoNewRow": {
+   "type": "cell",
+   "range": {
+    "start": {
+     "row": 298,
+     "col": 10
+    },
+    "end": {
+     "row": 309,
+     "col": 10
+    }
+   }
+  },
+  "shiftSpace": {
+   "sel": {
+    "type": "row",
+    "startRow": 19,
+    "endRow": 19
+   },
+   "editor": false
+  },
+  "ctrlSpace": {
+   "type": "col",
+   "startCol": 4,
+   "endCol": 4
+  },
+  "colDelete": {
+   "len": 310,
+   "emptied": 310
+  },
+  "shiftSpaceOnNewRow": {
+   "sel": {
+    "type": "cell",
+    "range": {
+     "start": {
+      "row": 310,
+      "col": 10
+     },
+     "end": {
+      "row": 310,
+      "col": 10
+     }
+    }
+   },
+   "state": "empty",
+   "editor": false,
+   "len": 310
+  },
+  "cutToNewRow": {
+   "o14": "",
+   "last": {
+    "id": "n-11",
+    "orderNo": "",
+    "customer": "",
+    "product": "",
+    "qty": null,
+    "price": null,
+    "dueDate": null,
+    "status": "受付",
+    "note": "移す備考"
+   },
+   "len": 311
+  },
+  "overlapMove": {
+   "beforeMove": [
+    [
+     "佐藤工業",
+     "ナット M6"
+    ],
+    [
+     "伊藤建設",
+     "六角レンチ"
+    ],
+    [
+     "渡辺食品",
+     "ナット M6"
+    ]
+   ],
+   "after": [
+    [
+     "",
+     ""
+    ],
+    [
+     "佐藤工業",
+     "ナット M6"
+    ],
+    [
+     "伊藤建設",
+     "六角レンチ"
+    ]
+   ]
+  },
+  "newRowDecor": {
+   "fill": 1,
+   "toggle": false,
+   "drag": false,
+   "checkbox": false
+  },
+  "findPlaceholder": "0 件 ↑ ↓ ×",
+  "findDraft": {
+   "bar": "1 / 5 ↑ ↓ ×",
+   "marksInNewRow": 0,
+   "len": 311
+  },
+  "afterFindEscape": {
+   "len": 311,
+   "active": {
+    "row": 76,
+    "col": 2
+   }
+  },
+  "afterClickOther": {
+   "state": "empty",
+   "len": 311
+  },
+  "selectAll": {
+   "count": 311,
+   "newRowChecked": null
+  },
+  "dragBelowNewRow": {
+   "lastKey": "n-9",
+   "after": {
+    "ids": [
+     "n-10",
+     "n-12",
+     "n-9"
+    ],
+    "len": 311
+   },
+   "len0": 311
+  },
+  "barAfterDelete": "行 309 / 309 列 9 / 9 未保存 4 行・4 セル・追加 11 行・削除 2 行 セル I310 範囲 I310 1 セル / 1 行 1 列",
+  "lenBeforeRevert": 309,
+  "beforeRevert": {
+   "added": 11,
+   "removed": 2,
+   "cells": 5
+  },
+  "afterRevert": {
+   "ids": [
+    "o-1",
+    "o-2",
+    "o-3",
+    "o-4",
+    "o-5"
+   ],
+   "len": 300,
+   "added": 0,
+   "removed": 0,
+   "cells": 0
+  },
+  "afterSave": {
+   "msg": "保存しました(追加 11・更新 5・削除 2)",
+   "nos": [
+    "J2026304",
+    "J2026305",
+    "J2026306",
+    "J2026307",
+    "J2026308",
+    "J2026309",
+    "J2026310",
+    "J2026311"
+   ],
+   "added": 0,
+   "removed": 0,
+   "cells": 0,
+   "exp": {
+    "added": [],
+    "removed": [],
+    "updated": []
+   }
+  },
+  "saveDuring": {
+   "msg": "保存しました(追加 1・更新 1・削除 0)",
+   "added": [
+    "n-14"
+   ],
+   "removed": [
+    "o-21"
+   ],
+   "rows": [
+    "o-20:note"
+   ],
+   "midAdded": "n-14"
+  },
+  "refresh": {
+   "added": [
+    "n-14"
+   ],
+   "removed": [
+    "o-21"
+   ],
+   "o50": "保留",
+   "o21Present": false
+  },
+  "readonlyOn": {
+   "newRow": null,
+   "len": 311,
+   "last": "draft then readonly"
+  },
+  "readonlyOff": {
+   "newRow": "empty",
+   "len": 311,
+   "text": ""
+  },
+  "readonlyLenBefore": 311,
+  "ctrlEnd": {
+   "a": {
+    "row": 310,
+    "col": 10
+   },
+   "len": 311
+  },
+  "ctrlEndDown": {
+   "row": 311,
+   "col": 10
+  },
+  "ctrlEndDown2": {
+   "row": 311,
+   "col": 10
+  },
+  "ctrlUpFromNew": {
+   "row": 0,
+   "col": 10
+  }
+ }
+}

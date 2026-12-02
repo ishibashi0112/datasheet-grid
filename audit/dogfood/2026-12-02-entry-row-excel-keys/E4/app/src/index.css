@@ -1,0 +1,20 @@
+:root {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: #1f2328;
+  background: #f6f7f9;
+}
+body { margin: 0; }
+.app { max-width: 1180px; margin: 0 auto; padding: 16px; }
+.app-header h1 { font-size: 20px; margin: 0 0 4px; }
+.sub { color: #57606a; font-size: 13px; margin: 0 0 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.toolbar button { padding: 6px 12px; border: 1px solid #c8ccd1; border-radius: 6px; background: #fff; cursor: pointer; }
+.toolbar button:disabled { opacity: 0.5; cursor: default; }
+.toolbar button:focus-visible { outline: 2px solid #2f6feb; outline-offset: 1px; }
+.summary { color: #57606a; }
+.status-error { color: #c9252d; }
+.status-ok { color: #1a7f37; }
+.dlg { width: min(960px, 92vw); border: 1px solid #c8ccd1; border-radius: 10px; padding: 16px 20px; }
+.dlg::backdrop { background: rgb(0 0 0 / 0.35); }
+.dlg h2 { font-size: 16px; margin: 0 0 4px; }
+.dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }

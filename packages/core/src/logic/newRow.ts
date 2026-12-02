@@ -67,14 +67,16 @@ export const confineSelectionToDataRows = (state: GridUiState, entry: number): G
   if (selection.type === 'cell') {
     const { start, end } = selection.range;
     if (start.row >= entry) {
-      return collapse(activeCell !== null && activeCell.row === entry ? activeCell : { row: entry, col: start.col });
+      // 変更(1.10.0 の実アプリの点検 E5-03): アクティブセルだけをデータの行へ移したとき(ハンドルの setActiveCell)は、選択も
+      //   そのセルへ置き直します(入力行へ引き戻していたので、入力行にいる間は setActiveCell が効かなかった)。
+      return collapse(activeCell !== null && activeCell.row <= entry ? activeCell : { row: entry, col: start.col });
     }
     if (end.row >= entry) {
       next = { type: 'cell', range: { start, end: { row: entry - 1, col: end.col } } };
     }
   } else if (selection.type === 'row') {
     if (selection.startRow >= entry) {
-      return collapse({ row: entry, col: activeCell?.col ?? 0 });
+      return collapse(activeCell !== null && activeCell.row < entry ? activeCell : { row: entry, col: activeCell?.col ?? 0 });
     }
     if (selection.endRow >= entry) {
       next = { ...selection, endRow: entry - 1 };

@@ -258,6 +258,7 @@ import type { SortManagementColumn } from './view/SortManagementPanel';
 import type { ReactGridTypes } from './model/gridTypes';
 // 追加(差し込み式 段階 2): シェルが受け取る機能セットの型です(無い機能の代役と警告は createSpreadsheetGrid 側)。
 import type { GridShellFeatures } from './features/types';
+import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -2989,6 +2990,8 @@ export function useGridShell<T extends object>({
     rowLocator: historyRowLocator,
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
+    // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする。
+    beforeRestore: newRowActive ? engine.newRow.commitDraft : undefined,
   });
   // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た)。
   //   行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。
@@ -3003,6 +3006,13 @@ export function useGridShell<T extends object>({
     getViewState: gridStore.getViewState,
     setViewState: gridStore.setViewState,
     gridRootRef,
+    scrollContainerRef,
+  });
+  // 追加(1.10.0 の実アプリの点検 E2-03 / E3-06): 下書きの変化を newRow.onDraftChange へ(外部通知なので描いた後。前に知らせた
+  //   下書きと同じなら呼ばない = 毎回の描画で呼んでも 1 回)。
+  const onNewRowDraftChange = typeof newRow === 'object' ? newRow.onDraftChange : undefined;
+  useEffect(() => {
+    engine.newRow.notifyDraft(onNewRowDraftChange);
   });
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
@@ -3391,6 +3401,7 @@ export function useGridShell<T extends object>({
     handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
+    onTabPastNewRowDraft: newRowActive ? engine.newRow.commitFromLastColumn : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
     openFind: findShortcut ? openFindFromShortcut : undefined,
@@ -3643,13 +3654,15 @@ export function useGridShell<T extends object>({
 
   // 変更(差し込み式 段階 2): 点線 / クロスヘアの帯の描画部品は機能(features/motionExtras)から。無い構成では
   //   showCopyRange=false / hoverHighlight='row' として扱われ(createSpreadsheetGrid)、何も描きません。
-  const CopyRangeOverlay = features.motionExtras?.CopyRangeOverlay;
+  // 変更(1.10.0 の実アプリの点検 E2-05): 切り取り(Ctrl+X)の点線は motionExtras が無い構成・showCopyRange={false} でも描きます
+  //   (切り取ったことが見えないまま、貼り付けで元が空になっていた)。コピーの点線は今までどおり showCopyRange と motionExtras。
+  const CopyRangeOverlay = features.motionExtras?.CopyRangeOverlay ?? CutRangeOverlay;
   const ColumnHoverOverlay = features.motionExtras?.ColumnHoverOverlay;
   // 追加(motion-4 / M-3): コピー範囲(動く点線)。コピー時点のビュー形状(ソート / フィルター / グループ開閉 / 行数 / 列)
   //   と現在値を参照比較し、変わっていれば描画しません(= ソート等で範囲が崩れたら解除)。幾何はライブ選択と同じ計算。
   const copiedSelection =
-    showCopyRange &&
     copiedRange &&
+    (copiedRange.cut !== undefined || (showCopyRange && features.motionExtras !== undefined)) &&
     isCopiedRangeCurrent(copiedRange, {
       sort: uiState.sort,
       filters: uiState.filters,

@@ -190,6 +190,8 @@ import { CellEditorLayer, type CellEditorSession } from './editors/CellEditorLay
 import { GridPortalContext } from './context/portal';
 import { DefaultGridTopBar } from './view/DefaultGridTopBar';
 import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
+// 切り取り(Ctrl+X)の点線は本体で描く(motionExtras はコピーの点線を足す。1.10.0 の点検 E2-05)。
+import { CopyRangeOverlay as CutRangeOverlay } from './view/CopyRangeOverlay';
 import { createShellDevWarnings, warnHandleCallBeforeMount, warnMoveRowOnServerSide, withOpenToolPanelWarnings } from './devWarnings';
 
 const EMPTY_ROWS: never[] = [];
@@ -1513,7 +1515,8 @@ function GridShellBody<T extends object>(
   const motionExtrasFeature = features.motionExtras;
   const copiedSelection = createMemo(() => {
     const copied = view().copiedRange;
-    if (!motionExtrasFeature || !(props.showCopyRange ?? true) || !copied) {
+    // 変更(1.10.0 の実アプリの点検 E2-05): 切り取りの点線は motionExtras が無い・showCopyRange={false} でも描く(React 版と同じ)。
+    if (!copied || (copied.cut === undefined && (!motionExtrasFeature || !(props.showCopyRange ?? true)))) {
       return null;
     }
     const state = ui();
@@ -1940,6 +1943,8 @@ function GridShellBody<T extends object>(
     rowLocator: historyRowLocator(),
     // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える(React 版と同じ)。
     noteFollowMove: engine.activeRowFollow.noteFollowMove,
+    // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする(React 版と同じ)。
+    beforeRestore: newRowActive() ? engine.newRow.commitDraft : undefined,
   }), 'render', 'history');
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのは描画の段(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)はふつうの effect(外部通知の決まり。React 版と同じ)。
@@ -2061,8 +2066,21 @@ function GridShellBody<T extends object>(
       getViewState: store.getViewState,
       setViewState: store.setViewState,
       gridRootRef,
+      scrollContainerRef,
     };
   }, 'render', 'newRow');
+  // 追加(1.10.0 の実アプリの点検 E2-03 / E3-06): 下書きの変化を newRow.onDraftChange へ(外部通知なのでふつうの effect。
+  //   React 版と同じ)。
+  connectController(
+    { update: (args: { callback: ((draft: T | null) => void) | undefined }) => engine.newRow.notifyDraft(args.callback) },
+    () => {
+      newRowDraft();
+      const option = props.newRow;
+      return { callback: inOwnTick(typeof option === 'object' ? option.onDraftChange : undefined) };
+    },
+    'effect',
+    'newRowDraftNotifier',
+  );
 
   // ── セルの操作(編集の開始 / チェックボックス / 削除 / 全選択。core engine/cellCommands で React 版と共用)──
   const cells = createCellCommands<T>();
@@ -2503,6 +2521,7 @@ function GridShellBody<T extends object>(
     handleCut: resolvedExcelShortcuts().cut ? clipboard.handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive() ? engine.newRow.discardAt : undefined,
+    onTabPastNewRowDraft: newRowActive() ? engine.newRow.commitFromLastColumn : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled() ? engine.excelShortcuts.handleKeyDown : undefined,
     openFind: findShortcut() ? openFindFromShortcut : undefined,
     handleCellDoubleClick: tryStartEditCell,
@@ -3973,22 +3992,22 @@ function GridShellBody<T extends object>(
               />
             )}
           </For>
+          <For each={copyRectsForPane(pane)} keyed={false}>
+            {(rect) => (
+              <CutRangeOverlay
+                slot={slots().copyRangeOverlay}
+                rect={rect()}
+                headerHeight={headerHeight()}
+                leadingWidth={leadingWidth()}
+                baseOffset={vertical().overlayBaseOffset}
+              />
+            )}
+          </For>
           {motionExtrasFeature
             ? (() => {
-                const { CopyRangeOverlay, ColumnHoverOverlay } = motionExtrasFeature;
+                const { ColumnHoverOverlay } = motionExtrasFeature;
                 return (
                   <>
-                    <For each={copyRectsForPane(pane)} keyed={false}>
-                      {(rect) => (
-                        <CopyRangeOverlay
-                          slot={slots().copyRangeOverlay}
-                          rect={rect()}
-                          headerHeight={headerHeight()}
-                          leadingWidth={leadingWidth()}
-                          baseOffset={vertical().overlayBaseOffset}
-                        />
-                      )}
-                    </For>
                     <ColumnHoverOverlay
                       rect={columnHoverRectForPane(pane)}
                       headerHeight={headerHeight()}

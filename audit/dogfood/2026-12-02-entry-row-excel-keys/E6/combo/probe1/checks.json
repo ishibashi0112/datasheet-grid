@@ -1,0 +1,544 @@
+{
+ "checks": [],
+ "console": [
+  "k 行ごと切り取り [warning] [spreadsheet-grid] 列 `amount` は getValue だけで setValue が無いため、書き込んだ値は行に新しいプロパティ `amount` として足され、表示(getValue)は変わりません。編集させないなら `editable: false`、書き戻すなら `setValue` を渡してください。 / [spreadsheet-grid] Column `amount` has getValue but no setValue, so a written value is added to the row as a new property `amount` and the display (getValue) does not change. Pass `editable: false` to prevent editing, or `setValue` to write the value back."
+ ],
+ "info": {
+  "a0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 5
+   },
+   "editor": false,
+   "undo": null
+  },
+  "aHandle": {
+   "x": 593,
+   "y": 681.1875,
+   "width": 8,
+   "height": 8
+  },
+  "aUp": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 5
+   },
+   "editor": false,
+   "undo": null
+  },
+  "aUpRows": [
+   "o-297:28",
+   "o-298:16",
+   "o-299:20",
+   "o-300:50"
+  ],
+  "aDown": {
+   "state": "empty",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 298,
+    "col": 5
+   },
+   "editor": false,
+   "undo": null
+  },
+  "aDownRows": [
+   "o-298:16",
+   "o-299:20",
+   "o-300:50"
+  ],
+  "c0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "c1AfterCtrlF": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "c2AfterType": {
+   "state": null,
+   "len": 301,
+   "last": {
+    "id": "n-1",
+    "qty": 77,
+    "note": "",
+    "customer": ""
+   },
+   "active": {
+    "row": 76,
+    "col": 2
+   },
+   "editor": false,
+   "undo": null,
+   "bar": "1 / 5 ↑ ↓ ×"
+  },
+  "c3AfterEsc": {
+   "state": null,
+   "len": 301,
+   "last": {
+    "id": "n-1",
+    "qty": 77,
+    "note": "",
+    "customer": ""
+   },
+   "active": {
+    "row": 76,
+    "col": 2
+   },
+   "editor": false,
+   "undo": null
+  },
+  "d0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "d1On": {
+   "state": null,
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 299,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "d2Off": {
+   "state": "empty",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 299,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "d2OffQtyText": "",
+  "d3OnWhileEditing": {
+   "state": null,
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 299,
+    "col": 10
+   },
+   "editor": false,
+   "undo": null
+  },
+  "d4Off": {
+   "state": "empty",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 299,
+    "col": 10
+   },
+   "editor": false,
+   "undo": null
+  },
+  "h0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "h1": {
+   "state": null,
+   "len": 301,
+   "last": {
+    "id": "n-1",
+    "qty": 42,
+    "note": "",
+    "customer": ""
+   },
+   "active": {
+    "row": 0,
+    "col": 5
+   },
+   "editor": false,
+   "undo": null,
+   "o1qty": 12
+  },
+  "h2": {
+   "state": null,
+   "len": 301,
+   "last": {
+    "id": "n-1",
+    "qty": 42,
+    "note": "",
+    "customer": ""
+   },
+   "active": {
+    "row": 0,
+    "col": 5
+   },
+   "editor": false,
+   "undo": null,
+   "o1qty": 12
+  },
+  "j0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null,
+   "invalid": 0,
+   "mark": 1
+  },
+  "j1": {
+   "state": "empty",
+   "len": 301,
+   "last": {
+    "id": "n-1",
+    "qty": 0,
+    "note": "",
+    "customer": ""
+   },
+   "active": {
+    "row": 300,
+    "col": 10
+   },
+   "editor": false,
+   "undo": null,
+   "invalid": [
+    "n-1:qty"
+   ]
+  },
+  "g0": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": true,
+   "undo": null
+  },
+  "g1": {
+   "state": "draft",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "g2": {
+   "state": "empty",
+   "len": 300,
+   "last": {
+    "id": "o-300",
+    "qty": 50,
+    "note": "",
+    "customer": "山田商事"
+   },
+   "active": {
+    "row": 300,
+    "col": 6
+   },
+   "editor": false,
+   "undo": null
+  },
+  "kRowMove": {
+   "o6": {
+    "id": "o-6",
+    "orderNo": "J2026006",
+    "customer": "",
+    "product": "",
+    "qty": null,
+    "price": null,
+    "dueDate": null,
+    "status": "",
+    "note": ""
+   },
+   "o8": {
+    "id": "o-8",
+    "orderNo": "J2026008",
+    "customer": "田中製作所",
+    "product": "LED 電球",
+    "qty": 43,
+    "price": 2800,
+    "dueDate": "2026-12-01",
+    "status": "手配中",
+    "note": "",
+    "amount": "120400"
+   }
+  },
+  "kBefore6": {
+   "id": "o-6",
+   "orderNo": "J2026006",
+   "customer": "田中製作所",
+   "product": "LED 電球",
+   "qty": 43,
+   "price": 2800,
+   "dueDate": "2026-12-01",
+   "status": "手配中",
+   "note": ""
+  },
+  "kRowToNew": {
+   "o9": {
+    "id": "o-9",
+    "orderNo": "J2026009",
+    "customer": "",
+    "product": "",
+    "qty": null,
+    "price": null,
+    "dueDate": null,
+    "status": "",
+    "note": ""
+   },
+   "last": {
+    "id": "n-1",
+    "orderNo": "",
+    "customer": "J2026009",
+    "product": "高橋物産",
+    "qty": "ワッシャー",
+    "price": 14,
+    "dueDate": "1400",
+    "status": "2026-12-23",
+    "note": "手配中",
+    "amount": "100"
+   },
+   "len": 301,
+   "ch": {
+    "rows": [
+     {
+      "rowKey": "o-6",
+      "row": {
+       "id": "o-6",
+       "orderNo": "J2026006",
+       "customer": "",
+       "product": "",
+       "qty": null,
+       "price": null,
+       "dueDate": null,
+       "status": "",
+       "note": ""
+      },
+      "original": {
+       "id": "o-6",
+       "orderNo": "J2026006",
+       "customer": "田中製作所",
+       "product": "LED 電球",
+       "qty": 43,
+       "price": 2800,
+       "dueDate": "2026-12-01",
+       "status": "手配中",
+       "note": ""
+      },
+      "columnKeys": [
+       "customer",
+       "product",
+       "qty",
+       "price",
+       "dueDate",
+       "status"
+      ]
+     },
+     {
+      "rowKey": "o-8",
+      "row": {
+       "id": "o-8",
+       "orderNo": "J2026008",
+       "customer": "田中製作所",
+       "product": "LED 電球",
+       "qty": 43,
+       "price": 2800,
+       "dueDate": "2026-12-01",
+       "status": "手配中",
+       "note": "",
+       "amount": "120400"
+      },
+      "original": {
+       "id": "o-8",
+       "orderNo": "J2026008",
+       "customer": "佐藤工業",
+       "product": "六角レンチ",
+       "qty": 7,
+       "price": 3100,
+       "dueDate": "2026-12-03",
+       "status": "出荷済み",
+       "note": "午前着指定",
+       "amount": "120400"
+      },
+      "columnKeys": [
+       "customer",
+       "product",
+       "qty",
+       "price",
+       "dueDate",
+       "status",
+       "note"
+      ]
+     },
+     {
+      "rowKey": "o-9",
+      "row": {
+       "id": "o-9",
+       "orderNo": "J2026009",
+       "customer": "",
+       "product": "",
+       "qty": null,
+       "price": null,
+       "dueDate": null,
+       "status": "",
+       "note": ""
+      },
+      "original": {
+       "id": "o-9",
+       "orderNo": "J2026009",
+       "customer": "高橋物産",
+       "product": "ワッシャー",
+       "qty": 14,
+       "price": 100,
+       "dueDate": "2026-12-23",
+       "status": "手配中",
+       "note": ""
+      },
+      "columnKeys": [
+       "customer",
+       "product",
+       "qty",
+       "price",
+       "dueDate",
+       "status"
+      ]
+     }
+    ],
+    "rowCount": 3,
+    "cellCount": 19,
+    "added": [
+     {
+      "rowKey": "n-1",
+      "row": {
+       "id": "n-1",
+       "orderNo": "",
+       "customer": "J2026009",
+       "product": "高橋物産",
+       "qty": "ワッシャー",
+       "price": 14,
+       "dueDate": "1400",
+       "status": "2026-12-23",
+       "note": "手配中",
+       "amount": "100"
+      }
+     }
+    ],
+    "removed": [],
+    "addedCount": 1,
+    "removedCount": 0
+   }
+  }
+ }
+}

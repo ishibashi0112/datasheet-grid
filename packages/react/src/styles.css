@@ -645,14 +645,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ssg-readonly-text);
+    /* 変更(1.10.0 の実アプリの点検 E4-09): 入力行の背景の上で 4.5:1 に届くよう、読み取り専用の文字色を本文の色へ少し寄せる。 */
+    color: color-mix(in srgb, var(--ssg-readonly-text) 85%, var(--ssg-cell-text));
     pointer-events: none;
   }
-  .ssg-row-header-cell--new {
+  /* 変更(1.10.0 の実アプリの点検 E4-07): 後ろに書いた .ssg-header-cell の文字色(同じ特異度)に負けて、印が見出しの文字色に
+     なっていた。 */
+  .ssg-header-cell.ssg-row-header-cell--new {
     color: var(--ssg-accent);
     font-weight: 600;
   }
-  .ssg-body-row--new > .ssg-body-cell:where(:not(.ssg-body-cell--row-hovered)) {
+  /* 変更(1.10.0 の別視点のレビュー RB-5): 特異度は (0,1,0)。dimReadOnlyCells の読み取り専用の背景(後ろに書いた同じ特異度)が
+     入力行でも勝ちます((0,2,0) だと入力行の読み取り専用の列もこの背景になっていた)。 */
+  :where(.ssg-body-row--new) > .ssg-body-cell:where(:not(.ssg-body-cell--row-hovered)) {
     background-color: color-mix(in srgb, var(--ssg-accent) 5%, var(--ssg-cell-bg));
   }
 
@@ -2060,6 +2065,10 @@
     /* 追加(1.9.0 の実アプリの点検 T4-04): ツリーデータの絞り込みで当たっていない親(薄い文字が本文と同じ色に置き換わり、
        当たった行と区別できなかった)。 */
     .ssg-body-row--tree-unmatched > .ssg-body-cell {
+      color: GrayText;
+    }
+    /* 追加(1.10.0 の別視点のレビュー RB-6): 空の入力行の文字(データと同じ色になり、打った値と区別できなかった)。 */
+    .ssg-new-row-placeholder {
       color: GrayText;
     }
     /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの

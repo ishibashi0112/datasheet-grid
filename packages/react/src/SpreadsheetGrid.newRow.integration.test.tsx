@@ -114,8 +114,8 @@ describe('newRow: 空の入力行', () => {
     expect(entries.length).toBeGreaterThan(0);
     expect(entryState(container)).toBe('empty');
     const header = container.querySelector('.ssg-row-header-cell--new');
-    expect(header?.textContent).toBe('＊');
-    expect(header?.getAttribute('aria-label')).toBe('新しい行');
+    expect(header?.querySelector('[aria-hidden="true"]')?.textContent).toBe('＊');
+    expect(header?.querySelector('.ssg-visually-hidden')?.textContent).toBe('新しい行');
     const placeholders = Array.from(container.querySelectorAll('.ssg-new-row-placeholder')).map((el) => [
       el.closest('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key'),
       el.textContent,
@@ -142,7 +142,7 @@ describe('newRow: 空の入力行', () => {
   it('localeText の newRowPlaceholder / newRowHeader で文言を変えられる', () => {
     const { container } = setup({ localeText: { newRowPlaceholder: 'Add…', newRowHeader: 'New' } });
     expect(container.querySelector('.ssg-new-row-placeholder')?.textContent).toBe('Add…');
-    expect(container.querySelector('.ssg-row-header-cell--new')?.getAttribute('aria-label')).toBe('New');
+    expect(container.querySelector('.ssg-row-header-cell--new .ssg-visually-hidden')?.textContent).toBe('New');
   });
 });
 
@@ -169,8 +169,8 @@ describe('newRow: 打って行を足す', () => {
     await flush();
     expect(rowsChanges).toBe(0);
     expect(entryState(utils.container)).toBe('draft');
-    expect(utils.container.querySelector('.ssg-row-header-cell--new')?.textContent).toBe('✎');
-    expect(utils.container.querySelector('.ssg-row-header-cell--new')?.getAttribute('aria-label')).toBe('新しい行(下書き)');
+    expect(utils.container.querySelector('.ssg-row-header-cell--new [aria-hidden="true"]')?.textContent).toBe('✎');
+    expect(utils.container.querySelector('.ssg-row-header-cell--new .ssg-visually-hidden')?.textContent).toBe('新しい行(下書き)');
     // 下書きのセルは値を描く(空の入力行の文字は出ない)。
     expect(utils.container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]')?.textContent).toBe('gamma');
     expect(utils.ref.current?.getActiveCell()).toEqual({ row: 2, col: 2 });
@@ -190,6 +190,51 @@ describe('newRow: 打って行を足す', () => {
     expect(utils.ref.current?.getActiveCell()).toEqual({ row: 3, col: 1 });
   });
 
+  it('下書きのまま Alt+↓ で列メニューを開いても行にしない(Escape で閉じても下書きのまま。E4-10)', async () => {
+    const utils = setup();
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    expect(entryState(utils.container)).toBe('draft');
+    fireEvent.keyDown(utils.shell, { key: 'ArrowDown', altKey: true });
+    await flush();
+    expect(document.querySelector('.ssg-menu-panel')).not.toBeNull();
+    expect(rowsChanges).toBe(0);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await flush();
+    expect(document.querySelector('.ssg-menu-panel')).toBeNull();
+    expect(rowsChanges).toBe(0);
+    expect(entryState(utils.container)).toBe('draft');
+  });
+
+  it('newRow.onDraftChange は下書きの変化を描いた後に知らせる(書いた = 下書きの行、行にした = null。同じなら呼ばない)', async () => {
+    const onDraftChange = vi.fn();
+    const utils = setup({ newRow: { onDraftChange } });
+    await flush();
+    expect(onDraftChange).not.toHaveBeenCalled();
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    expect(onDraftChange).toHaveBeenCalledTimes(1);
+    expect(onDraftChange.mock.calls[0]?.[0]).toMatchObject({ name: 'gamma' });
+    typeAndKey(utils, 2, 2, '7', 'Enter');
+    await flush();
+    // Enter は書いてすぐ行にするので、次の知らせは null だけ(描いた後の下書きを知らせる)。
+    expect(onDraftChange).toHaveBeenCalledTimes(2);
+    expect(onDraftChange.mock.calls[1]?.[0]).toBeNull();
+    expect(rowsChanges).toBe(1);
+  });
+
+  it('右に編集できる列が無いとき(読み取り専用の列が最後)の Tab も行にする(E2-04)', async () => {
+    const lastReadOnly: GridColumn<Row>[] = [...columns.slice(1), { key: 'id', title: 'ID', width: 60, readOnly: true }];
+    const utils = setup({ columns: lastReadOnly });
+    typeAndKey(utils, 2, 0, 'gamma', 'Tab');
+    await flush();
+    typeAndKey(utils, 2, 2, 'memo', 'Tab');
+    await flush();
+    expect(rowsChanges).toBe(1);
+    expect(currentRows[2]).toMatchObject({ name: 'gamma', note: 'memo' });
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 3, col: 0 });
+  });
+
   it('何も書かずに閉じても createRow の行を使い回す(呼ぶのは 1 回)。空のまま確定しても下書きにしない', async () => {
     const utils = setup();
     const input = startEdit(utils, 2, 1);
@@ -203,6 +248,83 @@ describe('newRow: 打って行を足す', () => {
     expect(entryState(utils.container)).toBe('empty');
   });
 
+  it('下書きがある間の元に戻すは、下書きの行を消す(やり直すで戻り、その前の履歴も残る。RA-6)', async () => {
+    const utils = setup();
+    typeAndKey(utils, 0, 1, 'ALPHA', 'Enter');
+    await flush();
+    expect(rowsChanges).toBe(1);
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    expect(entryState(utils.container)).toBe('draft');
+    act(() => {
+      utils.ref.current?.undo();
+    });
+    await flush();
+    expect(currentRows.map((row) => row.name)).toEqual(['ALPHA', 'beta']);
+    expect(entryState(utils.container)).toBe('empty');
+    act(() => {
+      utils.ref.current?.redo();
+    });
+    await flush();
+    expect(currentRows.map((row) => row.name)).toEqual(['ALPHA', 'beta', 'gamma']);
+    // その前の編集もまだ元に戻せる。
+    act(() => {
+      utils.ref.current?.undo();
+    });
+    act(() => {
+      utils.ref.current?.undo();
+    });
+    await flush();
+    expect(currentRows.map((row) => row.name)).toEqual(['alpha', 'beta']);
+  });
+
+  it('下書きの最後の列で(編集せずに)Tab を押すと、行にして次の入力行の最初の編集できる列へ(外へ出さない。E4-03)', async () => {
+    const utils = setup();
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 3 });
+    });
+    let notPrevented = true;
+    act(() => {
+      notPrevented = fireEvent.keyDown(utils.shell, { key: 'Tab' });
+    });
+    await flush();
+    expect(notPrevented).toBe(false);
+    expect(rowsChanges).toBe(1);
+    expect(currentRows.map((row) => row.name)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 3, col: 1 });
+    // 空の入力行の最後の列の Tab は今までどおり外へ(既定の動きを止めない)。
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 3, col: 3 });
+    });
+    act(() => {
+      notPrevented = fireEvent.keyDown(utils.shell, { key: 'Tab' });
+    });
+    expect(notPrevented).toBe(true);
+  });
+
+  it('入力行の Ctrl+D は上のデータ行の値、Ctrl+R は左の列の値を下書きへ書く(E4-05)', async () => {
+    const utils = setup({ excelShortcuts: true });
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    fireEvent.keyDown(utils.shell, { key: 'd', ctrlKey: true });
+    await flush();
+    expect(entryState(utils.container)).toBe('draft');
+    expect(utils.container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]')?.textContent).toBe('beta');
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 3 });
+    });
+    fireEvent.keyDown(utils.shell, { key: 'r', ctrlKey: true });
+    await flush();
+    expect(rowsChanges).toBe(0);
+    fireEvent.keyDown(utils.shell, { key: 'ArrowUp' });
+    expect(rowsChanges).toBe(1);
+    // 数量(null)の右のメモは空のまま(空は書かない)。名前は上の行から。
+    expect(currentRows[2]).toMatchObject({ name: 'beta', note: '' });
+  });
+
   it('編集していない入力行の Escape は下書きを捨てる(利用側には何も届かない)', async () => {
     const utils = setup();
     typeAndKey(utils, 2, 1, 'gamma', 'Tab');
@@ -214,7 +336,7 @@ describe('newRow: 打って行を足す', () => {
     expect(rowsChanges).toBe(0);
   });
 
-  it('入力行で打ち始める(印字キー)と編集を始め、Delete は下書きのセルを空にする', async () => {
+  it('入力行で打ち始める(印字キー)と編集を始め、Delete は下書きのセルを空にする(ほかに値が無ければ空の入力行へ戻る。E2-07)', async () => {
     const utils = setup();
     act(() => {
       utils.ref.current?.setActiveCell({ row: 2, col: 1 });
@@ -229,8 +351,22 @@ describe('newRow: 打って行を足す', () => {
       utils.ref.current?.setActiveCell({ row: 2, col: 1 });
     });
     fireEvent.keyDown(utils.shell, { key: 'Delete' });
-    expect(utils.container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]')?.textContent).toBe('');
+    expect(utils.container.querySelector('.ssg-body-row--new [data-ssg-col-key="name"]')?.textContent).not.toContain('gamma');
+    expect(entryState(utils.container)).toBe('empty');
+    // ほかの行へ移っても空の行は足さない。
+    fireEvent.keyDown(utils.shell, { key: 'ArrowUp' });
+    await flush();
     expect(rowsChanges).toBe(0);
+    // 2 つの列に書いてから片方だけ消したときは下書きのまま。
+    typeAndKey(utils, 2, 1, 'delta', 'Tab');
+    await flush();
+    typeAndKey(utils, 2, 2, '5', 'Tab');
+    await flush();
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    fireEvent.keyDown(utils.shell, { key: 'Delete' });
+    expect(entryState(utils.container)).toBe('draft');
   });
 
   it('読み取り専用の列では createRow を呼ばず、編集も始めない', () => {
@@ -288,6 +424,10 @@ describe('newRow: focusNewRow() と出す条件', () => {
     });
     expect(moved).toBe(true);
     expect(utils.ref.current?.getActiveCell()).toEqual({ row: 2, col: 1 });
+    // 入力行のセルも aria-activedescendant で指す(E4-04)。
+    const descendant = utils.shell.getAttribute('aria-activedescendant');
+    expect(descendant).not.toBeNull();
+    expect(utils.container.querySelector(`.ssg-body-row--new [id="${descendant}"]`)).not.toBeNull();
     utils.unmount();
     const off = setup({ newRow: false });
     let result = true;
@@ -295,6 +435,52 @@ describe('newRow: focusNewRow() と出す条件', () => {
       result = off.ref.current?.focusNewRow() ?? true;
     });
     expect(result).toBe(false);
+  });
+
+  it('範囲を選んでいる間の setActiveCell(入力行)も入力行へ移り、選択は 1 セルになる(RA-7)', () => {
+    const utils = setup();
+    act(() => {
+      utils.ref.current?.selectRange({ start: { row: 0, col: 1 }, end: { row: 1, col: 2 } });
+    });
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 2, col: 1 });
+    });
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 2, col: 1 });
+    expect(utils.ref.current?.getSelection()).toEqual({ type: 'cell', range: { start: { row: 2, col: 1 }, end: { row: 2, col: 1 } } });
+  });
+
+  it('入力行にいる間の setActiveCell(データの行)はその行へ移る(E5-03)', async () => {
+    const utils = setup();
+    act(() => {
+      utils.ref.current?.focusNewRow();
+    });
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 0, col: 2 });
+    });
+    await flush();
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 0, col: 2 });
+    expect(utils.ref.current?.getSelection()).toEqual({ type: 'cell', range: { start: { row: 0, col: 2 }, end: { row: 0, col: 2 } } });
+    // 下書きがあるとき: 行にしてから移る。
+    typeAndKey(utils, 2, 1, 'delta', 'Tab');
+    await flush();
+    expect(entryState(utils.container)).toBe('draft');
+    act(() => {
+      utils.ref.current?.setActiveCell({ row: 1, col: 1 });
+    });
+    await flush();
+    expect(utils.ref.current?.getActiveCell()).toEqual({ row: 1, col: 1 });
+    expect(rowsChanges).toBe(1);
+  });
+
+  it('下書きのまま readOnly にすると、下書きを行にする(保存の間だけ readOnly にする書き方。RB-3)', async () => {
+    const utils = setup();
+    typeAndKey(utils, 2, 1, 'gamma', 'Tab');
+    await flush();
+    expect(entryState(utils.container)).toBe('draft');
+    utils.rerender(<Harness gridRef={utils.ref} extra={{ readOnly: true }} />);
+    await flush();
+    expect(rowsChanges).toBe(1);
+    expect(currentRows.map((row) => row.name)).toEqual(['alpha', 'beta', 'gamma']);
   });
 
   it('createRow が無い・readOnly のときは出さない(createRow が無ければ開発時に 1 回警告)', () => {

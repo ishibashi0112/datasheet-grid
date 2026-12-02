@@ -24,10 +24,15 @@ let handle: SpreadsheetGridHandle<Product> | undefined;
 export const focus = () => {
   const moved = handle?.focusNewRow();
   assertType<Equal<typeof moved, boolean | undefined>>();
+  const committed = handle?.commitNewRow();
+  assertType<Equal<typeof committed, boolean | undefined>>();
 };
 
 const placeholderByColumn: GridNewRowOptions<Product> = {
   placeholder: (column) => (column.key === 'name' ? '品名' : null),
+  onDraftChange: (draft) => {
+    assertType<Equal<typeof draft, Product | null>>();
+  },
 };
 const shortcuts: GridExcelShortcutsOptions = { fillDown: false };
 

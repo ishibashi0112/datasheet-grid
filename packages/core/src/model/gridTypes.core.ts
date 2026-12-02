@@ -888,6 +888,13 @@ export type GridNewRowOptions<T, F extends GridFrameworkTypes = GridFrameworkTyp
    * `newRowPlaceholder`(「ここに入力して行を追加」)。
    */
   placeholder?: string | ((column: GridColumn<T, F>) => string | null | undefined) | undefined;
+  // 追加(1.10.0 の実アプリの点検 E2-03 / E3-06): 下書きが変わったとき(値を書いた・行にした・捨てた)の通知。
+  /**
+   * 入力行の下書きが変わったときに呼ぶ(値を書いた = 下書きの行、行にした・捨てた・値を消して
+   * 空の入力行に戻った = `null`)。下書きは `getChanges()` に入らないので、下書きだけがあるときにも
+   * 保存ボタンを押せるようにする・ページを離れる前に確かめるのに使う。描いた後に呼ぶ。
+   */
+  onDraftChange?: ((draft: T | null) => void) | undefined;
 };
 
 // 追加(row-drag ③): 行ドラッグ並び替え(enableRowDrag)の行ごとの可否判定(isRowDraggable)へ
@@ -3513,6 +3520,14 @@ export type SpreadsheetGridHandle<T> = {
    * で何もしない。
    */
   focusNewRow: () => boolean;
+  // 追加(1.10.0 の実アプリの点検 E1-03): 入力行の下書きを今すぐ行にする(保存のキーの前など)。
+  /**
+   * 入力行(`newRow`)の下書きを今すぐ行にする(`rows` の末尾へ足して `onRowsChange` 1 回。1.10.0
+   * から)。キーボードの保存(`Ctrl+S` など、フォーカスがグリッドに残る操作)の前に呼ぶ。
+   * 入力行を編集中なら、先にエディタを確定する(フォーカスはグリッドへ戻る)。行にしたら `true`。
+   * 下書きが無い・入力行が無いときは `false`。
+   */
+  commitNewRow: () => boolean;
 
   // ── エクスポート ──
   // CSV 文字列を返します(純粋・副作用なし)。
@@ -3641,10 +3656,11 @@ export type SpreadsheetGridHandle<T> = {
    * は変更の追跡(`trackChanges`)で、渡した行を保存済みの値(サーバーの今の値)として取り込む:
    * 未保存のセルは、今の値が渡した値と同じなら保存済みになって印が消え、
    * 違えば今の値を残して(渡した行に重ねて)渡した値を保存済みの値にする(取り消すと渡した値へ戻る)。
-   * 未保存でないセルは渡した値になる。履歴には積まない(`undoable: false` と同じ。`trackChanges`
-   * が効いていないときも `undoable: false` と同じ)。
-   * 保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。`onRowsChange`
-   * が無いとき・serverSide では何もしない(開発時に警告)。
+   * 未保存でないセルは渡した値になる。渡した行のうち今の行と同じもの(`===`)
+   * はサーバーの値として扱わない(返った行だけを今の行に重ねて渡せる。1.10.0 から)。
+   * 履歴には積まない(`undoable: false` と同じ。`trackChanges` が効いていないときも
+   * `undoable: false` と同じ)。保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。
+   * `onRowsChange` が無いとき・serverSide では何もしない(開発時に警告)。
    */
   applyRows: (nextRows: T[] | ((prev: T[]) => T[]), options?: GridApplyRowsOptions | undefined) => void;
 
@@ -4351,7 +4367,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `readOnly` でないときだけ出る(足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、
    * 開発時に警告)。入力行は件数・集計・コピー・検索・エクスポート・範囲の選択に入らない。
    * `{ placeholder }` で空の入力行の文字を変える(文字は最初の編集できる列だけ、関数は列ごと、`''`
-   * で出さない。既定は `localeText.newRowPlaceholder`)。詳細は「入力行(`newRow`)」節。
+   * で出さない。既定は `localeText.newRowPlaceholder`)。`{ onDraftChange }`
+   * で下書きの変化を受け取る(下書きの行か `null`)。詳細は「入力行(`newRow`)」節。
    *
    * @defaultValue `false`
    */
@@ -4480,7 +4497,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `Ctrl/Cmd+C` のあと、コピー元の範囲に Excel と同じ「動く点線」
    * を残す(`.ssg-copy-range-overlay`。`motion` が `'off'` なら静的な点線)。`Esc` と編集開始で消え、
    * ソート / フィルター / グループ開閉 / 行数 / 列の変化で描画しなくなる(貼り付けでは残る)。`false`
-   * で点線を出さない(コピー自体は従来どおり)。
+   * で点線を出さない(コピー自体は従来どおり)。切り取り(`Ctrl/Cmd+X`)の点線は `false`
+   * でも出す(切り取ったことが見えるように。1.10.0 から)。
    *
    * @defaultValue `true`
    */

@@ -534,6 +534,11 @@ describe('hasFillableSource', () => {
     // 行 4 はどちらでもない未読み込み行(SSRM)= 読み込まれれば埋められるので出す。
     expect(hasFillableSource(range(4, 4, 2, 2), model, withSynthetic)).toBe(true);
   });
+
+  it('入力行(newRow)だけの範囲は false(入力行のアクティブセルにハンドルを出さない。E6-06)', () => {
+    const withEntry = { ...model, newRow: { index: 4 } as NonNullable<RowModel<Row>['newRow']> };
+    expect(hasFillableSource(range(4, 4, 2, 2), withEntry, withSynthetic)).toBe(false);
+  });
 });
 
 // 追加(見直し): 埋めたあとのボタンを、本体の行が見えている下端(合計行の上端)より下へ出さない。

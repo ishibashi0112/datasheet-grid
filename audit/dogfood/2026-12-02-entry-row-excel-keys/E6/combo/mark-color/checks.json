@@ -1,0 +1,42 @@
+{
+ "checks": [],
+ "console": [],
+ "info": {
+  "empty": {
+   "html": "<div role=\"rowheader\" aria-colindex=\"1\" aria-label=\"新しい行\" class=\"ssg-header-cell ssg-row-header-cell ssg-row-header-cell--new\" style=\"width: 56px; min-width: 56px; height: 36px;\"><span aria-hidden=\"true\">＊</span></div>",
+   "nodes": [
+    {
+     "tag": "DIV",
+     "cls": "ssg-header-cell ssg-row-header-cell ssg-row-header-cell--new",
+     "color": "rgb(51, 65, 85)",
+     "text": ""
+    },
+    {
+     "tag": "SPAN",
+     "cls": "",
+     "color": "rgb(51, 65, 85)",
+     "text": "＊"
+    }
+   ],
+   "accent": "#3461c9"
+  },
+  "draft": {
+   "html": "<div role=\"rowheader\" aria-colindex=\"1\" aria-label=\"新しい行(下書き)\" class=\"ssg-header-cell ssg-row-header-cell ssg-row-header-cell--new ssg-header-cell--hovered\" style=\"width: 56px; min-width: 56px; height: 36px;\"><span aria-hidden=\"true\">✎</span></div>",
+   "nodes": [
+    {
+     "tag": "DIV",
+     "cls": "ssg-header-cell ssg-row-header-cell ssg-row-header-cell--new",
+     "color": "rgb(51, 65, 85)",
+     "text": ""
+    },
+    {
+     "tag": "SPAN",
+     "cls": "",
+     "color": "rgb(51, 65, 85)",
+     "text": "✎"
+    }
+   ],
+   "accent": "#3461c9"
+  }
+ }
+}

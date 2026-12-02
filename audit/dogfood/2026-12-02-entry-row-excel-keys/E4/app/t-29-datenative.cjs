@@ -1,0 +1,24 @@
+const { open, changes, active, rowsLen, focusInfo, SHOTS } = require('./t-common.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const k = page.keyboard;
+  const nr = () => page.evaluate(() => document.querySelector('[data-ssg-new-row]')?.getAttribute('data-ssg-new-row'));
+  await page.locator('.ssg-shell').focus();
+  await k.press('ArrowDown');
+  await k.press('Control+ArrowDown');
+  console.log('Ctrl+Down', JSON.stringify(await active(page)));
+  await k.press('PageDown');
+  console.log('PageDown', JSON.stringify(await active(page)));
+  await k.press('Control+End'); await k.press('ArrowDown'); await k.press('Home');
+  await k.press('Enter');
+  await page.waitForTimeout(100);
+  console.log('Enter on new row date: editor', await page.evaluate(() => { const e = document.querySelector('.ssg-cell-editor-input'); return e ? e.type + ' ' + e.getAttribute('aria-label') : null; }), 'focus', await focusInfo(page));
+  await k.type('12252026');
+  console.log('typed digits value', await page.evaluate(() => document.querySelector('.ssg-cell-editor-input')?.value));
+  await k.press('Enter');
+  await page.waitForTimeout(150);
+  console.log('after Enter rows', await rowsLen(page), 'nr', await nr(), 'act', JSON.stringify(await active(page)), 'last', JSON.stringify(await page.evaluate(() => window.__e4.rows().slice(-1)[0].date)));
+  await page.screenshot({ path: SHOTS + '29-date-native.png' });
+  await browser.close();
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+})();

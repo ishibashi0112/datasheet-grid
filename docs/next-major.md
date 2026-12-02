@@ -11,4 +11,4 @@
 
 ## 1.x のまま残すと決めたこと(壊す変更ではないので major を待たない)
 
-- Solid 版の開発時の知らせ `EFFECT_WRITES_OWN_SOURCE`(`autoHeightMeasurer` / `activeRowFollow` / `edit` の 3 つ): 消すには core がアクティブセル・選択・編集中のセルを位置ではなく行のキーで持つよう作り替える必要があり、React 版の編集と選択の動きに広く触れる。得られるのは開発時の console が静かになることだけなので、今のまま(2026-11-23 の判断。`docs/audits/2026-11-23-solid-speed/README.md` の「1.5.0 の後の残り」)。
+- Solid 版の開発時の知らせ `EFFECT_WRITES_OWN_SOURCE`(`autoHeightMeasurer` / `activeRowFollow` / `edit` の 3 つ。1.10.0 の点検で `newRow` / `history` / `rowSelectionCommands` も見つかり、同じ扱いで docs/solid/README.md の表に足した): 消すには core がアクティブセル・選択・編集中のセルを位置ではなく行のキーで持つよう作り替える必要があり、React 版の編集と選択の動きに広く触れる。得られるのは開発時の console が静かになることだけなので、今のまま(2026-11-23 の判断。`docs/audits/2026-11-23-solid-speed/README.md` の「1.5.0 の後の残り」)。

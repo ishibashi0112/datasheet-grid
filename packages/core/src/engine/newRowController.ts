@@ -14,6 +14,8 @@ import type { GridNewRowDraft, GridViewState, GridViewStatePatch } from '../mode
 import type { CellCoord, GridRowKey, GridUiState, NewRowAccess, RowModel } from '../model/gridTypes.unbound';
 import { confineSelectionToDataRows, NEW_ROW_KEY } from '../logic/newRow';
 import { getActiveElement } from '../utils/shadowDom';
+import { GRID_POPUP_SELECTOR } from '../controllers/escapeClaimController';
+import { isScrolledToBottom } from '../utils/scrollBottom';
 
 export type NewRowControllerArgs<T> = {
   // 入力行を出す条件がそろっているか(clientSide・onRowsChange・createRow・rowKeyGetter・readOnly でない・機能がある)。
@@ -29,6 +31,8 @@ export type NewRowControllerArgs<T> = {
   getViewState: () => GridViewState;
   setViewState: (patch: GridViewStatePatch) => void;
   gridRootRef: { readonly current: HTMLElement | null };
+  // 追加(1.10.0 の実アプリの点検 E1-05): 縦にスクロールする要素(外を押して行にしたとき、末尾にいたら末尾に留める)。
+  scrollContainerRef?: { readonly current: HTMLElement | null } | undefined;
 };
 
 export type NewRowController<T> = {
@@ -40,10 +44,39 @@ export type NewRowController<T> = {
   confineSelection: (state: GridUiState) => GridUiState;
   // 編集していない入力行の Escape。下書きを捨てたら true。
   discardAt: (cell: CellCoord) => boolean;
+  // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に、下書きがあれば行にします(履歴の beforeRestore)。
+  //   下書きを打ったのが最後の操作なので、元に戻すでまずその行が消え、やり直すで戻ります(下書きのまま元に戻すと、元に戻した後に
+  //   アクティブセルが入力行から出て下書きが行になり、やり直しの履歴が消えていた)。行にしたら true。
+  commitDraft: () => boolean;
+  // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の firstCol の
+  //   列へ移ります(親が描いた後に付いていく)。行にしたら true。
+  commitFromLastColumn: (cell: CellCoord, firstCol: number) => boolean;
+  // 追加(1.10.0 の実アプリの点検 E2-03 / E3-06): 下書きが前に知らせたものから変わっていれば newRow.onDraftChange を呼びます
+  //   (描いた後 = React 版は passive の effect、Solid 版は effect から毎回呼ぶ)。
+  notifyDraft: (onDraftChange: ((draft: T | null) => void) | undefined) => void;
   dispose: () => void;
 };
 
 const isOnRow = (cell: CellCoord | null, row: number): boolean => cell !== null && cell.row === row;
+
+const isBlank = (value: unknown): boolean => value === null || value === undefined || value === '';
+// 下書きが createRow の行と同じか(上の段の項目を比べる。空 = null / undefined / '' は同じに扱う。Delete は列により null を書く)。
+const isSameAsBase = <T,>(base: T, next: T): boolean => {
+  if (Object.is(base, next)) {
+    return true;
+  }
+  if (typeof base !== 'object' || base === null || typeof next !== 'object' || next === null) {
+    return false;
+  }
+  const a = base as Record<string, unknown>;
+  const b = next as Record<string, unknown>;
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!Object.is(a[key], b[key]) && !(isBlank(a[key]) && isBlank(b[key]))) {
+      return false;
+    }
+  }
+  return true;
+};
 
 export const createNewRowController = <T,>(): NewRowController<T> => {
   let args: NewRowControllerArgs<T> | null = null;
@@ -56,8 +89,14 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
   let appendFromCount = -1;
   // グリッドが足したので、次に番号が変わっても付いていかない。
   let skipFollow = false;
+  // 足したときの rows(親がほかの rows を描いたら、足した行の控えを捨てる。RA-9)。
+  let appendRows: readonly T[] | null = null;
   let focusRoot: HTMLElement | null = null;
   let focusCheck = 0;
+  // 追加(1.10.0 の実アプリの点検 E1-05): 外を押して行にしたときに末尾にいたら、親が描いた後も末尾に留める(行が増えた分だけ
+  //   入力行が下へずれ、合計行の裏や表の下端の外へ隠れていた)。足したときの rows(これと違う rows を描いたら末尾へ)。
+  let stickRows: readonly T[] | null = null;
+  let bottomCheck = 0;
 
   const readDraft = (): GridNewRowDraft | null => args?.getViewState().newRowDraft ?? null;
   const writeDraft = (next: GridNewRowDraft | null) => {
@@ -80,6 +119,12 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
   const hasDraft = (): boolean => readDraft()?.draft !== undefined;
   const writeRow = (next: T) => {
     const state = readDraft();
+    // 変更(1.10.0 の実アプリの点検 E2-07 / E3-04): 値をすべて消して createRow の行に戻ったら、空の入力行に戻します(下書きのまま
+    //   残り、ほかの行へ移ると空の行が足されていた)。
+    if (state?.base !== undefined && isSameAsBase(state.base as T, next)) {
+      writeDraft({ base: state.base, draft: undefined });
+      return;
+    }
     writeDraft({ base: state?.base ?? next, draft: next });
   };
   const noteAppended = (count: number) => {
@@ -91,6 +136,17 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     }
     pendingAppend += count;
     skipFollow = true;
+    appendRows = args?.rows ?? null;
+  };
+  // 変更(1.10.0 の別視点のレビュー RA-9): 親が rows を描き直したら(足した行を採った・採らなかった・元に戻した)、足した行の
+  //   控えを捨てます(採らなかったときに、範囲の選択が入力行まで広がり、次に行が増えたときにアクティブセルが付いていかなかった)。
+  const settleAppend = (rows: readonly T[]) => {
+    if (appendRows !== null && rows !== appendRows) {
+      pendingAppend = 0;
+      appendFromCount = -1;
+      skipFollow = false;
+      appendRows = null;
+    }
   };
   const commit = (): boolean => {
     const current = args;
@@ -164,6 +220,37 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
   const confineSelection = (state: GridUiState): GridUiState =>
     wrappedIndex < 0 ? state : confineSelectionToDataRows(state, wrappedIndex + pendingAppend);
 
+  let notifiedDraft: unknown = null;
+  const notifyDraft = (onDraftChange: ((draft: T | null) => void) | undefined) => {
+    const draft = readDraft()?.draft ?? null;
+    if (Object.is(draft, notifiedDraft)) {
+      return;
+    }
+    notifiedDraft = draft;
+    onDraftChange?.(draft as T | null);
+  };
+
+  const commitDraft = (): boolean => {
+    if (args === null || !args.active || !hasDraft()) {
+      return false;
+    }
+    return commit();
+  };
+
+  const commitFromLastColumn = (cell: CellCoord, firstCol: number): boolean => {
+    const current = args;
+    if (current === null || wrappedIndex < 0 || cell.row !== wrappedIndex || !hasDraft() || !commit()) {
+      return false;
+    }
+    // 足した行の後の入力行へ付いていきます(Enter / エディタの Tab と同じ。commit は付いていかない印を付けるので外す)。
+    skipFollow = false;
+    const target = { row: wrappedIndex, col: firstCol >= 0 ? firstCol : cell.col };
+    current.dispatch(gridActions.startSelection(target));
+    current.dispatch(gridActions.endSelection());
+    current.dispatch(gridActions.activateCell(target));
+    return true;
+  };
+
   const discardAt = (cell: CellCoord): boolean => {
     if (args === null || wrappedIndex < 0 || cell.row !== wrappedIndex) {
       return false;
@@ -172,35 +259,88 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
   };
 
   // フォーカスがグリッドの外へ出たら下書きを行にします。エディタの確定(blur)の後処理やポップアップ(グリッドの部品の要素)
-  //   へ移っただけなら行にしません(次のフレームで、フォーカスがグリッドの中・グリッドの部品の中に無いときだけ)。
-  const handleFocusOut = () => {
-    if (!hasDraft()) {
+  //   へ移っただけなら行にしません(フォーカスがグリッドの中・グリッドの部品の中に無いときだけ)。
+  const commitIfFocusLeft = () => {
+    const root = focusRoot;
+    if (root === null || !root.isConnected || !hasDraft() || args === null) {
       return;
     }
-    cancelAnimationFrame(focusCheck);
-    focusCheck = requestAnimationFrame(() => {
-      const root = focusRoot;
-      if (root === null || !root.isConnected || !hasDraft() || args === null) {
-        return;
-      }
-      const active = getActiveElement(root);
-      if (active !== null && (root.contains(active) || isGridPart(active))) {
-        return;
-      }
-      const state = args.getUiState();
-      if (state.editingCell !== null) {
-        return;
-      }
-      commit();
-    });
+    const active = getActiveElement(root);
+    if (active !== null && (root.contains(active) || isGridPart(active))) {
+      return;
+    }
+    // 変更(1.10.0 の実アプリの点検 E4-10): グリッドのポップアップ(列メニュー・フィルターなど)が開いている間は行にしません
+    //   (Alt+↓ の列メニューは、開く途中でフォーカスがどこにも無い間があり、開くだけで下書きが行になっていた)。
+    if (root.ownerDocument.querySelector(GRID_POPUP_SELECTOR) !== null) {
+      return;
+    }
+    if (args.getUiState().editingCell !== null) {
+      return;
+    }
+    const scroller = args.scrollContainerRef?.current ?? null;
+    const rowsBefore = args.rows;
+    if (commit() && scroller !== null && isScrolledToBottom(scroller)) {
+      stickRows = rowsBefore;
+    }
   };
+  // 親が足した行を描いたら、末尾へ戻します(押した所の中身を動かさないよう、外を押して行にしたときだけ)。
+  const keepBottom = (next: NewRowControllerArgs<T>) => {
+    if (stickRows === null || next.rows === stickRows) {
+      return;
+    }
+    stickRows = null;
+    const scroller = next.scrollContainerRef?.current ?? null;
+    if (scroller === null) {
+      return;
+    }
+    const toBottom = () => {
+      scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+    };
+    toBottom();
+    // Solid 版は描いた高さが DOM に入る前に呼ばれることがあるので、次のフレームでも合わせます。
+    cancelAnimationFrame(bottomCheck);
+    bottomCheck = requestAnimationFrame(toBottom);
+  };
+  // 変更(1.10.0 の別視点のレビュー RA-2): 下書きがまだ無くても次のフレームで確かめます。React 版はエディタの確定(onBlur)が
+  //   React の根の要素の focusout で走り、グリッドのルートの focusout より後なので、最初の値を打ってすぐ外を押したときは、
+  //   ここではまだ下書きがありません(先に hasDraft で抜けると行にならなかった)。
+  const handleFocusOut = () => {
+    cancelAnimationFrame(focusCheck);
+    focusCheck = requestAnimationFrame(commitIfFocusLeft);
+  };
+  // 追加(1.10.0 の別視点のレビュー RA-2): グリッドの外を押したときは、離した時点(click より前)で行にします。「保存」の
+  //   ボタンの click で getChanges() を読む・readOnly に切り替えるときに、下書きの行が入っている(次のフレームを待つと
+  //   click の後になり、保存に入らない・readOnly で捨てられる)。押した時点ではエディタの確定(blur)がまだなので、離した時。
+  let outsidePress = false;
+  const handlePointerDown = (event: PointerEvent) => {
+    const root = focusRoot;
+    if (root === null) {
+      return;
+    }
+    const path = event.composedPath();
+    outsidePress = !path.includes(root) && !path.some((node) => node instanceof Element && isGridPart(node));
+  };
+  const handlePointerUp = () => {
+    if (!outsidePress) {
+      return;
+    }
+    outsidePress = false;
+    commitIfFocusLeft();
+  };
+  let pressDocument: Document | null = null;
   const attachFocus = (root: HTMLElement | null) => {
     if (root === focusRoot) {
       return;
     }
     focusRoot?.removeEventListener('focusout', handleFocusOut);
+    pressDocument?.removeEventListener('pointerdown', handlePointerDown, true);
+    pressDocument?.removeEventListener('pointerup', handlePointerUp, true);
     focusRoot = root;
+    pressDocument = root?.ownerDocument ?? null;
+    outsidePress = false;
     root?.addEventListener('focusout', handleFocusOut);
+    pressDocument?.addEventListener('pointerdown', handlePointerDown, true);
+    pressDocument?.addEventListener('pointerup', handlePointerUp, true);
   };
 
   const update = (next: NewRowControllerArgs<T>) => {
@@ -208,8 +348,14 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     attachFocus(next.active ? next.gridRootRef.current : null);
     if (!next.active) {
       confirmedIndex = -1;
-      // 入力行を外したら下書きは捨てます(利用側には何も届かない)。
-      if (next.getViewState().newRowDraft != null) {
+      stickRows = null;
+      settleAppend(next.rows);
+      // 変更(1.10.0 の別視点のレビュー RB-3): 入力行が効かなくなったら(readOnly に切り替えた・createRow を外したなど)、
+      //   下書きは行にします(保存の間だけ readOnly にする書き方で、打った値が黙って捨てられていた)。行を足す口が無いときだけ
+      //   捨てます。
+      if (hasDraft() && next.handleRowsChange !== undefined) {
+        commit();
+      } else if (next.getViewState().newRowDraft != null) {
         next.setViewState({ newRowDraft: null });
       }
       return;
@@ -229,6 +375,8 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
         next.dispatch(gridActions.activateCell(cell));
       }
     }
+    settleAppend(next.rows);
+    keepBottom(next);
     // アクティブセルが入力行から出た(編集もしていない)なら、下書きを行にします。
     const live = next.getUiState();
     if (hasDraft() && index >= 0 && !isOnRow(live.activeCell, index) && !isOnRow(live.editingCell, index)) {
@@ -241,14 +389,20 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     wrapRowModel,
     confineSelection,
     discardAt,
+    commitDraft,
+    commitFromLastColumn,
+    notifyDraft,
     dispose: () => {
       cancelAnimationFrame(focusCheck);
+      cancelAnimationFrame(bottomCheck);
       attachFocus(null);
       args = null;
     },
   };
 };
 
-// グリッドの部品の要素か(ポップアップ・メニュー・選択の一覧など。ルートの外へ描くもの)。
+// グリッドのポップアップの要素か(メニュー・列のフィルター・ツールパネル・選択の一覧。表の外へ描くもの)。
+// 変更(1.10.0 の別視点のレビュー RB-4): `ssg-` のクラスの要素すべてではなく、ポップアップだけにします(上部 / 下部のバー・
+//   ほかのグリッド・グローバルフィルターの入力欄へ移ったときに、下書きが行にならなかった)。
 const isGridPart = (element: Element): boolean =>
-  typeof element.closest === 'function' && element.closest('[class^="ssg-"], [class*=" ssg-"]') !== null;
+  typeof element.closest === 'function' && element.closest(GRID_POPUP_SELECTOR) !== null;

@@ -1073,14 +1073,6 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <div
                         role="rowheader"
                         aria-colindex={1}
-                        // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を付ける。
-                        aria-label={
-                          newRowState
-                            ? newRowState() === 'draft'
-                              ? props.newRowLayer?.draftHeader
-                              : props.newRowLayer?.header
-                            : undefined
-                        }
                         aria-description={rowHeaderDescription()}
                         onPointerDown={(event) => props.onRowHeaderPointerDown(rowIndex(), event)}
                         onPointerEnter={(event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
@@ -1107,7 +1099,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         }}
                       >
                         {newRowState ? (
-                          <span aria-hidden="true">{newRowState() === 'draft' ? '\u270E' : '\uFF0A'}</span>
+                          // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を見えない文字で添える(E4-08)。
+                          <>
+                            <span aria-hidden="true">{newRowState() === 'draft' ? '\u270E' : '\uFF0A'}</span>
+                            <span class="ssg-visually-hidden">
+                              {newRowState() === 'draft' ? props.newRowLayer?.draftHeader : props.newRowLayer?.header}
+                            </span>
+                          </>
                         ) : (
                           <Show when={props.enableRowSelection} fallback={rowNumber()}>
                             <RowSelectionCheckbox
