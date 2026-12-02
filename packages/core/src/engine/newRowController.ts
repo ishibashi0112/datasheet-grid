@@ -57,6 +57,9 @@ export type NewRowController<T> = {
   dispose: () => void;
 };
 
+// 外を押して行にした後、末尾に留めるために合わせ直すフレームの数(1.10.0 の実アプリの点検 E1-05)。
+const BOTTOM_FRAMES = 4;
+
 const isOnRow = (cell: CellCoord | null, row: number): boolean => cell !== null && cell.row === row;
 
 const isBlank = (value: unknown): boolean => value === null || value === undefined || value === '';
@@ -279,8 +282,10 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     }
     const scroller = args.scrollContainerRef?.current ?? null;
     const rowsBefore = args.rows;
-    if (commit() && scroller !== null && isScrolledToBottom(scroller)) {
-      stickRows = rowsBefore;
+    // 行にする前に印を付けます(Solid 版は onRowsChange の中で親が rows を変えると、その場で update が走るため)。
+    stickRows = scroller !== null && isScrolledToBottom(scroller) ? rowsBefore : null;
+    if (!commit() && stickRows === rowsBefore) {
+      stickRows = null;
     }
   };
   // 親が足した行を描いたら、末尾へ戻します(押した所の中身を動かさないよう、外を押して行にしたときだけ)。
@@ -293,13 +298,23 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     if (scroller === null) {
       return;
     }
+    // Solid 版は描いた高さが DOM に入る前に呼ばれることがある(Firefox では 1 フレームより遅れることもあった)ので、
+    //   この後の数フレームも合わせます。合わせた位置より上へ動いていたら(人がスクロールした)やめます。
+    let frames = 0;
+    let lastTop = -1;
     const toBottom = () => {
+      if (lastTop >= 0 && scroller.scrollTop < lastTop - 1) {
+        return;
+      }
       scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+      lastTop = scroller.scrollTop;
+      frames += 1;
+      if (frames < BOTTOM_FRAMES) {
+        bottomCheck = requestAnimationFrame(toBottom);
+      }
     };
-    toBottom();
-    // Solid 版は描いた高さが DOM に入る前に呼ばれることがあるので、次のフレームでも合わせます。
     cancelAnimationFrame(bottomCheck);
-    bottomCheck = requestAnimationFrame(toBottom);
+    toBottom();
   };
   // 変更(1.10.0 の別視点のレビュー RA-2): 下書きがまだ無くても次のフレームで確かめます。React 版はエディタの確定(onBlur)が
   //   React の根の要素の focusout で走り、グリッドのルートの focusout より後なので、最初の値を打ってすぐ外を押したときは、

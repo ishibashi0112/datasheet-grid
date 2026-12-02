@@ -359,9 +359,17 @@ const clickEntry = async (page, key) => {
         const b = container.getBoundingClientRect();
         const total = document.querySelector('.ssg-total-row');
         const bottom = total ? Math.min(b.bottom, total.getBoundingClientRect().top) : b.bottom;
-        return a.top >= b.top - 1 && a.bottom <= bottom + 1;
+        return {
+          visible: a.top >= b.top - 1 && a.bottom <= bottom + 1,
+          rowTop: Math.round(a.top),
+          rowBottom: Math.round(a.bottom),
+          bottom: Math.round(bottom),
+          scrollTop: Math.round(container.scrollTop),
+          max: container.scrollHeight - container.clientHeight,
+        };
       });
-    check('外を押して行にした後: 末尾に留まり、入力行が見えている(E1-05)', await entryVisible());
+    const stuck = await entryVisible();
+    check('外を押して行にした後: 末尾に留まり、入力行が見えている(E1-05)', stuck.visible, stuck);
     await typeIntoEntry(page, 'name', 'draft-out');
     await page.keyboard.press('Tab');
     await waitIdle(page, 150);

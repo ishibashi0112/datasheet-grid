@@ -12,7 +12,7 @@
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | 済み(1ee64f3。サイトのビルドは通した) |
 | 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 済み。`t-entry-row.mjs` は 6 通りとも通過(Firefox と WebKitGTK は CDP の IME の 1 項目が SKIP)。`audit:test` 全体は Chromium で両版 1,293 / 1,293(Solid 版は CPU が混んだときに 4 本がハンドルの null で止まり、1 本ずつ回し直して通過) |
 | 6 | 別視点のレビュー 2 回(RA-1〜11 / RB-1〜10)・実アプリ 6 本の点検(E1〜E6。`audit/dogfood/2026-12-02-entry-row-excel-keys/`) | 済み。下の「別視点のレビュー」と「実アプリでの点検」の所見を直し、`vp test` 3,360 件・Solid 版 472 件 + SSR 13 件・`t-entry-row.mjs` 両版 72 / 72(Chromium)。直した後の `audit:test` 全体は段 7 の表に |
-| 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | 大きさを測って上限(実測 + 0.5KB)と数字を直した(下の「大きさ」)。tsc ×2・eslint・`vp test`・Solid 版・build:lib・size:check・types:check 21 通り・examples:check 4 つ・サイトの本番ビルドは通過。直した後の `audit:test` 全体を回している |
+| 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | 大きさを測って上限(実測 + 0.5KB)と数字を直した(下の「大きさ」)。tsc ×2・eslint・`vp test` 3,360 本・Solid 版 472 本 + SSR 13 本・build:lib・size:check・types:check 21 通り・examples:check 4 つ・サイトの本番ビルドは通過。直した後の `audit:test` 全体は Chromium で React 版・Solid 版とも 1,296 / 1,296(axe の 1 項目は SKIP)。`t-entry-row.mjs` は React 版・Solid 版とも Chromium 72 / 72・Firefox 161 と WebKitGTK 70 / 70(CDP の IME の 1 項目は SKIP)。Firefox の Solid 版で「外を押して行にした後に末尾に留める」(E1-05)が外れることがあったのを直した(Solid 版は `onRowsChange` の中で親が rows を変えるとその場で update が走り、印を付ける前だった。印を行にする前に付け、高さが後のフレームで増えても数フレーム合わせ直す) |
 
 ## 決まったこと(Excel のキー)
 
@@ -181,15 +181,15 @@
 
 | 構成 | 1.9.0 | 1.10.0 | 上限 |
 | --- | --- | --- | --- |
-| full | 183.29KB | 193.73KB | 194.3KB |
-| lite | 99.95KB | 104.21KB | 104.8KB |
+| full | 183.29KB | 193.76KB | 194.3KB |
+| lite | 99.95KB | 104.20KB | 104.8KB |
 | standard | 124.74KB | 128.94KB | 129.5KB |
-| solid-full | 201.24KB | 211.44KB | 212.0KB |
+| solid-full | 201.24KB | 211.48KB | 212.0KB |
 | solid-lite | 107.17KB | 111.24KB | 111.8KB |
-| solid-standard | 135.88KB | 140.04KB | 140.6KB |
+| solid-standard | 135.88KB | 140.03KB | 140.6KB |
 
 - ai / solid-ai は変わらない。上限は実測 + 0.5KB(切り上げ)。
-- 全部入りの +10.4KB = 機能の部品(`/lite` で 1 つだけ足したとき: `newRowFeature` +1.9KB・`excelShortcutsFeature` +2.1KB・`changeTrackingFeature` の行の追跡 +3.7 → +6.0KB。Solid 版は +1.7 / +2.1 / +3.4 → +5.8KB)+ 機能なしの構成に入る分。
+- 全部入りの +10.5KB = 機能の部品(`/lite` で 1 つだけ足したとき: `newRowFeature` +1.9KB・`excelShortcutsFeature` +2.1KB・`changeTrackingFeature` の行の追跡 +3.7 → +6.0KB。Solid 版は +1.7 / +2.1 / +3.4 → +5.8KB)+ 機能なしの構成に入る分。
 - 機能なしの lite の +4.3KB は、1.9.0 の npm の dist と比べると(minify 後)シェルの配線(入力行の行・印・読み上げ・切り取りの点線)+4.9KB・切り取り(core `controllers/clipboardController`)+3.3KB・編集の確定の入力行と一括入力の口(core `controllers/editController`)+1.9KB・キーの読み替え +0.6KB・ハンドルの `focusNewRow` / `commitNewRow` +0.6KB ほか(合わせて minify 後 +13.9KB)。
 
 ## テスト

@@ -253,6 +253,29 @@ describe('createNewRowController', () => {
     expect(scroller.scrollTop).toBe(50);
   });
 
+  it('親が onRowsChange の中で描き直し、高さが後のフレームで増えても末尾に留める(E1-05。Solid 版)', async () => {
+    const { model, root, scroller, setScrollHeight, handleRowsChange, activate, rerender } = setup();
+    activate(1);
+    rerender();
+    const entry = model().newRow;
+    entry?.writeRow({ ...(entry.ensureRow() as Row), name: 'x' });
+    scroller.scrollTop = 200;
+    // Solid 版は onRowsChange の中で親が rows を変えると、その場で update が走る(高さはまだ増えていない)。
+    handleRowsChange.mockImplementationOnce((next: Row[]) => rerender(next));
+    const button = document.createElement('button');
+    document.body.appendChild(button);
+    root.focus();
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    button.focus();
+    button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true }));
+    expect(handleRowsChange).toHaveBeenCalledTimes(1);
+    expect(scroller.scrollTop).toBe(200);
+    setScrollHeight(430);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scroller.scrollTop).toBe(230);
+  });
+
   it('グリッドのバー・ほかの表など、ポップアップでない ssg- の要素へ移っても行にする(RB-4)', async () => {
     const { model, root, handleRowsChange, activate, rerender } = setup();
     activate(1);
