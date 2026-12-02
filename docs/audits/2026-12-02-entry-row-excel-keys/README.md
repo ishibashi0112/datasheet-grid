@@ -10,8 +10,8 @@
 | 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言・API リファレンス・型のテスト) | 済み(045065b) |
 | 3 | 行の追加と削除の追跡 `trackChanges={{ rows: true }}`(core の changeTracker・React 版・Solid 版・文言・API リファレンス・テスト) | 済み(f0e5eef) |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | 済み(1ee64f3。サイトのビルドは通した) |
-| 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
-| 6 | 別視点のレビュー 2 回・実アプリ 約 6 本の点検(`audit/dogfood/2026-12-02-entry-row-excel-keys/`) | まだ |
+| 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | `t-entry-row.mjs` 69 項目は 6 通りとも通過(Firefox と WebKitGTK は CDP の IME の 1 項目が SKIP = 67 / 67)。`audit:test` 全体を回している |
+| 6 | 別視点のレビュー 2 回・実アプリ 約 6 本の点検(`audit/dogfood/2026-12-02-entry-row-excel-keys/`) | 回している(手順書は `audit/dogfood/2026-12-02-entry-row-excel-keys/BRIEF.md`。E1〜E6) |
 | 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
 
 ## 決まったこと(Excel のキー)
@@ -91,3 +91,4 @@
 - Solid 版: `parity/excelShortcuts.parity.test.tsx`(React 版と同じ操作で DOM と通知を比べる 6 場面)。
 - 入力行: core `logic/newRow.test.ts`・`engine/newRowController.test.ts`、React 版 `SpreadsheetGrid.newRow.integration.test.tsx`(14)・`GridShell.features.integration.test.tsx`(部品なし / 部品だけ)、Solid 版 `parity/newRow.parity.test.tsx`(4 場面)、型 `type-tests/src/entryRow.tsx` / `type-tests/solid/src/entryRow.tsx`。
 - 行の追加と削除の追跡: core `controllers/changeTracker.test.ts`(13 場面を追加)、React 版 `SpreadsheetGrid.newRow.integration.test.tsx`(6 場面を追加)、Solid 版 `parity/newRow.parity.test.tsx`(1 場面を追加)、型 `type-tests/src/entryRow.tsx` / `type-tests/solid/src/entryRow.tsx`。
+- ハーネス: `audit/harness/t-entry-row.mjs`(69 項目。ハーネスの main.tsx に `?nr=1` / `?tc=rows` / `?xk=1`)。WebKitGTK はスクロール領域の下端から約 18px を重なるスクロールバーの当たり判定にする(BR-4 と同じ。入力行に限らず最後のデータの行も同じ)ので、入力行はセルの上の方を押す。入力行はいつも最後の行なので、Mac の Safari で下端の帯が押せないなら入力行で目立つ(BR-4 の様子見の判断の中で、Mac の実機で確かめる候補)。

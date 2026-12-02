@@ -219,6 +219,17 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
       sp.trackChanges = true;
       sp.onChangesChange = (summary) => log('onChangesChange', summary);
     }
+    // 追加(1.10.0 / 入力行と Excel のキー。React 版と同じ)。
+    if (params.get('tc') === 'rows') {
+      sp.trackChanges = { rows: true };
+      sp.onChangesChange = (summary) => log('onChangesChange', summary);
+    }
+    if (params.get('nr') === '1') {
+      sp.newRow = true;
+    }
+    if (params.get('xk') === '1') {
+      sp.excelShortcuts = true;
+    }
     return sp;
   })();
 
