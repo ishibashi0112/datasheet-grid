@@ -7,6 +7,7 @@
 | ID | 中身 | 見つけた所 | 今の回避と文書 | 2.0 でやること |
 | --- | --- | --- | --- | --- |
 | S4-06 | `SpreadsheetGridProps<T>` に、グリッドの部品と同じ `T extends object` の制約が無い。汎用の包み部品を `<T>` で書くと TS2322 になる(React 版・Solid 版とも) | 2026-11-22 の Solid 版の点検(`docs/audits/2026-11-22-solid/findings-S1-S4.md`) | 包み部品を `<T extends object>` で書く。API リファレンスの props の節とガイド「困ったとき」の「グリッドを包む部品で型エラーになる」に記載(1.5.x)。型のテスト `type-tests/src/wrapper.tsx` / `type-tests/solid/src/wrapper.tsx` | core `model/gridTypes.core.ts` の `SpreadsheetGridProps<T, …>` を `T extends object` にする(型を狭める = 壊す変更)。React 版・Solid 版の別名と、同じ `T` を受ける公開型(`GridColumn<T>` など)もそろえるかを決める。型のテストの `@ts-expect-error` は型引数の宣言の側へ移る |
+| XK-1 | Excel のキー(`Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)が既定では効かない(`excelShortcuts` に書いた表だけ)。1.10.0 では今の表のキーの動きを変えないため opt-in にした(既定で効くのは今まで何も起きなかった `Ctrl+X` の切り取りだけ) | 2026-12-02 の引き継ぎの仕様(次に足す 7 つの機能。ユーザー判断「全ておすすめで良い」) | `excelShortcuts` を書く。API リファレンスの「Excel のキー(`excelShortcuts`)」とガイド「キーボード / タッチ操作」に記載(1.10.0) | 既定を 7 つとも効く形にする(既定の挙動の変化 = 壊す変更)。`Ctrl+D` はブラウザのブックマークと重なるので、既定から外すキーがあるかを決める。`excelShortcuts={false}` で 1.x と同じ形へ戻せることを CHANGELOG の「挙動の変化」に書く |
 
 ## 1.x のまま残すと決めたこと(壊す変更ではないので major を待たない)
 

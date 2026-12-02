@@ -142,7 +142,7 @@ grid.markChangesSaved({ rows: changes.rows.filter((change) => saved.has(change.r
 - グリッドが出した変更を追います: セルの編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`。
 - グリッドの外の自分のフォーム(展開行のカード・サイドパネル・ダイアログ)で行を直すときは、親の `setRows` ではなくハンドルの `applyRows(next)` で渡してください。`setRows` で渡した変更は外からの差し替えになり、未保存に数えられず `getChanges()` にも入りません(保存から漏れます)。
 - セルが最初に変わる前の値を「保存済みの値」として控え、今の値と違うセルを未保存にします。値は `Object.is` で比べます(打ち直して保存済みの値と同じにすると印が消える。オブジェクトの値は同じ中身でも別のオブジェクトなら違う値)。
-- 行の追加・削除・並べ替えは追いません。足しただけの行は未保存に数えません。足した後にその行のセルを直すと、直したセルは未保存になります(保存済みの値は足したときの値)。新しい行を別に送るアプリは、足した行のキーを控えて `getChanges()` の結果から外し、保存したら `markChangesSaved([rowKey, ...])` で印を消してください。
+- `trackChanges`(`true`)は行の追加・削除・並べ替えを追いません。足しただけの行は未保存に数えません。足した後にその行のセルを直すと、直したセルは未保存になります(保存済みの値は足したときの値)。行の追加と削除も送るアプリは、下の `trackChanges={{ rows: true }}` を使います(1.10.0 から)。
 - 計算列(`getValue` だけで `setValue` の無い列)は数えません。`getValue` と `setValue` の両方がある列は、`getValue` の値で比べます。
 - 比べるのは列の値だけです。列に無い項目は追いません。読み取り専用の列(`editable: false` / `readOnly`)も比べるので、選択エディタの `fillRow` で埋めた列も未保存になります([検索できる選択エディタ](/docs/guides/select-search))。`fillRow` で一緒に埋めた列は、選択のセルの「このセルの変更を取り消す」では戻りません(「この行の変更を取り消す」で戻します。セルの取り消しでもそろえたいときは、選択の列に `setValue` を書いて、選んだ値から関係する列も一緒に書きます)。
 - 隠した列も比べます(列の非表示の間も印は控えたまま)。`columns` の配列から消した列も、未保存の値は数え続けます(行番号の点・件数・`getChanges()` に入る。列を戻すとセルの印も戻る)。
@@ -208,6 +208,7 @@ const receiveFromServer = (serverRows: Product[]) => {
 | 左上の三角(8px) | 未保存のセル(子要素 `.ssg-unsaved-mark`、セルに `.ssg-body-cell--unsaved`) | 色はトークン `--ssg-unsaved-indicator`(既定はアクセント色) |
 | 行番号の左上の点 | 未保存のセルがある行の行番号(`.ssg-row-header-cell--unsaved`、行に `.ssg-body-row--unsaved`)。[ツリーデータ](/docs/guides/tree-data)の閉じた親の中に未保存の行があるときは、その親の行番号にも(行の `.ssg-body-row--unsaved` は付けない。1.9.0 から) | 同じトークン |
 | 「未保存 2 行・3 セル」 | 既定の下部バー(`.ssg-bar-chip--unsaved`。0 のときは出さない) | 文言は `localeText` の `unsavedChanges` |
+| 行番号の左の縦の線 | `trackChanges={{ rows: true }}` でグリッドで足した行の行番号(`.ssg-row-header-cell--added`、行に `.ssg-body-row--added`。1.10.0 から) | 同じトークン |
 
 ```css
 /* 未保存の印をオレンジにする */
@@ -219,9 +220,70 @@ const receiveFromServer = (serverRows: Product[]) => {
 - 三角のセルのツールチップと読み上げの説明は「未保存(変更前: 120)」です(変更前の値は列の `valueFormatter` を通した文字。空は「(空)」、チェックボックスは「オン / オフ」)。入力エラーやメモ(`cellNote`)と重なったときは、ツールチップに「エラー → メモ → 未保存」の順に並び、印はメモと同じ右上ではなく左上なので重なりません。
 - 行番号の読み上げの説明は「未保存の変更あり」です。ツリーデータの閉じた親の行番号は「閉じた中に未保存の変更あり」です(`unsavedInClosedTreeRow`)。
 - Windows のハイコントラスト(`forced-colors`)でも、三角と点はシステムの強調の色で出ます。
-- 文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `unsavedInClosedTreeRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。
+- 文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `unsavedInClosedTreeRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges`、行の追加と削除の `unsavedAddedRows` / `unsavedRemovedRows` / `unsavedRowChanges` / `unsavedSeparator` / `unsavedAddedRow` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。
 
 自前の下部バー(`renderBottomBar`)では、`slotContext.unsavedChanges`(`{ rowCount, cellCount }`。`trackChanges` が効いていなければ `null`)で件数を出せます。
+
+## 行の追加と削除も追う
+
+`trackChanges={{ rows: true }}` で、グリッドで足した行と消した行も追えます(1.10.0 から)。[入力行](/docs/guides/new-row)で足した行を保存するときに使います。`trackChanges`(`true`)の表の動きは変わりません。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  onRowsChange={setRows}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })}
+  newRow
+  columns={columns}
+  trackChanges={{ rows: true }}
+/>;
+
+const save = async () => {
+  const grid = gridRef.current;
+  if (!grid) return;
+  const changes = grid.getChanges(); // { rows, rowCount, cellCount, added, removed, addedCount, removedCount }
+  await api.save({
+    insert: changes.added?.map(({ row }) => row) ?? [],
+    update: changes.rows.map(({ rowKey, row, columnKeys }) => ({ id: rowKey, columnKeys, row })),
+    delete: changes.removed?.map(({ rowKey }) => rowKey) ?? [],
+  });
+  grid.markChangesSaved(changes);
+};
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  ref={(handle) => (grid = handle)}
+  rows={rows()}
+  onRowsChange={(next) => setRows(next)}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })}
+  newRow
+  columns={columns}
+  trackChanges={{ rows: true }}
+/>;
+
+const save = async () => {
+  if (!grid) return;
+  const changes = grid.getChanges(); // { rows, rowCount, cellCount, added, removed, addedCount, removedCount }
+  await api.save({
+    insert: changes.added?.map(({ row }) => row) ?? [],
+    update: changes.rows.map(({ rowKey, row, columnKeys }) => ({ id: rowKey, columnKeys, row })),
+    delete: changes.removed?.map(({ rowKey }) => rowKey) ?? [],
+  });
+  grid.markChangesSaved(changes);
+};
+```
+
+- **数えるもの**: グリッドが出した変更で足した行と消した行です。入力行で足した行・末尾より下へはみ出した貼り付けで足した行・ハンドルの `applyRows` で足した行と消した行・それらの元に戻すとやり直す。外から `rows` を差し替えて増えた行と減った行は数えません(非同期に読み込んだ行が全部「追加」にならないように)。行を消すボタンを作るときは、`setRows` ではなく `applyRows` で消します。
+- **足した行**: `getChanges().added`(`{ rowKey, row }` の配列。`rows` の並び)に 1 回だけ入り、セルの未保存には数えません(足した後に直したセルにも三角を付けず、`row` に今の値が入ります)。行番号の左に縦の線が付き、読み上げの説明は「追加した行(未保存)」です。足した行を消すと、何も無かったことになります。
+- **消した行**: `getChanges().removed` に、消す前の保存済みの値の行で入ります(未保存のセルは保存済みの値に戻した行)。表の中には出しません。元に戻すで戻すと `removed` から外れ、そのセルの未保存の印も戻ります。
+- **件数**: `onChangesChange` と `slotContext.unsavedChanges` に `addedCount` / `removedCount` が入り、既定の下部バーは「未保存 2 行・3 セル・追加 1 行・削除 1 行」(セルが無ければ「未保存 追加 1 行」)です。入力行の下書きは数えません。
+- **保存済みにする**: `markChangesSaved(changes)` は送った `added` / `removed` も保存済みにします(送った後に直した足した行の列は、送った値を保存済みの値にしたセルの未保存として残ります)。`markChangesSaved()` はすべて、`markChangesSaved(rowKeys)` はその行です。
+- **取り消す**: `revertChanges()` は足した行を消し、消した行を元の場所(すぐ前にあった行の後ろ)へ保存済みの値で戻します(セルの取り消しと合わせて 1 回の変更。`Ctrl+Z` で戻せます)。
+- **届いた値を保存済みにする**: `applyRows(serverRows, { asSaved: true })` では、届いた行にある足した行は保存済みになり、無い足した行はまだ保存していない行として残ります。届いた行に無い消した行は保存済みになり、ある消した行は消したままです(保存を待つ間に足した行と消した行が消えない)。
+- `getChanges()` と件数に `added` / `removed` / `addedCount` / `removedCount` が入るのは `{ rows: true }` のときだけです(`true` では今までと同じ `{ rows, rowCount, cellCount }`)。
 
 ## serverSide と、ほかの機能との関係
 

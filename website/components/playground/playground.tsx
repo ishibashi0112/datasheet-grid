@@ -9,6 +9,7 @@ import {
   type DetailRowOptions,
   type GetFilterOptionsParams,
   type GridCellRef,
+  type GridChangesSummary,
   type GridColumn,
   type GridColumnGroup,
   type GridDensity,
@@ -284,6 +285,14 @@ type Settings = {
   // 追加(1.9.0): ツリーデータ(treeData)。ON で 25 行ごとの行を一番上・5 行ごとの行を 2 段目にした 3 段の木にし、
   //   数量に子を持つ行の合計を出す(aggFunc: 'sum')。
   treeData: boolean;
+  // 追加(1.10.0): 入力行(newRow)。ON で表の最後に入力行を出し、打つと行が増える(createRow で次の ID の行を作る)。
+  newRow: boolean;
+  // 追加(1.10.0): trackChanges={{ rows: true }}(変更の追跡が ON のとき)。足した行と消した行も数え、上に
+  //   「選んだ行を消す」のボタンを出す。
+  trackRowChanges: boolean;
+  // 追加(1.10.0): Excel のキー(excelShortcuts)。ON で 7 つ(Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space /
+  //   Ctrl+Space / Ctrl+X)、OFF は既定(切り取りだけ)。
+  excelShortcuts: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -350,6 +359,9 @@ const DEFAULTS: Settings = {
   selectSearch: false,
   trackChanges: false,
   treeData: false,
+  newRow: false,
+  trackRowChanges: false,
+  excelShortcuts: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -393,9 +405,11 @@ function buildSnippet(s: Settings): string {
           "  // columns のカテゴリ列: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
         ]
       : []),
+    ...(s.newRow ? ['  createRow={() => ({ id: nextId(), name: \'\', qty: 0, price: 0 /* … */ })}', '  newRow'] : []),
+    ...(s.excelShortcuts ? ['  excelShortcuts'] : []),
     ...(s.trackChanges
       ? [
-          '  trackChanges',
+          s.trackRowChanges ? '  trackChanges={{ rows: true }}' : '  trackChanges',
           '  onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}',
           '  enableContextMenu',
           '  getContextMenuItems={(params) => params.revertItems ?? []}',
@@ -574,7 +588,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
   );
   const [rows, setRows] = useState<Row[]>(initialRows);
   // 追加(1.8.0): 変更の追跡の未保存の件数(onChangesChange)。
-  const [unsaved, setUnsaved] = useState({ rowCount: 0, cellCount: 0 });
+  const [unsaved, setUnsaved] = useState<GridChangesSummary>({ rowCount: 0, cellCount: 0 });
   const [columns, setColumns] = useState<GridColumn<Row>[]>(initialColumns);
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
@@ -716,6 +730,22 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
     return next;
   };
   const applyExternalUpdate = () => setRows(externalUpdate);
+  // 追加(1.10.0): 入力行の行(次の ID。ラベル行の負の ID とは重ならない)。
+  const nextIdRef = useRef(0);
+  const createRow = (): Row => {
+    if (nextIdRef.current === 0) {
+      nextIdRef.current = rows.reduce((max, row) => Math.max(max, row.id), 0);
+    }
+    nextIdRef.current += 1;
+    return { id: nextIdRef.current, name: '', category: '', status: '', qty: 0, price: 0, registered: '', active: false };
+  };
+  // 追加(1.10.0): 選んだ行を消す(trackChanges={{ rows: true }} の「削除」を試す。グリッドの変更として applyRows で渡す)。
+  const removeSelectedRows = () => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const keys = new Set(grid.getSelectedRows().filter((row) => row.kind !== 'label').map((row) => row.id));
+    if (keys.size > 0) grid.applyRows((current) => current.filter((row) => !keys.has(row.id)));
+  };
   // 追加(1.2.0): ライブの更新。1 秒ごとに表全体から 5 行を選んで数量を書き換える(数量で並べ替えると並びが入れ替わる)。
   //   元に戻すの履歴を壊さないよう applyRows(fn, { undoable: false }) で渡す。
   useEffect(() => {
@@ -832,8 +862,11 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           : undefined
       }
       popupContainer={settings.popupContainer}
-      trackChanges={settings.trackChanges}
+      trackChanges={settings.trackChanges ? (settings.trackRowChanges ? { rows: true } : true) : false}
       treeData={settings.treeData ? PLAYGROUND_TREE_DATA : undefined}
+      createRow={createRow}
+      newRow={settings.newRow}
+      excelShortcuts={settings.excelShortcuts ? true : undefined}
       onChangesChange={setUnsaved}
       enableContextMenu={settings.trackChanges}
       getContextMenuItems={settings.trackChanges ? (params) => params.revertItems ?? [] : undefined}
@@ -868,11 +901,21 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">
             未保存 {unsaved.rowCount} 行・{unsaved.cellCount} セル
+            {settings.trackRowChanges ? `・追加 ${unsaved.addedCount ?? 0} 行・削除 ${unsaved.removedCount ?? 0} 行` : ''}
           </span>
+          {settings.trackRowChanges ? (
+            <button
+              type="button"
+              className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+              onClick={removeSelectedRows}
+            >
+              選んだ行を消す(applyRows)
+            </button>
+          ) : null}
           <button
             type="button"
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent disabled:opacity-40"
-            disabled={unsaved.rowCount === 0}
+            disabled={unsaved.rowCount === 0 && !unsaved.addedCount && !unsaved.removedCount}
             onClick={() => gridRef.current?.markChangesSaved()}
           >
             保存済みにする(markChangesSaved)
@@ -880,7 +923,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           <button
             type="button"
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent disabled:opacity-40"
-            disabled={unsaved.rowCount === 0}
+            disabled={unsaved.rowCount === 0 && !unsaved.addedCount && !unsaved.removedCount}
             onClick={() => gridRef.current?.revertChanges()}
           >
             すべて取り消す(revertChanges)
@@ -1238,6 +1281,19 @@ export function Playground() {
             label="trackChanges(変更の追跡)"
             checked={settings.trackChanges}
             onChange={(v) => set('trackChanges', v)}
+          />
+          <label className={settings.trackChanges ? '' : 'opacity-50'}>
+            <Toggle
+              label="trackChanges.rows(行の追加と削除も)"
+              checked={settings.trackRowChanges}
+              onChange={(v) => set('trackRowChanges', v)}
+            />
+          </label>
+          <Toggle label="newRow(入力行)" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
+          <Toggle
+            label="excelShortcuts(Excel のキー 7 つ)"
+            checked={settings.excelShortcuts}
+            onChange={(v) => set('excelShortcuts', v)}
           />
           <Toggle label="find(Ctrl+F)" checked={settings.find} onChange={(v) => set('find', v)} />
           <Toggle label="fillHandle(フィルハンドル)" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />

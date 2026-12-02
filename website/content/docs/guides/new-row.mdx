@@ -1,0 +1,161 @@
+---
+title: 入力行
+description: newRow で表の最後に入力行を出し、打った行を末尾へ足す。下書き・行にする時・貼り付け・行の追加と削除の追跡
+---
+
+`newRow` を付けると、表の最後に空の入力行を出し、そこに打つと行が増えます(1.10.0 から。Excel のテーブル・Airtable の最後の行と同じ)。入力行はグリッドが持つので、空の行を `rows` に足しておく今までの書き方と違い、並べ替え・件数・検査・エクスポートに空の行が混ざりません。
+
+## デモ(受注の明細 > 行を足して保存する)
+
+<NewRowDemo />
+
+- 最後の行(行番号は「＊」)の品番のセルに打ち始めるか、`F2` / ダブルクリックで編集を始めます。値を書くと下書きになり、行番号が「✎」に変わります。
+- `Enter` で確定すると、その行を末尾へ足して、次の入力行の同じ列へ移ります。`Tab` で右の列へ進んでいる間は下書きのままで、最後の列の `Tab`・ほかの行への移動・グリッドの外のクリックで行になります。
+- 下書きの間に `Escape` を(編集していないときに)押すと、下書きを捨てます。
+- 品番の列に 2 行以上をまとめて貼ると、貼った行の数だけ行が増えます。
+- `Ctrl+Z`(Mac は `⌘Z`)で、足した行が 1 回で消えます。
+- このデモは `trackChanges={{ rows: true }}` も付けています。足した行は行番号の左に縦の線、下部バーに「追加 1 行」が出ます。行を選んで「選んだ行を消す」を押すと「削除」に数え、「保存」で送った内容がログに出ます(下の「足した行と消した行を保存する」)。
+
+## 使い方
+
+```tsx tab="React"
+import { useState } from 'react';
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+
+type Item = { id: string; name: string; qty: number | null };
+
+const columns: GridColumn<Item>[] = [
+  { key: 'name', title: '品名', width: 200, editable: true },
+  { key: 'qty', title: '数量', width: 100, editable: true, editor: { type: 'number' } },
+];
+
+const [rows, setRows] = useState<Item[]>(initialRows);
+
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })}
+  newRow
+/>;
+```
+```tsx tab="Solid"
+import { createSignal } from 'solid-js';
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid-solid';
+
+type Item = { id: string; name: string; qty: number | null };
+
+const columns: GridColumn<Item>[] = [
+  { key: 'name', title: '品名', width: 200, editable: true },
+  { key: 'qty', title: '数量', width: 100, editable: true, editor: { type: 'number' } },
+];
+
+const [rows, setRows] = createSignal<Item[]>(initialRows);
+
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={(next) => setRows(next)}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })}
+  newRow
+/>;
+```
+
+- 入力行が出るのは、`rows` と `onRowsChange` で行を渡し、`createRow` と `rowKeyGetter` があり、`readOnly` でないときです。足りないときは出さず、開発時に 1 回警告します。
+- serverSide(`dataSource`)と行のグループ化(`rowGroup`)の間は出しません(サーバーの行は保存してから取り直す決まりのため / 足した行がどのグループに入るかを決めないため)。
+- 入力行は並べ替えと絞り込みの間もいつも最後の行です。足した行はふつうの行なので、並べ替えの順に並び、絞り込みの条件に合わなければ見えなくなります。
+
+## 空の入力行の文字(`placeholder`)
+
+空の入力行には、最初の編集できる列に「ここに入力して行を追加」を薄い文字で出します。
+
+```tsx
+<SpreadsheetGrid {...props} newRow={{ placeholder: '品名を入力して追加' }} />                         // 最初の編集できる列の文字
+<SpreadsheetGrid {...props} newRow={{ placeholder: (column) => (column.key === 'qty' ? '0' : null) }} /> // 列ごと
+<SpreadsheetGrid {...props} newRow={{ placeholder: '' }} />                                          // 出さない
+```
+
+既定の文字は `localeText` の `newRowPlaceholder` で、表ごとに変えるときは `placeholder` を使います。行番号の読み上げの名前は `newRowHeader`(「新しい行」)と `newRowDraftHeader`(「新しい行(下書き)」)です。
+
+## `createRow` を呼ぶ時
+
+`createRow` は採番のような副作用を持つことがあるので、空の入力行を描くだけでは呼びません。入力行で初めて編集を始めたときに 1 回だけ呼び、その行を下書きの元として持ち続けます。何も書かずに閉じても捨てず、次に開いたときに使い回します。
+
+- 下書きのセルは下書きの行で描くので、`renderCell` / `cellClassName` / `getRowClassName` の `ctx.rowKey` は下書きの行の `rowKeyGetter` の値です(`ctx.sourceRowIndex` は `-1`)。行になった後も同じキーです。
+- 行ごとに候補が変わる select エディタの `options` の関数や `canEditCell` も、この行を受け取ります。
+- 値を書く前の空の入力行では、利用側の関数(`renderCell` / `cellClassName` / `cellNote` / `getRowClassName` / `validate` / 条件付き書式)を呼びません。
+
+## 行にする時と、やめる時
+
+| 操作 | 動き |
+| --- | --- |
+| 下書きのエディタで `Enter` | 行にして、次の入力行の同じ列へ |
+| 下書きの最後の列で `Tab` | 行にして、次の入力行の最初の編集できる列へ |
+| アクティブセルがほかの行へ移る | 行にする |
+| フォーカスがグリッドの外へ出る | 行にする |
+| 編集していない入力行で `Escape` | 下書きを捨てる(利用側には何も届かない) |
+| 下書きがあるままグリッドを外す | 捨てる(`onRowsChange` を呼ばない) |
+
+- 行にするときは `rows` の末尾へ 1 行足した配列で `onRowsChange` を 1 回呼びます。元に戻す(`Ctrl+Z`)1 回で消えます。下書きの間のセルの編集は元に戻すの履歴に積みません。
+- 空のまま確定しても(`F2` → `Enter` など)下書きにはしません。
+- 最後の列の `Tab` は、空の入力行ではグリッドの外へ出ます(キーボードで閉じ込めない)。
+- 検査(`validate`)は下書きのセルにも効きます。`getInvalidCells()` に入るのは行になってからです。
+
+## 貼り付けと選択
+
+- 入力行から貼り付けると、貼った行の数だけすぐ行になります(1 行目は入力行の行、2 行目からは `createRow` で作った行。`onRowsChange` 1 回)。末尾より下へはみ出した貼り付けと同じです。
+- 入力行に置けるのはアクティブセルだけです。範囲の選択・全選択(`Ctrl+A`)・行や列の選択・行のチェックボックス・フィルハンドル・行ドラッグは入力行を含みません(データの行から入力行まで広げた範囲は、最後のデータの行までになります)。
+- 件数・選択範囲の集計・合計行・コピー・検索・エクスポートにも入りません。合計行と下の固定行は入力行の下に留まります。
+
+## キーボードで入力行へ(`focusNewRow`)
+
+ハンドルの `focusNewRow()` は、入力行の最初の編集できるセルへ移り、見える所へスクロールして、フォーカスをグリッドへ移します(移れたら `true`)。「行を追加」のボタンから入力行へ移るときに使います。
+
+```tsx tab="React"
+<button onClick={() => gridRef.current?.focusNewRow()}>行を追加</button>
+```
+```tsx tab="Solid"
+<button onClick={() => grid?.focusNewRow()}>行を追加</button>
+```
+
+## 足した行と消した行を保存する
+
+[変更の追跡](/docs/guides/change-tracking)の `trackChanges={{ rows: true }}` を一緒に付けると、入力行で足した行を「追加」として数えます。`getChanges()` の `added` に入るので、保存のときに挿入する行が分かります。
+
+```tsx
+const changes = grid.getChanges();
+await api.save({
+  insert: changes.added?.map(({ row }) => row) ?? [],
+  update: changes.rows.map(({ rowKey, row, columnKeys }) => ({ id: rowKey, columnKeys, row })),
+  delete: changes.removed?.map(({ rowKey }) => rowKey) ?? [],
+});
+grid.markChangesSaved(changes);
+```
+
+入力行の下書きは数えません(行になってから数えます)。詳しくは[変更の追跡の「行の追加と削除も追う」](/docs/guides/change-tracking#行の追加と削除も追う)。
+
+## 見た目
+
+- 入力行のセルはアクセント色を薄く混ぜた背景で、行番号の印(＊ / ✎)はアクセント色です。
+- 行に `.ssg-body-row--new` と `data-ssg-new-row`(`"empty"` / `"draft"`)、行番号に `.ssg-row-header-cell--new`、空の入力行の文字に `.ssg-new-row-placeholder`(色は `--ssg-readonly-text`)が付きます。
+
+```css
+/* 入力行の背景を消す */
+.ssg-body-row--new > .ssg-body-cell {
+  background-color: var(--ssg-cell-bg);
+}
+```
+
+## `/lite` で使う
+
+`/lite` では機能の部品 `newRowFeature` を入れます(`standardFeatures` には入っていません)。
+
+```tsx
+import { createSpreadsheetGrid, newRowFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
+```
+
+無い構成で `newRow` を付けると、入力行は出ず、開発時に 1 回警告します。
