@@ -260,6 +260,7 @@ import type { ReactGridTypes } from './model/gridTypes';
 // 追加(差し込み式 段階 2): シェルが受け取る機能セットの型です(無い機能の代役と警告は createSpreadsheetGrid 側)。
 import type { GridShellFeatures } from './features/types';
 import { CopyRangeOverlay as CutRangeOverlay } from './CopyRangeOverlay';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 // import ColumnChooserPanel, {
 //   type ColumnChooserItem,
 // } from './view/ColumnChooserPanel';
@@ -4297,9 +4298,8 @@ export function useGridShell<T extends object>({
         );
       }
       // 変更(③): valueFormatter 指定時はその返り値を表示します(UI 表示のみ・生値は不変)。
-      const formattedText = column.valueFormatter
-        ? column.valueFormatter({ value, row, column })
-        : String(value ?? '');
+      // 変更(1.11.0): 無いときの datetime は 'YYYY-MM-DD HH:mm'(core logic/cellText)。
+      const formattedText = formatCellText(column, value, row);
       // 追加(F-3): データバーの showValue: false は文字を出さない(帯は GridBodyRow が描く)。
       // 変更(差し込み式 段階 2): 機能セットに条件付き書式が無ければ指定を無視します(素の表示)。
       const conditionalFormat = conditionalFormatFeature ? column.conditionalFormat : undefined;
@@ -4393,8 +4393,7 @@ export function useGridShell<T extends object>({
         return content;
       }
       const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
-      const value = getCellValue(row, column);
-      const text = column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+      const text = formatCellText(column, getCellValue(row, column), row);
       return (
         <>
           <TreeCellPrefix
@@ -5459,6 +5458,7 @@ export function useGridShell<T extends object>({
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
+                  DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5696,6 +5696,7 @@ export function useGridShell<T extends object>({
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
+                  DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
@@ -5935,6 +5936,7 @@ export function useGridShell<T extends object>({
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
+                  DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
                   align={editingColumn?.align}
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}

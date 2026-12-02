@@ -6,6 +6,7 @@ import type { CellStyleContext, GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { resolveChipSpec } from './conditionalFormat';
 import { resolveColumnEditor } from './columnEditor';
+import { formatCellText } from './cellText';
 
 export type FindMatch = {
   rowIndex: number;
@@ -31,7 +32,8 @@ export type FindChipPosition = Pick<CellStyleContext<unknown>, 'rowIndex' | 'sou
 //   見つからなかった)。renderCell の列はチップを描かないので対象外。
 export const resolveFindCellText = <T,>(column: GridColumn<T>, row: T, chipPosition?: FindChipPosition): string => {
   const value = getCellValue(row, column);
-  const text = column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+  // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(logic/cellText)。
+  const text = formatCellText(column, value, row);
   const chips = column.renderCell === undefined ? column.conditionalFormat?.chips : undefined;
   if (chips !== undefined && chipPosition !== undefined) {
     const label = resolveChipSpec<T>(chips, {

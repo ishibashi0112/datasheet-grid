@@ -1274,6 +1274,77 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * @defaultValue `false`
        */
       strict?: boolean | undefined;
+      // 追加(1.11.0 / 日付のカレンダー): 'calendar' でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出ます
+      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。既定 'native' は今までのブラウザの <input type="date">。
+      /**
+       * 日付の入力欄(1.11.0 から)。`'calendar'` でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出る
+       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)はブラウザの日付の入力欄。
+       * `/lite` では `dateTimeEditors` の機能が要る(無ければブラウザの日付の入力欄)。
+       *
+       * @defaultValue `'native'`(ブラウザの `<input type="date">`)
+       */
+      picker?: 'native' | 'calendar' | undefined;
+    }
+  | {
+      // 追加(1.11.0 / 時刻のエディタ): 値は 'HH:mm'(24 時間・秒なし)。セルがそのまま文字の入力欄(930・9:30・9・9時30分・全角の
+      //   数字を読む)。既定パーサ: 空 → null / 時刻として読める → 'HH:mm' / 読めない → 生の文字のまま(logic/dateTimeValues)。
+      /**
+       * 時刻のエディタ(1.11.0 から)。値は `'HH:mm'`(24 時間・秒なし)。セルがそのまま文字の入力欄で、`930`・`9:30`・`9時30分`・
+       * 全角の数字も読む。`/lite` では `dateTimeEditors` の機能が要る(無ければ文字の入力欄で、確定した文字を既定のパーサが読む)。
+       */
+      type: 'time';
+      /**
+       * `↑` / `↓` で動く分と、`picker: 'list'` の一覧の間隔(分)。
+       *
+       * @defaultValue `15`
+       */
+      step?: number | undefined;
+      /**
+       * `'list'` で入力欄の下に時刻の一覧(`step` 分ごと)を出す。
+       *
+       * @defaultValue 一覧なし(打つだけ)
+       */
+      picker?: 'list' | undefined;
+      /**
+       * `true` で、時刻として読めない値に「時刻で入力してください」の印を付ける(`'reject'` の列では書かない)。空は通す。
+       *
+       * @defaultValue `false`
+       */
+      strict?: boolean | undefined;
+    }
+  | {
+      // 追加(1.11.0 / 日時のエディタ): 値は 'YYYY-MM-DDTHH:mm'(タイムゾーンなし・秒なし)。セルは文字の入力欄で、下にカレンダー。
+      //   既定パーサ: 空 → null / 日時として読める → 'YYYY-MM-DDTHH:mm'(日付だけなら defaultTime)/ 読めない → 生の文字のまま。
+      //   セルの表示(valueFormatter が無いとき)とコピーは 'YYYY-MM-DD HH:mm'。
+      /**
+       * 日時のエディタ(1.11.0 から)。値は `'YYYY-MM-DDTHH:mm'`(タイムゾーンなし・秒なし)、セルとコピーの文字は `'YYYY-MM-DD HH:mm'`。
+       * セルが文字の入力欄で、下にカレンダー。`/lite` では `dateTimeEditors` の機能が要る(無ければ文字の入力欄)。
+       */
+      type: 'datetime';
+      /**
+       * 日付だけを打った・カレンダーで時刻の無いセルの日を押したときの時刻(`'HH:mm'`)。
+       *
+       * @defaultValue `'00:00'`
+       */
+      defaultTime?: string | undefined;
+      /**
+       * `true` でカレンダーの下に時刻の入力欄を出す(`↑` / `↓` は `step` 分ずつ)。
+       *
+       * @defaultValue `false`(時刻はセルの入力欄で打つ)
+       */
+      timeInput?: boolean | undefined;
+      /**
+       * 時刻の入力欄(`timeInput`)の `↑` / `↓` で動く分。
+       *
+       * @defaultValue `15`
+       */
+      step?: number | undefined;
+      /**
+       * `true` で、日時として読めない値に「日時で入力してください」の印を付ける(`'reject'` の列では書かない)。空は通す。
+       *
+       * @defaultValue `false`
+       */
+      strict?: boolean | undefined;
     }
   | {
       // checkbox エディタ(直接トグル方式)。編集セッションを開かず、クリック / Space で即トグル
@@ -2636,6 +2707,10 @@ export type GridLocaleText = {
   enterRange: GridLocaleTextTemplate<{ min: number; max: number }>;
   /** date エディタで文字から打ち始めた入力が日付として読めないとき。既定 `日付で入力してください(例: 2026/3/15)`、英語 `Enter a date (e.g. 2026-03-15)`。 */
   enterDate: string;
+  /** time エディタの検査(`strict`)と、エディタに打った文字が時刻として読めないとき(1.11.0 から)。既定 `時刻で入力してください(例: 9:30)`、英語 `Enter a time (e.g. 9:30)`。 */
+  enterTime: string;
+  /** datetime エディタの検査(`strict`)と、エディタに打った文字が日時として読めないとき(1.11.0 から)。既定 `日時で入力してください(例: 2026/3/15 9:30)`、英語 `Enter a date and time (e.g. 2026-03-15 09:30)`。 */
+  enterDateTime: string;
   /** serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。既定 `保存に失敗しました。値を戻しました`、英語 `Couldn't save. The value was restored.`。 */
   saveFailedCell: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
@@ -2674,6 +2749,12 @@ export type GridLocaleText = {
   selectSearchFailed: string;
   /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
   selectSearchNoMatch: string;
+  /** 時刻・日時・カレンダーの日付のエディタ(1.11.0 から)のカレンダーの読み上げの名前(`{column}` = 列の名前)。既定 `{column} のカレンダー`、英語 `Calendar for {column}`。 */
+  dateEditorCalendar: GridLocaleTextTemplate<{ column: string }>;
+  /** 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。既定 `{column} の時刻`、英語 `Times for {column}`。 */
+  timeEditorList: GridLocaleTextTemplate<{ column: string }>;
+  /** 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。既定 `時刻`、英語 `Time`。 */
+  dateTimeEditorTime: string;
   /** 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前。既定 `セルのメニュー`、英語 `Cell menu`。 */
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */

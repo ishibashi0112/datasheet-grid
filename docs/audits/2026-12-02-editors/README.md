@@ -8,8 +8,8 @@
 
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
-| 1 | 行ごとのエディタ `editorForRow`(core の入口 `logic/columnEditor`・editor を読んでいた所をすべて通す・React 版・Solid 版・テスト・型のテスト・API リファレンス) | 済み(このコミット) |
-| 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | まだ |
+| 1 | 行ごとのエディタ `editorForRow`(core の入口 `logic/columnEditor`・editor を読んでいた所をすべて通す・React 版・Solid 版・テスト・型のテスト・API リファレンス) | 済み(0a1d447) |
+| 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(このコミット) |
 | 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | まだ |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | まだ |
 | 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
@@ -35,8 +35,17 @@
 - `hasCellValidation` は `editorForRow` のある列を検査のある列として扱う(行ごとに number の `min` / `max` が付きうるため)。
 - Solid 版: 編集中のエディタは `editingEditor` の memo(編集の位置が一瞬行の無い所を指す間は同じ編集の最後のエディタのまま = エディタの種類を変えない)。チェックボックスのセルは `editorForRow` のある列だけ行ごとの memo + `Show`(行を使い回すので、行の中身が替わると描き方も替わる)。
 
+- 時刻・日時の値の読み方は core `logic/dateTimeValues`(本体。既定のパーサ・`strict`・セルとコピーの文字。貼り付けでは数字だけの「930」「1205」を読まない)、エディタに打った文字の読み方(「930」「12/5」「1205」「午後3時」。貼り付けより広い)は `logic/dateTimeEditor`(機能だけ)。セルの文字は `logic/cellText` の `formatCellText`(datetime は T を空白に)を、セル・コピー・CSV・検索・グループ行・列の自動調整・変化の印・フィルハンドルのツールチップで共用。
+- エディタの状態とキーは core `controllers/dateTimeEditorController`(React 版・Solid 版で共通)。打っていなければ確定は今の値(書かない)、読めない文字は知らせを出して編集を続け、フォーカスが外れたら取り消し。`↑` / `↓` は date は 1 日、time は `step` 分(刻みへそろえる・日をまたいで回る)、datetime はセルの入力欄が 1 日・時刻の入力欄が `step` 分。カレンダーの日は date なら確定、datetime なら日付だけ変えて続ける(時刻は今の時刻 → 打った時刻 → セルの時刻 → `defaultTime` の順)。
+- カレンダーは遅れて読む部品(`view/DateEditorCalendar`。`lazyPopups` の `dateEditorCalendarModule`、`preloadGridPopups()` にも入れた)。見た目は列フィルターの日付のカレンダーと同じ `.ssg-dp-*` と文言 `calendar*`。ポップアップは select と同じ `.ssg-select-editor-popover`(グリッドのポップアップとして Escape・入力行の外の判定・`popupContainer`・トークンの写しが効く)で、カレンダーは描いた大きさを測って置く(core `placeDateTimePopup`。下に入らなければ上、どちらも入らなければ画面の中へ寄せる)。時刻の一覧は select と同じ置き方と見えている分だけ描く仕組み。
+- 機能が無いとき: `picker: 'calendar'` の date は今までの date エディタ(ブラウザの日付の入力欄)、time / datetime は text エディタ(datetime の開いたときの文字は T のまま = 確定で値が変わらない)。開発時の警告は `dateTimeEditors`。
+- タッチが主の端末(`pointer: coarse`)は、値から開いたときだけブラウザの入力欄(date は今までの date エディタ、time / datetime は `type="time"` / `"datetime-local"`)。
+- 列フィルターの `filterType: 'auto'`: datetime は `dateSet`(日ごと)。time は推定に任せる(clientSide は値の一覧)。`Ctrl+;` は time の列に書かない。
+- Solid 版: スナップショットは signal へ写し、イベントの中ではコントローラから読む(検索できる選択エディタと同じ)。確定 / 取り消し / 一括入力 / 知らせの文言はコントローラの `setHandlers` に getter で渡す(呼んだときの props を読む)。カレンダーは描いてから測るので、ポップアップは読み込んだら見えない状態で出し、`createEffect` で測る。React はポータルの中の pointerdown をシェルへ伝えて `data-ssg-pointer` を付ける(Solid は付けない。今までの select と同じ差で、比べるテストでは pointerdown を送らない)。
+
 ## 検証
 
 | 段 | 確かめたこと |
 | --- | --- |
+| 2 | core `logic/dateTimeEditor.test.ts`(13。値・パーサ・検査の文言・フィルターの推定・セルの文字・打った文字・開いたときの文字・step / ↑↓ / 一覧)と `controllers/dateTimeEditorController.test.ts`(15。確定・知らせ・↑↓・カレンダーの日 / 月 / 年・時刻の入力欄・一覧・blur・flush)、React 版 `SpreadsheetGrid.dateTimeEditors.integration.test.tsx`(8)、Solid 版 `parity/dateTimeEditors.parity.test.tsx`(4。カレンダーの段・読めない文字・時刻の一覧・日時の時刻の入力欄・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`、`types:check` 21 通り。大きさ(段 2 の後の実測): full 199.41 / lite 105.54 / standard 130.28 / solid-full 217.56 / solid-lite 112.35 / solid-standard 141.01KB(上限は段 7 でユーザーに聞く)。`/lite` の `dateTimeEditorsFeature` は React 版 +5.6KB(+ 遅延 3.2KB)・Solid 版 約 +6.1KB |
 | 1 | core `logic/columnEditor.test.ts`(12。入口・パーサ・確定・開いたときの文字・検査・label・IME・検索・フィルハンドル)、React 版 `SpreadsheetGrid.editorForRow.integration.test.tsx`(6)、Solid 版 `parity/editorForRow.parity.test.tsx`(3。行の種類を入れ替えたときの描き直しを含む)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx` |

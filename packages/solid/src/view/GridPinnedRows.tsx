@@ -25,6 +25,7 @@ import { CheckboxCell } from '../editors/CheckboxCell';
 import { px } from '../primitives/style';
 import { CHIP_COMPACT_MAX_WIDTH } from './GridBodyLayer';
 import type { GridPaneKind } from './GridHeaderRow';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -205,9 +206,7 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       if (format?.dataBar?.showValue === false) {
                         return null;
                       }
-                      const text = current.valueFormatter
-                        ? current.valueFormatter({ value: context.value, row: context.row, column: current })
-                        : String(context.value ?? '');
+                      const text = formatCellText(current, context.value, context.row);
                       // core の関数は描画の型(F)を素通しで受ける(束ねる型だけが違う同じ値)。
                       const chips = unbound().conditionalFormat?.chips;
                       const chip =

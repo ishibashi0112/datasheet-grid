@@ -405,7 +405,8 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
         : undefined
       : rowModel.getRow(activeCell.row);
     const type = resolveColumnEditor(column, editorRow)?.type;
-    if (type === 'number' || type === 'checkbox' || type === 'select') {
+    // 変更(1.11.0): 時刻の列にも書きません(日付は時刻として読めない)。日時の列は今日の日付と defaultTime。
+    if (type === 'number' || type === 'checkbox' || type === 'select' || type === 'time') {
       return;
     }
     const text = formatLocalDate(current.now?.() ?? new Date());

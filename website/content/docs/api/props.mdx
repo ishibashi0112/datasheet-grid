@@ -486,7 +486,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `enterMin` | `{min} 以上で入力してください` | `Enter {min} or more` | number エディタの検査(`min` だけ)。 |
 | `enterMax` | `{max} 以下で入力してください` | `Enter {max} or less` | number エディタの検査(`max` だけ)。 |
 | `enterRange` | `{min}〜{max} で入力してください` | `Enter a number from {min} to {max}` | number エディタの検査(`min` と `max`)。 |
-| `enterDate` | `日付で入力してください(例: 2026/3/15)` | `Enter a date (e.g. 2026-03-15)` | date エディタで文字から打ち始めた入力が日付として読めないとき。 |
+| `enterDate` | `日付で入力してください(例: 2026/3/15)` | `Enter a date (e.g. 2026-03-15)` | date エディタで文字から打ち始めた入力が日付として読めないとき(`picker: 'calendar'` のエディタも)。date の `strict` の印。 |
+| `enterTime` | `時刻で入力してください(例: 9:30)` | `Enter a time (e.g. 9:30)` | time エディタに打った文字が時刻として読めないとき。time の `strict` の印(1.11.0 から)。 |
+| `enterDateTime` | `日時で入力してください(例: 2026/3/15 9:30)` | `Enter a date and time (e.g. 2026-03-15 09:30)` | 同上(datetime エディタ)。 |
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。 |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (数で変わる) | serverSide の読み込みに失敗したときのバー。 |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | 同上の × の読み上げの名前。 |
@@ -502,6 +504,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `selectSearchLoading` | `候補を取得中…` | `Loading options…` | 検索できる選択エディタ(`loadOptions`)の候補を取っている間(1.7.0 から)。 |
 | `selectSearchFailed` | `候補の取得に失敗しました` | `Couldn't load the options` | 同上の取得に失敗したとき(隣に「再試行」= `retry`)。 |
 | `selectSearchNoMatch` | `一致する候補がありません` | `No matching options` | 検索できる選択エディタで、打った文字に一致する候補が無いとき(開いたときに候補が無ければ `noOptions`)。 |
+| `dateEditorCalendar` | `{column} のカレンダー` | `Calendar for {column}` | 日付 / 日時のエディタのカレンダーの読み上げの名前(1.11.0 から)。`{column}` は列の `title`。 |
+| `timeEditorList` | `{column} の時刻` | `Times for {column}` | 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。 |
+| `dateTimeEditorTime` | `時刻` | `Time` | 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。 |
 | `contextMenuCell` | `セルのメニュー` | `Cell menu` | 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前(1.2.0 から)。 |
 | `contextMenuRow` | `行のメニュー` | `Row menu` | 同上(行番号で開いたとき)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |

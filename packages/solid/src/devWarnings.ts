@@ -11,6 +11,7 @@
 import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import {
   resolveExcelShortcuts,
@@ -58,6 +59,13 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     {
       prop: 'columns[].editor.search / loadOptions / allowFreeText',
       isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(resolveStaticColumnEditor(column))),
+    },
+  ],
+  // 追加(1.11.0): time / datetime / date の picker: 'calendar' のエディタ(React 版と同じ)。
+  dateTimeEditors: [
+    {
+      prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
+      isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
     },
   ],
   // 変更の追跡(React 版と同じ)。

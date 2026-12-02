@@ -36,3 +36,11 @@ export const hasRowEditor = (column: RowEditorColumn): boolean => typeof column.
 //   (例: チェックボックスの列でなければ、入力行の下書きの行を作らずに済む)。
 export const mayHaveEditorType = (column: RowEditorColumn, type: string): boolean =>
   hasRowEditor(column) || (column.editor as { type?: unknown } | undefined)?.type === type;
+
+
+// 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ(dateTimeEditors の機能が開く。無ければ time / datetime は文字の入力欄、
+//   date はブラウザの日付の入力欄)か。
+export const isDateTimeEditor = <E extends { type?: unknown; picker?: unknown }>(
+  editor: E | undefined,
+): editor is Extract<E, { type: 'date' | 'time' | 'datetime' }> =>
+  editor?.type === 'time' || editor?.type === 'datetime' || (editor?.type === 'date' && editor.picker === 'calendar');

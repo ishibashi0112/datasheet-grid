@@ -10,6 +10,7 @@
 import type { GridColumn, GridColumnEditor, GridSelectEditorOption } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
+import { formatEditorValueText } from './cellText';
 
 // 追加(1.11.0 / 行ごとのエディタ): `clipboard: 'label'` の select エディタか(行で解決した editor を渡す)。
 export const isSelectLabelEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
@@ -71,7 +72,8 @@ export const formatCellClipboardText = <T,>(column: GridColumn<T>, value: unknow
   const text = String(value ?? '');
   const options = labelOptionsOf(column, row);
   if (options === undefined) {
-    return text;
+    // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(Excel が日時として読む。貼り戻しも読む)。
+    return formatEditorValueText(resolveColumnEditor(column, row), value);
   }
   const label = lookupOf(options).labelByValue.get(text);
   return label === undefined || label.trim() === '' ? text : label;

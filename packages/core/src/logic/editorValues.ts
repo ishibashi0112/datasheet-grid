@@ -7,6 +7,7 @@ import { setCellValue } from '../utils/permissions';
 import { parseCheckboxEditorValue } from './checkboxEditor';
 import { isSelectLabelEditor, readSelectLabelText, resolveSelectLabelParser } from './selectLabels';
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
+import { parseDateTimeEditorValue, parseTimeEditorValue, toDateTimeValue, toTimeValue } from './dateTimeValues';
 
 // 追加(全角数値): 数値として読む前に、全角の数字・符号・小数点・スペース(全角の英数字・記号 U+FF01〜U+FF5E と
 //   U+3000 を半角へ)、IME のひらがな入力で「-」キーから入る長音「ー」やマイナス記号「−」、句読点の設定が「、。」の
@@ -221,6 +222,13 @@ const resolveEditorParser = <T,>(editor: GridColumnEditor<T> | undefined): ((raw
   if (editor?.type === 'checkbox') {
     return (raw) => parseCheckboxEditorValue(raw, editor);
   }
+  // 追加(1.11.0 / 時刻と日時のエディタ): 'HH:mm' / 'YYYY-MM-DDTHH:mm' へそろえる(読めなければ生の文字のまま)。
+  if (editor?.type === 'time') {
+    return parseTimeEditorValue;
+  }
+  if (editor?.type === 'datetime') {
+    return (raw) => parseDateTimeEditorValue(raw, editor.defaultTime);
+  }
   return undefined;
 };
 
@@ -276,11 +284,19 @@ export const parseCommittedValue = <T,>(
 //   開く)、date は 'YYYY-MM-DD'(読めない値は '')。
 // 変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます(無ければ列の editor)。
 export const toEditorStartText = <T,>(column: GridColumn<T>, value: unknown, row?: T): string => {
-  const type = resolveColumnEditor(column, row)?.type;
+  const editor = resolveColumnEditor(column, row);
+  const type = editor?.type;
   if (type === 'date') {
     return toDateInputValue(value);
   }
   const text = String(value ?? '');
+  // 追加(1.11.0 / 時刻と日時のエディタ): 読める値はそろえた形(エディタはそろえた値を確定する)。
+  if (type === 'time') {
+    return toTimeValue(value) || text;
+  }
+  if (editor?.type === 'datetime') {
+    return toDateTimeValue(value, editor.defaultTime) || text;
+  }
   if (type === 'number') {
     return toNumberInputText(text) ?? text;
   }

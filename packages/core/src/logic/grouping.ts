@@ -16,6 +16,7 @@ import {
   isBuiltinAggFuncName,
   type BuiltinAggAccumulator,
 } from './aggregation';
+import { formatCellText } from './cellText';
 
 // 追加(grouping ①): 行グルーピングの純ロジックです。パイプラインの sorted order を入力に、
 //   2 段で表示リストを作ります(SpreadsheetGrid 側で別 useMemo に分かれる想定):
@@ -56,8 +57,9 @@ export const resolveGroupLabel = <T,>(column: GridColumn<T>, value: unknown, row
   if (typeof option === 'function') {
     return option({ value, row, column });
   }
-  if (option === 'formatted' && column.valueFormatter) {
-    return column.valueFormatter({ value, row, column });
+  // 変更(1.11.0): 'formatted' は valueFormatter が無くてもセルと同じ文字(datetime は 'YYYY-MM-DD HH:mm'。logic/cellText)。
+  if (option === 'formatted') {
+    return formatCellText(column, value, row);
   }
   return String(value);
 };

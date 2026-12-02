@@ -12,13 +12,14 @@ import type {
 import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { getCellValue } from '../utils/permissions';
 import { parseNumberText, toDateInputValue } from './editorValues';
+import { toDateTimeValue, toTimeValue } from './dateTimeValues';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 
 // 追加(英語対応): 検査のメッセージの文言(localeText の一部)。未指定は日本語の既定です。
 export type ValidationLocaleText = Pick<
   GridLocaleText,
-  'invalidValue' | 'enterNumber' | 'enterInteger' | 'enterMin' | 'enterMax' | 'enterRange' | 'enterDate'
+  'invalidValue' | 'enterNumber' | 'enterInteger' | 'enterMin' | 'enterMax' | 'enterRange' | 'enterDate' | 'enterTime' | 'enterDateTime'
 >;
 
 // validate が false / 空メッセージを返した場合の既定メッセージです。
@@ -60,12 +61,20 @@ const getNumberRules = <T,>(editor: GridColumnEditor<T> | undefined) =>
 // 追加(1.2.0 / A-07): date エディタの `strict: true` の検査です。空(null / undefined / 空白だけの文字列)は通し、
 //   有効な Date と、列の既定パーサが日付として読む文字列(toDateInputValue。'2026/3/15' などの初期データも)だけを日付と
 //   みなします。それ以外(読めない文字列・数・真偽値など)は enterDate のメッセージです。
+// 変更(1.11.0 / 時刻と日時のエディタ): time / datetime の strict も同じ形です(既定パーサが読む文字列と有効な Date だけを
+//   時刻 / 日時とみなす。メッセージは enterTime / enterDateTime)。
 const isDateRuleEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
-  editor?.type === 'date' && editor.strict === true;
+  (editor?.type === 'date' || editor?.type === 'time' || editor?.type === 'datetime') && editor.strict === true;
 
 const getDateRuleMessage = <T,>(editor: GridColumnEditor<T> | undefined, value: unknown, texts: ValidationLocaleText): string | null => {
-  if (!isDateRuleEditor(editor) || value == null || (typeof value === 'string' && !value.trim())) {
+  if (!editor || !isDateRuleEditor(editor) || value == null || (typeof value === 'string' && !value.trim())) {
     return null;
+  }
+  if (editor.type === 'time') {
+    return toTimeValue(value) !== '' ? null : texts.enterTime;
+  }
+  if (editor.type === 'datetime') {
+    return toDateTimeValue(value) !== '' ? null : texts.enterDateTime;
   }
   if ((value instanceof Date || typeof value === 'string') && toDateInputValue(value) !== '') {
     return null;

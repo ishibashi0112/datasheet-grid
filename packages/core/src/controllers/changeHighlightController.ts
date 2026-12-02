@@ -15,6 +15,7 @@ import type { GridColumn, GridRowKey } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { isInsideDetailCardOf } from '../logic/detailRow';
 import { observeRowRekeys } from '../utils/rowRekeyObserver';
+import { formatCellText } from '../logic/cellText';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -48,8 +49,8 @@ type ChangedCell<T> = {
   nextValue: unknown;
 };
 
-const formatValue = <T,>(column: GridColumn<T>, row: T, value: unknown): string =>
-  column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+// 変更(1.11.0): 既定の文字は datetime を 'YYYY-MM-DD HH:mm' に(logic/cellText)。
+const formatValue = <T,>(column: GridColumn<T>, row: T, value: unknown): string => formatCellText(column, value, row);
 
 const isFiniteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);

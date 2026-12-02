@@ -35,6 +35,7 @@ import { CheckboxCell } from '../editors/CheckboxCell';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -123,7 +124,7 @@ function GridPinnedRowsInner<T>({
     if (rules?.dataBar?.showValue === false) {
       return null;
     }
-    const text = column.valueFormatter ? column.valueFormatter({ value: ctx.value, row, column }) : String(ctx.value ?? '');
+    const text = formatCellText(column, ctx.value, row);
     const chip = conditionalFormat && rules?.chips ? conditionalFormat.resolveChipSpec(rules.chips, ctx) : null;
     if (conditionalFormat && chip) {
       return <conditionalFormat.GridChip spec={chip}>{chip.label ?? text}</conditionalFormat.GridChip>;

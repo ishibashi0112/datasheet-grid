@@ -8,6 +8,7 @@ import { getCellValue } from '../utils/permissions';
 import type { GridRowKey, RowModel } from '../model/gridTypes.core';
 import type { GridColumn, GridLocaleTextTemplate, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { resolveColumnEditor } from './columnEditor';
+import { formatCellText } from './cellText';
 
 // ゴーストのラベルに使う列: 先頭の(合成列でない)文字を出す表示列。
 // 変更(1.0.2 / 2026-11-09 実アプリの総点検 E-06): 値を文字で出さない列(valueFormatter の無い renderCell の列 = 画像など /
@@ -36,8 +37,7 @@ export const resolveRowDragLabel = <T,>(
   if (!column) {
     return fallback;
   }
-  const value = getCellValue(row, column);
-  const text = column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+  const text = formatCellText(column, getCellValue(row, column), row);
   return text.trim().length > 0 ? text : fallback;
 };
 

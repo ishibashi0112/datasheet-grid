@@ -71,6 +71,7 @@ import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
+import type { DateTimeCellEditor } from '../editors/DateTimeCellEditor';
 import type { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type { GridBodyLabelRow } from '../view/GridBodyLabelRow';
 import type { GridBodyGroupRow } from '../view/GridBodyGroupRow';
@@ -418,6 +419,11 @@ export type ReactGridFeatures = {
   // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
   selectSearch?: FeatureLocaleDefaults & {
     SearchSelectCellEditor: typeof SearchSelectCellEditor;
+  } | undefined;
+  // 時刻・日時・カレンダーの日付のエディタ(1.11.0 / editor の time / datetime / date の picker: 'calendar'): 文字の入力欄と
+  //   カレンダー(遅れて読み込む)・時刻の一覧のエディタの部品。
+  dateTimeEditors?: FeatureLocaleDefaults & {
+    DateTimeCellEditor: typeof DateTimeCellEditor;
   } | undefined;
   // 変更の追跡(1.8.0 / trackChanges): 保存済みの値の控え(core)+ セルの説明・バーの件数・右クリックの「取り消す」の項目。
   //   セルの印と行番号の点は本体の行が描く(この機能が無ければ控えが無いので描かない)。

@@ -165,3 +165,11 @@ export const DEFAULT_SERVER_SIDE_LOCALE_TEXT = {
   saveFailed: '変更の保存に失敗しました({count} 行)。値を元に戻しました',
   dismissSaveError: '保存エラー通知を閉じる',
 } satisfies Partial<GridLocaleText>;
+
+// 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタのカレンダー・時刻の一覧・時刻の入力欄の名前(dateTimeEditors の機能。
+//   カレンダーの見出しやボタンの文言は列フィルターの日付と同じ calendar* = logic/localeTextPopups)
+export const DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT = {
+  dateEditorCalendar: '{column} のカレンダー',
+  timeEditorList: '{column} の時刻',
+  dateTimeEditorTime: '時刻',
+} satisfies Partial<GridLocaleText>;

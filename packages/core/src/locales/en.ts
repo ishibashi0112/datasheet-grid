@@ -106,6 +106,9 @@ const GRID_LOCALE_TEXT_EN = {
   selectSearchLoading: 'Loading options…',
   selectSearchFailed: 'Couldn\'t load the options',
   selectSearchNoMatch: 'No matching options',
+  dateEditorCalendar: 'Calendar for {column}',
+  timeEditorList: 'Times for {column}',
+  dateTimeEditorTime: 'Time',
   contextMenuCell: 'Cell menu',
   contextMenuRow: 'Row menu',
   unsavedChanges: ({ rows, cells }) =>
@@ -285,6 +288,8 @@ const GRID_LOCALE_TEXT_EN = {
   enterMax: 'Enter {max} or less',
   enterRange: 'Enter a number from {min} to {max}',
   enterDate: 'Enter a date (e.g. 2026-03-15)',
+  enterTime: 'Enter a time (e.g. 9:30)',
+  enterDateTime: 'Enter a date and time (e.g. 2026-03-15 09:30)',
   saveFailedCell: 'Couldn\'t save. The value was restored.',
   loadFailed: ({ count }) => `Couldn't load rows (${count} ${count === 1 ? 'block' : 'blocks'})`,
   dismissLoadError: 'Dismiss the error',

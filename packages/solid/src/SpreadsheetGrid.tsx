@@ -200,6 +200,7 @@ import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
 // 切り取り(Ctrl+X)の点線は本体で描く(motionExtras はコピーの点線を足す。1.10.0 の点検 E2-05)。
 import { CopyRangeOverlay as CutRangeOverlay } from './view/CopyRangeOverlay';
 import { createShellDevWarnings, warnHandleCallBeforeMount, warnMoveRowOnServerSide, withOpenToolPanelWarnings } from './devWarnings';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 
 const EMPTY_ROWS: never[] = [];
 const NEVER_EDITABLE = () => false;
@@ -3521,8 +3522,8 @@ function GridShellBody<T extends object>(
   };
   // 既定のセルの文字(valueFormatter があれば通す)。
   const cellTextOf = (row: T, column: GridColumn<T>): string => {
-    const value = getCellValue(row, column as unknown as UnboundGridColumn<T>);
-    return column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+    // 変更(1.11.0): 無いときの datetime は 'YYYY-MM-DD HH:mm'(core logic/cellText)。
+    return formatCellText(column, getCellValue(row, column as unknown as UnboundGridColumn<T>), row);
   };
   // セル内検索のヒットを <mark> にします(既定のセルだけ。カレントは --current)。カレントの番号は読んだときに引くので、
   //   変わったときは印の class だけが変わります。
@@ -4092,6 +4093,7 @@ function GridShellBody<T extends object>(
               forwardText?: string,
             ) => edit.commitEdit(value, direction, option, forwardText)}
             SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
+            DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
             onCancel={edit.cancelEdit}
             onCommitToSelection={fillSelectionEnabled() ? engine.excelShortcuts.commitToSelection : undefined}
             onRegisterFlush={edit.registerDraftFlush}

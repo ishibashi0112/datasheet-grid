@@ -11,7 +11,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import type { ReactGridFeatures } from '../features/types';
 import type { SpreadsheetGridProps } from '../model/gridTypes';
-import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { isDateTimeEditor, resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 
 // 型だけの宣言です(利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。typeof で守らないのは、守ると
 //   本番でも開発用の分岐が消えなくなるためです(置き換えは React 自身(react パッケージ)も前提にしているので、
@@ -42,6 +42,14 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     {
       prop: 'columns[].editor.search / loadOptions / allowFreeText',
       isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(resolveStaticColumnEditor(column))),
+    },
+  ],
+  // 追加(1.11.0 / 時刻・日時・カレンダーの日付のエディタ): どれか 1 列でも time / datetime / picker: 'calendar' の date なら警告する
+  //   (機能が無いと time / datetime は文字の入力欄、calendar の date はブラウザの日付の入力欄で開く)。
+  dateTimeEditors: [
+    {
+      prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
+      isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
     },
   ],
   // 追加(1.8.0 / 変更の追跡)

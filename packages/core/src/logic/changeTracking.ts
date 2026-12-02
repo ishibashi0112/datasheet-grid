@@ -20,6 +20,7 @@ import { isCheckboxChecked } from './checkboxEditor';
 import { formatLocaleText, type FeatureLocaleText } from './localeText';
 import type { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from './localeTextFeatures';
 import { resolveColumnEditor } from './columnEditor';
+import { formatEditorValueText } from './cellText';
 
 // 1 行の控え(列のキー → 保存済みの値)。描画が参照の比較で変化を知れるよう、変えるときは作り直します。
 export type UnsavedCells = ReadonlyMap<string, unknown>;
@@ -672,7 +673,8 @@ export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValu
   } else if (editor?.type === 'checkbox') {
     text = isCheckboxChecked(savedValue, editor) ? texts.unsavedChecked : texts.unsavedUnchecked;
   } else {
-    text = String(savedValue ?? '');
+    // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
+    text = formatEditorValueText(editor, savedValue);
   }
   return formatLocaleText(texts.unsavedCell, { value: text.trim() === '' ? texts.unsavedEmptyValue : text });
 };

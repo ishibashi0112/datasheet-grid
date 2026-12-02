@@ -16,17 +16,20 @@ import { createExternalStoreSignal } from '../primitives/externalStore';
 // 使わない側(機能を外した構成のツールパネルなど)を束ねたときに消せるよう、副作用なしの印を付けます(React 版と同じ)。
 export const filterPopoverModule = /* @__PURE__ */ createLazyModule(() => import('./ColumnFilterPopover'));
 export const toolPanelModule = /* @__PURE__ */ createLazyModule(() => import('./toolPanelViews'));
+// 追加(1.11.0): カレンダーの日付・日時のエディタのカレンダー(dateTimeEditors の機能のエディタが開いたときに読む。React 版と同じ)。
+export const dateEditorCalendarModule = /* @__PURE__ */ createLazyModule(() => import('./DateEditorCalendar'));
 
 export type FilterPopoverViews = typeof import('./ColumnFilterPopover');
 export type ToolPanelViews = typeof import('./toolPanelViews');
+export type DateEditorCalendarViews = typeof import('./DateEditorCalendar');
 
 /**
- * 列フィルターのポップオーバーとツールパネルの部品を先に読み込みます(React 版と同じ)。
+ * 列フィルターのポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダーの部品を先に読み込みます(React 版と同じ)。
  * 表は描いた後に自動で先読みするので、ふつうは呼ばなくて構いません。テストでポップオーバーを開いた直後に中身を
  * 確かめたいときは、`beforeAll` などで `await preloadGridPopups()` してください。
  */
 export const preloadGridPopups = async (): Promise<void> => {
-  await Promise.all([filterPopoverModule.load(), toolPanelModule.load()]);
+  await Promise.all([filterPopoverModule.load(), toolPanelModule.load(), dateEditorCalendarModule.load()]);
 };
 
 // 文は日本語の行と英語の行の 2 行です(読み込みの失敗は本番でも出します。React 版と同じ文)。

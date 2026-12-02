@@ -16,6 +16,12 @@
 ### 追加
 
 - 行ごとのエディタ。列の `editorForRow: (row) => GridColumnEditor | undefined` で、同じ列でも行ごとにエディタを変えられます(項目の種類ごとに値の型が違う設定値の表など)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor` です。開くエディタ・既定パーサ(確定・貼り付け・`Delete`)・number の組み込みの検査・チェックボックスのセルの描画と `Space`・`imeDirectInput`・select の `clipboard: 'label'`・フィルハンドルの既定・検索の対象・`Ctrl+;` を行のエディタで決めます。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使います。関数は描く途中で呼ばれるので純粋で軽くしてください。`editor` の型は今までと同じです(関数は入らないので、`column.editor?.type` を読むコードはそのまま通ります。行ごとのエディタも見たいときは `column.editorForRow?.(row) ?? column.editor`)。
+- 時刻・日時のエディタと、日付のカレンダー。`editor: { type: 'time' }`(値は `'HH:mm'`)/ `{ type: 'datetime' }`(値は `'YYYY-MM-DDTHH:mm'`。タイムゾーンなし・秒なし)/ `{ type: 'date', picker: 'calendar' }`。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日`・全角の数字も読みます(年が無ければ今年)。date と datetime は下にグリッドの見た目のカレンダー(日を押すと date は確定、datetime は日付だけ変えて編集を続ける)、time は `picker: 'list'` で下に `step` 分(既定 15 分)ごとの時刻の一覧、datetime は `timeInput: true` でカレンダーの下に時刻の入力欄。`↑` / `↓` で 1 日 / `step` 分ずつ動き、読めない文字は「時刻で入力してください(例: 9:30)」などを出して編集を続けます。datetime の日付だけの文字は `defaultTime`(既定 `'00:00'`)、時刻だけの文字はセルの日付のその時刻です。タッチが主の端末では、値から開いたときブラウザの入力欄で開きます。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/date-time-editors))。
+  - date の既定(`picker` 無し = `'native'`)は今までどおりブラウザの `<input type="date">` です。
+  - 貼り付けと既定のパーサ: time は `9:30`・`09:30:00`(秒は 0 だけ)・`9:30 PM`・`9時30分`、datetime は日付と時刻を `T` か空白でつないだ文字(日付だけなら `defaultTime`)を読み、読めない文字はそのまま入れます(`strict: true` で印。数字だけの「930」とタイムゾーン付きの文字は読まない)。datetime のセル・コピー・CSV の文字は `'YYYY-MM-DD HH:mm'`(`valueFormatter` が無いとき)。
+  - 列フィルターの `filterType: 'auto'` は、datetime の列が日付の値の一覧(`dateSet`)、time の列は値から決めます。`excelShortcuts` の `Ctrl+;` は datetime の列に今日の日付と `defaultTime` を書き、time の列には書きません。
+  - 文言のキー `enterTime` / `enterDateTime` / `dateEditorCalendar` / `timeEditorList` / `dateTimeEditorTime`(英語の `localeTextEn` にも)。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読む)。
+  - `/lite` の機能の部品 `dateTimeEditorsFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では time / datetime は文字の入力欄、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に警告)。
 
 ## 1.10.0 — 2026-12-02
 

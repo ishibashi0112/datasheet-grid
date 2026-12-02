@@ -61,6 +61,7 @@ import {
 } from './popoverSupport';
 import { getActiveElement } from '../utils/shadowDom';
 import { getSelectableRowCount } from '../logic/newRow';
+import { formatCellText } from '../logic/cellText';
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -179,7 +180,8 @@ const formatPreview = <T,>(column: GridColumn<T>, row: T | undefined, value: unk
       return String(value ?? '');
     }
   }
-  return String(value ?? '');
+  // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
+  return formatCellText(column, value, row);
 };
 
 // 列が同じ並びか(参照ではなく key で比べる。列定義をレンダーごとに作り直す利用側でもボタンが消えないように)。

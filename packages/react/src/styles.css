@@ -1909,6 +1909,75 @@
   .ssg-select-editor-popover--loading .ssg-select-editor-rows {
     opacity: 0.55;
   }
+  /* 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタのポップアップ(枠・影・z-index は .ssg-select-editor-popover)。カレンダーは
+     列フィルターの日付のカレンダーと同じ大きさと中身(.ssg-dp-*)、時刻の一覧は select の一覧と同じ行(.ssg-select-editor-option)。 */
+  .ssg-date-editor-popover--calendar {
+    width: 218px;
+    padding: 8px;
+    overflow: visible;
+  }
+  .ssg-date-editor-popover--times {
+    overflow: hidden;
+  }
+  .ssg-date-editor-popover--times .ssg-select-editor-option {
+    position: absolute;
+    left: 0;
+    right: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 読めない文字・検査で拒まれたときの知らせ(カレンダー / 時刻の一覧の一番上)。色はエラーの吹き出しと同じ。 */
+  .ssg-date-editor-notice {
+    margin-bottom: 6px;
+    padding: 5px 7px;
+    border-radius: 6px;
+    background-color: var(--ssg-invalid);
+    color: var(--ssg-invalid-contrast);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  /* 日時のカレンダーの下の時刻の入力欄(timeInput)。 */
+  .ssg-date-editor-time {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 11px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-date-editor-time-label {
+    margin-right: auto;
+  }
+  .ssg-date-editor-time-input {
+    box-sizing: border-box;
+    width: 72px;
+    padding: 3px 6px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    font: inherit;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    outline: none;
+  }
+  .ssg-date-editor-time-input:focus {
+    border-color: var(--ssg-panel-accent);
+  }
+  /* タッチが主の端末(文字から打ち始めたときだけカレンダーを出す): 日の的は 36px(下の .ssg-dp-day)なので幅を広げ、時刻の入力欄は
+     16px 以上(iOS の拡大を避ける)。 */
+  @media (pointer: coarse) {
+    .ssg-date-editor-popover--calendar {
+      width: 280px;
+    }
+    .ssg-date-editor-time-input {
+      width: 88px;
+      min-height: 36px;
+      font-size: max(16px, 1em);
+    }
+  }
   .ssg-select-editor-error {
     display: flex;
     align-items: center;

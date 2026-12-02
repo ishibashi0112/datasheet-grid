@@ -64,6 +64,7 @@
 //     極端に横長になります。consumer が選んだ width を維持し、折り返し(autoHeight 有効時)に委ねます。
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { formatCellText } from './cellText';
 
 // ── レイアウト定数(GridBodyLayer / GridHeaderRow の style と同期) ──
 // セル: padding '0 10px'(=20) + borderRight 1px、box-sizing: border-box。
@@ -197,10 +198,8 @@ const resolveCellDisplayText = <T,>(
   row: T,
   column: GridColumn<T>,
 ): string => {
-  const value = getCellValue(row, column);
-  return column.valueFormatter
-    ? column.valueFormatter({ value, row, column })
-    : String(value ?? '');
+  // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
+  return formatCellText(column, getCellValue(row, column), row);
 };
 
 // 追加(②-S1): Phase 2 の計測コンテナを grid root 配下に生成します(作れなければ null)。
