@@ -38,6 +38,8 @@ type DateCellEditorProps = {
     direction?: EditorCommitDirection,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(打った値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): 打ちかけを確定する関数を預ける先(CellEditorLayer から。core editController の registerDraftFlush)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right';
@@ -54,6 +56,7 @@ export function DateCellEditor({
   initialText,
   onCommit,
   onCancel,
+  onCommitToSelection,
   onRegisterFlush,
   align,
   enterMove,
@@ -90,15 +93,16 @@ export function DateCellEditor({
   const commitDraft = (
     value: unknown,
     direction?: EditorCommitDirection,
+    commit: (value: unknown, direction?: EditorCommitDirection) => EditorCommitResult | void = onCommit,
   ): EditorCommitResult | void => {
     if (!textMode) {
-      return onCommit(value, direction);
+      return commit(value, direction);
     }
     // 変更(レビュー QA-5): IME をオンのまま打った全角の数字や「2026年3月15日」も読みます(core logic/editorStart)。
     const normalized = readTypedDateCommitValue(value);
     return normalized === null
       ? { status: 'rejected', message: texts.enterDate }
-      : onCommit(normalized, direction);
+      : commit(normalized, direction);
   };
   // 追加(1.3.0 / S7-03 / S8-04): 今の打ちかけを確定する関数をグリッドへ預けます(描くたびに預け直す。text エディタと同じ)。
   useIsomorphicLayoutEffect(() => {
@@ -124,6 +128,11 @@ export function DateCellEditor({
           onCancel,
           onRejected: setErrorMessage,
           enterMove,
+          // 追加(1.10.0 / Excel のキー): 一括入力も文字の欄は日付として読んでから。
+          onCommitToSelection:
+            onCommitToSelection === undefined
+              ? undefined
+              : (value) => commitDraft(value, undefined, (committed) => onCommitToSelection(committed)),
           // 追加(dogfood DF-13): 日付の入力欄では Home / End でもグリッドがスクロールしていたため止めます
           //   (文字の欄ではカーソルの移動なので止めない)。
           blockHomeEnd: !textMode,

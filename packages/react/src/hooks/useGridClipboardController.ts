@@ -29,7 +29,7 @@ export const useGridClipboardController = <T extends object>(
       }),
     [controller],
   );
-  return { isWholeGridSelected, handleCopy: controller.handleCopy, handlePaste };
+  return { isWholeGridSelected, handleCopy: controller.handleCopy, handleCut: controller.handleCut, handlePaste };
 };
 
 export default useGridClipboardController;

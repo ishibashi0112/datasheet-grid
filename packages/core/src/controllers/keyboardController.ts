@@ -44,6 +44,12 @@ export type KeyboardControllerArgs<T> = {
   setEditorInitialValue: (value: string) => void;
   dispatch: (action: GridUiAction) => void;
   handleCopy: () => Promise<void>;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(コピーして点線を出し、このグリッドへ貼ったときに元のセルを空にする)。
+  //   未指定(excelShortcuts で切り取りを外した表)はブラウザの既定のまま。
+  handleCut?: (() => Promise<void>) | undefined;
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の Excel のキー(機能の部品 excelShortcutsFeature のコマンド)。キーを使ったら
+  //   true(既定の動きは部品が止める)。編集中・入力部品の中・IME の変換中には呼びません。
+  onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;
   // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(未指定ならブラウザ標準の検索に譲る)。
   openFind?: () => void;
   handleCellDoubleClick: (cell: CellCoord) => void;
@@ -312,6 +318,12 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       await handleCopy();
       return;
     }
+    // 追加(1.10.0 / Excel のキー): 切り取り。
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'x' && args.handleCut) {
+      event.preventDefault();
+      await args.handleCut();
+      return;
+    }
     // 追加(F-2): セル内検索(グリッドにフォーカスがあるときだけ横取り)。
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && openFind) {
       event.preventDefault();
@@ -345,6 +357,10 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         onRedo();
         return;
       }
+    }
+    // 追加(1.10.0 / Excel のキー): 下へコピー・右へコピー・今日の日付・行を選ぶ・列を選ぶ(機能の部品)。
+    if (args.onShortcutKeyDown?.(event)) {
+      return;
     }
 
     // 追加(dogfood DU-01): Excel と同じ端 / 1 画面ぶんの移動です(Shift で範囲を広げる)。Ctrl / ⌘ + 矢印 = その向きの端の

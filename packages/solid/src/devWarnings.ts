@@ -11,6 +11,10 @@
 import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import {
+  resolveExcelShortcuts,
+  usesExcelShortcutCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import { createInertExportCommands } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import {
   warnUnregisteredFeatureMethod,
@@ -59,6 +63,13 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   changeTracking: [
     { prop: 'trackChanges', isUsed: (props) => props.trackChanges === true },
     { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
+  ],
+  // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
+  excelShortcuts: [
+    {
+      prop: 'excelShortcuts',
+      isUsed: (props) => usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
+    },
   ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [

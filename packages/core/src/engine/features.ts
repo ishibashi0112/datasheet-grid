@@ -40,6 +40,7 @@ import type {
   wrapRowModelWithLabelRows,
 } from '../logic/labelRows';
 import type { ExportCommands } from './exportCommands';
+import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { GridApiArgs } from './gridApi';
 
 export type GridCoreFeatures = {
@@ -102,6 +103,11 @@ export type GridCoreFeatures = {
   //   無ければ控えない(trackChanges は効かず、getChanges() は空)。
   changeTracking?: {
     createChangeTracker: <T>() => ChangeTracker<T>;
+  };
+  // 追加(1.10.0 / Excel のキー excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・
+  //   行を選ぶ・列を選ぶ)のコマンド。無ければ 6 つは効かない(切り取りは本体)。
+  excelShortcuts?: {
+    createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
   };
 };
 
@@ -243,4 +249,11 @@ export const createInertChangeTracker = <T,>(): ChangeTracker<T> => ({
   getSnapshot: () => INERT_CHANGE_TRACKER_SNAPSHOT,
   subscribe: unsubscribeNoop,
   dispose: noop,
+});
+
+// 追加(1.10.0 / Excel のキー): excelShortcuts が無いときの代役: キーを使わない(一括入力はシェルがエディタへ渡さない)。
+export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T> => ({
+  update: noop,
+  handleKeyDown: () => false,
+  commitToSelection: () => ({ status: 'noop' }),
 });

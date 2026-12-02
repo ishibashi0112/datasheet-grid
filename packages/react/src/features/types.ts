@@ -425,6 +425,9 @@ export type ReactGridFeatures = {
     formatUnsavedSummary: typeof formatUnsavedSummary;
     buildRevertMenuItems: typeof buildRevertMenuItems;
   } | undefined;
+  // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・行を選ぶ・
+  //   列を選ぶ)のコマンド(core)。切り取り(Ctrl / ⌘ + X)は本体にあり、この機能が無くても効く。
+  excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。
   treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {

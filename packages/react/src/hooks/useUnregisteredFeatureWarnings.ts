@@ -5,6 +5,10 @@
 import { useEffect } from 'react';
 import { warnUnregisteredFeatureProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import {
+  resolveExcelShortcuts,
+  usesExcelShortcutCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import type { ReactGridFeatures } from '../features/types';
 import type { SpreadsheetGridProps } from '../model/gridTypes';
 
@@ -43,6 +47,13 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   changeTracking: [
     { prop: 'trackChanges', isUsed: (props) => props.trackChanges === true },
     { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
+  ],
+  // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
+  excelShortcuts: [
+    {
+      prop: 'excelShortcuts',
+      isUsed: (props) => usesExcelShortcutCommands(resolveExcelShortcuts(props.excelShortcuts)),
+    },
   ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [

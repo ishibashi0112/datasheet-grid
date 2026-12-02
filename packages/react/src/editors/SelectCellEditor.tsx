@@ -20,6 +20,7 @@ import type {
   GridSelectEditorOption,
 } from '../model/gridTypes';
 import { resolveEnterDirection } from './editorKeyBindings';
+import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { CellEditorErrorBubble } from './CellEditorErrorBubble';
 import { useTopAlignedInput } from './useTopAlignedInput';
 import { usePopupContainer, usePortalTokens } from '../hooks/usePortalTokens';
@@ -58,6 +59,8 @@ type SelectCellEditorProps = {
     option?: GridSelectEditorOption,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(ハイライトした候補を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 追加(1.3.0 / S7-03 / S8-04): 打ちかけを確定する関数を預ける先。select は預けません(null。前のエディタの関数を残さない)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right';
@@ -84,6 +87,7 @@ export function SelectCellEditor({
   value,
   onCommit,
   onCancel,
+  onCommitToSelection,
   onRegisterFlush,
   align,
   themeClassName,
@@ -270,6 +274,21 @@ export function SelectCellEditor({
           return Math.min(Math.max(base + step, 0), options.length - 1);
         });
         setErrorMessage(null);
+      }
+      return;
+    }
+
+    // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter はハイライトした候補を選択範囲の全部のセルへ。
+    if (onCommitToSelection !== undefined && isCommitToSelectionKey(event)) {
+      event.preventDefault();
+      const option = options[highlight];
+      if (!option) {
+        onCancel();
+        return;
+      }
+      const result = onCommitToSelection(option.value);
+      if (result && result.status === 'rejected') {
+        setErrorMessage(result.message);
       }
       return;
     }

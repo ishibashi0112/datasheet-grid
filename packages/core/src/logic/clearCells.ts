@@ -98,6 +98,8 @@ type ClearCellsArgs<T extends object> = {
     column: GridColumn<T>,
     viewIndex: number,
   ) => boolean;
+  // 追加(1.10.0 / 切り取り): 消さないセル(切り取りの貼り付けで、貼り付け先と重なる元のセル)。
+  skipCell?: ((viewIndex: number, colIndex: number) => boolean) | undefined;
 };
 
 // 空のセルの値(null / undefined / 空文字)。空のセルを空のクリア値で上書きしない判定に使います。
@@ -111,6 +113,7 @@ export const clearCellsInSelection = <T extends object>({
   activeCell,
   viewRowCount,
   canWriteCell,
+  skipCell,
 }: ClearCellsArgs<T>): { nextRows: T[]; changed: boolean } => {
   const target = resolveClearTarget(
     selection,
@@ -149,7 +152,7 @@ export const clearCellsInSelection = <T extends object>({
       colIndex += 1
     ) {
       const column = columns[colIndex];
-      if (!column) {
+      if (!column || skipCell?.(viewIndex, colIndex) === true) {
         continue;
       }
       if (!canWriteCell(originalRowIndex, colIndex, currentRow, column, viewIndex)) {
@@ -196,6 +199,7 @@ export const buildClearCellEdits = <T extends object>({
   activeCell,
   viewRowCount,
   canWriteCell,
+  skipCell,
 }: {
   getRow: (viewIndex: number) => T | undefined;
   columns: GridColumn<T>[];
@@ -209,6 +213,8 @@ export const buildClearCellEdits = <T extends object>({
     row: T,
     column: GridColumn<T>,
   ) => boolean;
+  // 追加(1.10.0 / 切り取り): 消さないセル(clientSide 版と同じ)。
+  skipCell?: ((viewIndex: number, colIndex: number) => boolean) | undefined;
 }): ServerSideCellEditInput<T>[] => {
   const target = resolveClearTarget(
     selection,
@@ -236,7 +242,7 @@ export const buildClearCellEdits = <T extends object>({
       colIndex += 1
     ) {
       const column = columns[colIndex];
-      if (!column) {
+      if (!column || skipCell?.(viewIndex, colIndex) === true) {
         continue;
       }
       if (!canWriteCell(viewIndex, colIndex, row, column)) {

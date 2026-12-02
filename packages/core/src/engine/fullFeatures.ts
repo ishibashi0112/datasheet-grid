@@ -15,6 +15,7 @@ import { createColumnFilterStage } from './columnFilterStage';
 import { createDateRolloverStore } from '../controllers/dateRolloverStore';
 import { createSaveStatusController } from '../controllers/saveStatusController';
 import { createChangeTracker } from '../controllers/changeTracker';
+import { createExcelShortcutCommands } from './excelShortcutCommands';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -63,4 +64,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
     describeTreeStructureProblems,
   },
   changeTracking: { createChangeTracker },
+  excelShortcuts: { createExcelShortcutCommands },
 };

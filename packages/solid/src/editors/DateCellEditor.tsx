@@ -23,6 +23,8 @@ type DateCellEditorProps = {
   initialText?: string | undefined;
   onCommit: EditorCommit;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(打った値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   // 打ちかけを確定する関数を預ける先(core editController の registerDraftFlush。1.3.0 / S7-03 / S8-04)。
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right' | undefined;
@@ -65,12 +67,16 @@ export function DateCellEditor(props: DateCellEditorProps) {
   });
 
   // 文字のセッションは日付として読んでから確定します(空は空 = 値を消す)。読めなければ rejected。
-  const commitDraft = (value: unknown, direction?: EditorCommitDirection): EditorCommitResult | void => {
+  const commitDraft = (
+    value: unknown,
+    direction?: EditorCommitDirection,
+    commit: EditorCommit = props.onCommit,
+  ): EditorCommitResult | void => {
     if (!textMode) {
-      return props.onCommit(value, direction);
+      return commit(value, direction);
     }
     const normalized = readTypedDateCommitValue(value);
-    return normalized === null ? { status: 'rejected', message: texts().enterDate } : props.onCommit(normalized, direction);
+    return normalized === null ? { status: 'rejected', message: texts().enterDate } : commit(normalized, direction);
   };
   // 今の打ちかけを確定する関数をグリッドへ預けます(text エディタと同じ)。
   props.onRegisterFlush?.(() => {
@@ -97,6 +103,16 @@ export function DateCellEditor(props: DateCellEditorProps) {
             onCancel: props.onCancel,
             onRejected: setError,
             enterMove: props.enterMove,
+            // 追加(1.10.0 / Excel のキー): 一括入力も文字の欄は日付として読んでから。
+            onCommitToSelection:
+              props.onCommitToSelection === undefined
+                ? undefined
+                : (value: unknown) => {
+                    const toSelection = props.onCommitToSelection;
+                    return toSelection === undefined
+                      ? undefined
+                      : commitDraft(value, undefined, (committed) => toSelection(committed));
+                  },
             // 日付の入力欄では Home / End でもグリッドがスクロールしていたので止めます(文字の欄ではカーソルの移動なので止めない)。
             blockHomeEnd: !textMode,
           })

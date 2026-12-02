@@ -59,6 +59,11 @@ import {
 import { IME_INPUT_ATTRIBUTE } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import {
+  resolveExcelShortcuts,
+  usesExcelShortcutCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 // 変更(Solid 版 段階 1-3): 展開行の開閉と、カードと Tab の順番(最終列 → その行のカード → 表の外。Shift+Tab は逆順)。
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
@@ -333,6 +338,8 @@ export function useGridShell<T extends object>({
   onPasteSkipped,
   // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true は clipboardController が持つ)。
   pasteFillsSelection,
+  // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
+  excelShortcuts,
   // 変更(THEME-2): rowHeight / headerHeight の既定は density プリセットから解決します(本体冒頭)。
   rowHeight: rowHeightProp,
   autoHeight = false,
@@ -2970,7 +2977,13 @@ export function useGridShell<T extends object>({
   // 追加(1.0 前の最終チェック FC-21): コピー範囲(動く点線)のビュー形状の列は、列キーの並びで比べます(列の参照で比べると、
   //   columns をレンダーごとに作り直す利用側では親の再レンダーだけで点線が消えていた)。
   const orderedColumnKeys = useMemo(() => orderedColumns.map((column) => column.key).join('\u0000'), [orderedColumns]);
-  const { isWholeGridSelected, handleCopy, handlePaste } =
+  // 追加(1.10.0 / Excel のキー): キーごとに効くか(core logic/excelShortcuts)。切り取りは本体、ほかの 6 つは機能 excelShortcuts
+  //   (無ければ効かない。開発時に警告)。
+  const resolvedExcelShortcuts = useMemo(() => resolveExcelShortcuts(excelShortcuts), [excelShortcuts]);
+  const excelShortcutCommandsEnabled =
+    features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts);
+  const fillSelectionEnabled = features.excelShortcuts !== undefined && resolvedExcelShortcuts.fillSelection;
+  const { isWholeGridSelected, handleCopy, handleCut, handlePaste } =
     useGridClipboardController({
       rows,
       // 変更(DS-3-3): filteredRows / filteredRowSourceIndexes 配列 → rowModel シームを渡します
@@ -2992,7 +3005,8 @@ export function useGridShell<T extends object>({
       rowKeyGetter: resolvedRowKeyGetter,
       // 追加(motion-4 / M-3): コピー成功時にコピー元の選択とビュー形状を控えます(動く点線の描画元。
       //   ビュー形状が変わったら描画側が参照比較で無視するため、解除の effect は不要)。
-      onCopied: (selection) =>
+      //   変更(1.10.0 / Excel のキー): 切り取りのときは元のセルの控え(cut)も入れます。
+      onCopied: (selection, cut) =>
         gridStore.setViewState({
           copiedRange: {
             selection,
@@ -3003,8 +3017,25 @@ export function useGridShell<T extends object>({
               viewRowCount,
               columns: orderedColumnKeys,
             },
+            ...(cut === undefined ? {} : { cut }),
           },
         }),
+      // 追加(1.10.0 / Excel のキー): 切り取りが生きているか(点線を描く条件と同じ = 今の見え方のまま)。
+      getLiveCopiedRange: () => {
+        const copied = gridStore.getViewState().copiedRange;
+        const live = gridStore.getState();
+        return copied !== null &&
+          isCopiedRangeCurrent(copied, {
+            sort: live.sort,
+            filters: live.filters,
+            collapsedGroupKeys: live.collapsedGroupKeys,
+            viewRowCount,
+            columns: orderedColumnKeys,
+          })
+          ? copied
+          : null;
+      },
+      onCutPasted: () => gridStore.setViewState({ copiedRange: null }),
       createRow,
       createOverflowColumn,
       // 追加(1.1.0 / AP-09): 貼り付けで書かなかったセルの通知と、そのメッセージの文言。
@@ -3229,6 +3260,9 @@ export function useGridShell<T extends object>({
     setEditorInitialValue,
     dispatch,
     handleCopy,
+    // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(excelShortcuts で外したときは渡さない)と、ほかの 6 つ(機能)。
+    handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
+    onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
     openFind: findShortcut ? openFindFromShortcut : undefined,
     // 変更(Solid 版 段階 0-2): Enter / F2 の編集開始はダブルクリックと同じ core engine/cellCommands の tryStartEdit。
@@ -3303,6 +3337,23 @@ export function useGridShell<T extends object>({
     // 追加(1.7.0 / 検索できる選択エディタ): select の fillRow が書く項目の列(reject の検査に使う。隠した列も含む全部の列)。
     columns,
   }, editController);
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(core engine/excelShortcutCommands。機能 excelShortcuts)。
+  useControllerLifecycle(engine.excelShortcuts, {
+    rows,
+    rowModel,
+    orderedColumns,
+    uiState,
+    getUiState: gridStore.getState,
+    readOnly: editLocked,
+    canEditCell,
+    handleRowsChange,
+    applyServerSideCellEdits,
+    dispatch,
+    shortcuts: resolvedExcelShortcuts,
+    localeTexts,
+    commitEdit,
+    endEdit: cancelEdit,
+  });
   // 追加(Solid 版 段階 0-2): セルの操作のコマンド群(core engine/cellCommands)へ最新の状態を渡します。
   useControllerLifecycle(cellCommands, {
     rows,
@@ -3472,11 +3523,13 @@ export function useGridShell<T extends object>({
   const copiedSelection =
     showCopyRange &&
     copiedRange &&
-    copiedRange.view.sort === uiState.sort &&
-    copiedRange.view.filters === uiState.filters &&
-    copiedRange.view.collapsedGroupKeys === uiState.collapsedGroupKeys &&
-    copiedRange.view.viewRowCount === viewRowCount &&
-    copiedRange.view.columns === orderedColumnKeys
+    isCopiedRangeCurrent(copiedRange, {
+      sort: uiState.sort,
+      filters: uiState.filters,
+      collapsedGroupKeys: uiState.collapsedGroupKeys,
+      viewRowCount,
+      columns: orderedColumnKeys,
+    })
       ? copiedRange.selection
       : null;
   const copiedExtents = useMemo(
@@ -5256,6 +5309,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
@@ -5491,6 +5545,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
@@ -5728,6 +5783,7 @@ export function useGridShell<T extends object>({
                   themeClassName={portalClassName}
                   onCommit={commitEdit}
                   onCancel={cancelEdit}
+                  onCommitToSelection={fillSelectionEnabled ? engine.excelShortcuts.commitToSelection : undefined}
                   onRegisterFlush={registerDraftFlush}
                   onRegisterLateCommit={editController.registerLateCommitReceiver}
                   SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}

@@ -34,6 +34,12 @@ import type { GridColumn as UnboundGridColumn, GridUiState } from '@ishibashi011
 import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import type { GridCutSource } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+import {
+  resolveExcelShortcuts,
+  usesExcelShortcutCommands,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
 import { buildSelectionSnapshot, selectGlobalFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import {
   buildColumnMeasurements,
@@ -1424,11 +1430,13 @@ function GridShellBody<T extends object>(
       return null;
     }
     const state = ui();
-    return copied.view.sort === state.sort &&
-      copied.view.filters === state.filters &&
-      copied.view.collapsedGroupKeys === state.collapsedGroupKeys &&
-      copied.view.viewRowCount === viewRowCount() &&
-      copied.view.columns === orderedColumnKeys()
+    return isCopiedRangeCurrent(copied, {
+      sort: state.sort,
+      filters: state.filters,
+      collapsedGroupKeys: state.collapsedGroupKeys,
+      viewRowCount: viewRowCount(),
+      columns: orderedColumnKeys(),
+    })
       ? copied.selection
       : null;
   });
@@ -1925,6 +1933,15 @@ function GridShellBody<T extends object>(
 
   // ── コピー / 貼り付け ──
   const orderedColumnKeys = createMemo(() => orderedColumns().map((column) => column.key).join('\u0000'));
+  // 追加(1.10.0 / Excel のキー): キーごとに効くか(core logic/excelShortcuts)。切り取りは本体、ほかの 6 つは機能 excelShortcuts
+  //   (無ければ効かない。開発時に警告。React 版と同じ)。
+  const resolvedExcelShortcuts = createMemo(() => resolveExcelShortcuts(props.excelShortcuts));
+  const excelShortcutCommandsEnabled = createMemo(
+    () => features.excelShortcuts !== undefined && usesExcelShortcutCommands(resolvedExcelShortcuts()),
+  );
+  const fillSelectionEnabled = createMemo(
+    () => features.excelShortcuts !== undefined && resolvedExcelShortcuts().fillSelection,
+  );
   const clipboard = createClipboardController<T>();
   connectController(clipboard, () => ({
     rows: rows(),
@@ -1937,7 +1954,8 @@ function GridShellBody<T extends object>(
     readOnly: editLocked(),
     canEditCell: canEditCell(),
     rowKeyGetter: resolvedRowKeyGetter(),
-    onCopied: (selection: NonNullable<ReturnType<typeof store.getState>['selection']>) => {
+    // 変更(1.10.0 / Excel のキー): 切り取りのときは元のセルの控え(cut)も入れます。
+    onCopied: (selection: NonNullable<ReturnType<typeof store.getState>['selection']>, cut?: GridCutSource) => {
       const state = store.getState();
       store.setViewState({
         copiedRange: {
@@ -1949,9 +1967,26 @@ function GridShellBody<T extends object>(
             viewRowCount: untrack(viewRowCount),
             columns: untrack(orderedColumnKeys),
           },
+          ...(cut === undefined ? {} : { cut }),
         },
       });
     },
+    // 追加(1.10.0 / Excel のキー): 切り取りが生きているか(点線を描く条件と同じ = 今の見え方のまま)。
+    getLiveCopiedRange: () => {
+      const copied = store.getViewState().copiedRange;
+      const state = store.getState();
+      return copied !== null &&
+        isCopiedRangeCurrent(copied, {
+          sort: state.sort,
+          filters: state.filters,
+          collapsedGroupKeys: state.collapsedGroupKeys,
+          viewRowCount: untrack(viewRowCount),
+          columns: untrack(orderedColumnKeys),
+        })
+        ? copied
+        : null;
+    },
+    onCutPasted: () => store.setViewState({ copiedRange: null }),
     createRow: props.createRow,
     createOverflowColumn: props.createOverflowColumn,
     onPasteSkipped: inOwnTick(props.onPasteSkipped),
@@ -2326,6 +2361,9 @@ function GridShellBody<T extends object>(
     setEditorInitialValue,
     dispatch,
     handleCopy: clipboard.handleCopy,
+    // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X の切り取り(excelShortcuts で外したときは渡さない)と、ほかの 6 つ(機能)。
+    handleCut: resolvedExcelShortcuts().cut ? clipboard.handleCut : undefined,
+    onShortcutKeyDown: excelShortcutCommandsEnabled() ? engine.excelShortcuts.handleKeyDown : undefined,
     openFind: findShortcut() ? openFindFromShortcut : undefined,
     handleCellDoubleClick: tryStartEditCell,
     isWholeGridSelected: isWholeGridSelected(),
@@ -2380,6 +2418,23 @@ function GridShellBody<T extends object>(
     startEditWithValue: edit.startEditWithValue,
     dispatch,
   }), 'render', 'cells');
+  // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(core engine/excelShortcutCommands。機能 excelShortcuts)。
+  connectController(engine.excelShortcuts, () => ({
+    rows: rows(),
+    rowModel: rowModel(),
+    orderedColumns: orderedColumns(),
+    uiState: ui(),
+    getUiState: store.getState,
+    readOnly: editLocked(),
+    canEditCell: canEditCell(),
+    handleRowsChange: handleRowsChange(),
+    applyServerSideCellEdits: applyServerSideCellEdits(),
+    dispatch,
+    shortcuts: resolvedExcelShortcuts(),
+    localeTexts: localeTexts(),
+    commitEdit: (value: unknown) => edit.commitEdit(value),
+    endEdit: edit.cancelEdit,
+  }), 'render', 'excelShortcuts');
   // ── IME オンのままの直接入力(機能 features/imeDirectInput) ──
   //   imeDirectInput が有効なときだけ、シェルの末尾の透明な入力受けへグリッドのフォーカスを置き、IME の変換をそこで始めます。
   //   変換が確定したら、確定した文字を初期値に通常の編集を始めます(startEditWithValue)。本体は core
@@ -3834,6 +3889,7 @@ function GridShellBody<T extends object>(
             ) => edit.commitEdit(value, direction, option, forwardText)}
             SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
             onCancel={edit.cancelEdit}
+            onCommitToSelection={fillSelectionEnabled() ? engine.excelShortcuts.commitToSelection : undefined}
             onRegisterFlush={edit.registerDraftFlush}
             onRegisterLateCommit={edit.registerLateCommitReceiver}
             align={editingColumn()?.align}

@@ -20,6 +20,7 @@ import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
+import { excelShortcutsFeature } from './features/excelShortcuts';
 import { treeDataFeature } from './features/treeData';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
@@ -71,6 +72,7 @@ const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirec
 const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
 const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
 const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
+const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcuts: excelShortcutsFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -744,6 +746,63 @@ describe('差し込み式: changeTracking', () => {
     expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(1);
     expect(container.querySelector('.ssg-bar-chip--unsaved')?.textContent).toBe('未保存 1 行・1 セル');
     expect(ref.current?.getChanges().rows[0]?.original).toEqual({ id: 1, name: 'alpha' });
+  });
+});
+
+describe('差し込み式: excelShortcuts', () => {
+  function Controlled({
+    Grid,
+    gridRef,
+    onRows,
+  }: {
+    Grid: typeof MinimalGrid;
+    gridRef: { current: SpreadsheetGridHandle<Row> | null };
+    onRows: (next: Row[]) => void;
+  }) {
+    const [current, setCurrent] = useState(rows);
+    return (
+      <Grid
+        ref={gridRef}
+        rows={current}
+        columns={[{ ...columns[0], editable: true }]}
+        rowKeyGetter={(r) => r.id}
+        onRowsChange={(next) => {
+          onRows(next);
+          setCurrent(next);
+        }}
+        excelShortcuts
+      />
+    );
+  }
+  const fillDown = (ref: { current: SpreadsheetGridHandle<Row> | null }, container: HTMLElement) => {
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    act(() => {
+      fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'd', ctrlKey: true });
+    });
+  };
+
+  it('機能セットに無ければ 6 つは効かず(切り取りは本体なので効く)、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={MinimalGrid} gridRef={ref} onRows={onRows} />);
+    fillDown(ref, container);
+    expect(onRows).not.toHaveBeenCalled();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`excelShortcuts`'))).toHaveLength(1);
+    expect(warn.mock.calls.some(([message]) => String(message).includes('excelShortcutsFeature'))).toBe(true);
+  });
+
+  it('excelShortcuts だけを入れた構成では効く', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRows = vi.fn();
+    const { container } = render(<Controlled Grid={ExcelShortcutsOnlyGrid} gridRef={ref} onRows={onRows} />);
+    fillDown(ref, container);
+    expect(onRows).toHaveBeenCalledWith([
+      { id: 1, name: 'alpha' },
+      { id: 2, name: 'alpha' },
+    ]);
   });
 });
 

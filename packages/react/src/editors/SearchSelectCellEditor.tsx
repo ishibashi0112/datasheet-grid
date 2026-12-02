@@ -43,6 +43,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/searchSelectEditorController';
 import type { DEFAULT_SELECT_SEARCH_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
+import { isCommitToSelectionKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/editorKeys';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 
 export type SearchSelectCellEditorProps = {
@@ -62,6 +63,8 @@ export type SearchSelectCellEditorProps = {
     forwardText?: string,
   ) => EditorCommitResult | void;
   onCancel: () => void;
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter の一括入力(確定する値を選択範囲の全部のセルへ)。未指定は Enter と同じ。
+  onCommitToSelection?: ((value: unknown) => EditorCommitResult | void) | undefined;
   onRegisterFlush?: ((flush: (() => void) | null) => void) | undefined;
   align?: 'left' | 'center' | 'right' | undefined;
   themeClassName?: string | undefined;
@@ -92,6 +95,21 @@ function MatchedText({ text, range }: { text: string; range: SelectSearchRange |
   );
 }
 
+// 追加(1.10.0 / Excel のキー): 立てて、確定のときに 1 回だけ取る印(Ctrl / ⌘ + Enter で始めた確定か)。
+const createPendingFlag = () => {
+  let pending = false;
+  return {
+    set: (next: boolean) => {
+      pending = next;
+    },
+    take: () => {
+      const was = pending;
+      pending = false;
+      return was;
+    },
+  };
+};
+
 export function SearchSelectCellEditor({
   ariaLabel,
   options,
@@ -101,6 +119,7 @@ export function SearchSelectCellEditor({
   load,
   onCommit,
   onCancel,
+  onCommitToSelection,
   onRegisterFlush,
   align,
   themeClassName,
@@ -122,13 +141,20 @@ export function SearchSelectCellEditor({
   const [pointerMoved] = useState(createPointerMoveFilter);
   // 入力の検査の NG の文言(出ている間も選び直せる)。
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + Enter で始めた確定は一括入力へ回します(取得中に押したときは、結果が届いて確定する
+  //   ときに回す)。
+  //   ref だと最初のコントローラへ渡す関数が描く途中で ref を読む形になるので、関数で包んだ印にします。
+  const [commitToSelectionPending] = useState(createPendingFlag);
   const commitWithResult = (
     committed: unknown,
     direction?: EditorCommitDirection,
     option?: GridSelectEditorOption,
     forwardText?: string,
   ) => {
-    const result = onCommit(committed, direction, option, forwardText);
+    const toSelection = commitToSelectionPending.take() && onCommitToSelection !== undefined;
+    const result = toSelection
+      ? onCommitToSelection(committed)
+      : onCommit(committed, direction, option, forwardText);
     if (result && result.status === 'rejected') {
       setErrorMessage(result.message);
     }
@@ -267,6 +293,11 @@ export function SearchSelectCellEditor({
       return;
     }
     const before = controller.getSnapshot().highlight;
+    if (onCommitToSelection !== undefined && isCommitToSelectionKey(event)) {
+      commitToSelectionPending.set(true);
+    } else if (controller.getSnapshot().status !== 'loading') {
+      commitToSelectionPending.set(false);
+    }
     if (controller.keyDown(event, enterMove) && controller.getSnapshot().highlight !== before) {
       setErrorMessage(null);
       revealHighlight();

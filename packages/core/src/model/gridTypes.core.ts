@@ -830,6 +830,29 @@ export type FillHandleOptions<T, F extends GridFrameworkTypes = GridFrameworkTyp
   getFillValue?: ((params: GridFillValueParams<T, F>) => unknown) | undefined;
 };
 
+// 追加(1.10.0 / Excel のキー): excelShortcuts のキーごとの指定です。オブジェクトで渡すと、書かなかったキーは効く(true)。
+//   何も渡さないときは切り取り(cut)だけが効きます。
+/**
+ * `excelShortcuts` のキーごとの指定。オブジェクトで渡すと、書かなかったキーは効く(`false`
+ * を書いたキーだけ外す)。
+ */
+export type GridExcelShortcutsOptions = {
+  /** `Ctrl` / `⌘` + `X` の切り取り。 */
+  cut?: boolean | undefined;
+  /** `Ctrl` / `⌘` + `D` の下へコピー。 */
+  fillDown?: boolean | undefined;
+  /** `Ctrl` / `⌘` + `R` の右へコピー。 */
+  fillRight?: boolean | undefined;
+  /** 編集中の `Ctrl` / `⌘` + `Enter` の一括入力。 */
+  fillSelection?: boolean | undefined;
+  /** `Ctrl` / `⌘` + `;` の今日の日付。 */
+  today?: boolean | undefined;
+  /** `Shift` + `Space` の行を選ぶ。 */
+  selectRow?: boolean | undefined;
+  /** `Ctrl` + `Space` の列を選ぶ。 */
+  selectColumn?: boolean | undefined;
+};
+
 // 追加(row-drag ③): 行ドラッグ並び替え(enableRowDrag)の行ごとの可否判定(isRowDraggable)へ
 //   渡すコンテキストです。sourceRowIndex は元 rows の index。
 export type RowDragContext = {
@@ -4199,6 +4222,18 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `true`
    */
   pasteFillsSelection?: boolean | undefined;
+  // 追加(1.10.0 / Excel のキー): Excel のキー 7 つ。何も書かないときは切り取り(Ctrl / ⌘ + X)だけが効きます。
+  /**
+   * Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X`
+   * の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D`
+   * 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;`
+   * 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。
+   * オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。
+   * 中身は「Excel のキー(`excelShortcuts`)」節。
+   *
+   * @defaultValue `undefined`(切り取りだけ)
+   */
+  excelShortcuts?: boolean | GridExcelShortcutsOptions | undefined;
   // 変更(THEME-2): 未指定時の既定は density プリセットから解決します(standard: 36 /
   //   compact: 28 / comfortable: 44)。明示指定はプリセットより常に優先されます。
   /**

@@ -116,6 +116,8 @@ export type SolidGridFeatures = {
           buildRevertMenuItems: typeof buildRevertMenuItems;
         })
     | undefined;
+  // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキーのコマンド(core)。切り取りは本体(React 版と同じ)。
+  excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。
   treeData?:
