@@ -83,7 +83,7 @@ const columns: GridColumn<Shift>[] = [
 | `Enter` | 確定して `editorEnterMove` の向きへ(打たずに押したときは今の値のまま) |
 | `Tab` / `Shift+Tab` | 確定して右 / 左へ |
 | `Escape` | 取り消す |
-| `↑` / `↓` | 後 / 前へ(date は 1 日、time は `step` 分、datetime のセルの入力欄は 1 日・時刻の入力欄は `step` 分。空のセルは今日 / 今の時刻から) |
+| `↑` / `↓` | 後 / 前へ(date は 1 日、time は `step` 分、datetime のセルの入力欄は 1 日・時刻の入力欄は `step` 分。空のセルは今日 / 今の時刻から)。時刻の一覧(`picker: 'list'`)のときは一覧の向きで、`↓` が一覧の下 = 後 |
 | `Ctrl` / `⌘+Enter` | 選んだ範囲へまとめて書く([Excel のキー](/docs/guides/keyboard)の `excelShortcuts`) |
 
 フォーカスがグリッドの外へ移ったときは取り消します。読めない文字で確定しようとしたときは、カレンダー / 時刻の一覧の一番上(一覧の無い time はエディタの下の吹き出し)に知らせを出して編集を続けます(文言は `localeText` の `enterDate` / `enterTime` / `enterDateTime`)。

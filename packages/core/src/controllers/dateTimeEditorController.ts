@@ -6,7 +6,8 @@
 //     Solid は signal へ写す)。
 //   - Enter は editorEnterMove の向き、Tab は左右へ確定して動き、Escape は取り消し、Ctrl / ⌘ + Enter は一括入力。読めない文字は
 //     知らせを出して編集を続けます(フォーカスが外れたときは取り消し)。打っていなければ今の値のまま(書かない)。
-//   - ↑ = 後(翌日 / step 分後)、↓ = 前。時刻は step の刻みへそろえます。空(読めない文字)なら今日 / 今の時刻(刻みへ切り下げ)から。
+//   - ↑ = 後(翌日 / step 分後)、↓ = 前(ブラウザの数値の入力欄の上下と同じ)。時刻の一覧を出す列(`list`)は一覧の向きに合わせて
+//     ↓ = 一覧の下 = 後、↑ = 前。時刻は step の刻みへそろえます。空(読めない文字)なら今日 / 今の時刻(刻みへ切り下げ)から。
 //     日時の入力欄の ↑ / ↓ は日付、時刻の入力欄(timeInput)の ↑ / ↓ は時刻。PageUp / PageDown / Home / End は入力欄の中の操作
 //     (グリッドをスクロールしない)。
 //   - カレンダーの日を押すと、date は確定、datetime は日付だけ入れて編集を続けます(時刻は今のまま。無ければ defaultTime)。
@@ -60,6 +61,8 @@ export type DateTimeEditorInit = {
   initialText?: string | undefined;
   defaultTime?: string | undefined;
   step?: number | undefined;
+  // 時刻の一覧(time の `picker: 'list'`)を出すか。出すときの ↑ / ↓ は一覧の向き(↓ = 一覧の下 = 後)。
+  list?: boolean | undefined;
   // 読めない文字を確定しようとしたときの知らせ(localeText の enterDate / enterTime / enterDateTime)。
   invalidMessage: string;
   onCommit: (value: unknown, direction?: EditorCommitDirection) => EditorCommitResult | void;
@@ -118,6 +121,7 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
   const step = resolveTimeStep(init.step);
   const defaultTime = resolveDefaultTime(init.defaultTime);
   const timeList = kind === 'time' ? buildTimeList(step) : [];
+  const listOrder = kind === 'time' && init.list === true;
   let handlers: DateTimeEditorHandlers = {
     onCommit: init.onCommit,
     onCancel: init.onCancel,
@@ -278,7 +282,8 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
     }
     if ((key === 'ArrowUp' || key === 'ArrowDown') && !event.altKey && !event.ctrlKey && !event.metaKey) {
       event.preventDefault();
-      shift(key === 'ArrowUp' ? 1 : -1, target);
+      const later = key === (listOrder ? 'ArrowDown' : 'ArrowUp');
+      shift(later ? 1 : -1, target);
       return true;
     }
     if (isEditorScrollKey(key, false)) {

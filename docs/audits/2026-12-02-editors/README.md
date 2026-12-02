@@ -12,7 +12,7 @@
 | 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(37f6349) |
 | 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | 済み(dd58900) |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | 済み(このコミット) |
-| 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
+| 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | `t-editors.mjs` は済み(このコミット)。`audit:test` 全体は回している |
 | 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | まだ |
 | 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
 
@@ -26,7 +26,7 @@
 | 足すオプション(ユーザーの依頼) | 時刻 `{ type: 'time', picker: 'list' }` = 入力欄の下に時刻の一覧(間隔は `step` 分、既定 15。↑↓ の幅と同じ値)/ 日時 `{ type: 'datetime', timeInput: true }` = カレンダーの下に時刻の入力欄。どちらも書かなければ出ない |
 | 複数選択(引き継ぎの「おすすめ」) | 値は候補の value の `string[]`(空は `[]`、null / undefined は `[]` と同じ)・並びは候補の順 / エディタは 1.7.0 の検索できる選択エディタの続きで、候補にチェック・Space で選ぶ・Enter で確定・Esc で取り消し・候補を押すと印が切り替わるだけ / セルはチップ(切れるときは全部の名前をツールチップ)/ コピー・CSV・エクスポート・検索・グローバルフィルターは「、」(英語は「, 」。`multiSelectSeparator`)でつないだ文字、貼り付けは区切りで分ける / 列フィルターは「どれかを含む」/ 何も変えない確定・変更の追跡・変更のハイライトは中身で比べる / この版では `allowFreeText`・`fillRow`・上限・値ごとの行のグループ化は無し(開発時に警告)/ `/lite` の `multiSelectFeature` |
 | 複数選択の細かな決まり(引き継ぎの表) | 検索のある列の Space は ↑ ↓ でハイライトを動かした後だけ印の切り替え、それ以外は文字(「Enter で印、Tab で確定」の案は採らなかった)/ フォーカスが外れたら確定(選びかけがあるため)/ チップは既定の 1 色(トークン) |
-| プレビューで使った細かな決まり | ↑ = 後(翌日 / 15 分後。ブラウザの数値の上下と同じ)、↓ = 前。↑↓ は `step` の倍数へそろえる。日時のセルで時刻だけ打つと日付はセルのまま(空なら今日)。読めない文字の知らせはカレンダーの中に出す |
+| プレビューで使った細かな決まり | ↑ = 後(翌日 / 15 分後。ブラウザの数値の上下と同じ)、↓ = 前(時刻の一覧を出す列だけは一覧の向きで ↓ = 一覧の下 = 後。段 5 のハーネスを書いていて、↓ でハイライトが一覧の上へ動くのに気付いて直した。WAI-ARIA の listbox の ↓ = 次の候補とも合う)。↑↓ は `step` の倍数へそろえる。日時のセルで時刻だけ打つと日付はセルのまま(空なら今日)。読めない文字の知らせはカレンダーの中に出す |
 
 ## 設計(実装のときの判断)
 
@@ -58,6 +58,7 @@
 
 | 段 | 確かめたこと |
 | --- | --- |
+| 5 | `audit/harness/t-editors.mjs`(63 項目。`?s=basic&ed=1` = `shared.ts` の `withEditorColumns`)。React 版・Solid 版とも Chromium 63 / 63、Firefox 161(geckodriver)と WebKitGTK 2.52 は 62 / 62(タッチの 1 項目は CDP が要るので SKIP)。書いていて見つけた 1 つを直した: 時刻の一覧(`picker: 'list'`)で `↓` を押すとハイライトが一覧の上(前の時刻)へ動いていた → 一覧を出す列だけ `↓` = 一覧の下 = 後(core `dateTimeEditorController` の `list`。単体テストを 1 つ足し、結合テストの 1 つを直した) |
 | 4 | ガイド 2 本(`guides/date-time-editors` / `guides/multi-select`)と `guides/editing` の「行ごとのエディタ」の節、デモ 3 つ(シフト表・チームのメンバー表・設定の表。どれも `theme="class"`)、プレイグラウンドのトグル 2 つ(時刻・日時・カレンダー / 複数選択)。サイトの本番ビルドが通り、追加・変更したページ(ガイド 4 本・API リファレンス 3 ページ)のリンク先のページと見出しの id がビルドした HTML にあることを確かめた。`next start` で 3 つのデモとプレイグラウンドを開き、ページの例外が無いこと(404 は手元に無い Vercel の解析のスクリプトだけ)、カレンダー・時刻・複数選択のエディタが開くことを見た。Skill / CSS の契約 / API リファレンスのページ / JSDoc のテストは通過、eslint 0 |
 | 3 | core `logic/multiSelect.test.ts`(14。値の形・並び・比べ方・文字・貼り付け(英語の区切り・区切りの入った名前)・確定・列フィルター・グローバルフィルター・値の一覧・警告)と `controllers/multiSelectEditorController.test.ts`(18。印・Space・Enter / Tab / Escape・候補を押す・× と Backspace・検索のある列の Space・IME・blur・flush・loadOptions)、`tooltipController.test.ts` に 1、React 版 `SpreadsheetGrid.multiSelect.integration.test.tsx`(12)と `GridShell.features.integration.test.tsx` に 2(機能なし / それだけの構成。dateTimeEditors も)、Solid 版 `parity/multiSelect.parity.test.tsx`(4。検索の無い列・ある列・貼り付けと英語・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`。大きさ(段 3 の後の実測): full 204.55 / lite 106.75 / standard 132.34 / solid-full 224.06 / solid-lite 114.15 / solid-standard 143.57KB |
 | 2 | core `logic/dateTimeEditor.test.ts`(13。値・パーサ・検査の文言・フィルターの推定・セルの文字・打った文字・開いたときの文字・step / ↑↓ / 一覧)と `controllers/dateTimeEditorController.test.ts`(15。確定・知らせ・↑↓・カレンダーの日 / 月 / 年・時刻の入力欄・一覧・blur・flush)、React 版 `SpreadsheetGrid.dateTimeEditors.integration.test.tsx`(8)、Solid 版 `parity/dateTimeEditors.parity.test.tsx`(4。カレンダーの段・読めない文字・時刻の一覧・日時の時刻の入力欄・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`、`types:check` 21 通り。大きさ(段 2 の後の実測): full 199.41 / lite 105.54 / standard 130.28 / solid-full 217.56 / solid-lite 112.35 / solid-standard 141.01KB(上限は段 7 でユーザーに聞く)。`/lite` の `dateTimeEditorsFeature` は React 版 +5.6KB(+ 遅延 3.2KB)・Solid 版 約 +6.1KB |

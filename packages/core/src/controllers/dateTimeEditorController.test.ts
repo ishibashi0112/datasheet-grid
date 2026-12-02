@@ -131,6 +131,15 @@ describe('time', () => {
     controller.chooseTime(40);
     expect(onCommit).toHaveBeenLastCalledWith('10:00');
   });
+
+  it('時刻の一覧を出す列の ↑↓ は一覧の向き(↓ = 一覧の下 = 後)', () => {
+    const { controller, snapshot } = setup({ kind: 'time', value: '09:30', list: true });
+    controller.keyDown(key('ArrowDown'), undefined);
+    expect(snapshot()).toMatchObject({ text: '09:45', listHighlight: 39 });
+    controller.keyDown(key('ArrowUp'), undefined);
+    controller.keyDown(key('ArrowUp'), undefined);
+    expect(snapshot()).toMatchObject({ text: '09:15', listHighlight: 37 });
+  });
 });
 
 describe('datetime', () => {

@@ -227,6 +227,7 @@ function TypedDateTimeEditor(props: SessionProps & { typedText: string | undefin
       initialText: typedText,
       defaultTime: props.defaultTime,
       step: editor.type === 'date' ? undefined : editor.step,
+      list: editor.type === 'time' && editor.picker === 'list',
       invalidMessage: invalidMessage(),
       onCommit: handlers.onCommit,
       onCancel: handlers.onCancel,

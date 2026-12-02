@@ -136,7 +136,7 @@ describe('時刻(time)', () => {
     const highlighted = list.querySelector('.ssg-select-editor-option--highlighted');
     expect(highlighted?.textContent).toBe('10:00');
     expect(input.getAttribute('aria-activedescendant')).toBe(highlighted?.id);
-    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
     expect(popup()!.querySelector('.ssg-select-editor-option--highlighted')?.textContent).toBe('10:30');
     const option = Array.from(popup()!.querySelectorAll<HTMLElement>('.ssg-select-editor-option')).find(
       (element) => element.textContent === '11:00',

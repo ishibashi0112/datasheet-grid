@@ -218,6 +218,7 @@ function TypedDateTimeEditor({
       initialText: typedText,
       defaultTime,
       step: editor.type === 'date' ? undefined : editor.step,
+      list: editor.type === 'time' && editor.picker === 'list',
       invalidMessage,
       onCommit,
       onCancel,
