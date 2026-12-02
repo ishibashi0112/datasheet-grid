@@ -2,6 +2,7 @@ import type { GridUiAction } from './gridActions';
 import type { CellCoord, GridRowKey, GridSelection, GridUiState } from './gridTypes.unbound';
 // 追加(監査 RD-5 / M-03): columns 変化時の列幅 state 整合(参照変化だけではエントリを消さない)。
 import { reconcileColumnWidths } from '../logic/columnWidthState';
+import { setAllTreeRowsOpenState, setTreeRowsOpenState, treeOpenStateFromClosedKeys } from '../logic/treeData';
 // 追加(行選択): 初期状態と同値判定(同値 set は no-op 化して無駄な再レンダーを避ける)。
 import {
   createEmptyRowSelection,
@@ -750,6 +751,18 @@ export const gridUiReducer = (
     }
 
     // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの丸ごと置換です(applyState / initialState)。中身が同じなら no-op。
+    // 追加(1.9.0 / ツリーデータ): 木の行の開閉。同値は no-op(参照維持。logic/treeData)。
+    case 'tree/setOpen': {
+      const treeOpen = setTreeRowsOpenState(state.treeOpen, action.rowKeys, action.open, action.filterSignature);
+      return treeOpen === state.treeOpen ? state : { ...state, treeOpen };
+    }
+    case 'tree/setAll': {
+      const treeOpen = setAllTreeRowsOpenState(state.treeOpen, action.open, action.filterSignature);
+      return treeOpen === state.treeOpen ? state : { ...state, treeOpen };
+    }
+    case 'tree/setClosedKeys':
+      return { ...state, treeOpen: treeOpenStateFromClosedKeys(action.keys) };
+
     case 'columnGroup/setClosedKeys': {
       const current = state.closedColumnGroupKeys;
       if (

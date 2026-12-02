@@ -1,0 +1,17 @@
+/* ドキュメント「CSS の読み込みと共存」の Tailwind v4 + style.layer.css の形 */
+@layer theme, base, ssg-base, components, utilities;
+@import 'tailwindcss';
+@import '@ishibashi0112/spreadsheet-grid/style.layer.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}

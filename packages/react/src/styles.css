@@ -79,6 +79,8 @@
     /* 寸法トークン */
     --ssg-radius: 8px;
     --ssg-icon-btn-size: 20px;
+    /* 追加(1.9.0): ツリーデータ(treeData)の深さ 1 つぶんの字下げ。 */
+    --ssg-tree-indent: 16px;
     /* 寸法トークン(THEME-2): density プリセットの切替対象。standard は下記既定と同値。 */
     --ssg-cell-pad-x: 10px;
     --ssg-bar-pad-x: 10px;
@@ -143,6 +145,8 @@
     --ssg-note-indicator: #f59e0b;
     /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
     --ssg-unsaved-indicator: var(--ssg-accent);
+    /* 追加(1.9.0): ツリーデータの絞り込みで当たっていない親(当たった行までの親)の文字。 */
+    --ssg-tree-unmatched-text: var(--ssg-readonly-text);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
     --ssg-save-pending: var(--ssg-accent);
     --ssg-save-ok: #16a34a;
@@ -591,6 +595,53 @@
   .ssg-group-indent {
     flex: none;
     display: inline-block;
+  }
+
+  /* ── 追加(1.9.0 / ツリーデータ): 木の列のセルの字下げと開閉の印(グループ行の印と同じ寸法 / 色) ── */
+  .ssg-tree-indent {
+    flex: none;
+    display: inline-block;
+  }
+
+  .ssg-tree-toggle {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    margin-right: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: none;
+    color: var(--ssg-glyph-hover);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .ssg-tree-toggle:hover {
+    background-color: var(--ssg-icon-hover-bg);
+    color: var(--ssg-accent);
+  }
+
+  .ssg-tree-toggle:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+
+  /* 子の無い行は印の代わりに同じ幅の空き(きょうだいの文字の頭をそろえる)。 */
+  .ssg-tree-spacer {
+    flex: none;
+    display: inline-block;
+    width: 18px;
+    margin-right: 2px;
+  }
+
+  /* 絞り込みで当たっていない親(当たった行までの親)は薄い文字。 */
+  .ssg-body-row--tree-unmatched > .ssg-body-cell {
+    color: var(--ssg-tree-unmatched-text);
   }
 
   /* グループラベル(長時は省略)と件数(控えめ表示)。 */
@@ -1631,6 +1682,11 @@
     background-color: var(--ssg-cell-bg);
     pointer-events: auto;
   }
+  /* 追加(1.9.0 / ツリーデータ。点検 T1-05): 木の列のセルのエディタ。枠は開閉の印の右から始まるので、左の余白を無くして
+     中の文字をセルの文字と同じ位置にします(枠の左はセルの余白 + 字下げ + 印。CellEditorLayer の leadingInset)。 */
+  .ssg-cell-editor--tree-inset .ssg-cell-editor-input {
+    padding-left: 0;
+  }
   /* 変更(1.0.2 / H-08・レビュー QA-4): 変換中の入力受けの文字の大きさもセルと同じ(受け継いで、密度で拡縮)。すぐ下の密度の規則と
      特異度が同じなので、その前に置きます(後ろの `.ssg-ime-input--composing` の規則に書くと密度の拡縮を打ち消していた)。 */
   .ssg-ime-input--composing {
@@ -1970,6 +2026,11 @@
     .ssg-bar-chip--unsaved::before {
       forced-color-adjust: none;
       background-color: Highlight;
+    }
+    /* 追加(1.9.0 の実アプリの点検 T4-04): ツリーデータの絞り込みで当たっていない親(薄い文字が本文と同じ色に置き換わり、
+       当たった行と区別できなかった)。 */
+    .ssg-body-row--tree-unmatched > .ssg-body-cell {
+      color: GrayText;
     }
     /* 追加(1.7.0 の実アプリの点検 S4-03): select エディタの一覧のハイライトした候補(背景がシステムの色に置き換わって、ほかの
        候補と区別できなかった)。 */
@@ -5096,6 +5157,20 @@
     }
     .ssg-header-actions .ssg-icon-btn::after,
     .ssg-popover-close::after {
+      content: '';
+      position: absolute;
+      inset: -8px -6px;
+    }
+    /* 追加(1.9.0 の実アプリの点検 T3-06 / T4-05): ツリーデータ・行グルーピング・展開行の開閉の印(18px)も、見た目のまま押せる
+       範囲を広げます(行の高さの中に収まる上下 8px)。 */
+    .ssg-tree-toggle,
+    .ssg-group-toggle,
+    .ssg-detail-toggle {
+      position: relative;
+    }
+    .ssg-tree-toggle::after,
+    .ssg-group-toggle::after,
+    .ssg-detail-toggle::after {
       content: '';
       position: absolute;
       inset: -8px -6px;

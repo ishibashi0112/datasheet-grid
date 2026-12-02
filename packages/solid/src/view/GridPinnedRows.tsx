@@ -183,7 +183,8 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       }
                       const context = ctx();
                       if (current.renderCell) {
-                        return current.renderCell({ ...context, setValue: noop });
+                        // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
+                        return current.renderCell({ ...context, tree: undefined, setValue: noop });
                       }
                       if (current.editor?.type === 'checkbox') {
                         return (

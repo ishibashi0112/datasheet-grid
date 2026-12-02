@@ -1,0 +1,33 @@
+const L = require('./lib.cjs');
+const exp = (page, k) => page.evaluate((key) => document.querySelector(`.ssg-body-row[data-pane="center"][data-row-key="${key}"]`)?.getAttribute('aria-expanded'), k);
+(async () => {
+  const { browser, page, logs } = await L.open('?arrive=0');
+  const k = await page.evaluate(() => document.querySelectorAll('.ssg-body-row[data-pane="center"]')[1].dataset.rowKey);
+  const b = await L.rowBox(page, k);
+  await page.mouse.dblclick(b.x + 150, b.y + b.h / 2);
+  await L.settle(page, 400);
+  console.log('dblclick 1:', await exp(page, k), 'editing?', await page.evaluate(() => document.activeElement.tagName));
+  await page.mouse.dblclick(b.x + 150, b.y + b.h / 2);
+  await L.settle(page, 400);
+  console.log('dblclick 2:', await exp(page, k));
+  // 絞り込み中
+  const input = page.getByPlaceholder('グローバルフィルター');
+  await input.click();
+  await page.keyboard.type('議事録');
+  await page.waitForTimeout(4000);
+  const k2 = await page.evaluate(() => document.querySelectorAll('.ssg-body-row[data-pane="center"]')[1].dataset.rowKey);
+  const b2 = await L.rowBox(page, k2);
+  console.log('filter: row1', k2, 'expanded', await exp(page, k2));
+  await page.mouse.dblclick(b2.x + 150, b2.y + b2.h / 2);
+  await L.settle(page, 400);
+  console.log('filter dblclick 1:', await exp(page, k2));
+  await page.mouse.dblclick(b2.x + 150, b2.y + b2.h / 2);
+  await L.settle(page, 400);
+  console.log('filter dblclick 2:', await exp(page, k2));
+  const tb = await L.toggleBox(page, k2);
+  await page.mouse.click(tb.x, tb.y);
+  await L.settle(page, 400);
+  console.log('filter toggle click:', await exp(page, k2));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

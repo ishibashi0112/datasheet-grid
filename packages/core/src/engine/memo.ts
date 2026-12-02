@@ -6,11 +6,12 @@
 //   - Solid 版では同じ compute を createMemo(Solid)へ載せ替えられます。
 export type MemoFn<Args extends readonly unknown[], R> = (...args: Args) => R;
 
-const sameArgs = (a: readonly unknown[], b: readonly unknown[]): boolean => {
+const sameArgs = (a: readonly unknown[], b: readonly unknown[], compareCount: number): boolean => {
   if (a.length !== b.length) {
     return false;
   }
-  for (let i = 0; i < a.length; i += 1) {
+  const count = Math.min(a.length, compareCount);
+  for (let i = 0; i < count; i += 1) {
     if (!Object.is(a[i], b[i])) {
       return false;
     }
@@ -18,12 +19,15 @@ const sameArgs = (a: readonly unknown[], b: readonly unknown[]): boolean => {
   return true;
 };
 
+// 変更(1.9.0 / ツリーデータ): compareCount を渡すと、先頭のその数の引数だけを比べます(後ろの引数は計算に使うだけ。前の引数が
+//   同じなら同じ結果になると分かっているもの)。
 export const createMemo = <Args extends readonly unknown[], R>(
   compute: (...args: Args) => R,
+  compareCount: number = Number.POSITIVE_INFINITY,
 ): MemoFn<Args, R> => {
   let last: { args: Args; value: R } | null = null;
   return (...args: Args): R => {
-    if (last !== null && sameArgs(last.args, args)) {
+    if (last !== null && sameArgs(last.args, args, compareCount)) {
       return last.value;
     }
     const value = compute(...args);

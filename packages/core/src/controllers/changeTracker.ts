@@ -61,6 +61,8 @@ export type ChangeTracker<T> = {
   noteGridRowsChange: (prev: readonly T[], next: readonly T[]) => void;
   // 描画用: 今の rows にある行の控え(無ければ undefined)。変わると別の参照になる。
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
+  // 追加(1.9.0 の点検 T1-04 / T3-05): 今の rows にある未保存の行のキー(ツリーデータの閉じた親の行番号の点。件数と同じ控え)。
+  getUnsavedRowKeys: () => GridRowKey[];
   // 描画用: そのセルの保存済みの値(控えが無ければ undefined。値そのものが undefined のときは has で見分ける)。
   getSavedValue: (rowKey: GridRowKey, columnKey: string) => { value: unknown } | undefined;
   getChanges: () => GridChanges<T>;
@@ -228,6 +230,16 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   const getUnsavedCells = (rowKey: GridRowKey): UnsavedCells | undefined => {
     const record = current().records.get(rowKey);
     return record?.present ? record.saved : undefined;
+  };
+
+  const getUnsavedRowKeys = (): GridRowKey[] => {
+    const keys: GridRowKey[] = [];
+    for (const [key, record] of current().records) {
+      if (record.present) {
+        keys.push(key);
+      }
+    }
+    return keys;
   };
 
   const getSavedValue = (rowKey: GridRowKey, columnKey: string): { value: unknown } | undefined => {
@@ -461,6 +473,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     update,
     noteGridRowsChange,
     getUnsavedCells,
+    getUnsavedRowKeys,
     getSavedValue,
     getChanges,
     markChangesSaved,

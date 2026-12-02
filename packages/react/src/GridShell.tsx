@@ -62,6 +62,8 @@ import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model
 import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/keyboardController';
 // 変更(Solid 版 段階 1-3): 展開行の開閉と、カードと Tab の順番(最終列 → その行のカード → 表の外。Shift+Tab は逆順)。
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
+import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -212,6 +214,9 @@ import type {
   // 追加(state #2): onStateChange の lastEmitted 保持 / snapshot 型に使います。
   // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品の型。
   GridUiState,
+  // 追加(1.9.0 / ツリーデータ): 木の行の情報(rowModel.getTreeRow)。
+  GridTreeRow,
+  CellTreeContext,
 } from './model/gridTypes';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
@@ -479,6 +484,9 @@ export function useGridShell<T extends object>({
   columnGroups: columnGroupsProp,
   columnGroupHeaderHeight: columnGroupHeaderHeightProp,
   onColumnGroupOpenChange,
+  // 追加(1.9.0 / ツリーデータ): 平らな rows と親の行のキーから作る開閉できる階層の表。
+  treeData,
+  onTreeRowOpenChange,
   // 追加(フィルハンドル 1A): 選択範囲の右下の四角を引いて埋める。未指定 / false なら機能は完全に休眠します。
   fillHandle,
   // 追加(row-drag ③): 行ドラッグ並び替え(既定 OFF)。
@@ -678,6 +686,53 @@ export function useGridShell<T extends object>({
       );
     }
   }, [trackChanges, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
+  // ── 追加(1.9.0): ツリーデータ(treeData)──
+  //   rows は平らなまま、treeData.getParentKey が返す親の行のキーで木にします(行の並びの段 = core engine/rowPipeline のツリーの段)。
+  //   clientSide + rowKeyGetter のときだけ効き(親を行のキーで探すため)、行グルーピング・ラベル行・行ドラッグより優先します
+  //   (それらは効かない)。機能セットに無ければ効きません(開発時に警告)。
+  const treeDataParts = features.treeData;
+  const treeDataActive = treeData != null && treeDataParts !== undefined && !isServerSide && hasRowKeyGetter;
+  const treeGetParentKey = treeData?.getParentKey;
+  const treeColumnKey = treeDataActive ? treeData?.column : undefined;
+  const treeDefaultOpenDepth = treeData?.defaultOpenDepth ?? 'all';
+  const treeDataGiven = treeData != null;
+  const treeHasRowGroup = treeDataGiven && columns.some((column) => column.rowGroup === true);
+  const treeHasLabelRow = treeDataGiven && labelRow?.isLabelRow != null;
+  // 追加(1.9.0 の点検 T4-02 / T5-07): treeData.column の列が columns にあるか(無ければ開発時に警告)。
+  const treeColumnGiven = treeData?.column;
+  const treeHasColumn = !treeDataGiven || columns.some((column) => column.key === treeColumnGiven);
+  const treeDataWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !treeDataGiven || treeDataParts === undefined) {
+      return;
+    }
+    treeDataWarnedRef.current ??= new Set();
+    const problems = treeDataParts.resolveTreeDataProblems({
+      isServerSide,
+      hasRowKeyGetter,
+      hasRowGroup: treeHasRowGroup,
+      hasLabelRow: treeHasLabelRow,
+      hasRowDrag: enableRowDrag,
+      hasTreeColumn: treeHasColumn,
+    });
+    for (const problem of problems) {
+      warnOncePerGrid(
+        treeDataWarnedRef.current,
+        `treeData:${problem}`,
+        treeDataParts.describeTreeDataProblem(problem, treeColumnGiven),
+      );
+    }
+  }, [
+    treeDataGiven,
+    treeDataParts,
+    isServerSide,
+    hasRowKeyGetter,
+    treeHasRowGroup,
+    treeHasLabelRow,
+    enableRowDrag,
+    treeHasColumn,
+    treeColumnGiven,
+  ]);
   // 追加(motion-0): motion prop を実効値へ解決します('auto' は prefers-reduced-motion 追従)。
   //   'off' のとき root と全ポータル root へ .ssg-motion-off を付与し、継続時間トークンを 0 にします
   //   (styles.css)。ゴースト / ツールチップはテーマと同じく DOM の祖先から解決します。
@@ -778,6 +833,8 @@ export function useGridShell<T extends object>({
         columnGroupFollow,
         isServerSide: dataSource != null,
         enableRowDrag,
+        // 追加(1.9.0 / ツリーデータ): ツリーデータのときは行グルーピングと行ドラッグを効かせません。
+        treeDataActive,
         hasRowsChange: onRowsChange != null,
         detailToggleColumnActive,
         renderDetailToggleCell: renderDetailToggleCell as NonNullable<
@@ -793,6 +850,7 @@ export function useGridShell<T extends object>({
       columnGroupFollow,
       dataSource,
       enableRowDrag,
+      treeDataActive,
       onRowsChange,
       detailToggleColumnActive,
     ],
@@ -883,7 +941,8 @@ export function useGridShell<T extends object>({
   const [detailRows] = useState(createDetailRowController<T>);
   // 追加(label-row ②): ラベル行(見出し / 区切り行)のオプションを分解します(下流の memo 依存を
   //   プリミティブ / 関数参照にするため。labelRow オブジェクトをインラインで渡しても各段は揺れません)。
-  const labelIsLabelRow = labelRow?.isLabelRow;
+  // 変更(1.9.0 / ツリーデータ): ツリーデータのときはラベル行を効かせません(ラベル行もふつうの行として木に入る)。
+  const labelIsLabelRow = treeDataActive ? undefined : labelRow?.isLabelRow;
   const labelGetLabel = labelRow?.getLabel;
   const labelRender = labelRow?.render;
   const labelRowClassName = labelRow?.className;
@@ -1280,6 +1339,8 @@ export function useGridShell<T extends object>({
         manualFiltering,
         manualSorting,
         relativeDateKey,
+        // 追加(1.9.0 / ツリーデータ): 全体を並べず、絞り込んだ行を rows の順で返します(きょうだいの中で並べるのは木の段)。
+        treeActive: treeDataActive,
       }),
     [
       rowPipeline,
@@ -1293,6 +1354,7 @@ export function useGridShell<T extends object>({
       manualFiltering,
       manualSorting,
       relativeDateKey,
+      treeDataActive,
     ],
   );
 
@@ -1338,10 +1400,61 @@ export function useGridShell<T extends object>({
     globalFilterText.trim().length > 0 ||
     Object.keys(uiState.filters.columnFilters).length > 0;
   const manualFilterActive = manualFiltering && filterConditionsActive;
+  // 追加(1.9.0 / ツリーデータ): 木の段の入力。絞り込みの条件の文字列は、行の並びと同じく遅れた値から作ります(全体フィルターの
+  //   文字は useDeferredValue で遅れ、大きな表では時間分割で当たる。条件だけ先に変わると、前の並びの行が全部「当たった行」に
+  //   なって木が一瞬全部開いていた)。時間分割で当てている途中は前の文字列のままです(rowPipeline の pending)。
+  const laggingTreeGlobalText = useDeferredValue(globalFilterText);
+  const treeGlobalText = filtersUrgent ? globalFilterText : laggingTreeGlobalText;
+  const treeFilterSignature = useMemo(
+    () =>
+      treeDataActive
+        ? rowPipeline.resolveTreeFilterSignature({
+            manualFiltering: manualFiltering || !filteringAvailable,
+            globalText: globalFilterEnabled ? treeGlobalText : '',
+            columnFilters: deferredColumnFilters,
+            relativeDateKey,
+            pending: globalFilterStatus === 'filtering',
+          })
+        : null,
+    [
+      rowPipeline,
+      treeDataActive,
+      manualFiltering,
+      filteringAvailable,
+      globalFilterEnabled,
+      treeGlobalText,
+      deferredColumnFilters,
+      relativeDateKey,
+      globalFilterStatus,
+    ],
+  );
+  const treeInputs = useMemo(
+    () =>
+      treeDataActive && treeGetParentKey && treeColumnKey !== undefined
+        ? {
+            getParentKey: treeGetParentKey,
+            column: treeColumnKey,
+            defaultOpenDepth: treeDefaultOpenDepth,
+            filterSignature: treeFilterSignature,
+            sortColumns: filterSortColumns,
+            treeOpen: uiState.treeOpen,
+          }
+        : null,
+    [
+      treeDataActive,
+      treeGetParentKey,
+      treeColumnKey,
+      treeDefaultOpenDepth,
+      treeFilterSignature,
+      filterSortColumns,
+      uiState.treeOpen,
+    ],
+  );
   const {
     groupTree,
     groupedDisplay,
     labelDisplay,
+    tree: treeStage,
     rowModel: clientSideRowModel,
   } = useMemo(
     () =>
@@ -1360,6 +1473,8 @@ export function useGridShell<T extends object>({
         rowKeyGetter: resolvedRowKeyGetter,
         sort: uiState.sort,
         manualSorting,
+        // 追加(1.9.0 / ツリーデータ)
+        tree: treeInputs,
       }),
     [
       rowPipeline,
@@ -1377,8 +1492,20 @@ export function useGridShell<T extends object>({
       resolvedRowKeyGetter,
       uiState.sort,
       manualSorting,
+      treeInputs,
     ],
   );
+  // 追加(1.9.0 / ツリーデータ): 木の形の問題(親のキーが rows に無い行・循環・同じキーの行)を開発時に 1 回ずつ知らせます。
+  const treeStructure = treeStage?.structure;
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !treeStructure || treeDataParts === undefined) {
+      return;
+    }
+    treeDataWarnedRef.current ??= new Set();
+    for (const problem of treeDataParts.describeTreeStructureProblems(treeStructure)) {
+      warnOncePerGrid(treeDataWarnedRef.current, problem.id, problem.message);
+    }
+  }, [treeStructure, treeDataParts]);
 
   // 変更(差し込み式 段階 5): グループ行の部品は機能セット(features.grouping)から(無い構成ではグループ行を作らない)。
   const GroupRow = features.grouping?.BodyGroupRow;
@@ -1487,12 +1614,19 @@ export function useGridShell<T extends object>({
   //   全セルを編集不可へ倒します(書き戻し先が無い編集セッションは commit 時に静かに破棄される
   //   だけのため、そもそも開かせない)。編集開始の全経路(dblclick / Enter / F2 / 印字キー /
   //   checkbox トグル / clear / paste)と cellState.readOnly(表示)がこの 1 箇所で揃います。
+  // 変更(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(aggFunc)のセルは読み取り専用です(集計を出すので、編集・貼り付け・
+  //   フィル・Delete の対象外)。形の子の数(行のキーと親のキーが変わらなければ同じ配列)で決めます。
+  const treeChildCount = treeStage?.structure.childCount;
+  const treeHasAggColumns = aggColumns.length > 0;
   const canEditCell = useMemo(() => {
     if (isServerSide && !serverSide.canUpdateRows) {
       return () => false;
     }
-    return canEditCellProp;
-  }, [isServerSide, serverSide.canUpdateRows, canEditCellProp]);
+    // 木の列は読み(段の inputs.column)、変わったら作り直すために依存に入れます。
+    return treeChildCount !== undefined && treeHasAggColumns && treeColumnKey !== undefined
+      ? rowPipeline.resolveTreeCanEditCell(canEditCellProp)
+      : canEditCellProp;
+  }, [isServerSide, serverSide.canUpdateRows, canEditCellProp, rowPipeline, treeChildCount, treeHasAggColumns, treeColumnKey]);
 
   // 追加(SSRM 書き戻し): serverSide のセル書き込み口です(dataSource.updateRows 指定時のみ定義)。
   //   定義時、各編集経路(エディタ commit / paste / clear / setValue / checkbox)は rows 再構築
@@ -1690,12 +1824,13 @@ export function useGridShell<T extends object>({
       totalRowEnabled
         ? engine.resolveTotalRowCells({
             rows,
-            order: isServerSide ? null : order,
+            // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった末端の行だけ(親の集計と二重に数えない)。
+            order: isServerSide ? null : treeStage ? treeStage.visibility.matchedLeafOrder : order,
             columns: orderedColumns,
             values: totalRowValues,
           })
         : EMPTY_TOTAL_ROW_CELLS,
-    [engine, totalRowEnabled, rows, isServerSide, order, orderedColumns, totalRowValues],
+    [engine, totalRowEnabled, rows, isServerSide, order, treeStage, orderedColumns, totalRowValues],
   );
   const totalRowLabelColumnKey = useMemo(
     () => (totalRowFeature ? totalRowFeature.resolveTotalRowLabelColumnKey(orderedColumns, totalRowCells) : null),
@@ -1780,6 +1915,17 @@ export function useGridShell<T extends object>({
       return spec ? { label: spec.label, icon: spec.icon !== false } : null;
     };
   }, [autosizeChipFeature, rowModel, orderedColumns, pinnedTopCount, resolvedRowKeyGetter]);
+  // 追加(1.9.0 / ツリーデータ): 木の列は字下げと開閉の印の幅も足します(見えている行の一番深い字下げ)。
+  const treeDisplay = treeStage?.display;
+  const autosizeCellLeadingWidth = useMemo(
+    () => rowPipeline.resolveTreeAutosizeLeadingWidth(treeStage, treeColumnKey),
+    [rowPipeline, treeStage, treeColumnKey],
+  );
+  // 子を持つ行の集計のセルは、自分の値ではなく集計の文字で測ります(合計が切れないように)。
+  const autosizeAggregateTextOf = useMemo(
+    () => rowPipeline.resolveTreeAutosizeAggregateText(treeStage, localeTexts),
+    [rowPipeline, treeStage, localeTexts],
+  );
   const columnAutosize = features.columnAutosize.useColumnAutosize<T>({
     rowModel,
     gridRootRef,
@@ -1789,6 +1935,8 @@ export function useGridShell<T extends object>({
     chipOf: autosizeChipOf,
     // 追加(1.1.0 / 固定行): 固定行の値も測ります(本体の行の後)。
     pinnedRows: pinnedAutosizeRows,
+    cellLeadingWidth: autosizeCellLeadingWidth,
+    aggregateTextOf: autosizeAggregateTextOf,
   });
   const { isAutosizing, runAutosize } = columnAutosize;
 
@@ -1832,7 +1980,13 @@ export function useGridShell<T extends object>({
   //   ヒットテスト・キーボード境界はそちらが正)。グルーピング無効時は常に同値です。
   // 変更(label-row ②): ラベル行有効時もデータ行数(order.length)です(serverSide のラベル行はサーバー総数に
   //   含まれるため viewRowCount のまま)。
-  const leafRowCount = groupedDisplay || labelDisplay ? order.length : viewRowCount;
+  // 変更(1.9.0 / ツリーデータ): ツリーデータのときは当たった行の数(閉じた中の行も、当たった行の下の行も数え、当たった行までの
+  //   親は数えない)。
+  const leafRowCount = treeStage
+    ? treeStage.visibility.matchedCount
+    : groupedDisplay || labelDisplay
+      ? order.length
+      : viewRowCount;
 
   // 追加(scrollHint minRows): データ量ゲートの適用です。表示行数(viewRowCount)が minRows 未満の
   //   間は scrollHint 全体を待機(null 扱い)にし、ネイティブスクロールバー表示のまま保ちます。
@@ -1858,10 +2012,12 @@ export function useGridShell<T extends object>({
   //   clipboard を rowModel.getSourceIndex へ移行したため撤去しました
   //   (edit=DS-3-2 / renderCellContent.setValue=DS-3-2b は移行済み)。source-index 解決は
   //   全て seam の getSourceIndex(i)(= order[i])経由になりました。
+  // 変更(1.9.0 の点検 案 A): ツリーデータのときは当たった行(当たった行の下の行を含み、見せる親は入れない。バーの件数と同じ)。
+  const filteredRowsOrder = treeStage ? treeStage.visibility.matchedOrder : order;
   const getFilteredRows = useMemo(() => {
     let cache: T[] | null = null;
-    return () => (cache ??= Array.from(order, (sourceIndex) => rows[sourceIndex]));
-  }, [order, rows]);
+    return () => (cache ??= Array.from(filteredRowsOrder, (sourceIndex) => rows[sourceIndex]));
+  }, [filteredRowsOrder, rows]);
 
   // ── column measurements ───────────────────────────────
   // 変更(B3): columnVirtualizer の再計測トリガーも flex 解決済み幅で作ります(flex 変化 = viewport
@@ -2496,12 +2652,20 @@ export function useGridShell<T extends object>({
   // 変更(grouping ④): 総数は leafRowCount(グループ行を除くデータ行数)です。
   // 追加(1.0.1 / 実アプリの総点検 AP-03): clientSide のフィルターで隠れている行があるときは、見出しのチェックボックスは
   //   見えている行だけを選ぶ / 外し(rowSelectionCommands)、3 状態も見えている行だけで数えます。
+  // 変更(1.9.0 の点検 案 A): ツリーデータで絞り込んでいるときは、当たった行の下の行も含めた当たった行(見せる親は入れない)。
+  const treeVisibility = treeStage?.visibility;
   const filteredDataRows = useMemo(
     () =>
-      !isServerSide && order.length < baseOrder.length
-        ? { rows, order, rowKeyGetter: resolvedRowKeyGetter }
-        : null,
-    [isServerSide, order, baseOrder.length, rows, resolvedRowKeyGetter],
+      isServerSide
+        ? null
+        : treeVisibility
+          ? treeVisibility.filtering && treeVisibility.matchedCount < rows.length
+            ? { rows, order: treeVisibility.matchedOrder, rowKeyGetter: resolvedRowKeyGetter }
+            : null
+          : order.length < baseOrder.length
+            ? { rows, order, rowKeyGetter: resolvedRowKeyGetter }
+            : null,
+    [isServerSide, treeVisibility, order, baseOrder.length, rows, resolvedRowKeyGetter],
   );
   // 変更(1.0.1 のレビュー RA-7): 選択・行・並びが同じ間は数え直さない(インラインの rowKeyGetter で描くたびに全件を数えていた)。
   const [countSelectedRowsInOrder] = useState(createSelectedRowsInOrderCounter);
@@ -2692,6 +2856,9 @@ export function useGridShell<T extends object>({
   //   (onRowsChange 未指定時は undefined のままで、各所の `if (!onRowsChange)` ガード挙動は不変)。
   //   serverSide は rows 配列を持たず undo の適用先がないため無効です。
   const undoRedoEnabled = enableUndoRedo && !readOnly && !isServerSide;
+  // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した後のアクティブセルと選択を行のキーで今の並びへ付け替えるための位置の引き方
+  //   (ツリーデータで閉じた親の中の行はその親)。
+  const historyRowLocator = useMemo(() => createHistoryRowLocator(rowModel, treeStage), [rowModel, treeStage]);
   const {
     handleRowsChange,
     // 追加(フィルハンドル 1A): 埋めたあとの選び直し(履歴を積まない差し替え)。
@@ -2721,6 +2888,9 @@ export function useGridShell<T extends object>({
     rowKeyGetter,
     // 追加(1.8.0): グリッドの変更を変更の追跡へ(効いていなければ渡さない)。
     onGridRowsChange: changeTrackingActive ? changeTracker.noteGridRowsChange : undefined,
+    rowLocator: historyRowLocator,
+    // 追加(1.9.0 の点検 T6-02): 元に戻したアクティブセルは行のキーで付け替えるので、並びに付いていく仕組みに教える。
+    noteFollowMove: engine.activeRowFollow.noteFollowMove,
   });
   // 追加(1.8.0): 変更の追跡の接続。控えを描いた rows に合わせるのはレイアウト effect(件数のバーを描く前にそろえる)、利用側への
   //   通知(onChangesChange)は passive の effect(外部通知の決まり)。
@@ -2749,6 +2919,16 @@ export function useGridShell<T extends object>({
       describeUnsaved ? describeUnsaved(column, row, savedValue, localeTexts as ChangeTrackingTexts) : '',
     [describeUnsaved, localeTexts],
   );
+  // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行が
+  //   あるもの(控えか開閉が変わったときだけ求め直す)。
+  const treeOpenState = uiState.treeOpen;
+  const closedTreeUnsaved = useMemo(
+    () =>
+      changeTrackingActive && treeStage && changeSnapshot.rowCount > 0
+        ? rowPipeline.getClosedTreeAncestorKeys(treeOpenState, changeTracker.getUnsavedRowKeys())
+        : null,
+    [changeTrackingActive, treeStage, changeSnapshot, rowPipeline, treeOpenState, changeTracker],
+  );
   const unsavedMarks = useMemo(
     () =>
       changeTrackingActive && describeUnsaved
@@ -2759,9 +2939,19 @@ export function useGridShell<T extends object>({
             trackedColumns: changeTracker.getTrackedColumns(),
             describeCell: describeUnsavedCell,
             rowDescription: (localeTexts as ChangeTrackingTexts).unsavedRow,
+            closedTreeUnsaved,
+            closedTreeDescription: (localeTexts as ChangeTrackingTexts).unsavedInClosedTreeRow,
           }
         : undefined,
-    [changeTrackingActive, describeUnsaved, describeUnsavedCell, changeSnapshot.version, changeTracker, localeTexts],
+    [
+      changeTrackingActive,
+      describeUnsaved,
+      describeUnsavedCell,
+      changeSnapshot.version,
+      changeTracker,
+      localeTexts,
+      closedTreeUnsaved,
+    ],
   );
 
   // ── セルの操作(編集の開始 / チェックボックス / 削除 / 全選択)──────────
@@ -2911,15 +3101,36 @@ export function useGridShell<T extends object>({
   const openFindFromShortcut = useCallback(() => {
     engine.find.open();
   }, [engine]);
+  // 追加(1.9.0 / ツリーデータ): 閉じた中の行も探します(全部開いた行モデル。開閉では作り直さない)。印は表のビューの行へ写し
+  //   (閉じた中の行は -1 = 描かない)、移るときは親を開いてそのセルを選びます(gridApi.revealCell。開いたら次の描画で)。
+  const findTreeAllOpenDisplay = treeStage ? rowPipeline.getTreeAllOpenDisplay() : null;
+  const findTreeRowModel = treeStage ? rowPipeline.getTreeAllOpenRowModel() : null;
+  const findSearchRowModel = findTreeRowModel ?? rowModel;
+  const findToViewRow = useMemo(
+    () =>
+      treeDisplay && findTreeAllOpenDisplay
+        ? (rowIndex: number) => treeDisplay.viewIndexOf[findTreeAllOpenDisplay.order[rowIndex] ?? -1] ?? -1
+        : undefined,
+    [treeDisplay, findTreeAllOpenDisplay],
+  );
   useControllerLifecycle(engine.find, {
     enabled: findEnabled,
-    rowModel,
+    rowModel: findSearchRowModel,
     columns: orderedColumns,
     caseSensitive: findCaseSensitive,
     // 追加(1.0.2 / レビュー QB-1): 条件付き書式の機能が無ければチップもデータバーも描かれないので、値の文字を探す。
     conditionalFormat: features.conditionalFormat !== undefined,
+    toViewRow: findToViewRow,
     // カレントのヒットへ: クリック相当の単一選択 + 可視化スクロール(命令的 API と同じ経路)。
-    onNavigate: (rowIndex: number, colIndex: number) => {
+    // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す。
+    onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => {
+      if (findTreeRowModel) {
+        const rowKey = findTreeRowModel.getRowKey(rowIndex);
+        if (rowKey !== undefined) {
+          gridApi.revealCell(rowKey, colIndex, cause === 'query');
+        }
+        return;
+      }
       gridApi.handle.selectCell(rowIndex, colIndex, { scrollIntoView: true });
     },
     onChange: onFindChange,
@@ -3044,6 +3255,8 @@ export function useGridShell<T extends object>({
     openContextMenu: enableContextMenu && getContextMenuItems ? openContextMenuFromKeyboard : undefined,
     // 追加(段階 2 C-N2): 最終列の Tab をその行の展開行のカードへ。
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
+    // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
+    onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
   });
 
   // 修正(段階 2 の見直し): セルや見出しの中の消費側の要素(renderCell のボタンなど)で Tab を押し、表の中にもう止まる要素が
@@ -3148,6 +3361,17 @@ export function useGridShell<T extends object>({
     autoHeightActive &&
     editingCellPlacement.rect.height > rowHeight &&
     (editingColumn.verticalAlign ?? verticalAlign ?? (editingColumn.autoHeight === true ? 'top' : 'center')) === 'top';
+  // 追加(1.9.0 / ツリーデータ): 木の列のセルのエディタは字下げと開閉の印の右から(印を隠さない。セルの中身と同じ位置)。
+  const editingTreeLevel =
+    treeStage && uiState.editingCell && editingColumn !== undefined && editingColumn.key === treeColumnKey
+      ? rowModel.getTreeRow?.(uiState.editingCell.row)?.level
+      : undefined;
+  // 変更(1.9.0 の点検 T1-05): 枠はセルの左の余白 + 字下げ + 印(18px)の右から。中の文字は余白なしで印の 2px 右から始まり、
+  //   セルの文字と同じ位置です(枠をセルの左から字下げ + 20px にしていたので、子を持つ行の印の右半分を枠が隠していた)。
+  const editorLeadingInset =
+    editingTreeLevel !== undefined
+      ? `calc(var(--ssg-cell-pad-x) + var(--ssg-tree-indent) * ${editingTreeLevel} + 18px)`
+      : undefined;
 
   // 追加(editor: select): 編集中セルのセッション情報(行 / ビュー座標 / 生値)です。
   //   CellEditorLayer へ渡し、select の動的 options 解決・初期ハイライトに使います(編集中のみ非 null)。
@@ -3771,15 +3995,22 @@ export function useGridShell<T extends object>({
   // 変更(DS-3-2b): filteredRowSourceIndexes 依存を rowModel へ置換しました。rowModel
   //   deps=[order, rows, keyGetter] のうち keyGetter は安定 prop のため、実質の再生成条件は
   //   旧版(deps=[order])と等価です(no-op dispatch では order 不変 → 参照安定=11-A 維持)。
-  const renderCellContent = useCallback(
+  // 変更(1.9.0 / ツリーデータ): 木の行の情報(treeRow)を受けます(子を持つ行の集計のある列は集計を出す・renderCell の ctx.tree)。
+  //   木の列の字下げと開閉の印は下の renderCellContent が前に置きます。
+  const renderBaseCellContent = useCallback(
     (
       row: T,
       rowIndex: number,
       column: GridColumn<T>,
       colIndex: number,
       cellState: CellRenderState,
+      treeRow: GridTreeRow | undefined,
     ) => {
-      const value = getCellValue(row, column);
+      // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(aggFunc)は、下にある末端の行の集計値です。
+      const treeAggregates = treeRow?.aggregates;
+      const isTreeAggregateCell =
+        treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, column.key);
+      const value = isTreeAggregateCell ? treeAggregates[column.key] : getCellValue(row, column);
 
       // 追加(row-drag ③): 行ドラッグハンドル列(合成列)の本体です(変更(差し込み式 段階 2): 描画は features.rowDrag)。
       if (column.key === ROW_DRAG_HANDLE_COLUMN_KEY) {
@@ -3815,6 +4046,16 @@ export function useGridShell<T extends object>({
             />
           ) : null;
         }
+        // 追加(1.9.0 / ツリーデータ): 木の行の深さ・子の有無・開閉と、開閉の操作(onTreeRowOpenChange も呼ぶ)。
+        const tree: CellTreeContext | undefined = treeRow
+          ? {
+              level: treeRow.level,
+              hasChildren: treeRow.hasChildren,
+              open: treeRow.open,
+              aggregate: isTreeAggregateCell,
+              setOpen: (open) => gridApi.handle.setTreeRowOpen(rowKey, open),
+            }
+          : undefined;
         return column.renderCell({
           row,
           rowIndex,
@@ -3822,6 +4063,7 @@ export function useGridShell<T extends object>({
           rowKey,
           colIndex,
           ...(detail ? { detail } : null),
+          ...(tree ? { tree } : null),
           value,
           column,
           isActive: cellState.isActive,
@@ -3836,6 +4078,10 @@ export function useGridShell<T extends object>({
           setValue: (nextValue) =>
             writeCellValueTo({ rows, rowModel, handleRowsChange, applyServerSideCellEdits }, rowIndex, row, column, nextValue),
         });
+      }
+      // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセル(行グルーピングのグループ行・合計行と同じ書式)。
+      if (isTreeAggregateCell && treeDataParts) {
+        return <treeDataParts.TreeAggregateValue column={column} value={value} />;
       }
       // 追加(editor: checkbox): checkbox 列の既定セルは組み込みのトグルセルを描画します
       //   (renderCell 指定時は上の分岐が優先)。書き込みは toggleCheckboxCell(履歴ラッパ経由)。
@@ -3929,7 +4175,45 @@ export function useGridShell<T extends object>({
       renderRowDragHandleCell,
       labelDisplay,
       editController,
+      treeDataParts,
+      gridApi,
     ],
+  );
+  // 追加(1.9.0 / ツリーデータ): 木の列のセルは、中身の前に深さぶんの字下げと開閉の印を置きます(renderCell の列でも。セルは
+  //   flex なので、既定の文字の省略記号はそのまま)。印の読み上げの名前の {row} は木の列の文字(空なら行の番号)。
+  const TreeCellPrefix = treeDataParts?.TreeCellPrefix;
+  const renderCellContent = useCallback(
+    (
+      row: T,
+      rowIndex: number,
+      column: GridColumn<T>,
+      colIndex: number,
+      cellState: CellRenderState,
+    ) => {
+      const treeRow = treeStage ? rowModel.getTreeRow?.(rowIndex) : undefined;
+      const content = renderBaseCellContent(row, rowIndex, column, colIndex, cellState, treeRow);
+      if (!treeRow || !TreeCellPrefix || column.key !== treeColumnKey) {
+        return content;
+      }
+      const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+      const value = getCellValue(row, column);
+      const text = column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+      return (
+        <>
+          <TreeCellPrefix
+            level={treeRow.level}
+            hasChildren={treeRow.hasChildren}
+            open={treeRow.open}
+            rowLabel={text}
+            rowNumber={rowIndex + 1}
+            onToggle={(open) => gridApi.handle.setTreeRowOpen(rowKey, open)}
+            onPress={editController.endEditLeftOpen}
+          />
+          {content}
+        </>
+      );
+    },
+    [renderBaseCellContent, treeStage, rowModel, TreeCellPrefix, treeColumnKey, gridApi, editController],
   );
 
   // ── global filter setter ──────────────────────────────
@@ -4512,6 +4796,23 @@ export function useGridShell<T extends object>({
   const scrollContainerStyle: CSSProperties | undefined =
     heightLayout.scrollContainerStyle;
 
+  // 追加(1.9.0 / ツリーデータ): ハンドル(setTreeRowOpen / expandAllTreeRows / collapseAllTreeRows / revealRow / getState)と
+  //   エクスポートが読む木の段と操作。開閉の通知は passive でまとめて呼びます(engine.treeRowOpenNotifier)。
+  const treeApi = useMemo(
+    () =>
+      treeStage && treeColumnKey !== undefined
+        ? {
+            stage: treeStage,
+            columnKey: treeColumnKey,
+            filterSignature: treeFilterSignature,
+            getClosedRowKeys: rowPipeline.getClosedTreeRowKeys,
+            getOpenResolver: rowPipeline.getTreeOpenResolver,
+            getAllOpenDisplay: rowPipeline.getTreeAllOpenDisplay,
+            notifyOpenChange: engine.treeRowOpenNotifier.push,
+          }
+        : undefined,
+    [treeStage, treeColumnKey, treeFilterSignature, rowPipeline, engine],
+  );
   // ── imperative API(ref ハンドル)──────────────────────
   // 変更(本体分解 E-5): 実体は engine/gridApi.ts(React 非依存)。update(レイアウト effect)で最新の状態 / 派生値 /
   //   連携先を渡し、ハンドルは 1 回だけ生成した参照安定なオブジェクトをそのまま返します(旧 apiStateRef =
@@ -4575,6 +4876,8 @@ export function useGridShell<T extends object>({
     // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
     changeTracker,
     changeTrackingActive,
+    // 追加(1.9.0 / ツリーデータ): 木の開閉のハンドル・getState の closedTreeRows・エクスポートの深さ・検索の移動。
+    treeData: treeApi,
     redoRows,
     canUndoRows,
     canRedoRows,
@@ -4596,6 +4899,11 @@ export function useGridShell<T extends object>({
   });
   useImperativeHandle(ref, () => gridApi.handle, [gridApi]);
 
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(絞り込みの間の開閉は入れない。内容が同じなら通知しない)。
+  const treeClosedRowKeys = useMemo(
+    () => (treeStage ? rowPipeline.getClosedTreeRowKeys(uiState.treeOpen) : null),
+    [treeStage, rowPipeline, uiState.treeOpen],
+  );
   // ── onStateChange(永続スライス + 列メタ変化の通知)──────
   // 設計: 純ロジック decideStateChangeEmit に判定を委ね、ここは「現在 snapshot を作って判定 → 必要なら
   //   通知 → lastEmitted を更新」の薄い配線に留めます。effect は永続 3 スライス + 列メタ(columns)+
@@ -4622,12 +4930,16 @@ export function useGridShell<T extends object>({
       // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(開閉できるグループがあるときだけ状態に入る)。
       closedColumnGroupKeys: uiState.closedColumnGroupKeys,
       columnGroupTree,
+      // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ状態に入る)。
+      closedTreeRows: treeClosedRowKeys,
       onStateChange,
       onFiltersChange,
       onSortChange,
     },
     'passive',
   );
+  // 追加(1.9.0 / ツリーデータ): 木の行の開閉の通知(開閉の印・キー・setTreeRowOpen・revealRow・検索の移動で開閉した行ごと)。
+  useControllerLifecycle(engine.treeRowOpenNotifier, { onTreeRowOpenChange }, 'passive');
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの開閉の通知(最初の描画では呼ばない)。
   useControllerLifecycle(
     engine.columnGroupOpenNotifier,
@@ -4759,7 +5071,8 @@ export function useGridShell<T extends object>({
           onFocus={handleScrollContainerFocus}
           // 追加(audit V-05): ARIA の表。行数は見出し行 + 表示行(仮想化で描画していない行も数える)、列数は
           //   行番号列 + 視覚順の列。範囲選択できるなら複数選択可、readOnly なら読み取り専用。
-          role="grid"
+          // 変更(1.9.0 / ツリーデータ): ツリーデータのときは treegrid(行に aria-level / aria-expanded)。
+          role={treeStage ? 'treegrid' : 'grid'}
           aria-label={ariaLabel}
           // 変更(合計行 3A): 合計行を表示しているときは 1 行足します(見出し行 + 表示行 + 合計行)。
           aria-rowcount={viewRowCount + 1 + pinnedTopCount + pinnedBottomCount + (totalRowEnabled ? 1 : 0) + columnGroupDepth}
@@ -4950,6 +5263,7 @@ export function useGridShell<T extends object>({
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
+                  leadingInset={editorLeadingInset}
                 />
 
                 <GridBodyLayer
@@ -4970,6 +5284,7 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}
@@ -5183,6 +5498,7 @@ export function useGridShell<T extends object>({
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
+                  leadingInset={editorLeadingInset}
                 />
 
                 <GridBodyLayer
@@ -5203,6 +5519,7 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}
@@ -5418,6 +5735,7 @@ export function useGridShell<T extends object>({
                   enterMove={editorEnterMove}
                   domId={cellEditorDomId}
                   alignTop={editorAlignTop}
+                  leadingInset={editorLeadingInset}
                 />
 
                 <GridBodyLayer
@@ -5438,6 +5756,7 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
                   onGroupToggle={handleGroupToggle}

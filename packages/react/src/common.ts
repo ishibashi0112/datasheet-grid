@@ -43,6 +43,13 @@ export type {
   GridChangedRow,
   GridChangesSummary,
   GridChangesSavedTarget,
+  // 追加(1.9.0 / ツリーデータ): treeData prop・行の木の情報・renderCell の ctx.tree・開閉の通知。
+  GridTreeDataOptions,
+  GridTreeRow,
+  CellTreeContext,
+  CellTreeState,
+  TreeRowOpenChangeParams,
+  GridRevealRowOptions,
   // 行キー。
   GridRowKey,
   // 追加(grouping ①): 行グルーピング(GridColumn.rowGroup / aggFunc)の公開型族です。

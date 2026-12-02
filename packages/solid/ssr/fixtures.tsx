@@ -70,6 +70,35 @@ function StyleDisplay(): JSX.Element {
   return <SpreadsheetGrid {...base} style={{ display: hidden() ? 'none' : undefined }} />;
 }
 
+// ツリーデータ(1.9.0)。木の列を左に固定する(サーバーは中央のペインのセルを描かない = 列の幅が要る)。営業部は initialState で
+//   閉じる。
+type DeptRow = { id: string; parentId: string | null; name: string; budget: number };
+const deptRows: DeptRow[] = [
+  { id: 'a', parentId: null, name: '本社', budget: 0 },
+  { id: 'b', parentId: 'a', name: '営業部', budget: 0 },
+  { id: 'b1', parentId: 'b', name: '第一課', budget: 100 },
+  { id: 'c', parentId: 'a', name: '開発部', budget: 0 },
+  { id: 'c1', parentId: 'c', name: '基盤課', budget: 300 },
+];
+
+function TreeData(): JSX.Element {
+  return (
+    <SpreadsheetGrid
+      rows={deptRows}
+      columns={[
+        { key: 'name', title: '部署', width: 200, pinned: 'left' },
+        { key: 'budget', title: '予算', width: 120, aggFunc: 'sum' },
+      ]}
+      rowKeyGetter={(row) => row.id}
+      treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}
+      totalRow
+      height={300}
+      onRowsChange={() => {}}
+      initialState={{ closedTreeRows: ['b'] }}
+    />
+  );
+}
+
 export const fixtures: Record<string, () => JSX.Element> = {
   // OS の配色と視差効果を減らす設定で決まる theme="auto" と motion の既定 'auto'(R4-1)。
   themeMotion: () => <SpreadsheetGrid {...base} theme="auto" />,
@@ -100,6 +129,8 @@ export const fixtures: Record<string, () => JSX.Element> = {
   ),
   // style の display で隠した表(段 3-9 のレビュー)。
   styleDisplay: () => <StyleDisplay />,
+  // ツリーデータ(1.9.0。木の行の深さ・開閉と字下げもサーバーで描く)。
+  treeData: () => <TreeData />,
   // 主な機能を有効にした構成(サーバーで現在時刻を読まない = React 版の ssrCurrentTime と同じ。ハイドレーションで警告が出ない)。
   features: () => (
     <SpreadsheetGrid

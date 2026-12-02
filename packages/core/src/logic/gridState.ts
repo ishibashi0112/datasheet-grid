@@ -4,6 +4,7 @@ import type {
   GridColumnPinned,
   GridColumnState,
   GridFilterState,
+  GridRowKey,
   GridSortState,
   GridState,
   ParsedDateFilter,
@@ -205,6 +206,8 @@ export const buildGridState = (
   collapsedGroups?: Iterable<string>,
   // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(開閉できるグループがあるときだけ渡す)。
   closedColumnGroups?: Iterable<string>,
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ渡す)。
+  closedTreeRows?: Iterable<GridRowKey>,
 ): GridState => {
   const state: GridState = {
     version,
@@ -223,6 +226,9 @@ export const buildGridState = (
   }
   if (closedColumnGroups !== undefined) {
     state.closedColumnGroups = Array.from(closedColumnGroups);
+  }
+  if (closedTreeRows !== undefined) {
+    state.closedTreeRows = Array.from(closedTreeRows);
   }
   return state;
 };
@@ -355,6 +361,16 @@ export const migrateGridState = (input: unknown): GridState => {
       new Set(source.closedColumnGroups.filter((key): key is string => typeof key === 'string')),
     );
   }
+  // 追加(1.9.0 / ツリーデータ): closedTreeRows は配列のときだけ、文字列か有限の数のキーを重なりなしで採用します。
+  if (Array.isArray(source.closedTreeRows)) {
+    state.closedTreeRows = Array.from(
+      new Set(
+        source.closedTreeRows.filter(
+          (key): key is GridRowKey => typeof key === 'string' || (typeof key === 'number' && Number.isFinite(key)),
+        ),
+      ),
+    );
+  }
   return state;
 };
 
@@ -371,6 +387,7 @@ export type NormalizedGridStatePatch = {
   columns?: GridColumnState[];
   collapsedGroups?: string[];
   closedColumnGroups?: string[];
+  closedTreeRows?: GridRowKey[];
 };
 
 export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch => {
@@ -412,6 +429,9 @@ export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch 
   }
   if (full.closedColumnGroups !== undefined) {
     patch.closedColumnGroups = full.closedColumnGroups;
+  }
+  if (full.closedTreeRows !== undefined) {
+    patch.closedTreeRows = full.closedTreeRows;
   }
   return patch;
 };
@@ -812,7 +832,7 @@ export const cloneFilterState = (filters: GridFilterState): GridFilterState => (
 export const cloneSortState = (sort: GridSortState): GridSortState => sort.map((entry) => ({ ...entry }));
 
 // 追加(1.2.0 / H-04): 文字列の集まりの等しさ(順は問わない。片方だけ undefined なら違う)。
-const isSameStringSet = (a: string[] | undefined, b: string[] | undefined): boolean => {
+const isSameStringSet = <K extends GridRowKey>(a: K[] | undefined, b: K[] | undefined): boolean => {
   if (a === undefined || b === undefined) {
     return a === b;
   }
@@ -863,6 +883,10 @@ export const isSameGridState = (a: GridState, b: GridState): boolean => {
   }
   // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループ(順は問わない)。
   if (!isSameStringSet(a.closedColumnGroups, b.closedColumnGroups)) {
+    return false;
+  }
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行(順は問わない)。
+  if (!isSameStringSet(a.closedTreeRows, b.closedTreeRows)) {
     return false;
   }
   return true;

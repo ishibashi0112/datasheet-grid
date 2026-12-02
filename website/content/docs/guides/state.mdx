@@ -13,6 +13,7 @@ description: 利用者が変えた列幅・フィルター・ソート・列の�
 | `columns` | 列の並び / 表示 / 固定(`{ key, visible?, pinned?, rowGroup? }[]`。配列の順 = 列の順。`rowGroup` は `includeGroupingInState` のときだけ) |
 | `collapsedGroups` | 折りたたんだグループのキー(`includeGroupingInState` のときだけ。1.2.0 から) |
 | `closedColumnGroups` | 閉じている[列のグループ](/docs/guides/column-groups)のキー(`columnGroups` に開閉できるグループ(`collapsible`)があるときだけ。1.6.0 から) |
+| `closedTreeRows` | [ツリーデータ](/docs/guides/tree-data#開閉を保存する)の閉じている親の行のキー(`treeData` のときだけ。絞り込みの間の開閉は入らない。1.9.0 から) |
 
 入らないもの: アクティブセル・選択・スクロール位置・編集の途中・行の選択。行のグループ化(列の `rowGroup`)とグループの開閉は、`includeGroupingInState` を付けたときだけ入ります(下の「行のグループ化を保存する」)。行のデータ(`rows`)はアプリが持つものなので、これとは別に保存します。
 

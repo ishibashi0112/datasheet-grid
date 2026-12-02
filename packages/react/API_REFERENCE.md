@@ -59,7 +59,7 @@
 | `enableRangeSelection` | `boolean` | `true` | 複数セル範囲選択。 |
 | `enableRowSelection` | `boolean` | `false` | チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M 行でも一定コスト)。 |
 | `rowSelectionMode` | `'single' \| 'multiple'` | `'multiple'` | 単一/複数の選択モード。single は常に 1 行。multiple はクリックでトグル、shift+クリック/ガタードラッグで範囲選択。 |
-| `enableSelectAllRows` | `boolean` | `enableRowSelection && multiple` | ヘッダ左上コーナーの全選択チェック(tri-state: none/some/all)の有効化。clientSide のフィルターで行が隠れている間は、見えている行だけを選ぶ / 外す(印も見えている行だけで決める)。 |
+| `enableSelectAllRows` | `boolean` | `enableRowSelection && multiple` | ヘッダ左上コーナーの全選択チェック(tri-state: none/some/all)の有効化。clientSide のフィルターで行が隠れている間は、見えている行だけを選ぶ / 外す(印も見えている行だけで決める)。ツリーデータ(`treeData`)では、絞り込みで当たった行の全部(閉じた中の行も入れ、当たっていない親は入れない。1.9.0 から)。 |
 | `rowSelection` | `RowSelectionModel` | — | **controlled** の行選択記述子。`{ type:'include', rowKeys }`=これらを選択 / `{ type:'exclude', rowKeys }`=全選択のうち除外。全選択をキー列挙せず表現できる。指定時は controlled(内部 state を使わない)。 |
 | `selectedRowKeys` | `GridRowKey[]` | — | controlled 簡易版(`{ type:'include', rowKeys }` の糖衣)。`rowSelection` と併用時は `rowSelection` を優先。全選択(exclude)は表現不可。 |
 | `onRowSelectionChange` | `(model: RowSelectionModel) => void` | — | 行選択変化の通知(controlled/uncontrolled いずれでも発火)。通知の中でハンドルの `getSelectedRowKeys()` / `getSelectedRowData()` / `getSelectedRowCount()` などを呼ぶと、新しい選択を返す。 |
@@ -86,7 +86,7 @@
 | `enableColumnHeaderHover` | `boolean` | `true` | 列ヘッダーのホバー時にヘッダーセルを薄くハイライト。 |
 | `noMatchingRowsText` | `string` | `localeText` の `noMatchingRows`(`'一致する行がありません'`) | フィルター結果 0 行時のオーバーレイ文言。serverSide(`dataSource`)では列 / グローバルフィルターが掛かった状態で 0 件のときにこちら、掛かっていなければ `noRowsText` を出す。 |
 | `noRowsText` | `string` | `localeText` の `noRows`(`'表示する行がありません'`) | rows が 0 件のときの文言。 |
-| `ariaLabel` | `string` | — | 表(`role="grid"` の要素)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前で、1 画面に複数のグリッドを置くときは付けておくと区別できる(「アクセシビリティ」節)。 |
+| `ariaLabel` | `string` | — | 表(`role="grid"` の要素。ツリーデータでは `role="treegrid"`)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前で、1 画面に複数のグリッドを置くときは付けておくと区別できる(「アクセシビリティ」節)。 |
 | `showTopBar` | `boolean` | `true` | 上部バー(ツールバー)の表示有無。`false` で `renderTopBar` / `enableGlobalFilter` に関わらず一切描画しない(表示のマスタースイッチ。矛盾指定時は `renderTopBar` より優先)。 |
 | `showTopBarSummary` | `boolean` | `true` | 既定トップバーの summary chips(件数/フィルター/ソート)の表示有無。`renderTopBar` 未指定時のみ有効。これと `showTopBarFilter` がともに非表示なら既定トップバーは描画されない(空バーを出さない)。 |
 | `showTopBarCounts` | `boolean` | `true` | 既定トップバーの Rows / Columns 件数 chips の表示有無。`showTopBarSummary=true`(かつ `renderTopBar` 未指定)のときのみ有効。Filter / Sort chips は対象外。 |
@@ -124,6 +124,8 @@
 | `columnGroups` | `readonly GridColumnGroup[]` | —(無効) | **列のグループ(多段の列見出し)**。列見出しの上に、いくつかの列をまとめた見出しの段を足す(1.6.0 から)。グループは列の `key`(`children`)で書き、`columns` はそのまま。段の数は一番深いグループで決まり、グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)の見出しは上の段まで伸びる。左右の固定列の境目をまたぐグループは、ペインごとに分けて名前をそれぞれに出す。列はグループの中でだけ動かせ、グループの見出しの掴み手でグループごと動く(`onColumnsChange` 指定時)。グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、右端を引くと中の列の幅を比のまま変える。`collapsible` のグループは開閉のボタンを出す。横にスクロールしてもグループの名前は見えている所に留まる。エクスポートは `includeColumnGroups: true` のときだけ。詳細は「列のグループ」節。 |
 | `columnGroupHeaderHeight` | `number` | `headerHeight` | 列のグループ(`columnGroups`)の段 1 つの高さ(px。1.6.0 から)。書かなければ列見出しの行と同じ高さ。 |
 | `onColumnGroupOpenChange` | `(params: ColumnGroupOpenChangeParams) => void` | — | 列のグループ(`collapsible`)を開閉したときの通知(1.6.0 から)。開閉のボタン・`setColumnGroupOpen`・`applyState` のどれでも、開閉が変わったグループごとに 1 回呼ぶ(最初の描画では呼ばない)。`params = { groupKey, open, closedGroups }`(`closedGroups` は閉じている開閉できるグループのキーの一覧)。 |
+| `treeData` | `GridTreeDataOptions<T>` | —(無効) | **ツリーデータ(親子のある行)**。平らな `rows` を、`getParentKey(row)` が返す親の行のキーで木にし、`column` の列のセルを深さぶん字下げして開閉の印を出す(1.9.0 から)。`rowKeyGetter` が要り、clientSide だけ。`{ getParentKey, column, defaultOpenDepth? }`(`defaultOpenDepth` は最初に開く深さ。既定 `'all'`)。並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を出す。`aggFunc` を書いた列は、子を持つ行のセルに下にある末端の行の集計を出す(読み取り専用)。`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えない(ツリーデータが勝ち、開発時に警告)。詳細は「ツリーデータ」節。 |
+| `onTreeRowOpenChange` | `(params: TreeRowOpenChangeParams) => void` | — | ツリーデータ(`treeData`)の行を開閉したときの通知(1.9.0 から)。`params = { rowKey, open }`。開閉の印・キー(`Alt+Shift+↓` / `Alt+Shift+↑`)・`setTreeRowOpen`・`revealRow`・検索の移動で開いた行ごとに 1 回呼ぶ。`expandAllTreeRows` / `collapseAllTreeRows` / `applyState` では呼ばない(今の開閉は `getState().closedTreeRows`)。 |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | —(無効) | **フィルハンドル**。選択範囲(無ければアクティブセル)の右下に小さな四角を出し、引いた先のセルを**連続データ**(1, 2, 3 … / 日付 / 曜日・月の名前 / `P-001` のような末尾の数)か**セルのコピー**で埋める(Excel のオートフィル)。ドラッグ中は埋める範囲を点線で、いちばん遠いセルへ入る値をポインタの近くに出し、`Ctrl`(Mac は `⌘`)で埋め方を入れ替え、`Escape` でやめる。離したあとは右下のボタンで「連続データ / セルのコピー」を選び直せる(元に戻す 1 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。`readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。`true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。 |
 | `enableRowDrag` | `boolean` | `false` | **行ドラッグ並び替え**。先頭にドラッグハンドル列(幅 28px・タイトル無しの合成列。左固定列があれば左固定側)を挿入し、ハンドル(⋮⋮)を掴んで行を上下へ動かせる。確定時は `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove` を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 / `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 + 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/row-drag)。 |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | 全行可 | 行ごとのドラッグ可否。`false` の行にはハンドルを描画しない。`ctx = { rowKey, sourceRowIndex }`。 |
@@ -500,6 +502,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `contextMenuRow` | `行のメニュー` | `Row menu` | 同上(行番号で開いたとき)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
+| `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
+| `collapseTreeRow` | `{row} を閉じる` | `Collapse {row}` | 同上(開いた行の閉じる印)。 |
+| `treeRowNumber` | `行 {row}` | `Row {row}` | 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号。1.9.0 から)。 |
 | `dragColumnGroup` | `ドラッグで {group} を移動` | `Drag to move {group}` | 列のグループの見出しの掴み手(グループの列をまとめて動かす)の読み上げの名前とツールチップ(1.6.0 から)。 |
 | `exportSubtotal` | `{label} 小計` | `{label} subtotal` | エクスポートの小計の行(`includeGroupRows`)。 |
 | `unsavedChanges` | `未保存 {rows} 行・{cells} セル` | (数で変わる) | 変更の追跡(`trackChanges`)の既定の下部バーの件数(1.8.0 から)。`{rows}` は未保存のセルがある行の数、`{cells}` はセルの数。 |
@@ -508,6 +513,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `unsavedChecked` | `オン` | `checked` | 同上の `{value}`(チェックボックスの列でオンだったとき)。 |
 | `unsavedUnchecked` | `オフ` | `unchecked` | 同上(オフだったとき)。 |
 | `unsavedRow` | `未保存の変更あり` | `Has unsaved changes` | 未保存のセルがある行の行番号の読み上げの説明。 |
+| `unsavedInClosedTreeRow` | `閉じた中に未保存の変更あり` | `Has unsaved changes inside` | ツリーデータの閉じた親の中に未保存の行があるときの、その親の行番号の読み上げの説明(1.9.0 から)。 |
 | `revertCellChanges` | `このセルの変更を取り消す` | `Revert this cell` | 右クリックメニューの `params.revertItems` の項目(セル)。 |
 | `revertRowChanges` | `この行の変更を取り消す` | `Revert this row` | 同上(行)。 |
 | `revertSelectionChanges` | `選択範囲の変更を取り消す` | `Revert the selection` | 同上(選択範囲)。 |
@@ -911,6 +917,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `Alt+↓`(Mac は `Option+↓`) | アクティブセルの列の列メニューを開く(`enableColumnMenu` のとき。見出しの下に開き、先頭の項目へフォーカスを移す)。メニューの中は `↓` / `↑` / `Home` / `End` で項目を移り、`Enter` / `Space` で実行、`Escape` / `Tab` で閉じてグリッドへ戻る(マウスで開いたときも同じ)。「列の固定」は `→` / `Enter` / `Space` で小メニューを開いて先頭の項目へ移り、小メニューの中の `←` で閉じて「列の固定」へ戻る(タッチではタップで開く。1.0.1 から)。列メニューの無い合成列(自動グループ列など)ではふつうの `↓`。 |
 | `Enter` / `F2` / 印字キー直打ち | 編集開始(印字キーはその 1 文字を初期値に。select エディタではその文字で始まる候補を頭出しする(`search: true` の列はその文字で絞る)。date エディタは文字の入力欄で開く)。編集可否は `readOnly` / 列 / `canEditCell` に従う。 |
 | `Enter` / `Space`(グループ行 / 展開トグル列のセル) | そのグループ / 展開行の開閉(編集は始めない)。 |
+| `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`。ツリーデータの木の列のセル) | その行を開く / 閉じる(`treeData`。1.9.0 から。`Enter` は編集なので使わない)。 |
 | `Escape` | 選択解除(範囲を選んでいるとき。グリッドを入れたダイアログはこの `Escape` では閉じない。1 セルを選んでいるだけのときは見た目は変わらず、`Escape` はダイアログへ届く)。 |
 | `Ctrl/Cmd+C` / ペースト(`Ctrl/Cmd+V`) | 選択範囲の TSV コピー(範囲の選択が無いとき(`Escape` で外した後など)はアクティブセルの 1 セル。1.3.0 から。`isRowExportable` 指定時は `false` の行を除く)/ 貼り付け(readOnly では no-op)。貼り付けは選択範囲の左上から(列の選択は列の先頭のデータ行、行の選択は行の先頭から。選択の外にアクティブセルがあるときはアクティブセルから)。1 セルのコピー(と、範囲がコピーの大きさの倍数)はセルの範囲いっぱいに繰り返す(Excel と同じ。1.2.0 から。`pasteFillsSelection={false}` で 1 回だけ)。ラベル行・グループ行は飛ばして次のデータ行へ貼る。TSV は Excel / Google スプレッドシート互換(改行・タブ・`"` を含むセルは `"…"` で囲み `"` は `""`。貼り付けはこの引用符を解釈し、途中の空行も行として保持する。最後の行のセルがすべて空なら、コピーの文字の末尾に改行を 1 つ足す = Excel のコピーと同じ形で、貼り付けで最後の空の行が消えない。1.0.2 から)。合成列(行ドラッグのハンドル列・展開トグル列・自動グループ列)はコピーの列に数えず(TSV に空の列を作らない)、貼り付けでも飛ばす(合成列のセルから貼るとその右のデータ列から書く)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
@@ -949,6 +956,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
 | 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`(キーボードでは列メニュー(`Alt+↓`)の一番上の同じ名前の項目で開閉する)。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
+| ツリーデータ(`treeData`) | 表本体は `role="treegrid"`(1.9.0 から)。データ行に `aria-level`(一番上 = 1)/ `aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded`。開閉の印はボタン(`tabindex="-1"`、`aria-label` は「(行の名前)を開く / 閉じる」= `localeText` の `expandTreeRow` / `collapseTreeRow`)で、キーボードでは木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`。 |
 | 上部バーの絞り込みの要約 / フィルターのチップ | 押せるボタン。読み上げの名前は見えている文字の後ろに操作の説明(`aria-labelledby`。例: `絞り込み: 1 列 フィルター管理パネルを開閉`、`単価 >= 1000 単価 のフィルターを編集`。1.0.2 から。1.0.1 までは操作の説明だけ)。`getByLabelText('単価 のフィルターを編集')` のように操作の説明だけでも見つかる。 |
 | ツールパネルの「列」タブ | 列の表示 / 非表示のボタンは `aria-pressed`(表示中なら `true`。押せないときも付く。1.0.2 から)。`onColumnsChange` が無い表では、スクロールする一覧に `tabindex="0"`(中の項目が押せないため。1.0.2 から)。 |
 | 列見出しの `⋮` / グループ行の開閉ボタン / 展開トグル | `tabindex="-1"`(`Tab` の順番に入れない。グリッドのキー操作はフォーカスを受ける要素で行い、`Tab` 1 回でグリッドを出入りする)。`⋮` の `aria-label` は「`<列名> の列メニュー`」(列名の後ろに半角の空白。例: `数量 の列メニュー`。ツールチップは「列メニュー」)。キーボードでは、アクティブセルで `Alt+↓` を押すとその列の列メニューが開く。開閉ボタン / トグルは `aria-expanded` と `aria-label` を持ち、キーボードではアクティブセルでの `Enter` / `Space` で開閉する。展開トグルの `aria-label` は「行 N の詳細を開く」/「行 N の詳細を閉じる」(N は行見出しと同じ番号 = ラベル行を数えない。`localeText` の `showDetails` / `hideDetails`。1.3.0 から。1.2 までは行番号の無い「詳細を開く」)。 |
@@ -1041,7 +1049,7 @@ class InventoryGrid extends HTMLElement {
 | `readOnly` | `boolean` | — | この列を読み取り専用にする。 |
 | `pinned` | `'left' \| 'right'` | undefined = 中央スクロール | 列固定の方向。固定列(行番号の列を含む)の合計が広すぎて中央に 120px を残せない間は、右の固定列の内側から、次に左の固定列の内側から順に、表示の上だけ固定を外して中央でスクロールさせる(`columns` の `pinned` は変えず、広くなれば固定に戻る。スマホの幅で右の固定列が左の固定列に重なり、中央が見えなかったため。1.0.1 から)。列の合計幅が表の幅より狭いときは、右の固定列は表の右端ではなく中央の列のすぐ右に付く(右端に置きたいときは中央の列のどれかに `flex` を付けて余りの幅を埋める)。 |
 | `rowGroup` | `boolean` | — | `true` でこの列を行グルーピングの対象にする(複数指定時は `columns` 配列の出現順が階層順)。有効時はグループ元列が表示から外れ、先頭に自動グループ列(ツリー表示)が注入される。**clientSide 限定**(serverSide では無視 + 開発時警告)。列のどれかに `rowGroup` を書いている(`false` を含む)表では、列メニューに「この列でグループ化」/「グループ化を外す」が出る(`onColumnsChange` が要る。`rowGroup` を書いた列だけでなく、集計のある列と最後のデータ列を除くすべての列に出る)。詳細は「行グルーピング + 集計」節。 |
-| `aggFunc` | `'sum' \| 'min' \| 'max' \| 'avg' \| 'count' \| GridAggFunc<T>` | — | グルーピング時と合計行(`totalRow`)のこの列の集計。組み込みは数値と数値の文字列だけを数える集計(空値・空白だけの文字列・`true` / `false`・`Date`・配列などは対象外、`count` は配下 leaf 行数 / 合計行では対象の行数)。関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。`rowGroup` 列も `totalRow` もないときは無視。 |
+| `aggFunc` | `'sum' \| 'min' \| 'max' \| 'avg' \| 'count' \| GridAggFunc<T>` | — | グルーピング時と合計行(`totalRow`)のこの列の集計。組み込みは数値と数値の文字列だけを数える集計(空値・空白だけの文字列・`true` / `false`・`Date`・配列などは対象外、`count` は配下 leaf 行数 / 合計行では対象の行数)。関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。ツリーデータ(`treeData`)では、子を持つ行のこの列のセルに下にある末端の行の集計を出す(1.9.0 から。「ツリーデータ」節)。`rowGroup` 列も `totalRow` も `treeData` もないときは無視。 |
 | `groupLabel` | `'value' \| 'formatted' \| CellValueFormatter<T>` | `'value'` | 行グルーピングのグループ行の見出しの文字(1.1.0 から)。`'value'` は値の文字(1.0 までと同じ)、`'formatted'` は列の `valueFormatter`(セルと同じ表示名。無ければ値の文字)、関数はその返り値(`row` はそのグループの最初の行)。空白のグループは「(空白)」のまま。エクスポートの小計の行の見出しはコピーと同じ規則(`formatClipboardValue`)。詳細は「値と表示名が別の列」節。 |
 | `exportable` | `boolean` | `true` | `false` で、この列を CSV / TSV の書き出し(`exportCsv` / `downloadCsv`。scope `'selection'` も)と `getExportData` から外す(1.3.0 から)。操作のボタンの列や社内だけの ID の列に使う。範囲を選んだコピー(`Ctrl/Cmd+C`)には今までどおり出す(選んだとおりに写す)。行を外すのは props の `isRowExportable`。 |
 | `selectionAggregate` | `boolean` | `true` | `false` で、この列のセルを選択範囲の集計(`showSelectionAggregates`)の合計 / 平均(と `slotContext.selectionAggregates` の最小 / 最大)に数えない。データの個数には数える(1.2.0 から)。JAN・郵便番号・社員番号のように数字の文字列でも数ではない列に使う。グループ集計と合計行(`aggFunc`)には効かない。 |
@@ -1773,6 +1781,47 @@ const columnGroups: GridColumnGroup[] = [
 - **ツールパネル**: 「列」タブはグループごとにまとめて(入れ子のグループは一段ずつ右へ)並べます。グループのチェックは中の列が全部表示のときにチェック、一部のときに「−」で、押すと中の列をまとめて隠す(全部表示のとき。表示の列が無くなるときは先頭の列を残す)か、まとめて表示します(検索で絞っているときは見えている中の列だけ)。検索はグループの名前でも当たり、列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
 - **読み上げ**: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`(「アクセシビリティ」節)。
 
+### ツリーデータ(`treeData`)
+
+`rows` は平らな配列のまま、`treeData.getParentKey(row)` が親の行のキー(`rowKeyGetter` の値)を返すと、開閉できる階層の表になります(1.9.0 から)。
+
+```tsx
+type Dept = { id: string; parentId: string | null; name: string; budget: number };
+
+const columns: GridColumn<Dept>[] = [
+  { key: 'name', title: '部署', width: 220 },
+  { key: 'budget', title: '予算', width: 120, align: 'right', aggFunc: 'sum' },
+];
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  treeData={{ getParentKey: (row) => row.parentId, column: 'name', defaultOpenDepth: 1 }}
+  onRowsChange={setRows}
+/>
+```
+
+| Name | Type | Default | Description |
+| --- | --- | --- | --- |
+| `getParentKey` | `(row: T) => GridRowKey \| null \| undefined` | (required) | 親の行のキー。`null` / `undefined` は一番上の行。親のキーが `rows` に無い行と、親をたどると自分に戻る行(循環)は一番上に置く(開発時に 1 回警告)。同じ親の下の順は `rows` の順。木の形は `rows` の配列が変わったときに調べ直す(`getParentKey` だけを替えたときや、行のオブジェクトの親をその場で書き換えたときは、`rows` も新しい配列で渡す)。 |
+| `column` | `string` | (required) | 字下げと開閉の印を出す列の `key`。その列は今までどおり編集でき、`renderCell` の列でもグリッドが字下げと印を描く(`renderCell` が描くのは印の右の中身)。 |
+| `defaultOpenDepth` | `number \| 'all'` | `'all'` | 最初に開く深さ。`'all'` は全部開く、`n` は深さ `n` 未満の行を開く(`0` なら一番上の行だけが見える)。 |
+
+- **開閉**: 印を押す、木の列のセルで `Alt+Shift+↓`(開く)/ `Alt+Shift+↑`(閉じる)(Mac は `Option`。`Enter` は編集なので使わない)、ハンドルの `setTreeRowOpen(rowKey, open)` / `expandAllTreeRows()` / `collapseAllTreeRows()` / `revealRow(rowKey)`(親を開いてその行までスクロール)。開閉してもアクティブセルと選択は行に付いていき、閉じて隠れた行にあったものは閉じた親へ移ります。開閉は `animateRows` の動き(行グルーピングと同じ)。閉じている親は `getState().closedTreeRows` に入り(開閉でも `onStateChange` を呼ぶ)、`initialState` / `applyState` の `closedTreeRows` で戻せます(書いた行を閉じ、ほかは開く)。
+- **並べ替え**: 同じ親の下のきょうだいの中で並べます。親は子を連れて動きます。集計のある列(`aggFunc`)で並べると、子を持つ行は集計値で比べます。
+- **絞り込み**: 列フィルターと全体フィルターは、当たった行とその下の行すべてを当たった行として出し、そこまでの親も出します(親の名前で探すと、その下の行がすべて見える)。当たっていない親は薄い文字(行に `.ssg-body-row--tree-unmatched`)で、件数は当たった行(当たった行の下の行を含む)の数です。当たった行までの親は開いて見せますが、手で閉じられます。当たった行の下の行の開閉は今の開閉のままです。絞り込みの間の開閉は控えで、絞り込みを外すと絞り込む前の開閉に戻ります(`getState().closedTreeRows` は絞り込む前の開閉のまま)。
+- **親の行の値**: 既定は親も自分の値です。`aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行(子の無い行)の集計を出します(行グルーピングと同じ集計と書式。絞り込みの間は当たった行だけ)。木の列は `aggFunc` を書いても(合計行に個数を出すときなど)子を持つ行も自分の値です。そのセルは編集・貼り付け・フィル・`Delete` の対象外で、コピーとエクスポートは集計値、検索と選択範囲の集計は数えません。合計行(`totalRow`)は末端の行だけを集計します(親の集計と二重に数えない)。
+- **選択・編集・コピー・貼り付け・フィル**: 見えている行の並びに対して今までどおりです(閉じた中の行は範囲に入らない)。行選択の全選択は絞り込みで当たった行の全部です(閉じた中の行も、当たった行の下の行も入れ、当たっていない親は入れない。行グルーピングと同じ)。木の列のセルの編集の入力欄は字下げと印の右から始まります。
+- **検索(`find`)**: 閉じた中の行にも当たり、その結果へ移るときに親を開きます。
+- **エクスポート**: scope `'view'` は開閉に関わらず、見せる行(絞り込みで当たった行とそこまでの親)を親から順に出します(行グルーピングと同じ。`isRowExportable` の `viewRowIndex` は全部開いたときのビューの行の番号)。`getExportData` の `treeLevels` に行ごとの深さ(一番上 = 0)が入ります。CSV の木の列の字下げは既定でしません(`exportCsv({ treeIndent: true })` で深さ 1 つに全角の空白 1 つ、文字列ならその文字を深さの数だけ)。
+- **`renderCell` / `cellClassName` / `cellNote`**: ツリーデータの行のセルの `ctx.tree` に `{ level, hasChildren, open, aggregate, setOpen }` が入ります(`hasChildren` は見えている子があるか、`aggregate` は子を持つ行の集計のセルか。`cellClassName` / `cellNote` の `ctx.tree` は `setOpen` の無い `CellTreeState`)。子を持つ行の集計のセルでは `ctx.value` が集計値です。木の列はグリッドが字下げと印を描き、`renderCell` が描くのはその右の中身です。
+- **読み上げ**: 本体は `role="treegrid"` で、行に `aria-level` / `aria-expanded`(見えている子がある行)/ `aria-setsize` / `aria-posinset`。開閉の印の名前は「(行の名前)を開く / 閉じる」(`localeText` の `expandTreeRow` / `collapseTreeRow`。名前が空か空白だけの行は「行 3 を開く」= `treeRowNumber`)。
+- **一緒に使えないもの**: `rowGroup` / `labelRow` / `enableRowDrag`(ツリーデータを使い、それらは効かない)、serverSide(`dataSource`。ツリーデータが効かない)。どれも開発時に警告します。`rowKeyGetter` が無いときは平らな表のままです(開発時に警告)。
+- **見た目**: 字下げは深さ 1 つに `--ssg-tree-indent`(既定 `16px`)。列幅の自動調整は、木の列に見えている行の一番深い字下げと印の幅を足します。木の列のセルに `.ssg-tree-cell`、開閉の印に `.ssg-tree-toggle`、行に `data-ssg-tree-level`(深さ。一番上 = 0)、当たっていない親の行に `.ssg-body-row--tree-unmatched`、子を持つ行の集計のセルに `.ssg-body-cell--tree-aggregate` が付きます。集計のセルの見た目は行グルーピングの集計と同じで、編集できないことを見せたいときはこのクラスへ色を当てます(例: `.ssg-body-cell--tree-aggregate { color: var(--ssg-readonly-text); }`)。
+- **最初の版に入れないもの**: SSRM での子の後読み・親の付け替え(ドラッグ / キー)・親のチェックで子をまとめて選ぶ・入れ子の `children`。
+- **`/lite`**: 機能の部品は `treeDataFeature`(`createSpreadsheetGrid({ features: { treeData: treeDataFeature } })`)。無い構成では `treeData` / `onTreeRowOpenChange` は効かず(平らな表)、開発時に 1 回警告する。
+
 ### 展開行(Master/Detail)(`detailRow`)
 
 `detailRow` prop を渡すと、各行を「展開」してマスター行の直下に消費側 UI(カード)を差し込めます(AG Grid の Master/Detail 相当)。行グルーピングが「ライブラリがグループ行を作る」機能なのに対し、展開行は「行の下に何を出すかを利用側が全面的に決める」動線です。両者は独立で併用もできます。
@@ -2042,6 +2091,17 @@ const addRow = () => {
 | --- | --- |
 | `setColumnGroupOpen(groupKey, open)` | 指定したグループを開く(`true`)/ 閉じる(`false`。1.6.0 から)。開閉できない(`collapsible` の無い)グループと、無いキーのときは何もせず開発時に警告する。今の開閉は `getState().closedColumnGroups`(閉じているグループのキー)で読める。 |
 
+### ツリーデータ
+
+ツリーデータ(`treeData`)の行を開閉します。ツリーデータが効いていないとき(`treeData` が無い / `rowKeyGetter` が無い / serverSide)は何もせず、開発時に 1 回警告します(`revealRow` はツリーデータでない表でも、見えている行ならスクロールする)。
+
+| メソッド | 説明 |
+| --- | --- |
+| `setTreeRowOpen(rowKey, open)` | 指定した行を開く(`true`)/ 閉じる(`false`。1.9.0 から)。見えている子が無い行・無いキーのときは何もしない。開閉が変わったら `onTreeRowOpenChange` を呼ぶ。 |
+| `expandAllTreeRows()` | すべての行を開く(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
+| `collapseAllTreeRows()` | すべての行を閉じる(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
+| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
+
 ### 展開行(Master/Detail)
 
 展開行(`detailRow` prop)有効時の開閉を操作します。無効時はすべて no-op / 空配列です。
@@ -2109,7 +2169,7 @@ const addRow = () => {
 | `exportCsv(options?)` | CSV 文字列を返す(純粋・副作用なし)。 |
 | `downloadCsv(filename?, options?)` | `exportCsv` の結果を `.csv` としてダウンロード(`filename` 既定 `'export.csv'`、`bom` 既定 `true`)。 |
 
-`CsvExportOptions`: `scope`(下表)、`includeHeaders`(既定 `true`)、`delimiter`(既定 `','`。`'\t'` で TSV)、`bom`(`exportCsv` は既定 `false` / `downloadCsv` は既定 `true` = Excel 互換)、`escapeFormulas`(既定 `false`。`true` で `=` / `+` / `-` / `@` / タブ / CR で始まる値の先頭に `'` を付け、表計算ソフトで数式として実行されないようにする(CSV インジェクション対策)。`-5` のように数値として読める値はそのまま。ヘッダー行は対象外)、`includeLabelRows`(既定 `false`。ラベル行(`labelRow`)を `exportText`(未指定なら `getLabel` を先頭列・他列は空)の 1 行として出力する)、`includeTotalRow`(既定 `false`。合計行(`totalRow`)を末尾に 1 行出す。scope `'view'` のときだけで、値は生値)、`includePinnedRows`(既定 `false`。固定行(`pinnedTopRows` / `pinnedBottomRows`)を、上は本体の行の前、下は本体の行の後(合計行の前。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の後)に出す。scope `'selection'` では出さない)、`includeColumnGroups`(既定 `false`。列のグループ(`columnGroups`)の段を見出しの行の前に出す。段ごとに 1 行で、グループの名前はその最初の列にだけ書き、残りは空。`includeHeaders: false` のときは出さない。1.6.0 から)、`includeGroupRows`(既定 `false`。行グルーピング中に各グループの先頭へ小計の行を入れる。scope `'view'` のときだけ。グループ元の列は祖先のグループの値と「関東 小計」のような「グループの値 + 小計」、集計のある列(`aggFunc`)はそのグループの集計値(生値)、ほかの列は空。グループ元の列の文字はデータ行と同じ規則(`formatClipboardValue`)。`isRowExportable` で除いた行は小計にも数えず、行が 1 つも残らないグループは小計の行も出さない。合計行(`includeTotalRow`)は画面の合計行と同じ値で、除いた行も数える)。行グルーピング中は、表示から外れているグループ元の列を出力の先頭に入れる(scope `'view'` / `'raw'` / `'rendered'` と行の選択。セル / 列の選択は選んだ列のまま)。値整形はコピー(クリップボード)と同じ規則(`formatClipboardValue` があればそれ、無ければ `String(value ?? '')`)。RFC 4180 のクォート、行区切りは CRLF。props の `isRowExportable` 指定時は `false` の行が出力から行ごと除かれる(コピー / `getExportData` も同じ規則)。列の `exportable: false` の列は出さない(`getExportData` も。範囲のコピーには出す。1.3.0 から)。
+`CsvExportOptions`: `scope`(下表)、`includeHeaders`(既定 `true`)、`delimiter`(既定 `','`。`'\t'` で TSV)、`bom`(`exportCsv` は既定 `false` / `downloadCsv` は既定 `true` = Excel 互換)、`escapeFormulas`(既定 `false`。`true` で `=` / `+` / `-` / `@` / タブ / CR で始まる値の先頭に `'` を付け、表計算ソフトで数式として実行されないようにする(CSV インジェクション対策)。`-5` のように数値として読める値はそのまま。ヘッダー行は対象外)、`includeLabelRows`(既定 `false`。ラベル行(`labelRow`)を `exportText`(未指定なら `getLabel` を先頭列・他列は空)の 1 行として出力する)、`includeTotalRow`(既定 `false`。合計行(`totalRow`)を末尾に 1 行出す。scope `'view'` のときだけで、値は生値)、`includePinnedRows`(既定 `false`。固定行(`pinnedTopRows` / `pinnedBottomRows`)を、上は本体の行の前、下は本体の行の後(合計行の前。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の後)に出す。scope `'selection'` では出さない)、`includeColumnGroups`(既定 `false`。列のグループ(`columnGroups`)の段を見出しの行の前に出す。段ごとに 1 行で、グループの名前はその最初の列にだけ書き、残りは空。`includeHeaders: false` のときは出さない。1.6.0 から)、`treeIndent`(既定 `false`。ツリーデータ(`treeData`)の木の列の値の前に深さぶんの字下げを入れる。`true` は深さ 1 つに全角の空白 1 つ、文字列はその文字を深さの数だけ。1.9.0 から)、`includeGroupRows`(既定 `false`。行グルーピング中に各グループの先頭へ小計の行を入れる。scope `'view'` のときだけ。グループ元の列は祖先のグループの値と「関東 小計」のような「グループの値 + 小計」、集計のある列(`aggFunc`)はそのグループの集計値(生値)、ほかの列は空。グループ元の列の文字はデータ行と同じ規則(`formatClipboardValue`)。`isRowExportable` で除いた行は小計にも数えず、行が 1 つも残らないグループは小計の行も出さない。合計行(`includeTotalRow`)は画面の合計行と同じ値で、除いた行も数える)。行グルーピング中は、表示から外れているグループ元の列を出力の先頭に入れる(scope `'view'` / `'raw'` / `'rendered'` と行の選択。セル / 列の選択は選んだ列のまま)。値整形はコピー(クリップボード)と同じ規則(`formatClipboardValue` があればそれ、無ければ `String(value ?? '')`)。RFC 4180 のクォート、行区切りは CRLF。props の `isRowExportable` 指定時は `false` の行が出力から行ごと除かれる(コピー / `getExportData` も同じ規則)。列の `exportable: false` の列は出さない(`getExportData` も。範囲のコピーには出す。1.3.0 から)。
 
 **scope 対応表**(`exportCsv` / `downloadCsv` / `getExportData` 共通):
 
@@ -2143,6 +2203,8 @@ type GridExportData = {
   rowKinds?: ('data' | 'label' | 'total' | 'group' | 'pinned')[]; // ラベル行 / 合計行 / 小計の行 / 固定行を含めたときだけ(rows と同じ長さ)
   columnGroups?: { key: string; title: string; start: number; span: number }[][]; // includeColumnGroups のときだけ。上の段から順に、
   //   その段のグループ(start は columns の中の位置、span は続く列の数。グループに入らない列の所には何も無い)
+  treeLevels?: (number | null)[]; // ツリーデータ(treeData)のときだけ(1.9.0 から)。rows と同じ長さで、行の深さ(一番上 = 0)。
+  //   データの行でない行(合計行・固定行)は null。子を持つ行の集計のある列(aggFunc)の value / text は集計値
 };
 ```
 
@@ -2261,7 +2323,7 @@ const buffer = await writeXlsx({
 
 マウントの時点で戻す状態が分かっているときは、`applyState` の代わりに prop の `initialState` に渡す(最初の描画・サーバーの描画・serverSide の最初の `getRows` から効く。`columns` は使わない)。列の並び / 表示 / 固定(`columns`)も戻すときは、`restoreColumnsFromState(columns, saved)` で保存した列メタを列定義へ当てた配列を作り、`columns` prop に渡す(下の例。`applyState` と同じ規則で、保存に無い列は末尾、今の列に無い保存の列は捨てる。幅は `initialState` の `columnWidths` で戻すので列定義へは焼き込まない。保存した `columns` が無い / 読めないときは渡した配列をそのまま返す。readonly の配列も渡せる)。今の列に無い列の幅 / フィルター / ソートは捨てるが、マウント時は `onStateChange` を呼ばないので保存した値には残り、開くたびに開発時の警告が出る。消すときは、マウントの後に `getState()` の値で保存し直す。
 
-`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups? }`。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
+`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups?, closedTreeRows? }`(`closedTreeRows` はツリーデータ(`treeData`)のとき閉じている親の行のキー。1.9.0 から)。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
 
 行のグループ化(列の `rowGroup`)とグループの開閉は、既定では `GridState` に入らない。prop の `includeGroupingInState` を付けると入る(1.2.0 から): `columns` の各列のうち `rowGroup` を書いた列に `rowGroup`(`true` / `false`)が、`collapsedGroups` に折りたたんだグループのキー(`GridGroupRow.groupKey`)の配列が入り、グループの開閉でも `onStateChange` が呼ばれる。戻すときは、`restoreColumnsFromState(columns, saved)` が保存にある列の `rowGroup` を列定義へ当て(グループ化の階層は列の順なので並びも戻る。グループ元の列どうしの順は、固定のペインごとの並べ直しでも変えない)、`initialState` / `applyState` が `collapsedGroups` を戻す(`collapsedGroups` は渡したときだけ変える。今の行に無いキーは画面には効かないが `collapsedGroups` には残る = 絞り込みを外すと閉じたまま戻る。グループが入れ替わり続ける表では、保存する前に `getGroupRows()` にあるキーだけへ絞る)。`applyState` で `columns` を戻すときも `rowGroup` が戻る(`onColumnsChange` があるとき)。グループのキーは列のキーと値から作る文字列で、行を取り直しても変わらない(中の形は決まっていないので、自分で組み立てずに `getGroupRows()` / 保存した値から使う)。
 
@@ -2506,6 +2568,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `imeDirectInput` | `imeDirectInputFeature` | IME オンのままの直接入力(`imeDirectInput`) | +1.5KB |
 | `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
 | `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`) | +3.7KB |
+| `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -2513,10 +2576,10 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 172KB |
-| `/lite` 機能なし | 約 96KB |
-| `/lite` + `standardFeatures` | 約 120KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 125KB |
+| 全部入り(`SpreadsheetGrid`) | 約 183KB |
+| `/lite` 機能なし | 約 100KB |
+| `/lite` + `standardFeatures` | 約 125KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 130KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
@@ -2984,6 +3047,10 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-save-indicator` | SSRM の書き戻しの保存状態の印(状態はセルの `data-ssg-save`)。 |
 | `.ssg-detail-card` | 展開行(`detailRow`)のカード。 |
 | `.ssg-label-row-content` | ラベル行(`labelRow`)の中身の器(行は `.ssg-body-row[data-ssg-label-row]`)。 |
+| `.ssg-tree-cell` | ツリーデータ(`treeData`)の木の列のセル(深さぶん字下げし、開閉の印 `.ssg-tree-toggle` を入れる。1.9.0 から)。 |
+| `.ssg-tree-toggle` | ツリーデータの開閉の印(見えている子がある行のボタン。開いているときは `aria-expanded="true"`)。 |
+| `.ssg-body-row--tree-unmatched` | ツリーデータの絞り込みで当たっていない親の行(当たった行までの親。文字は `--ssg-tree-unmatched-text`)。 |
+| `.ssg-body-cell--tree-aggregate` | ツリーデータの子を持つ行の集計のセル(集計のある列 = `aggFunc`。値は下の行の集計で、編集できない。見た目は変えない目印)。 |
 | `.ssg-total-row` / `.ssg-total-cell` | 合計行(`totalRow`)の行 / セル(セルは `.ssg-body-cell` にも付く。種類の見出しは `.ssg-total-caption`、その文字は `.ssg-total-label`)。 |
 | `.ssg-pinned-rows` / `.ssg-pinned-row` / `.ssg-pinned-cell` | 固定行(`pinnedTopRows` / `pinnedBottomRows`)の上下の器(`.ssg-pinned-rows--top` / `.ssg-pinned-rows--bottom`)/ 行 / セル(セルは `.ssg-body-cell` にも付く)。 |
 | `.ssg-col-group-cell` | 列のグループ(`columnGroups`)の見出しのセル(`.ssg-header-cell` にも付く。グループの `key` は属性 `data-ssg-col-group`)。閉じているグループは `.ssg-col-group-cell--closed`、名前の寄せ(`headerAlign`)は `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right`(1.6.0 から)。 |
@@ -3000,6 +3067,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-col-dragging="live"]` | `columnDragMotion="live"` で掴んでいる列のセル。 |
 | `[data-ssg-row-dragging]` | ドラッグ中の行(`.ssg-body-row`)。 |
 | `[data-ssg-label-row]` | ラベル行の行要素(`.ssg-body-row`)。 |
+| `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
 | `[data-pane="left" \| "center" \| "right"]` | 行(`.ssg-body-row`)と見出しの行が属するペイン(左固定 / 中央 / 右固定)。行は左右の固定ペインにも同じ行が描かれ、行番号「#」は左のペインの行にある(0.63.0 から、左固定列が無い表でも)。テストで行を数えるときは `[data-pane="center"].ssg-body-row`。 |
@@ -3034,11 +3102,11 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | ヘッダー | `--ssg-header-bg` / `--ssg-header-text` / `--ssg-header-hover-bg`、`--ssg-select-bg` / `--ssg-select-bg-hover`(選択範囲に入った見出し)、`--ssg-icon-hover-bg` / `--ssg-icon-active-bg` / `--ssg-icon-active-bg-hover` / `--ssg-icon-active-border`(アイコンボタン) |
 | 行の種類 | `--ssg-group-row-bg` / `--ssg-group-row-hover-bg`(グループ行)、`--ssg-label-row-bg` / `--ssg-label-row-text` / `--ssg-label-row-accent`(ラベル行)、`--ssg-total-row-bg` / `--ssg-total-row-text` / `--ssg-total-row-border`(合計行)、`--ssg-pinned-row-bg` / `--ssg-pinned-row-border`(固定行の背景 / 本体との境の線) |
 | チェックボックス | `--ssg-checkbox-border` / `--ssg-checkbox-bg` / `--ssg-checkbox-checked-bg` / `--ssg-checkbox-checked-mark` / `--ssg-checkbox-hover-border` |
-| 寸法 | `--ssg-radius`、`--ssg-icon-btn-size` / `--ssg-cell-pad-x` / `--ssg-bar-pad-x` / `--ssg-bar-pad-y`(`density` で切り替わる) |
+| 寸法 | `--ssg-radius`、`--ssg-tree-indent`(ツリーデータの深さ 1 つぶんの字下げ。既定 `16px`)、`--ssg-icon-btn-size` / `--ssg-cell-pad-x` / `--ssg-bar-pad-x` / `--ssg-bar-pad-y`(`density` で切り替わる) |
 | パネル(ポップオーバー / メニュー / ツールパネル) | `--ssg-panel-bg` / `--ssg-panel-border` / `--ssg-panel-separator`、`--ssg-panel-text-strong` / `--ssg-panel-text` / `--ssg-panel-text-sub` / `--ssg-panel-text-muted` / `--ssg-panel-text-faint` / `--ssg-panel-text-disabled`(文字。強い順)、`--ssg-panel-hover-bg` / `--ssg-panel-hover-bg-subtle`、`--ssg-panel-accent` / `--ssg-panel-accent-bg` / `--ssg-panel-accent-text` / `--ssg-panel-accent-contrast`、`--ssg-seg-track-bg` / `--ssg-seg-indicator-bg` / `--ssg-seg-indicator-shadow`(ツールパネルのタブの切り替え) |
 | 影と固定ペイン | `--ssg-root-shadow` / `--ssg-panel-shadow` / `--ssg-popover-shadow` / `--ssg-overlay-chip-shadow`、`--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right`(固定列のペインの境目) |
 | 暗いチップとドラッグ | `--ssg-pill-bg` / `--ssg-pill-text` / `--ssg-pill-shadow`(列幅の計測中の表示 / スクロール位置の吹き出し / SSRM のエラーバーなど)、`--ssg-ghost-bg` / `--ssg-ghost-text` / `--ssg-ghost-border` / `--ssg-ghost-shadow`(ドラッグのゴースト)、`--ssg-tooltip-bg` / `--ssg-tooltip-text` / `--ssg-tooltip-shadow`(ツールチップ)、`--ssg-drop-indicator`(ドラッグの挿入位置の線) |
-| 入力の検査とメモ | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast`(エラーの色 / セルの背景 / 吹き出しの文字)、`--ssg-note-indicator`(メモの印)、`--ssg-unsaved-indicator`(変更の追跡の未保存の印) |
+| 入力の検査とメモ | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast`(エラーの色 / セルの背景 / 吹き出しの文字)、`--ssg-note-indicator`(メモの印)、`--ssg-unsaved-indicator`(変更の追跡の未保存の印)、`--ssg-tree-unmatched-text`(ツリーデータの絞り込みで当たっていない親の文字) |
 | 保存の印(SSRM の書き戻し) | `--ssg-save-pending` / `--ssg-save-ok` / `--ssg-save-ok-contrast` / `--ssg-save-failed` |
 | 検索とフィルハンドル | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`、`--ssg-fill-line` / `--ssg-fill-handle-ring` |
 | 条件付き書式 | `--ssg-cf-bar` / `--ssg-cf-bar-negative`(データバー)、`--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive`(カラースケール)、`--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg`(チップ) |
@@ -3052,8 +3120,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridSelectFilterOption = { label: string; value: string }`
 - `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足(検索できる選択エディタの一覧だけ。`search` の無い select の一覧には出さない)、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }`(select エディタの `loadOptions` の引数)/ `GridSelectFillRowContext<T> = { row, rowKey }`(`fillRow` の第 2 引数)。どちらも 1.7.0 から。バレルから公開(「検索できる選択エディタ」節)
-- `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned? }`
+- `CellRenderContext<T> = { row, rowIndex, sourceRowIndex, rowKey, colIndex, value, column, isActive, isSelected, isEditing, readOnly, setValue, detail?, pinned?, tree? }`
   - `pinned?: GridPinnedRowPosition`(`'top' | 'bottom'`)は固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ入る(「固定行」節)。
+  - `tree?: CellTreeContext = { level, hasChildren, open, aggregate, setOpen }` はツリーデータ(`treeData`)の行のときだけ入る(深さ・見えている子があるか・開いているか・子を持つ行の集計のセルか・開閉。1.9.0 から。「ツリーデータ」節)。子を持つ行の集計のある列(`aggFunc`)のセルでは `value` が集計値。
   - `setValue` は `readOnly` / `canEditCell` を見ずに書き込む(検証 `validate` は通る)。読み取り専用時に無効化したい場合は `readOnly` を見て呼び分ける。`readOnly` 中は undo が無効なため、この書き込みは取り消せない。
   - `detail?: CellDetailContext = { expanded, expandable, toggle, setExpanded }` は `detailRow` prop 有効時のみ定義(「展開行(Master/Detail)」節)。
 - `DetailRowOptions<T>` / `DetailRowRenderContext<T> = { row, rowKey, rowIndex, sourceRowIndex, collapse }` / `CellDetailContext`(展開行。バレルから公開)
@@ -3061,7 +3130,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `FillHandleOptions<T> = { getFillValue? }` / `GridFillValueParams<T> = { column, row, rowIndex, sourceValues, index, direction, kind, defaultValue }` / `GridFillDirection = 'down' | 'up' | 'right' | 'left'` / `GridFillKind = 'series' | 'copy'`(フィルハンドル。バレルから公開。「フィルハンドル」節)
 - `RowDragContext = { rowKey, sourceRowIndex }`(`isRowDraggable` の第 2 引数)/ `RowMoveParams<T> = { rowKey, fromIndex, toIndex, rows }`(`onRowMove` の引数)/ `RowDropParams<T> = { row, rowKey, fromIndex, toIndex, rowAbove, rowBelow, rows }`(`canDropRow` の引数。1.2.0 から。いずれもバレルから公開)
 - `GridCellRef<T> = { row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`(`onActiveCellChange` の引数)/ `GridCellEventParams<T> = GridCellRef<T> & { event: MouseEvent }`(`onCellClick` の引数。`event` は DOM 標準の `MouseEvent`)/ `GridCellDoubleClickParams<T> = GridCellEventParams<T> & { preventDefault(): void }`(`onCellDoubleClick` の引数。タッチのダブルタップでは `event` は離したときの `PointerEvent`)。いずれもバレルから公開。index の基準は `CellStyleContext` と同じ(「セル操作の通知」節)。
-- `CellStyleContext<T>` = 上記から `setValue` を除いた読み取り専用版(`cellClassName` 関数へ渡る)。バレル(`index.ts`)から公開(`import type { CellStyleContext } from '@ishibashi0112/spreadsheet-grid'`)
+- `CellStyleContext<T>` = 上記から `setValue` を除いた読み取り専用版(`cellClassName` 関数へ渡る)。`detail` は無く、`tree` は `setOpen` の無い `CellTreeState = { level, hasChildren, open, aggregate }`(1.9.0 から)。バレル(`index.ts`)から公開(`import type { CellStyleContext } from '@ishibashi0112/spreadsheet-grid'`)
   - `rowIndex` は**ビュー行 index**(ソート / フィルター適用後の表示位置)、`sourceRowIndex` は**元 `rows` の index**、`rowKey` は行キー(`rowKeyGetter` 由来、既定は source index)。ソート / フィルター ON の画面で「エラー行 index の集合」など source 基準のデータと突き合わせるときは `sourceRowIndex` / `rowKey` を使う(`getInvalidCells()` の返す `sourceRowIndex` / `rowKey` と同一基準)。serverSide では view 順が正準のため `sourceRowIndex` は view index と同値。
 - `CanEditCellContext = { sourceRowIndex, rowKey }`(`canEditCell` の第 5 引数。基準は `CellStyleContext` と同一。バレルから公開)
 - `RowStyleContext<T> = { row, rowIndex, sourceRowIndex, rowKey, isSelected, pinned? }`(`getRowClassName` の第 3 引数。`pinned` は固定行のときだけ。バレルから公開)

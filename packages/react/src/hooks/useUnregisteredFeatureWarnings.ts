@@ -124,6 +124,11 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   // 列の autoHeight はグリッドの autoHeight で有効になるので、グリッドの prop だけ見る。
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
+  // 追加(1.9.0 / ツリーデータ)
+  treeData: [
+    { prop: 'treeData', isUsed: (props) => props.treeData !== undefined },
+    { prop: 'onTreeRowOpenChange', isUsed: (props) => props.onTreeRowOpenChange !== undefined },
+  ],
   // 列の指定(GridColumn.rowGroup)。aggFunc は合計行でも使うので警告しない。serverSide で動くとき(dataSource と
   //   serverSide の機能がある)は grouping を入れても rowGroup は効かない(serverSide は未対応で、別に警告が出る)ので
   //   勧めない。serverSide の機能が無ければ dataSource は外されて clientSide になるので警告する。

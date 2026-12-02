@@ -51,6 +51,8 @@ export type ColumnResolutionInputs<T> = {
   //   (列のグループの機能があり、開閉できるグループがあるときだけ)。エンジンの store が開閉の操作のときに、開閉の前と後の
   //   列の並びをこの関数で求めて remap に渡します(どの経路の開閉でも同じ操作の中で付け替え、途中の位置を描かない・通知しない)。
   columnGroupFollow?: ColumnGroupFollow<T> | null | undefined;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータが効いているか。効いている間は行グルーピングと行ドラッグを止めます(ツリーデータが勝つ)。
+  treeDataActive?: boolean | undefined;
 };
 
 // 追加(1.6.0 の実アプリの点検 G5-01): 列のグループの開閉に付いていく部品(上の columnGroupFollow)。
@@ -193,9 +195,10 @@ export const createColumnResolver = <T,>(features: Pick<GridCoreFeatures, 'group
     const { columns, isServerSide, enableRowDrag, hasRowsChange, detailToggleColumnActive, renderDetailToggleCell } =
       inputs;
     const { groupColumns, aggColumns } = memoGrouping(columns);
-    const rowGroupingActive = groupingAvailable && !isServerSide && groupColumns.length > 0;
+    const treeDataActive = inputs.treeDataActive === true;
+    const rowGroupingActive = groupingAvailable && !isServerSide && !treeDataActive && groupColumns.length > 0;
     const rowDragAvailable = isRowDragAvailable({
-      enableRowDrag,
+      enableRowDrag: enableRowDrag && !treeDataActive,
       isServerSide,
       rowGroupingActive,
       hasRowsChange,

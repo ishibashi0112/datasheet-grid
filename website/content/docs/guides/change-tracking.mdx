@@ -206,7 +206,7 @@ const receiveFromServer = (serverRows: Product[]) => {
 | 印 | 場所 | 変え方 |
 | --- | --- | --- |
 | 左上の三角(8px) | 未保存のセル(子要素 `.ssg-unsaved-mark`、セルに `.ssg-body-cell--unsaved`) | 色はトークン `--ssg-unsaved-indicator`(既定はアクセント色) |
-| 行番号の左上の点 | 未保存のセルがある行の行番号(`.ssg-row-header-cell--unsaved`、行に `.ssg-body-row--unsaved`) | 同じトークン |
+| 行番号の左上の点 | 未保存のセルがある行の行番号(`.ssg-row-header-cell--unsaved`、行に `.ssg-body-row--unsaved`)。[ツリーデータ](/docs/guides/tree-data)の閉じた親の中に未保存の行があるときは、その親の行番号にも(行の `.ssg-body-row--unsaved` は付けない。1.9.0 から) | 同じトークン |
 | 「未保存 2 行・3 セル」 | 既定の下部バー(`.ssg-bar-chip--unsaved`。0 のときは出さない) | 文言は `localeText` の `unsavedChanges` |
 
 ```css
@@ -217,9 +217,9 @@ const receiveFromServer = (serverRows: Product[]) => {
 ```
 
 - 三角のセルのツールチップと読み上げの説明は「未保存(変更前: 120)」です(変更前の値は列の `valueFormatter` を通した文字。空は「(空)」、チェックボックスは「オン / オフ」)。入力エラーやメモ(`cellNote`)と重なったときは、ツールチップに「エラー → メモ → 未保存」の順に並び、印はメモと同じ右上ではなく左上なので重なりません。
-- 行番号の読み上げの説明は「未保存の変更あり」です。
+- 行番号の読み上げの説明は「未保存の変更あり」です。ツリーデータの閉じた親の行番号は「閉じた中に未保存の変更あり」です(`unsavedInClosedTreeRow`)。
 - Windows のハイコントラスト(`forced-colors`)でも、三角と点はシステムの強調の色で出ます。
-- 文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。
+- 文言は `localeText` の `unsavedChanges` / `unsavedCell` / `unsavedEmptyValue` / `unsavedChecked` / `unsavedUnchecked` / `unsavedRow` / `unsavedInClosedTreeRow` / `revertCellChanges` / `revertRowChanges` / `revertSelectionChanges` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。
 
 自前の下部バー(`renderBottomBar`)では、`slotContext.unsavedChanges`(`{ rowCount, cellCount }`。`trackChanges` が効いていなければ `null`)で件数を出せます。
 

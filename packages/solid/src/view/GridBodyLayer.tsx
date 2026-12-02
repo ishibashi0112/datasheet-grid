@@ -11,8 +11,10 @@ import type {
   CellCoord,
   CellRenderState,
   CellStyleContext,
+  CellTreeState,
   GridLabelRow,
   GridRowKey,
+  GridTreeRow,
   GridVerticalAlign,
   RowModel,
   RowSelectionState,
@@ -69,7 +71,23 @@ export type GridUnsavedTracking<T> = {
   describeCell: (column: GridColumn<T>, row: T, savedValue: unknown) => string;
   // 行番号の読み上げの説明(「未保存の変更あり」)。
   rowDescription: string;
+  // 追加(1.9.0 の点検 T1-04 / T3-05): ツリーデータの閉じた親の中に未保存の行があるときの行番号の読み上げの説明。
+  closedTreeDescription: string;
 };
+
+// 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
+//   親の集計は木の段が同じなら同じ参照)。
+const sameTreeRow = (a: GridTreeRow | undefined, b: GridTreeRow | undefined): boolean =>
+  a === b ||
+  (a !== undefined &&
+    b !== undefined &&
+    a.level === b.level &&
+    a.hasChildren === b.hasChildren &&
+    a.open === b.open &&
+    a.posInSet === b.posInSet &&
+    a.setSize === b.setSize &&
+    a.matched === b.matched &&
+    a.aggregates === b.aggregates);
 
 // 行の未保存のセル(列のキー → 説明)。中身が同じなら同じとみなす(控えの変化のたびに行のセルへ伝えない)。
 type UnsavedTexts = ReadonlyMap<string, string> | undefined;
@@ -99,6 +117,8 @@ export type GridCellContentContext = CellRenderState & {
   // セル内検索のこのセルのヒット(無ければ undefined)と、この行にカレントのヒットがあればその番号(無ければ null)。
   readonly findRanges: readonly FindRange[] | undefined;
   readonly findCurrentIndex: number | null;
+  // 追加(1.9.0 / ツリーデータ): この行の木の情報(ツリーデータでなければ undefined)。
+  readonly treeRow: GridTreeRow | undefined;
 };
 
 const NO_SELECTED_COLUMNS: readonly [number, number] = [-1, -1];
@@ -128,6 +148,15 @@ const isPlainCellColumn = <T,>(column: PaneColumnEntry<T>['column']): boolean =>
   column.conditionalFormat?.dataBar === undefined &&
   column.conditionalFormat?.colorScale === undefined &&
   column.autoHeight !== true;
+// 追加(1.9.0 の点検 案 A): セルの書式とメモの文脈の tree(ツリーデータの行のときだけ。React 版の GridBodyRow と同じ)。
+const treeStyleOf = (
+  treeRow: GridTreeRow | undefined,
+  aggregate: boolean,
+): { tree: CellTreeState } | null =>
+  treeRow
+    ? { tree: { level: treeRow.level, hasChildren: treeRow.hasChildren, open: treeRow.open, aggregate } }
+    : null;
+
 // セルの形: 'text' = 飾りが無く中身が既定の文字だけ(シェルの isTextCellColumn)/ 'plain' = 飾りが無い / 'decorated'。
 type CellShape = 'text' | 'plain' | 'decorated';
 
@@ -162,6 +191,12 @@ type GridBodyLayerProps<T> = {
   conditionalFormatStats: ConditionalFormatStatsMap;
   // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
   unsavedTracking?: GridUnsavedTracking<T> | undefined;
+  // 追加(1.9.0 の点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行があるものの行の
+  //   キー(無ければ null)。行番号に未保存の行と同じ点を出します(行の .ssg-body-row--unsaved は付けない。React 版と同じ)。
+  closedTreeUnsaved?: ReadonlySet<GridRowKey> | null | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の列の key(ツリーデータが効いていなければ undefined)。行に aria-level ほか、木の列のセルに
+  //   .ssg-tree-cell を付けます(字下げと開閉の印はシェルの renderCellContent が描く。React 版と同じ)。
+  treeColumnKey?: string | undefined;
   // セル内検索のヒット(rowIndex → colIndex → 範囲。検索の機能が無い / 閉じているときは空)とカレントのヒットの番号。
   findIndex: FindIndex;
   findCurrentIndex: number | null;
@@ -219,6 +254,11 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   //   isTextCellColumn はシェルが機能セットから決めるので、層のあいだ変わらない。
   const cellShapes = new WeakMap<object, { shape: CellShape; renderCell: unknown }>();
   const cellShapeOf = (column: PaneColumnEntry<T>['column']): CellShape => {
+    // 追加(1.9.0 / ツリーデータ): ツリーデータの間は、木の列(字下げと開閉の印)と集計のある列(子を持つ行は集計)のセルの中身が
+    //   既定の文字だけにならないので、文字だけのセルにしません(覚えた形は使わない = ツリーデータを切り替えるとセルを作り直す)。
+    if (props.treeColumnKey !== undefined && (column.key === props.treeColumnKey || column.aggFunc != null)) {
+      return isPlainCellColumn(column) ? 'plain' : 'decorated';
+    }
     const known = cellShapes.get(column);
     if (known !== undefined && known.renderCell === column.renderCell) {
       return known.shape;
@@ -274,6 +314,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
   //   出さない)。印を描かないときは、セルに印の挿し込みを作らない(遠くへ飛ぶたびに見えているセルを作り直す手間を増やさない)。
   const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
+  // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
+  //   作り直さない)。
+  const treeKey = createMemo(() => props.treeColumnKey);
   return (
     <For each={slotted().state.items} keyed={(item) => item.slot}>
       {(item) => {
@@ -479,6 +522,20 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   sameUnsavedTexts,
                 );
                 const rowUnsaved = () => rowUnsavedTexts() !== undefined;
+                const closedTreeUnsaved = () => props.closedTreeUnsaved?.has(rowKey()) === true;
+                const rowHeaderDescription = (): string | undefined => {
+                  const own = rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined;
+                  const inside = closedTreeUnsaved() ? props.unsavedTracking?.closedTreeDescription : undefined;
+                  return own !== undefined && inside !== undefined ? `${own} / ${inside}` : (own ?? inside);
+                };
+                // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
+                //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
+                const treeRow = createMemoWhen(
+                  () => props.treeColumnKey !== undefined,
+                  (): GridTreeRow | undefined => props.rowModel.getTreeRow?.(rowIndex()),
+                  undefined,
+                  sameTreeRow,
+                );
                 // セルの未保存の説明と左上の三角(最後の子。既定セルの文字の span を先頭のままにする = 数値トゥイーン)。印を描くかは
                 //   セルを作ったときに決める(切り替わるとセルを作り直す。下の Show)。
                 const unsavedTextOf = (columnKey: string): (() => string | null) =>
@@ -619,6 +676,18 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         );
                       };
                       const value = () => getCellValue(currentRow(), unbound());
+                      // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値)。入力の検査の印と条件付き書式を
+                      //   付けず、書式とメモの文脈の value は集計値にします(React 版と同じ)。
+                      const treeAggregates = () => {
+                        const aggregates = treeRow()?.aggregates;
+                        return aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column().key)
+                          ? aggregates
+                          : undefined;
+                      };
+                      const shownValue = () => {
+                        const aggregates = treeAggregates();
+                        return aggregates !== undefined ? aggregates[column().key] : value();
+                      };
                       // 省略できる機能の値は、その機能を使う列(行)のセルだけ memo にします(primitives/memoWhen。遠くへスクロール
                       //   するたびに見えているセルを作り直すので、使わない機能の memo を作らない)。
                       const findRanges = createMemoWhen(
@@ -649,6 +718,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         get findCurrentIndex() {
                           return rowFindCurrent();
                         },
+                        get treeRow() {
+                          return treeRow();
+                        },
                         get isActive() {
                           return isActive();
                         },
@@ -672,12 +744,14 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           sourceRowIndex: sourceRowIndex(),
                           rowKey: rowKey(),
                           colIndex: colIndex(),
-                          value: value(),
+                          value: shownValue(),
                           column: column(),
                           isActive: isActive(),
                           isSelected: isSelected(),
                           isEditing: isEditing(),
                           readOnly: readOnlyCell(),
+                          // 追加(1.9.0 の点検 案 A): ツリーデータの行のセルのときだけ、深さ・子の有無・開閉と集計のセルか(React 版と同じ)。
+                          ...treeStyleOf(treeRow(), treeAggregates() !== undefined),
                         }),
                         null,
                       );
@@ -700,7 +774,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => {
                           const feature = props.conditionalFormat;
                           const rules = formatRules();
-                          return feature && rules?.dataBar
+                          return feature && rules?.dataBar && treeAggregates() === undefined
                             ? feature.resolveDataBar(rules.dataBar, value(), props.conditionalFormatStats.get(column().key))
                             : null;
                         },
@@ -711,7 +785,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => {
                           const feature = props.conditionalFormat;
                           const rules = formatRules();
-                          return feature && rules?.colorScale
+                          return feature && rules?.colorScale && treeAggregates() === undefined
                             ? feature.resolveColorScaleBackground(
                                 rules.colorScale,
                                 value(),
@@ -728,7 +802,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       };
                       const invalidMessage = plain ? NO_VALUE : createMemoWhen(
                         () => !!props.showValidationMarks && hasCellValidation(unbound()),
-                        () => getInvalidMessage(unbound(), currentRow(), value(), texts()),
+                        () => (treeAggregates() !== undefined ? null : getInvalidMessage(unbound(), currentRow(), value(), texts())),
                         null,
                       );
                       const cellNote = plain ? NO_VALUE : createMemoWhen(
@@ -822,6 +896,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           data-ssg-tooltip-overflow={markOverflowTooltip() ? '' : undefined}
                           class={joinClasses(
                             'ssg-body-cell',
+                            treeRow() !== undefined && column().key === props.treeColumnKey && 'ssg-tree-cell',
                             rowSlot().className,
                             conditionalCell().className,
                             cellEnv().bodyCellSlot?.className,
@@ -833,13 +908,16 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             isAutoHeightCell() && 'ssg-body-cell--autoheight',
                             alignTop() && 'ssg-body-cell--valign-top',
                             readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
+                            // 追加(1.9.0 の点検 案 A「今の見た目 + 目印のクラス」): 子を持つ行の集計のセル(公開の契約)。
+                            treeAggregates() !== undefined && 'ssg-body-cell--tree-aggregate',
                             invalidMessage() !== null && 'ssg-body-cell--invalid',
                             cellNote() !== null && 'ssg-body-cell--has-note',
                             unsavedText() !== null && 'ssg-body-cell--unsaved',
                             isHovered() && 'ssg-body-cell--row-hovered',
                           )}
                           onPointerDown={(event) => {
-                            if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle')) {
+                            // ツリーデータの開閉の印も展開行の印と同じく開閉だけ(セルの操作にしない。1.9.0)。
+                            if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle, .ssg-tree-toggle')) {
                               return;
                             }
                             props.onCellPointerDown(cell(), event);
@@ -869,6 +947,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     }}
                   </For>
                 );
+                // 未保存の印の有無(trackingOn)かツリーデータ(treeKey)を切り替えたら行のセルを作り直す(For の keyed の
+                //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。
+                const switchedCells = createMemo(() => {
+                  trackingOn();
+                  treeKey();
+                  return untrack(cells);
+                });
                 return (
                   <div
                     ref={(element) => {
@@ -880,12 +965,19 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     aria-rowindex={rowIndex() + 2 + props.ariaRowOffset}
                     aria-selected={props.enableRowSelection ? (isRowChecked() ? 'true' : 'false') : undefined}
                     data-row-key={String(rowKey())}
+                    // 追加(1.9.0 / ツリーデータ): 深さ(一番上 = 1)・開閉(見えている子がある行)・きょうだいの中の位置と数。
+                    aria-level={treeRow() !== undefined ? treeRow()!.level + 1 : undefined}
+                    aria-expanded={treeRow()?.hasChildren ? (treeRow()!.open ? 'true' : 'false') : undefined}
+                    aria-posinset={treeRow()?.posInSet}
+                    aria-setsize={treeRow()?.setSize}
+                    data-ssg-tree-level={treeRow()?.level}
                     class={joinClasses(
                       'ssg-body-row',
                       rowSlot().className,
                       props.slots.bodyRow?.className,
                       isRowChecked() && 'ssg-body-row--checked',
                       rowUnsaved() && 'ssg-body-row--unsaved',
+                      treeRow()?.matched === false && 'ssg-body-row--tree-unmatched',
                     )}
                     style={{
                       ...props.slots.bodyRow?.style,
@@ -898,7 +990,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <div
                         role="rowheader"
                         aria-colindex={1}
-                        aria-description={rowUnsaved() ? props.unsavedTracking?.rowDescription : undefined}
+                        aria-description={rowHeaderDescription()}
                         onPointerDown={(event) => props.onRowHeaderPointerDown(rowIndex(), event)}
                         onPointerEnter={(event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
                         onPointerLeave={() => props.onRowHeaderPointerLeave(rowIndex())}
@@ -907,7 +999,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           rowSlot().className,
                           props.slots.rowHeaderCell?.className,
                           props.enableRowSelection && 'ssg-row-header-cell--checkbox',
-                          rowUnsaved() && 'ssg-row-header-cell--unsaved',
+                          (rowUnsaved() || closedTreeUnsaved()) && 'ssg-row-header-cell--unsaved',
                           (props.isWholeGridSelected || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}
@@ -928,9 +1020,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         </Show>
                       </div>
                     </Show>
-                    <Show when={trackingOn()} fallback={cells()}>
-                      {cells()}
-                    </Show>
+                    {switchedCells()}
                   </div>
                 );
               }}

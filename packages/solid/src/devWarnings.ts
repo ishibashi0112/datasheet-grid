@@ -123,6 +123,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   autoHeight: [{ prop: 'autoHeight', isUsed: (props) => props.autoHeight === true }],
   labelRow: [{ prop: 'labelRow', isUsed: (props) => props.labelRow !== undefined }],
+  // ツリーデータ(React 版と同じ)。
+  treeData: [
+    { prop: 'treeData', isUsed: (props) => props.treeData !== undefined },
+    { prop: 'onTreeRowOpenChange', isUsed: (props) => props.onTreeRowOpenChange !== undefined },
+  ],
   // 列の rowGroup。サーバーサイドで動くとき(dataSource と serverSide の機能がある)は grouping を入れても効かない(別に
   //   警告が出る)ので勧めない。serverSide の機能が無ければ dataSource は外されて clientSide になるので警告する。
   grouping: [
@@ -248,6 +253,8 @@ export type ShellDevWarningArgs = {
   columnFilterCount: () => number;
   // 追加(1.8.0): trackChanges が効かない理由(機能があり trackChanges を指定したときだけ。効くなら null)。
   trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | 'onRowsChange' | null;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
+  treeDataWarnings: () => readonly { id: string; message: string }[];
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -343,6 +350,13 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
         '[SpreadsheetGrid] trackChanges には onRowsChange が要ります(グリッドで直した行を受け取るため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
       );
+    }
+  });
+  // ツリーデータの警告(React 版の GridShell.tsx と同じ id で、グリッド 1 つにつき 1 回ずつ)。
+  const treeDataWarned = new Set<string>();
+  createChangeEffect(args.treeDataWarnings, (warnings) => {
+    for (const warning of warnings) {
+      warnOncePerGrid(treeDataWarned, warning.id, warning.message);
     }
   });
   // 削除(段 3-2 / S1-01): rows に store を渡したときの警告。store の rows は中身を読むようにした(primitives/storeRows)。

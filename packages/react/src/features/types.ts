@@ -70,6 +70,7 @@ import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
 import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
+import type { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type { GridBodyLabelRow } from '../view/GridBodyLabelRow';
 import type { GridBodyGroupRow } from '../view/GridBodyGroupRow';
 import type { GridStickyLabelLayer } from '../view/GridStickyLabelLayer';
@@ -423,6 +424,12 @@ export type ReactGridFeatures = {
     describeUnsavedCell: typeof describeUnsavedCell;
     formatUnsavedSummary: typeof formatUnsavedSummary;
     buildRevertMenuItems: typeof buildRevertMenuItems;
+  } | undefined;
+  // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
+  //   字下げと開閉の印・子を持つ行の集計のセルの部品。
+  treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {
+    TreeCellPrefix: typeof GridTreeCellPrefix;
+    TreeAggregateValue: typeof GridTreeAggregateValue;
   } | undefined;
   // 条件付き書式(F-3): min / max の集計(core)+ データバー / カラースケール(本体の行)+ 状態チップ(セル内容)。
   conditionalFormat?: NonNullable<GridCoreFeatures['conditionalFormat']> & ConditionalFormatCellResolvers & {

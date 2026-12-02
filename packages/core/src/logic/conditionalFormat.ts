@@ -55,12 +55,18 @@ export const collectConditionalFormatStats = <T>(
   const mins = new Array<number>(targets.length).fill(Number.POSITIVE_INFINITY);
   const maxs = new Array<number>(targets.length).fill(Number.NEGATIVE_INFINITY);
   const total = rowModel.getRowCount();
+  // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値で、条件付き書式を付けない)は数えません。
+  const getTreeRow = rowModel.getTreeRow;
   for (let rowIndex = 0; rowIndex < total; rowIndex += 1) {
     const row = rowModel.getRow(rowIndex);
     if (row === undefined) {
       continue;
     }
+    const treeAggregates = getTreeRow ? getTreeRow(rowIndex)?.aggregates : undefined;
     for (let i = 0; i < targets.length; i += 1) {
+      if (treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, targets[i].key)) {
+        continue;
+      }
       const value = getCellValue(row, targets[i]);
       if (!isFiniteNumber(value)) {
         continue;

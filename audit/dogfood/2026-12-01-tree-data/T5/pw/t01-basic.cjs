@@ -1,0 +1,11 @@
+const { open, checkTree } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs, loadMs } = await open('depth=1&persist=0')
+  console.log('load', loadMs)
+  await page.waitForTimeout(300)
+  await checkTree(page, 'depth=1 初期')
+  console.log(await page.evaluate(() => JSON.stringify(window.grid.getState().closedTreeRows?.length)))
+  await page.screenshot({ path: '../shots/t01-depth1.png' })
+  console.log(logs.filter(l => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

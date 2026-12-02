@@ -1,0 +1,34 @@
+const L = require('./lib');
+(async () => {
+  await L.resetServer();
+  const { browser, page, logs } = await L.launch();
+  await L.openWbs(page);
+  await page.evaluate(() => { window.__wbsGrid.setTreeRowOpen('T-0002', true); window.__wbsGrid.setTreeRowOpen('T-0003', true); });
+  await page.waitForTimeout(400);
+  const tip = async () => page.evaluate(() => [...document.querySelectorAll('.ssg-tooltip')].map((t) => ({ text: t.textContent, vis: getComputedStyle(t).visibility, op: getComputedStyle(t).opacity, disp: getComputedStyle(t).display })));
+  const hover = async (k, c) => { const b = await L.cellBox(page, k, c); await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2, { steps: 3 }); await page.waitForTimeout(1200); };
+  await hover('T-0003', 'effort');
+  console.log('hover parent agg effort (fresh):', JSON.stringify(await tip()));
+  await hover('T-0004', 'effort');
+  console.log('hover leaf effort:', JSON.stringify(await tip()));
+  // make unsaved leaf then hover the parent
+  await L.clickCell(page, 'T-0004', 'effort');
+  await page.keyboard.type('10'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await hover('T-0004', 'effort');
+  console.log('hover unsaved leaf:', JSON.stringify(await tip()));
+  await hover('T-0003', 'effort');
+  console.log('then hover parent agg:', JSON.stringify(await tip()));
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(500);
+  await hover('T-0003', 'effort');
+  console.log('away then hover parent agg:', JSON.stringify(await tip()));
+  await hover('T-0003', 'name');
+  console.log('hover parent name:', JSON.stringify(await tip()));
+  const tb = await page.evaluate(() => { const b = document.querySelector('.ssg-body-row[data-row-key="T-0003"] .ssg-tree-toggle').getBoundingClientRect(); return { x: b.x + b.width/2, y: b.y + b.height/2 }; });
+  await page.mouse.move(tb.x, tb.y, { steps: 3 }); await page.waitForTimeout(1200);
+  console.log('hover toggle:', JSON.stringify(await tip()));
+  await page.screenshot({ path: 'shots/t2b-toggle-tooltip.png', clip: { x: 0, y: 150, width: 600, height: 250 } });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

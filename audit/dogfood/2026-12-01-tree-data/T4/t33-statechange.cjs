@@ -1,0 +1,23 @@
+const { open } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('/')
+  await page.evaluate(() => { window.__stateLog = [] })
+  const step = async (label, fn) => {
+    await page.evaluate(() => { window.__stateLog = [] })
+    await fn(); await page.waitForTimeout(400)
+    console.log(label.padEnd(24), JSON.stringify(await page.evaluate(() => window.__stateLog)), 'treeLog', (await page.evaluate(() => window.__treeLog.length)))
+  }
+  await step('印で開く', () => page.locator('.ssg-body-row[data-pane="center"][data-row-key="111"] .ssg-tree-toggle').click())
+  await step('setTreeRowOpen(111,false)', () => page.evaluate(() => window.__grid.setTreeRowOpen('111', false)))
+  await step('同じ状態にする(閉じたまま)', () => page.evaluate(() => window.__grid.setTreeRowOpen('111', false)))
+  await step('子の無い行を開く', () => page.evaluate(() => window.__grid.setTreeRowOpen('11301', true)))
+  await step('無いキー', () => page.evaluate(() => window.__grid.setTreeRowOpen('nope', true)))
+  await step('全部開く', () => page.click('text=全部開く'))
+  await step('全部開く(もう一度)', () => page.click('text=全部開く'))
+  await step('全部閉じる', () => page.click('text=全部閉じる'))
+  await step('revealRow', () => page.evaluate(() => window.__grid.revealRow('54104')))
+  await step('applyState closedTreeRows []', () => page.evaluate(() => window.__grid.applyState({ closedTreeRows: [] })))
+  await step('applyState(getState())', () => page.evaluate(() => window.__grid.applyState(window.__grid.getState())))
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

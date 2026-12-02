@@ -112,8 +112,13 @@ export const accumulateSelectionAggregateRow = <T,>(
     }
     return;
   }
+  // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のある列(集計値)は数えません(子と二重に数えない)。
+  const treeAggregates = rowModel.getTreeRow?.(viewIndex)?.aggregates;
   for (const column of columns) {
     accumulator.cellCount += 1;
+    if (treeAggregates !== undefined && column.key in treeAggregates) {
+      continue;
+    }
     const value = getCellValue(row, column);
     if (value === null || value === undefined || value === '') {
       continue;

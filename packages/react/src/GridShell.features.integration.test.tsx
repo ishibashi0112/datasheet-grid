@@ -20,6 +20,7 @@ import { columnGroupsFeature } from './features/columnGroups';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
+import { treeDataFeature } from './features/treeData';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -69,6 +70,7 @@ const ColumnGroupsOnlyGrid = createSpreadsheetGrid({ features: { columnGroups: c
 const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirectInputFeature } });
 const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
 const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
+const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
@@ -742,6 +744,45 @@ describe('差し込み式: changeTracking', () => {
     expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(1);
     expect(container.querySelector('.ssg-bar-chip--unsaved')?.textContent).toBe('未保存 1 行・1 セル');
     expect(ref.current?.getChanges().rows[0]?.original).toEqual({ id: 1, name: 'alpha' });
+  });
+});
+
+describe('差し込み式: treeData', () => {
+  type TreeRow = { id: number; parentId: number | null; name: string };
+  const treeRows: TreeRow[] = [
+    { id: 1, parentId: null, name: '本社' },
+    { id: 2, parentId: 1, name: '営業部' },
+    { id: 3, parentId: 2, name: '第一課' },
+  ];
+  const treeColumns: GridColumn<TreeRow>[] = [{ key: 'name', title: '名前', width: 160 }];
+  const treeOptions = { getParentKey: (row: TreeRow) => row.parentId, column: 'name' };
+  // 行は行番号の列(左のペイン)と中央のペインに 1 つずつ描かれるので、行のキーで数えます。
+  const rowKeys = (container: HTMLElement) =>
+    [...new Set(Array.from(container.querySelectorAll('.ssg-body-row')).map((el) => el.getAttribute('data-row-key')))];
+
+  it('機能セットに無ければ treeData を渡しても平らな表のままで、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<TreeRow>>();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={treeRows} columns={treeColumns} rowKeyGetter={(r) => r.id} treeData={treeOptions} />,
+    );
+    expect(container.querySelector('[role="treegrid"]')).toBeNull();
+    expect(container.querySelectorAll('.ssg-tree-toggle')).toHaveLength(0);
+    expect(rowKeys(container)).toEqual(['1', '2', '3']);
+    expect(ref.current?.getState().closedTreeRows).toBeUndefined();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`treeData`'))).toHaveLength(1);
+  });
+
+  it('treeData だけを入れた構成では字下げと開閉の印が出て、閉じると子の行が隠れる', () => {
+    const ref = createRef<SpreadsheetGridHandle<TreeRow>>();
+    const { container } = render(
+      <TreeDataOnlyGrid ref={ref} rows={treeRows} columns={treeColumns} rowKeyGetter={(r) => r.id} treeData={treeOptions} />,
+    );
+    expect(container.querySelector('[role="treegrid"]')).not.toBeNull();
+    expect(container.querySelectorAll('.ssg-tree-toggle')).toHaveLength(2);
+    fireEvent.click(container.querySelector('.ssg-body-row[data-row-key="1"] .ssg-tree-toggle')!);
+    expect(rowKeys(container)).toEqual(['1']);
+    expect(ref.current?.getState().closedTreeRows).toEqual([1]);
   });
 });
 

@@ -45,6 +45,11 @@ export type ActiveRowFollowController<T> = {
   // cell が並びの変化に付いていって動かした先か(次にアクティブセルが別の所へ動くまで)。viewportSyncController が
   //   そこへスクロールしないために読む。
   isFollowMove: (cell: CellCoord) => boolean;
+  // 追加(1.9.0 の実アプリの点検 T2-01〜03): ほかの仕組み(ツリーデータの開閉の後の付け替え = エンジンの reducer の包み)が、
+  //   アクティブセルを行に付いていかせて動かした先を教えます。そこへはスクロールせず(isFollowMove が true。開閉の印を押すと
+  //   下のアクティブセルの行まで表が飛んでいた)、'row' のときも同じ行を覚え直すだけにします(前の並びでその位置にあった行へ
+  //   もう一度付いていき、二重にずれていた)。activeCellFollows に関係なく効きます。
+  noteFollowMove: (cell: CellCoord) => void;
   dispose: () => void;
 };
 
@@ -61,6 +66,8 @@ export const createActiveRowFollowController = <T,>(): ActiveRowFollowController
   let followTarget: CellCoord | null = null;
   // ドラッグ中に並びが変わって、付いていくのを待っているか。
   let deferred = false;
+  // noteFollowMove で教わった先(次の update で使う)。
+  let notedTarget: CellCoord | null = null;
   const indexCache = new Map<GridRowKey, number>();
 
   const keyAt = (rowModel: RowModel<T>, row: number): GridRowKey | typeof NO_KEY =>
@@ -105,6 +112,14 @@ export const createActiveRowFollowController = <T,>(): ActiveRowFollowController
       pending = false;
       if (followTarget !== null && (activeCell === null || !isSameCoord(activeCell, followTarget))) {
         followTarget = null;
+      }
+      const noted = notedTarget;
+      notedTarget = null;
+      if (noted !== null && activeCell !== null && isSameCoord(activeCell, noted)) {
+        // ほかの仕組みが行に付いていかせた先: 同じ行を覚え直すだけ(もう一度付いていかない)。
+        deferred = false;
+        tracked = args.enabled ? keyAt(rowModel, activeCell.row) : NO_KEY;
+        return;
       }
       if (!args.enabled || activeCell === null) {
         tracked = NO_KEY;
@@ -165,12 +180,17 @@ export const createActiveRowFollowController = <T,>(): ActiveRowFollowController
     },
     isFollowPending: () => pending,
     isFollowMove: (cell) => followTarget !== null && isSameCoord(cell, followTarget),
+    noteFollowMove: (cell) => {
+      notedTarget = cell;
+      followTarget = cell;
+    },
     dispose: () => {
       prevActiveCell = null;
       prevRowModel = null;
       tracked = NO_KEY;
       pending = false;
       followTarget = null;
+      notedTarget = null;
       deferred = false;
       indexCache.clear();
     },

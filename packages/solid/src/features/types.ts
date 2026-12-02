@@ -27,6 +27,7 @@ import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
+import type { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type {
   buildColumnGroupTree,
   columnHeaderSpanRows,
@@ -113,6 +114,15 @@ export type SolidGridFeatures = {
           describeUnsavedCell: typeof describeUnsavedCell;
           formatUnsavedSummary: typeof formatUnsavedSummary;
           buildRevertMenuItems: typeof buildRevertMenuItems;
+        })
+    | undefined;
+  // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
+  //   セルの部品(React 版と同じ)。
+  treeData?:
+    | (NonNullable<GridCoreFeatures['treeData']> &
+        FeatureLocaleDefaults & {
+          TreeCellPrefix: typeof GridTreeCellPrefix;
+          TreeAggregateValue: typeof GridTreeAggregateValue;
         })
     | undefined;
   // 列のグループ(1.6.0 / columnGroups): 定義の木・開閉で隠す列・段の区切り・列を置ける所の判定(core)+ 段の見出しの部品。

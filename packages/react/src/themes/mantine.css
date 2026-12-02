@@ -53,6 +53,9 @@
   --ssg-readonly-bg: color-mix(in srgb, var(--ssg-ds-text) 3%, var(--ssg-ds-surface));
   --ssg-readonly-text: var(--ssg-ds-text-muted);
   --ssg-readonly-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 6%, var(--ssg-ds-surface));
+  /* 追加(1.9.0 の実アプリの点検 T1-08): ツリーデータの絞り込みで当たっていない親。控えめな文字のままだと Mantine で 3.3:1 だった
+     ので、本文へ少し寄せる(4.5:1 以上) */
+  --ssg-tree-unmatched-text: color-mix(in srgb, var(--ssg-ds-text) 30%, var(--ssg-ds-text-muted));
   --ssg-row-hover-bg: color-mix(in srgb, var(--ssg-ds-text) 4%, var(--ssg-ds-surface));
   --ssg-row-selected-bg: color-mix(in srgb, var(--ssg-ds-accent) 8%, var(--ssg-ds-surface));
   --ssg-select-bg: color-mix(in srgb, var(--ssg-ds-accent) 14%, var(--ssg-ds-surface));

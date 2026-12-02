@@ -20,6 +20,7 @@ import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
 import { selectSearchFeature } from './selectSearch';
 import { changeTrackingFeature } from './changeTracking';
+import { treeDataFeature } from './treeData';
 import { selectionAggregatesFeature } from './selectionAggregates';
 import { toolPanelFeature } from './toolPanel';
 import { totalRowFeature } from './totalRow';
@@ -39,6 +40,7 @@ export const fullGridFeatures = {
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
   changeTracking: changeTrackingFeature,
+  treeData: treeDataFeature,
   columnAutosize: columnAutosizeFeature,
   columnReorder: columnReorderFeature,
   rowDrag: rowDragFeature,

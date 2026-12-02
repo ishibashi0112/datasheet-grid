@@ -11,7 +11,14 @@ export { createGridEngine } from './engine/createGridEngine';
 export type { GridEngine, GridEngineInit } from './engine/createGridEngine';
 // 追加(差し込み式 段階 2): createGridEngine に渡す機能セットの型(無い機能は何もしない代役が受ける)と、全機能の表。
 //   createGridEngine は渡した機能だけを動かすので、従来どおり全機能を動かすには fullCoreFeatures を渡します。
-export type { AutoHeightFeature, ColumnFilteringFeature, GridCoreFeatures, GroupingFeature, LabelRowFeature } from './engine/features';
+export type {
+  AutoHeightFeature,
+  ColumnFilteringFeature,
+  GridCoreFeatures,
+  GroupingFeature,
+  LabelRowFeature,
+  TreeDataFeature,
+} from './engine/features';
 export { fullCoreFeatures } from './engine/fullFeatures';
 export { createGridStore } from './model/gridStore';
 export type { GridStore, GridViewState, GridViewStatePatch } from './model/gridStore';
@@ -63,6 +70,7 @@ export {
   DEFAULT_SCROLL_HINT_LOCALE_TEXT,
   DEFAULT_SELECT_SEARCH_LOCALE_TEXT,
   DEFAULT_SERVER_SIDE_LOCALE_TEXT,
+  DEFAULT_TREE_DATA_LOCALE_TEXT,
 } from './logic/localeTextFeatures';
 export { DEFAULT_GRID_ASK_LOCALE_TEXT } from './logic/gridAskLocaleText';
 export type { GridAskLocaleText } from './logic/gridAskLocaleText';

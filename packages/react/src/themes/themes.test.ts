@@ -64,6 +64,7 @@ const PRESET_KEPT = [
   '--ssg-refetch-bar-track',
   // 寸法 / 影 / 動き
   '--ssg-refetch-row-opacity',
+  '--ssg-tree-indent',
   '--ssg-icon-btn-size',
   '--ssg-cell-pad-x',
   '--ssg-bar-pad-x',

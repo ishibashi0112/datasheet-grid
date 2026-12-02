@@ -14,10 +14,12 @@ import type {
   GridGroupRow,
   GridRowKey,
   GridSortState,
+  GridTreeOpenState,
   LabelRowSortMode,
   RowModel,
   ServerSideQuery,
 } from '../model/gridTypes.unbound';
+import type { TreeCanEditCell, TreeDisplay } from '../logic/treeData';
 import { createSourceOrder, type RowOrder } from '../logic/filtering';
 import {
   decorateSortKeys,
@@ -38,8 +40,14 @@ import {
 } from '../logic/grouping';
 import { buildServerSideQuery, serializeServerSideQuery } from '../logic/serverSideQuery';
 import { isSameOrder, type LabelDisplay, type LabelRowLayout } from '../logic/labelRows';
+import type { AutosizeAggregateTextOf, AutosizeCellLeadingWidth } from '../logic/columnAutosize';
+import type { TotalRowCaptionLocaleText } from '../logic/totalRow';
 import { createMemo } from './memo';
 import type { GridCoreFeatures } from './features';
+import type { TreeStageInputs, TreeStageResolution } from './treeStage';
+
+// 追加(1.9.0 / ツリーデータ): 段の入力と結果の型は engine/treeStage(機能の部品が作る段)に置き、ここからも公開します。
+export type { TreeStageInputs, TreeStageResolution } from './treeStage';
 
 const EMPTY_SERVER_QUERY: ServerSideQuery = {};
 const EMPTY_COLUMN_FILTERS: Record<string, ColumnFilterValue> = {};
@@ -75,6 +83,9 @@ export type RowOrderInputs<T> = {
   //   resolveRelativeDateFilterKey)。列フィルターに相対プリセットがあるときだけ渡します(無ければ '' / 未指定)。
   //   値が変わる = 日付が変わって範囲も変わったら、列フィルターを評価し直します。
   relativeDateKey?: string;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータのとき true。全体のソートをせず、絞り込んだ行を rows の順で返します(きょうだいの中の
+  //   並べ替えは resolveClientSideRowModel のツリーの段)。
+  treeActive?: boolean;
 };
 
 export type RowOrderResolution = {
@@ -103,6 +114,9 @@ export type ClientSideRowModelInputs<T> = {
   // 追加(段階 2 DU-24): 今の並べ替えと手動ソートか(集計のある列の並べ替えでグループを集計値の順に並べる。手動ソート中は並べない)。
   sort?: GridSortState;
   manualSorting?: boolean;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータの段の入力(無効なら null / 未指定)。order は絞り込んだ行(rows の順。resolveOrder に
+  //   treeActive を渡した結果)。行グルーピング・ラベル行とは併用しません(rowGroupingActive / labelLayout があっても木を優先)。
+  tree?: TreeStageInputs<T> | null;
 };
 
 export type ClientSideRowModelResolution<T> = {
@@ -110,6 +124,8 @@ export type ClientSideRowModelResolution<T> = {
   groupedDisplay: GroupedDisplay | null;
   // 追加(label-row ①): ラベル行の表示順(有効時のみ。無効時は null)。
   labelDisplay: LabelDisplay<T> | null;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータの段の結果(無効なら null)。
+  tree: TreeStageResolution<T> | null;
   rowModel: RowModel<T>;
 };
 
@@ -132,58 +148,50 @@ export type ServerSideQueryResolution = {
   queryKey: string;
 };
 
-// 機能セットのうち行パイプラインが使う部品です(createGridEngine が渡す)。
-export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow' | 'grouping'>;
-
-// 変更(差し込み式 段階 5): 列フィルターの段(engine/columnFilterStage)は機能セットの filtering から受けます。
-//   無ければ列フィルターは評価しません(グローバルフィルター済み order をそのままソートへ)。ラベル行の配置 / 表示順 /
-//   行モデルは機能セットの labelRow から受け、無ければラベル行は作りません(配置は常に null)。グループツリーの構築 /
-//   開閉の適用は機能セットの grouping から受け、無ければ作りません(列の解決が行グルーピングを無効にする)。
-export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => {
-  const filterColumns = features.filtering?.createColumnFilterStage<T>();
-  const labelRowFeature = features.labelRow;
-  const groupingFeature = features.grouping;
-  const memoBaseOrder = createMemo((rowCount: number) => createSourceOrder(rowCount));
-  // 追加(label-row ①): ラベル行の配置(rows / 述語が変わったときだけ 1 パス)と、ラベル行を除いた恒等 order。
-  //   (ラベル行を除いた恒等 order は配置があるとき = 機能セットに labelRow があるときだけ作る。)
-  const memoLabelLayout = createMemo(
-    (rows: T[], isLabelRow: ((row: T, sourceIndex: number) => boolean) | undefined): LabelRowLayout | null =>
-      isLabelRow && labelRowFeature ? labelRowFeature.resolveLabelRowLayout(rows, isLabelRow) : null,
-  );
-  const memoLabelFreeOrder = createMemo((layout: LabelRowLayout, rowCount: number) =>
-    labelRowFeature ? labelRowFeature.createLabelFreeOrder(layout, rowCount) : createSourceOrder(rowCount),
-  );
-
-  // ソート済み order。
-  // 変更(監査 B-10): 前回の decorate 結果(位置ごとのソートキー)と並べ替えた位置を持ち、入力の order が前回と同じ
-  //   (= 列フィルターの段の結果が不変)なら、今回のキーと比べて
-  //   - どの位置のキーも同じ(ソート列以外の編集 / 同じ行の配列の作り直し)→ 前回の結果をそのまま返す、
-  //   - 変わった位置が SORT_REPOSITION_LIMIT 件以下 → その位置だけ差し込み直す(repositionSortedPositions)、
-  //   - それ以外 → decorate 済みのキーで全件ソート、
-  //   とします。比べるのは「値」なので、行オブジェクトをその場で書き換えて新しい配列を渡す使い方でも結果は全件ソートと
-  //   同じです。キーの decorate(O(n))は全件ソートでも必要なため、差分経路で増えるのは比較の O(n) だけです。
-  //   ソートが無い / 有効な列が無いときは入力の order をそのまま返し、保持しているキーも捨てます(メモリを抱えない)。
+// ソート済み order。
+// 変更(監査 B-10): 前回の decorate 結果(位置ごとのソートキー)と並べ替えた位置を持ち、入力の order が前回と同じ
+//   (= 列フィルターの段の結果が不変)なら、今回のキーと比べて
+//   - どの位置のキーも同じ(ソート列以外の編集 / 同じ行の配列の作り直し)→ 前回の結果をそのまま返す、
+//   - 変わった位置が SORT_REPOSITION_LIMIT 件以下 → その位置だけ差し込み直す(repositionSortedPositions)、
+//   - それ以外 → decorate 済みのキーで全件ソート、
+//   とします。比べるのは「値」なので、行オブジェクトをその場で書き換えて新しい配列を渡す使い方でも結果は全件ソートと
+//   同じです。キーの decorate(O(n))は全件ソートでも必要なため、差分経路で増えるのは比較の O(n) だけです。
+//   ソートが無い / 有効な列が無いときは入力の order をそのまま返し、保持しているキーも捨てます(メモリを抱えない)。
+//   変更(1.9.0 / ツリーデータ): 行パイプラインごとに 2 つ作れるよう、作る関数にしました(通常のソートと、ツリーデータの
+//   きょうだいの並べ替え)。valueAt / valueKey はツリーデータの親の行の集計値で比べるため(valueKey が変わったらキャッシュの
+//   早道を使わない。キーの差分の経路は値で比べるのでそのまま使える)。
+// 変更(1.9.0): ツリーデータの段(engine/treeStage)のきょうだいの並べ替えでも使うため公開します。
+export const createSortedOrderResolver = <T,>() => {
   let sortCache: {
     rows: T[];
     input: RowOrder;
     columns: GridColumn<T>[];
     sort: GridSortState;
+    valueKey: unknown;
     keys: DecoratedSortKeys;
     positions: number[];
     result: RowOrder;
   } | null = null;
-  const resolveSorted = (rows: T[], input: RowOrder, columns: GridColumn<T>[], sort: GridSortState): RowOrder => {
+  return (
+    rows: T[],
+    input: RowOrder,
+    columns: GridColumn<T>[],
+    sort: GridSortState,
+    valueAt?: (sourceIndex: number, column: GridColumn<T>) => unknown,
+    valueKey?: unknown,
+  ): RowOrder => {
     const cached = sortCache;
     if (
       cached !== null &&
       cached.rows === rows &&
       cached.input === input &&
       cached.columns === columns &&
-      cached.sort === sort
+      cached.sort === sort &&
+      cached.valueKey === valueKey
     ) {
       return cached.result;
     }
-    const keys = decorateSortKeys(rows, input, columns, sort);
+    const keys = decorateSortKeys(rows, input, columns, sort, valueAt);
     if (keys === null) {
       sortCache = null;
       return input;
@@ -208,9 +216,36 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
     if (result === null) {
       result = undecorateSortedPositions(input, positions);
     }
-    sortCache = { rows, input, columns, sort, keys, positions, result };
+    sortCache = { rows, input, columns, sort, valueKey, keys, positions, result };
     return result;
   };
+};
+
+// 機能セットのうち行パイプラインが使う部品です(createGridEngine が渡す)。
+export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow' | 'grouping' | 'treeData'>;
+
+// 変更(差し込み式 段階 5): 列フィルターの段(engine/columnFilterStage)は機能セットの filtering から受けます。
+//   無ければ列フィルターは評価しません(グローバルフィルター済み order をそのままソートへ)。ラベル行の配置 / 表示順 /
+//   行モデルは機能セットの labelRow から受け、無ければラベル行は作りません(配置は常に null)。グループツリーの構築 /
+//   開閉の適用は機能セットの grouping から受け、無ければ作りません(列の解決が行グルーピングを無効にする)。
+export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => {
+  const filterColumns = features.filtering?.createColumnFilterStage<T>();
+  const labelRowFeature = features.labelRow;
+  const groupingFeature = features.grouping;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータの段(機能セットに treeData があるときだけ。engine/treeStage)。
+  const treeStage = features.treeData?.createTreeStage<T>() ?? null;
+  const memoBaseOrder = createMemo((rowCount: number) => createSourceOrder(rowCount));
+  // 追加(label-row ①): ラベル行の配置(rows / 述語が変わったときだけ 1 パス)と、ラベル行を除いた恒等 order。
+  //   (ラベル行を除いた恒等 order は配置があるとき = 機能セットに labelRow があるときだけ作る。)
+  const memoLabelLayout = createMemo(
+    (rows: T[], isLabelRow: ((row: T, sourceIndex: number) => boolean) | undefined): LabelRowLayout | null =>
+      isLabelRow && labelRowFeature ? labelRowFeature.resolveLabelRowLayout(rows, isLabelRow) : null,
+  );
+  const memoLabelFreeOrder = createMemo((layout: LabelRowLayout, rowCount: number) =>
+    labelRowFeature ? labelRowFeature.createLabelFreeOrder(layout, rowCount) : createSourceOrder(rowCount),
+  );
+
+  const resolveSorted = createSortedOrderResolver<T>();
   const memoIdentity = createMemo((rowDragAvailable: boolean, order: RowOrder, rowCount: number) =>
     rowDragAvailable && isIdentityOrder(order, rowCount),
   );
@@ -331,6 +366,50 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   );
 
   return {
+    // 追加(1.9.0 / ツリーデータ): ツリーデータの段(engine/treeStage)の読み出し。段が無い構成(機能セットに treeData が
+    //   無い)では、どれもツリーデータの無い値を返します。
+    // 絞り込みの条件の文字列(シェルが絞り込みに使った値 = 遅延した値を渡す。pending の間は前の文字列)。
+    resolveTreeFilterSignature: (inputs: {
+      manualFiltering: boolean;
+      globalText: string;
+      columnFilters: Record<string, ColumnFilterValue>;
+      relativeDateKey?: string | undefined;
+      pending?: boolean | undefined;
+    }): string | null => treeStage?.resolveFilterSignature(inputs) ?? null,
+    // 最後に解決したツリーデータの段(無効なら null)。
+    getTreeStage: (): TreeStageResolution<T> | null => treeStage?.getStage() ?? null,
+    // 開閉の状態を変えたときの表示の順(描く前に付け替えを決めるため)。
+    previewTreeDisplay: (treeOpen: GridTreeOpenState | undefined): TreeDisplay<T> | null =>
+      treeStage?.previewDisplay(treeOpen) ?? null,
+    // 開閉の状態から行の開閉を答える関数(ハンドルが store の今の開閉で読む)。
+    getTreeOpenResolver: (treeOpen: GridTreeOpenState | undefined): ((index: number) => boolean) | null =>
+      treeStage?.getOpenResolver(treeOpen) ?? null,
+    // 全部開いた表示の順(エクスポート / 検索)と行モデル(検索)。
+    getTreeAllOpenDisplay: (): TreeDisplay<T> | null => treeStage?.getAllOpenDisplay() ?? null,
+    getTreeAllOpenRowModel: (): RowModel<T> | null => treeStage?.getAllOpenRowModel() ?? null,
+    // 閉じている親のキー(GridState.closedTreeRows)。
+    getClosedTreeRowKeys: (treeOpen: GridTreeOpenState | undefined): GridRowKey[] | null =>
+      treeStage?.getClosedRowKeys(treeOpen) ?? null,
+    // 追加(1.9.0 の点検 T1-04 / T3-05): rowKeys の行の上にある閉じた親のキー(閉じた親の行番号の未保存の点)。
+    getClosedTreeAncestorKeys: (
+      treeOpen: GridTreeOpenState | undefined,
+      rowKeys: Iterable<GridRowKey>,
+    ): Set<GridRowKey> | null => treeStage?.getClosedAncestorKeys(treeOpen, rowKeys) ?? null,
+    // 子を持つ行の集計のセルを読み取り専用にした canEditCell(段が無ければそのまま)。
+    resolveTreeCanEditCell: (canEditCell: TreeCanEditCell<T> | undefined): TreeCanEditCell<T> | undefined =>
+      treeStage ? treeStage.resolveCanEditCell(canEditCell) : canEditCell,
+    // 列幅の自動調整で子を持つ行の集計のセルを測る中身(無ければ undefined)。
+    resolveTreeAutosizeAggregateText: (
+      tree: TreeStageResolution<T> | null,
+      texts: TotalRowCaptionLocaleText,
+    ): AutosizeAggregateTextOf<T> | undefined => (treeStage ? treeStage.resolveAutosizeAggregateText(tree, texts) : undefined),
+    // 列幅の自動調整で木の列の文字の左に足す幅(無ければ undefined)。
+    resolveTreeAutosizeLeadingWidth: (
+      tree: TreeStageResolution<T> | null,
+      columnKey: string | undefined,
+    ): AutosizeCellLeadingWidth<T> | undefined => treeStage?.resolveAutosizeLeadingWidth(tree, columnKey),
+    // 今の絞り込みの条件の文字列(開閉の action に入れる。ツリーデータが無効なら null)。
+    getTreeFilterSignature: (): string | null => treeStage?.getFilterSignature() ?? null,
     // 追加(label-row ①): ラベル行の配置(述語なしなら null)。
     resolveLabelRowLayout: (
       rows: T[],
@@ -344,7 +423,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       // 追加(manual-mode): 手動モードでは空定数へ差し替える(下流 memo の引数が安定し、絞り込み / 並べ替え /
       //   Float64 key 前計算のいずれも走らない)。
       const columnFilters = inputs.manualFiltering ? EMPTY_COLUMN_FILTERS : inputs.columnFilters;
-      const sort = inputs.manualSorting ? EMPTY_SORT : inputs.sort;
+      // 変更(1.9.0 / ツリーデータ): ツリーデータのときは全体を並べません(きょうだいの中の並べ替えはツリーデータの段)。
+      const sort = inputs.manualSorting || inputs.treeActive ? EMPTY_SORT : inputs.sort;
       const columnFilteredOrder = filterColumns
         ? filterColumns(rows, globalFilteredOrder, filterSortColumns, columnFilters, inputs.relativeDateKey ?? '')
         : globalFilteredOrder;
@@ -374,6 +454,15 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
         getLabel,
       } = inputs;
       const groupSort = inputs.manualSorting ? EMPTY_SORT : (inputs.sort ?? EMPTY_SORT);
+      // 追加(1.9.0 / ツリーデータ): ツリーデータのときは行グルーピングとラベル行の段を通しません(併用しない)。
+      const tree = inputs.tree && treeStage
+        ? treeStage.resolve(rows, order, aggColumns, groupSort, rowKeyGetter, inputs.tree)
+        : null;
+      if (tree === null) {
+        treeStage?.reset();
+      } else {
+        return { groupTree: null, groupedDisplay: null, labelDisplay: null, tree: tree.resolution, rowModel: tree.rowModel };
+      }
       const groupTree = memoGroupTree(rowGroupingActive, rows, order, groupColumns, aggColumns, groupSort);
       const groupedDisplay = memoGroupedDisplay(groupTree, collapsedGroupKeys);
       // ラベル行はグルーピングと併用しません(rowGroup 有効時はラベル行の stage をバイパス)。
@@ -387,7 +476,7 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
         getLabel,
       );
       const rowModel = memoRowModel(groupedDisplay, labelDisplay, order, rows, rowKeyGetter);
-      return { groupTree, groupedDisplay, labelDisplay, rowModel };
+      return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel };
     },
     resolveServerSideQuery: (inputs: ServerSideQueryInputs): ServerSideQueryResolution => {
       const { isServerSide, globalFilterEnabled, globalText, columnFilterEnabled, columnFilters, sortingEnabled, sort } =

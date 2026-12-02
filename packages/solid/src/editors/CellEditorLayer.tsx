@@ -82,6 +82,8 @@ type CellEditorLayerProps<T> = {
   domId?: string | undefined;
   // 編集中のセルが上にそろえて描かれているか(複数行のエディタの 1 行目をセルの文字にそろえる)。
   alignTop?: boolean | undefined;
+  // 追加(1.9.0 / ツリーデータ): 枠の左を空ける幅(CSS の長さ。木の列の字下げと開閉の印を隠さない。React 版と同じ)。
+  leadingInset?: string | undefined;
 };
 
 type EditorKind = 'text' | 'number' | 'select' | 'date' | 'custom';
@@ -304,7 +306,7 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
     <Show when={props.rect !== null ? props.sessionId : null} keyed>
       {(sessionId) => (
         <div
-          class={['ssg-cell-editor', props.slots.cellEditor?.className]}
+          class={['ssg-cell-editor', props.leadingInset && 'ssg-cell-editor--tree-inset', props.slots.cellEditor?.className]}
           // エディタは行の外に重ねて描くので、どの列を編集しているかを名前で伝えます。
           role={props.session ? 'group' : undefined}
           aria-label={props.session ? editLabel() : undefined}
@@ -313,9 +315,13 @@ export function CellEditorLayer<T>(props: CellEditorLayerProps<T>) {
           style={{
             ...props.slots.cellEditor?.style,
             position: 'absolute',
-            left: px(props.leadingWidth + (props.rect?.left ?? 0)),
+            left: props.leadingInset
+              ? `calc(${px(props.leadingWidth + (props.rect?.left ?? 0))} + ${props.leadingInset})`
+              : px(props.leadingWidth + (props.rect?.left ?? 0)),
             top: px(props.headerHeight + (props.rect?.top ?? 0) - props.baseOffset),
-            width: px(props.rect?.width ?? 0),
+            width: props.leadingInset
+              ? `calc(${px(props.rect?.width ?? 0)} - ${props.leadingInset})`
+              : px(props.rect?.width ?? 0),
             height: px(props.rect?.height ?? 0),
           }}
         >

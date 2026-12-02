@@ -15,6 +15,7 @@ import type {
   GridApplyRowsOptions,
   GridColumn,
   GridRowKey,
+  GridTreeOpenState,
   GridUiState,
   RowModel,
   RowSelectionState,
@@ -47,6 +48,8 @@ import {
   resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
 import type { ColumnGroupTree } from '../logic/columnGroups';
+import type { TreeDisplay } from '../logic/treeData';
+import type { TreeStageResolution } from './rowPipeline';
 import { markUrgentFilters } from '../logic/urgentFilters';
 import { computeHorizontalScrollTarget, computeVerticalScrollTarget, type StickyTopInset } from '../logic/scrollTargets';
 import {
@@ -189,6 +192,8 @@ export type GridApiArgs<T> = {
   closeToolPanel: () => void;
   // 追加(F-2): セル内検索(openFind / closeFind / findNext / findPrev の委譲先)。
   find: { open: (query?: string) => void; close: () => void; next: () => void; prev: () => void };
+  // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ(無ければ木のメソッドは何もしない)。
+  treeData?: GridApiTreeData<T> | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
@@ -219,6 +224,25 @@ export type GridApiArgs<T> = {
   markApiScroll: () => (() => void) | void;
 };
 
+// 追加(1.9.0 / ツリーデータ): ハンドルとエクスポートが読むツリーデータの段と操作です(シェルが行パイプラインから渡す)。
+export type GridApiTreeData<T> = {
+  // 今の段(描画した木)。
+  stage: TreeStageResolution<T>;
+  // 木の列の key(エクスポートの字下げ)。
+  columnKey: string;
+  // 今の絞り込みの条件の文字列(開閉の action に入れる)。
+  filterSignature: string | null;
+  // 閉じている親のキー(getState。store の今の開閉で求める)。
+  getClosedRowKeys: (treeOpen: GridTreeOpenState | undefined) => GridRowKey[] | null;
+  // 全部開いた表示の順(エクスポート / 検索)。
+  getAllOpenDisplay: () => TreeDisplay<T> | null;
+  // 開閉の状態から行の開閉を答える関数(store の今の開閉で読む。描いた段の display.open は同じ act の中の開閉の後や、
+  //   閉じた親の中の行では今と違うため。TDA-1 / TDA-4)。省略可(無ければ描いた段の display.open)。
+  getOpenResolver?: ((treeOpen: GridTreeOpenState | undefined) => ((index: number) => boolean) | null) | undefined;
+  // 開閉を知らせる(onTreeRowOpenChange。passive で呼ぶ)。
+  notifyOpenChange: (rowKey: GridRowKey, open: boolean) => void;
+};
+
 export type GridApi<T> = {
   update: (args: GridApiArgs<T>) => void;
   // 公開ハンドル(参照安定)。
@@ -232,6 +256,15 @@ export type GridApi<T> = {
   // 追加(Solid 版 段階 3-2): deferBottomPin のときの末尾への合わせ直し(M-05)。最後の update から総高が変わっていて、
   //   末尾固定中なら末尾へ合わせ直します。変わっていなければ何もしません。
   settleBottomPin: () => void;
+  // 追加(1.9.0 の点検 T5-04): revealRow で親を開いた後のスクロール / セルの選択(開いた後の行を描いた後)。deferBottomPin のときに
+  //   呼び出し側が呼びます(それ以外は update の中)。
+  flushPendingReveal: () => void;
+  // 追加(1.9.0 / ツリーデータ): 行の親を開き(閉じた中なら)、そのセルを選んで見える所へ(検索の移動)。
+  // 変更(1.9.0 の実アプリの点検 T3-02 / T6-09): transient = 打っている途中の検索の移動。前の transient の移動で開いた親を、その後に
+  //   開閉が変わっていなければ閉じ直します(新しい行の親は除く)。打ち終わりの結果の親だけが開いて残る。
+  revealCell: (rowKey: GridRowKey, colIndex: number, transient?: boolean | undefined) => void;
+  // 追加(1.9.0): 木の列のセルのキー(Alt+Shift+↓ / ↑)の開閉。木の列のセルなら true(子が無い行でもキーを使う)。
+  toggleTreeCell: (cell: { row: number; col: number }, open: boolean) => boolean;
   // 追加(1.3.0 / S4-22): グリッドを外したとき(アンマウント。React は useControllerLifecycle、Solid は connectController が
   //   呼ぶ)。次の update でつなぎ直します(React の StrictMode の二重マウント)。
   dispose: () => void;
@@ -246,7 +279,9 @@ const BOTTOM_PIN_MS = 1000;
 
 // 変更(差し込み式 段階 2): エクスポート(exportCsv / downloadCsv / getExportData)は機能セットの export から
 //   (engine/exportCommands)。無ければ代役(空を返す)。
-export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'grouping'> = {}): GridApi<T> => {
+export const createGridApi = <T,>(
+  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData'> = {},
+): GridApi<T> => {
   let args: GridApiArgs<T> | null = null;
   // 追加(1.3.0 / Solid 版の品質の段 2 S4-22): 外したグリッドのハンドルか(dispose の後。React の ref.current は null になるが、
   //   ハンドルを変数に持っていると呼べる。Solid の `let grid!` + `ref={grid}` など)。状態を変えるメソッドは何もせず(開発時に
@@ -265,6 +300,124 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
     () => args,
     features.grouping,
   );
+  // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
+  //   colIndex があればそのセルを選ぶ(検索の移動)。
+  let pendingReveal: { rowKey: GridRowKey; colIndex: number | null } | null = null;
+  // 追加(1.9.0 の実アプリの点検 T6-07): まだ無いキーの revealRow。行が変わった次の描画で 1 度だけやり直します(applyRows や
+  //   setRows の直後に同じ処理で呼ぶと、新しい行がまだ描かれておらず何もしなかった)。1 秒たったら捨てます。
+  let unknownReveal: { rowKey: GridRowKey; colIndex: number | null; rowModel: RowModel<T>; until: number } | null = null;
+  const UNKNOWN_REVEAL_MS = 1000;
+  // 追加(1.9.0 の点検 T3-02 / T6-09): 打っている途中の検索の移動で開いた親と、開いた直後の開閉の状態。
+  let transientOpened: { keys: GridRowKey[]; state: GridTreeOpenState | undefined } | null = null;
+  const warnedTreeMethods = new Set<string>();
+  const warnTreeMethod = (name: string) => {
+    if (process.env.NODE_ENV === 'production' || warnedTreeMethods.has(name)) {
+      return;
+    }
+    warnedTreeMethods.add(name);
+    console.warn(
+      `[spreadsheet-grid] ${name}: ツリーデータが効いていません(treeData と rowKeyGetter が要り、clientSide だけです。` +
+        '/lite では treeData: treeDataFeature を組み込みます)。\n' +
+        `[spreadsheet-grid] ${name}: tree data is not active (it needs treeData and rowKeyGetter, works only on the client side, ` +
+        'and needs treeData: treeDataFeature in /lite).',
+    );
+  };
+  // 行の開閉を答える関数(store の今の開閉で。同じ act の中で閉じた直後も今の状態で読む。TDA-1)。
+  const resolveTreeOpen = (s: GridApiArgs<T>, tree: GridApiTreeData<T>): ((index: number) => boolean) => {
+    const resolver = tree.getOpenResolver?.(currentUi(s).treeOpen);
+    if (resolver) {
+      return resolver;
+    }
+    const open = tree.stage.display.open;
+    return (index) => open[index] === 1;
+  };
+  // 子のある行の開閉(行のキーの並び。見せる子が無い行・無いキー・今と同じ開閉の行は外す)。
+  const setTreeRowsOpen = (rowKeys: readonly GridRowKey[], open: boolean): GridRowKey[] => {
+    const s = args;
+    const tree = s?.treeData;
+    if (!s || !tree) {
+      return [];
+    }
+    const { structure, layout } = tree.stage;
+    // 今の開閉と同じになる行は外します(開いている行をまた開いても知らせない。TDA-4)。
+    const isOpen = resolveTreeOpen(s, tree);
+    const targets = rowKeys.filter((key) => {
+      const index = structure.keyToIndex.get(key);
+      return index !== undefined && layout.childStart[index + 1] > layout.childStart[index] && isOpen(index) !== open;
+    });
+    if (targets.length === 0) {
+      return [];
+    }
+    const before = currentUi(s).treeOpen;
+    s.dispatch(gridActions.setTreeRowsOpen(targets, open, tree.filterSignature));
+    if (currentUi(s).treeOpen === before) {
+      return [];
+    }
+    return targets;
+  };
+  const deferUnknownReveal = (rowKey: GridRowKey, colIndex: number | null) => {
+    const s = args;
+    if (s) {
+      unknownReveal = { rowKey, colIndex, rowModel: s.rowModel, until: Date.now() + UNKNOWN_REVEAL_MS };
+    }
+  };
+  const flushPendingReveal = () => {
+    const s = args;
+    const target = pendingReveal;
+    if (!s || target === null) {
+      return;
+    }
+    pendingReveal = null;
+    const viewIndex = findViewRowIndexByKey(s.rowModel, target.rowKey, new Map());
+    if (viewIndex < 0) {
+      deferUnknownReveal(target.rowKey, target.colIndex);
+      return;
+    }
+    if (target.colIndex !== null) {
+      handle.selectCell(viewIndex, target.colIndex, { scrollIntoView: true });
+      return;
+    }
+    const align = 'auto';
+    applyScroll(verticalTargetFor(viewIndex, align), null, align);
+  };
+  // 親を開いて(閉じた中なら)その行(colIndex があればそのセルを選ぶ)を見える所へ。開いたときは次の描画で。
+  //   ツリーデータでない表でも、見えている行ならスクロールします。絞り込みで外れた行・無いキーでは何もしません。
+  const reveal = (rowKey: GridRowKey, colIndex: number | null): GridRowKey[] => {
+    const s = args;
+    if (!s) {
+      return [];
+    }
+    const tree = s.treeData;
+    if (tree && features.treeData) {
+      const index = tree.stage.structure.keyToIndex.get(rowKey);
+      if (index === undefined) {
+        deferUnknownReveal(rowKey, colIndex);
+        return [];
+      }
+      if (tree.stage.visibility.included !== null && tree.stage.visibility.included[index] !== 1) {
+        return [];
+      }
+      // 上の親から順に開きます(知らせる順も上から)。閉じているかは store の今の開閉で決めます(同じ act の中で閉じた
+      //   直後でも開く。閉じた親の中の開いている親は開かない = 知らせない。TDA-1 / TDA-4)。
+      const isOpen = resolveTreeOpen(s, tree);
+      const closedAncestors = features.treeData
+        .collectTreeAncestors(tree.stage.structure, index)
+        .reverse()
+        .filter((ancestor) => !isOpen(ancestor))
+        .map((ancestor) => tree.stage.structure.keys[ancestor]);
+      const opened = setTreeRowsOpen(closedAncestors, true);
+      for (const key of opened) {
+        tree.notifyOpenChange(key, true);
+      }
+      if (opened.length > 0) {
+        pendingReveal = { rowKey, colIndex };
+        return opened;
+      }
+    }
+    pendingReveal = { rowKey, colIndex };
+    flushPendingReveal();
+    return [];
+  };
   // 追加(監査 M-05): 行高を実測するモードでは、scrollToBottom() で末尾へ飛んだ直後に新しく描画された行が
   //   計測されて総高が伸び、1 回では末尾に届きませんでした。呼び出し直後の BOTTOM_PIN_MS の間だけ「末尾固定」を
   //   覚えておき、update で総高が変わったら末尾へ合わせ直します。ユーザーが上へスクロールしたら(scrollTop が
@@ -686,6 +839,8 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         undefined,
         includeGrouping ? ui.collapsedGroupKeys : undefined,
         resolveClosedColumnGroupsForState(s.columnGroupTree, ui.closedColumnGroupKeys),
+        // 追加(1.9.0 / ツリーデータ): 閉じている親の行(ツリーデータのときだけ)。
+        s.treeData?.getClosedRowKeys(ui.treeOpen) ?? undefined,
       );
     },
 
@@ -742,6 +897,10 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
       if (patch.closedColumnGroups) {
         s.dispatch(gridActions.setClosedColumnGroupKeys(new Set(patch.closedColumnGroups)));
       }
+      // 追加(1.9.0 / ツリーデータ): 閉じている親の行(渡したときだけ。ほかの行は開く)。
+      if (patch.closedTreeRows) {
+        s.dispatch(gridActions.setClosedTreeRowKeys(patch.closedTreeRows));
+      }
     },
 
     // ── 列のグループ ── 追加(1.6.0 / 列見出しの多段化)
@@ -768,6 +927,42 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         return;
       }
       s.dispatch(gridActions.setColumnGroupOpen(groupKey, open));
+    },
+
+    // ── ツリーデータ ── 追加(1.9.0)
+    setTreeRowOpen: (rowKey, open) => {
+      const s = args;
+      if (!s?.treeData) {
+        warnTreeMethod('setTreeRowOpen');
+        return;
+      }
+      for (const key of setTreeRowsOpen([rowKey], open)) {
+        s.treeData.notifyOpenChange(key, open);
+      }
+    },
+    expandAllTreeRows: () => {
+      const s = args;
+      if (!s?.treeData) {
+        warnTreeMethod('expandAllTreeRows');
+        return;
+      }
+      s.dispatch(gridActions.setAllTreeRowsOpen(true, s.treeData.filterSignature));
+    },
+    collapseAllTreeRows: () => {
+      const s = args;
+      if (!s?.treeData) {
+        warnTreeMethod('collapseAllTreeRows');
+        return;
+      }
+      s.dispatch(gridActions.setAllTreeRowsOpen(false, s.treeData.filterSignature));
+    },
+    // 親を開いてその行までスクロールします(ツリーデータでない表でも、見えている行ならスクロールする)。絞り込みで外れた行・
+    //   無いキーでは何もしません。
+    revealRow: (rowKey, options) => {
+      // 追加(1.9.0 の点検 T1-01 / T4-07): columnKey があれば見せた後にそのセルを選ぶ(開閉は次の描画で並びに入るので、
+      //   利用側が続けて getViewRowIndex / selectCell を呼ぶと前の並びで答えていた)。
+      const colIndex = options?.columnKey === undefined ? -1 : handle.getColIndex(options.columnKey);
+      reveal(rowKey, colIndex >= 0 ? colIndex : null);
     },
 
     // ── 行選択(チェックボックス選択)──
@@ -1002,7 +1197,21 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
         return [];
       }
       // 変更(dogfood DF-03): ラベル行は検査しません。
-      return scanInvalidCells(s.rows, s.columns, s.resolvedRowKeyGetter, s.labelRowExport?.isLabelRow, s.localeTexts);
+      // 追加(1.9.0 / ツリーデータ。TDA-2): 子を持つ行の集計のセル(画面は集計値。読み取り専用)も検査しません。
+      const tree = s.treeData;
+      const childCount = tree?.stage.structure.childCount;
+      const treeColumnKey = tree?.columnKey;
+      return scanInvalidCells(
+        s.rows,
+        s.columns,
+        s.resolvedRowKeyGetter,
+        s.labelRowExport?.isLabelRow,
+        s.localeTexts,
+        childCount
+          ? (sourceRowIndex, column) =>
+              column.aggFunc != null && column.key !== treeColumnKey && (childCount[sourceRowIndex] ?? 0) > 0
+          : undefined,
+      );
     },
 
     // ── serverSide(SSRM)──
@@ -1110,7 +1319,8 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
       if (process.env.NODE_ENV !== 'production' && !detachedWarned) {
         detachedWarned = true;
         console.warn(
-          `[spreadsheet-grid] 外したグリッドのハンドルの ${name}() は何もしません(ハンドルを変数に持ったまま、グリッドを ` +
+          // 変更(1.9.0 の実アプリの点検 T5-13): 日本語の行の途中に入っていた空白を除く(文字列を 2 つに分けた継ぎ目)。
+          `[spreadsheet-grid] 外したグリッドのハンドルの ${name}() は何もしません(ハンドルを変数に持ったまま、グリッドを` +
             '条件付きの描画などで外した後に呼んだ)。読むメソッド(getState() など)は外したときの値を返します。\n' +
             `[spreadsheet-grid] ${name}() on the handle of an unmounted grid does nothing (the handle was kept in a ` +
             'variable and called after the grid was removed, e.g. by conditional rendering). Reading methods ' +
@@ -1130,7 +1340,23 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }
+      const retry = unknownReveal;
+      if (retry !== null && retry.rowModel !== next.rowModel) {
+        unknownReveal = null;
+        if (Date.now() <= retry.until) {
+          reveal(retry.rowKey, retry.colIndex);
+          // やり直しでも無いキーなら、もう待たない(reveal の中で控え直したもの。TS は reveal の中の代入を追わない)。
+          const again = unknownReveal as typeof retry | null;
+          if (again !== null && again.rowKey === retry.rowKey && again.rowModel === next.rowModel) {
+            unknownReveal = null;
+          }
+        }
+      }
       if (!next.deferBottomPin) {
+        // 追加(1.9.0 / ツリーデータ): revealRow で親を開いた後のスクロール(開いた後の行の数で描いた後)。deferBottomPin の
+        //   とき(Solid 版)は呼び出し側が行モデルの変わった後に flushPendingReveal を呼ぶ(末尾の合わせ直しの effect の中で
+        //   セルを選ぶと、選択の書き込みでその effect が走り直していた。点検 T5-04)。
+        flushPendingReveal();
         settleBottomPin();
       }
     },
@@ -1140,6 +1366,44 @@ export const createGridApi = <T,>(features: Pick<GridCoreFeatures, 'export' | 'g
     horizontalTargetFor,
     scrollToCellInternal,
     settleBottomPin,
+    flushPendingReveal,
+    revealCell: (rowKey, colIndex, transient) => {
+      const s = args;
+      const previous = transientOpened;
+      transientOpened = null;
+      const tree = s?.treeData;
+      if (transient === true && s && tree && features.treeData && previous && currentUi(s).treeOpen === previous.state) {
+        const index = tree.stage.structure.keyToIndex.get(rowKey);
+        const keep = new Set<GridRowKey>(
+          index === undefined
+            ? []
+            : features.treeData.collectTreeAncestors(tree.stage.structure, index).map((a) => tree.stage.structure.keys[a]),
+        );
+        // 下の親から閉じます(知らせる順も)。
+        const closing = previous.keys.filter((key) => !keep.has(key)).reverse();
+        for (const key of setTreeRowsOpen(closing, false)) {
+          tree.notifyOpenChange(key, false);
+        }
+      }
+      const opened = reveal(rowKey, colIndex);
+      if (transient === true && s && opened.length > 0) {
+        transientOpened = { keys: opened, state: currentUi(s).treeOpen };
+      }
+    },
+    toggleTreeCell: (cell, open) => {
+      const s = args;
+      const tree = s?.treeData;
+      if (!s || !tree || s.orderedColumns[cell.col]?.key !== tree.columnKey) {
+        return false;
+      }
+      const rowKey = s.rowModel.getRowKey(cell.row);
+      if (rowKey !== undefined) {
+        for (const key of setTreeRowsOpen([rowKey], open)) {
+          tree.notifyOpenChange(key, open);
+        }
+      }
+      return true;
+    },
     dispose: () => {
       detached = true;
       bottomPin = null;

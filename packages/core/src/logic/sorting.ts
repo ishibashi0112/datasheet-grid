@@ -275,11 +275,14 @@ export type DecoratedSortKeys =
     };
 
 // 追加(監査 B-10): ソートキーを order の位置ごとに前計算します。sort が空 / 有効な列が無ければ null(並べ替えない)。
+// 変更(1.9.0 / ツリーデータ): valueAt を渡すと、セルの値の代わりにその値で並べます(ツリーデータの親の行は、集計のある列を
+//   集計値で比べる)。
 export const decorateSortKeys = <T,>(
   rows: T[],
   order: RowOrder,
   columns: GridColumn<T>[],
   sort: GridSortState,
+  valueAt?: (sourceIndex: number, column: GridColumn<T>) => unknown,
 ): DecoratedSortKeys | null => {
   if (sort.length === 0) {
     return null;
@@ -320,7 +323,7 @@ export const decorateSortKeys = <T,>(
     const keys = new Float64Array(length);
     let columnIsNumeric = true;
     for (let pos = 0; pos < length; pos += 1) {
-      const value = getCellValue(rows[order[pos]], column);
+      const value = valueAt ? valueAt(order[pos], column) : getCellValue(rows[order[pos]], column);
       // 変更(監査 L-07): 空値は NaN キー(比較子で常に末尾へ)。空値以外の非有限値は fallback へ。
       if (isBlankSortValue(value)) {
         keys[pos] = Number.NaN;
@@ -356,7 +359,7 @@ export const decorateSortKeys = <T,>(
     const numbers = new Float64Array(length);
     const strings = new Array<string>(length);
     for (let pos = 0; pos < length; pos += 1) {
-      const value = getCellValue(rows[order[pos]], column);
+      const value = valueAt ? valueAt(order[pos], column) : getCellValue(rows[order[pos]], column);
       if (isBlankSortValue(value)) {
         kinds[pos] = SORT_KIND_BLANK;
         continue;

@@ -169,12 +169,20 @@ export const serializeSelectionToTsv = <T,>(
   //   rowKey の解決(ctx 組み立て)は呼び出し側(useGridClipboardController)が行い、純ロジック層は
   //   (row, viewRowIndex) の形だけを受けます。未指定は全行対象(従来どおり)。
   isRowIncluded?: (row: T, viewRowIndex: number) => boolean,
+  // 追加(1.9.0 / ツリーデータ): ビューの行の集計値(子を持つ行の集計のある列は、画面と同じく集計値をコピーする)。
+  aggregatesAt?: (viewRowIndex: number) => Record<string, unknown> | undefined,
 ): string => {
   if (!selection) {
     return '';
   }
 
   const lines: string[] = [];
+  const cellText = (row: T, column: GridColumn<T>, rowIndex: number): string => {
+    const aggregates = aggregatesAt?.(rowIndex);
+    return aggregates !== undefined && column.key in aggregates
+      ? formatCellClipboardText(column, aggregates[column.key], row)
+      : formatClipboardCell(row, column);
+  };
 
   // 追加: セル範囲選択のコピーです。
   // 変更(FC-03): 合成列は出しません(範囲が合成列だけなら何もコピーしない)。
@@ -198,7 +206,7 @@ export const serializeSelectionToTsv = <T,>(
       if (isRowIncluded && !isRowIncluded(row, rowIndex)) {
         continue;
       }
-      lines.push(joinTsvRow(copyColumns.map((column) => formatClipboardCell(row, column))));
+      lines.push(joinTsvRow(copyColumns.map((column) => cellText(row, column, rowIndex))));
     }
     return joinTsvLines(lines);
   }
@@ -222,7 +230,7 @@ export const serializeSelectionToTsv = <T,>(
       if (isRowIncluded && !isRowIncluded(row, rowIndex)) {
         continue;
       }
-      lines.push(joinTsvRow(rowCopyColumns.map((column) => formatClipboardCell(row, column))));
+      lines.push(joinTsvRow(rowCopyColumns.map((column) => cellText(row, column, rowIndex))));
     }
     return joinTsvLines(lines);
   }
@@ -243,7 +251,7 @@ export const serializeSelectionToTsv = <T,>(
     if (isRowIncluded && !isRowIncluded(row, rowIndex)) {
       continue;
     }
-    lines.push(joinTsvRow(colCopyColumns.map((column) => formatClipboardCell(row, column))));
+    lines.push(joinTsvRow(colCopyColumns.map((column) => cellText(row, column, rowIndex))));
   }
 
   return joinTsvLines(lines);

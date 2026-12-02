@@ -15,7 +15,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid-solid';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
-import { HARNESS_COLUMN_GROUPS, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
+import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
 // Solid 版のグリッドが受ける props の名前。変更(段階 3-3): Solid 版は core の SpreadsheetGridProps をすべて受けるようになった
 //   (packages/solid の model/gridTypes.ts の SupportedPropKeys は無くなった)ので、core の型の 1 段目の項目の名前を読む。
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
@@ -203,6 +203,16 @@ function GridHost(hostProps: { which: 1 | 2; extra?: Partial<Props> }) {
     if (scenario === 'groups') {
       sp.columnGroups = HARNESS_COLUMN_GROUPS as unknown as Props['columnGroups'];
       sp.onColumnGroupOpenChange = (p) => log('onColumnGroupOpenChange', p);
+    }
+    // 追加(1.9.0 / ツリーデータ。?s=tree。React 版と同じ)。
+    if (scenario === 'tree') {
+      const depth = params.get('td');
+      sp.treeData = {
+        getParentKey: harnessTreeParent,
+        column: 'name',
+        defaultOpenDepth: depth === null ? 'all' : Number(depth),
+      };
+      sp.onTreeRowOpenChange = (p) => log('onTreeRowOpenChange', p);
     }
     // 追加(1.8.0 / 変更の追跡。?tc=1。React 版と同じ)。
     if (params.get('tc') === '1') {

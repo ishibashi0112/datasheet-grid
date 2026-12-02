@@ -147,6 +147,8 @@ export const scanInvalidCells = <T,>(
   getRowKey: (row: T, sourceRowIndex: number) => GridRowKey | undefined,
   isLabelRow?: (row: T, sourceRowIndex: number) => boolean,
   texts?: ValidationLocaleText,
+  // 追加(1.9.0 / ツリーデータ。TDA-2): 検査しないセル(子を持つ行の集計のセル = 画面は集計値で、自分の値は見えない)。
+  skipCell?: ((sourceRowIndex: number, column: GridColumn<T>) => boolean) | undefined,
 ): GridInvalidCell[] => {
   const validateColumns = columns.filter(hasCellValidation);
   if (validateColumns.length === 0) {
@@ -158,6 +160,9 @@ export const scanInvalidCells = <T,>(
       return;
     }
     for (const column of validateColumns) {
+      if (skipCell?.(sourceRowIndex, column)) {
+        continue;
+      }
       const message = getInvalidMessage(
         column,
         row,

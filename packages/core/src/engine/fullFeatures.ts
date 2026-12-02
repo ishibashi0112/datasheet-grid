@@ -16,6 +16,14 @@ import { createDateRolloverStore } from '../controllers/dateRolloverStore';
 import { createSaveStatusController } from '../controllers/saveStatusController';
 import { createChangeTracker } from '../controllers/changeTracker';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
+import {
+  collectTreeAncestors,
+  followTreeRowsAfterToggle,
+  resolveTreeDataProblems,
+  describeTreeDataProblem,
+  describeTreeStructureProblems,
+} from '../logic/treeData';
+import { createTreeStage } from './treeStage';
 import { resolveRelativeDateFilterKey } from '../logic/filtering';
 import {
   buildLabelDisplay,
@@ -46,5 +54,13 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
     resolveStickyLabel,
   },
   grouping: { buildGroupTree, flattenGroupTree },
+  treeData: {
+    createTreeStage,
+    collectTreeAncestors,
+    followTreeRowsAfterToggle,
+    resolveTreeDataProblems,
+    describeTreeDataProblem,
+    describeTreeStructureProblems,
+  },
   changeTracking: { createChangeTracker },
 };

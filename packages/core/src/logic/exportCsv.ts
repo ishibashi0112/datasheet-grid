@@ -35,6 +35,16 @@ export const escapeCsvFormula = (value: string): string =>
 const exportCellText = <T,>(row: T, column: GridColumn<T>): string =>
   formatCellClipboardText(column, getCellValue(row, column), row);
 
+// 追加(1.9.0 / ツリーデータ): 木の行の出力の情報(深さと、子を持つ行の集計値。集計のある列は画面と同じく集計値を出す)。
+export type TreeExportCell = {
+  level: number;
+  aggregates: Record<string, unknown> | undefined;
+};
+
+// 追加(1.9.0): 木の行のセルの値(子を持つ行の集計のある列は集計値)。
+export const treeExportCellValue = <T,>(row: T, column: GridColumn<T>, tree: TreeExportCell | undefined): unknown =>
+  tree?.aggregates !== undefined && column.key in tree.aggregates ? tree.aggregates[column.key] : getCellValue(row, column);
+
 export type SerializeRowsToCsvParams<T> = {
   // 行モデルシーム。viewIndex の行を引きます(SSRM 未ロード行は undefined → スキップ)。
   getRow: (viewIndex: number) => T;
@@ -71,6 +81,10 @@ export type SerializeRowsToCsvParams<T> = {
   pinnedBottomAfterTotal?: boolean | undefined;
   // 追加(1.6.0 / 列見出しの多段化): 見出しの行の前に出す列のグループの段(列順。includeHeaders のときだけ)。
   headerGroupLines?: ReadonlyArray<ReadonlyArray<string>> | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の行の深さと集計値(getRow と同じ index 空間)。
+  getTreeCell?: ((rowIndex: number) => TreeExportCell | undefined) | undefined;
+  // 追加(1.9.0): 木の列の値の前に入れる字下げ(深さの数だけ unit を繰り返す。CsvExportOptions.treeIndent)。
+  treeIndent?: { columnKey: string; unit: string } | undefined;
 };
 
 // 追加(label-row ④): ラベル行 1 行ぶんの出力値です(列順)。
@@ -101,6 +115,8 @@ export const serializeRowsToCsv = <T,>({
   pinnedBottom,
   pinnedBottomAfterTotal,
   headerGroupLines,
+  getTreeCell,
+  treeIndent,
 }: SerializeRowsToCsvParams<T>): string => {
   const lines: string[] = [];
   // 追加(audit L-20): セル(とラベル行)の値に適用する無害化。ヘッダーは consumer の列タイトルなので対象外です。
@@ -146,6 +162,17 @@ export const serializeRowsToCsv = <T,>({
     }
     // 追加(proposals ⑪): 出力対象外の行は行ごと除きます。
     if (isRowIncluded && !isRowIncluded(row, rowIndex)) {
+      continue;
+    }
+    if (getTreeCell) {
+      const tree = getTreeCell(rowIndex);
+      const cells = columns.map((column) => {
+        const text = formatCellClipboardText(column, treeExportCellValue(row, column, tree), row);
+        return cellField(
+          treeIndent && tree && column.key === treeIndent.columnKey ? treeIndent.unit.repeat(tree.level) + text : text,
+        );
+      });
+      lines.push(cells.join(delimiter));
       continue;
     }
     const cells = columns.map((column) => cellField(exportCellText(row, column)));

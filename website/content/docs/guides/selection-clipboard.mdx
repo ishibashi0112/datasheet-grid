@@ -60,7 +60,7 @@ description: セルの範囲選択・行の選択(チェックボックス)と�
 ```
 
 - `enableRowSelection` を付けると、行番号の欄がチェックボックスになります。複数選択(既定 `rowSelectionMode="multiple"`)では押すたびに切り替わり、`Shift` を押しながら押すかドラッグで範囲を選べます。`'single'` はいつも 1 行です。
-- 左上のチェックボックスは全選択です(`enableSelectAllRows`)。絞り込みで行が隠れている間は、**見えている行だけ**を選ぶ / 外します。隠れた行まで選ぶときはハンドルの `selectAllRows()` です。
+- 左上のチェックボックスは全選択です(`enableSelectAllRows`)。絞り込みで行が隠れている間は、**見えている行だけ**を選ぶ / 外します。隠れた行まで選ぶときはハンドルの `selectAllRows()` です。[ツリーデータ](/docs/guides/tree-data)では絞り込みで当たった行の全部で、閉じた親の中の行も入ります(当たっていない親は入れない)。
 - 選んだ行はハンドルの `getSelectedRowKeys()` / `getSelectedRowData()` / `getSelectedRowCount()` / `isRowSelected(rowKey)` で読みます。`onRowSelectionChange` の中で呼んでも新しい選択が返ります。
 - 選択を自分で持つときは `rowSelection`(`{ type: 'include', rowKeys }` か、全選択から外す `{ type: 'exclude', rowKeys }`)か、簡単な形の `selectedRowKeys` を渡し、`onRowSelectionChange` で受け取った値を戻します。
 - serverSide(`dataSource`)では、`getSelectedRowKeys()` / `getSelectedRowData()` は読み込んだ行だけを返します。

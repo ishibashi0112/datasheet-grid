@@ -1,0 +1,23 @@
+const { open, frames, cellBox, clickToggle } = require('./lib.cjs')
+;(async () => {
+  const q = process.argv[2] || 'tree=0&persist=0'
+  const { browser, page, logs } = await open(q)
+  await page.waitForTimeout(300)
+  const ac = () => page.evaluate(() => { const a = window.grid.getActiveCell(); const e = a && document.querySelector(`[role="row"][data-pane="center"][data-row-index="${a.row}"]`); return a && `${a.row},${a.col} ${e?.getAttribute('data-row-key')}` })
+  let b = await cellBox(page, 'L000008', 'unitPrice')
+  await page.mouse.click(b.x, b.y); await page.keyboard.type('5000'); await page.keyboard.press('Enter'); await frames(page, 2)
+  console.log('編集後', await ac())
+  if (process.argv[3] === 'close') { await clickToggle(page, 'L000007'); await frames(page, 2); console.log('閉じた後', await ac()) }
+  b = await cellBox(page, 'L000002', 'qty'); await page.mouse.click(b.x, b.y); await frames(page, 1)
+  console.log('別のセル', await ac())
+  await page.keyboard.press('Control+Z'); await frames(page, 3)
+  console.log('Ctrl+Z', await ac())
+  b = await cellBox(page, 'L000002', 'qty'); await page.mouse.click(b.x, b.y); await frames(page, 1)
+  await page.keyboard.press('Control+Y'); await frames(page, 3)
+  console.log('別のセルから Ctrl+Y', await ac())
+  await page.keyboard.press('Control+Z'); await frames(page, 3)
+  console.log('続けて Ctrl+Z', await ac())
+  await page.keyboard.press('Control+Y'); await frames(page, 3)
+  console.log('続けて Ctrl+Y', await ac())
+  await browser.close()
+})()

@@ -220,6 +220,64 @@ describe('開発時の警告', () => {
     });
   }, 20000);
 
+  // 追加(1.9.0): ツリーデータが効かないとき(rowKeyGetter なし・サーバーサイド)・ほかの機能と重なったとき・木の形の問題・
+  //   効いていないときのハンドルの警告。
+  it('treeData が効かないとき・重なったとき・木の形の問題とメソッド', async () => {
+    type TreeRow = { id: number; parentId: number | null; name: string; kind?: 'label' };
+    const treeRows = (): TreeRow[] => [
+      { id: 1, parentId: null, name: '本社' },
+      { id: 2, parentId: 1, name: '営業部' },
+      { id: 3, parentId: 99, name: '親が無い' },
+      { id: 4, parentId: 5, name: '循環 A' },
+      { id: 5, parentId: 4, name: '循環 B' },
+    ];
+    const columns = [
+      { key: 'name', title: '名前', width: 160 },
+      { key: 'id', title: 'ID', width: 60 },
+    ];
+    const treeData = { getParentKey: (row: TreeRow) => row.parentId, column: 'name' };
+    await expectParity({
+      features: ['treeData'],
+      props: () => {
+        resetWarnings();
+        return { rows: treeRows(), columns, height: 300, treeData, motion: 'off' };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '描いたとき(rowKeyGetter なし)');
+        await ctx.act(() => {
+          call(ctx, 'setTreeRowOpen', 1, false);
+          call(ctx, 'collapseAllTreeRows');
+          call(ctx, 'expandAllTreeRows');
+          call(ctx, 'setTreeRowOpen', 1, false);
+        });
+        logWarnings(ctx, 'メソッド(1 つにつき 1 回)');
+        await ctx.setProps({ rowKeyGetter: (row: TreeRow) => row.id });
+        logWarnings(ctx, 'rowKeyGetter を足した(親が無い行・循環)');
+        ctx.snapshot('木になった');
+      },
+    });
+    await expectParity({
+      features: ['treeData', 'grouping', 'labelRow', 'rowDrag'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: treeRows().slice(0, 2),
+          columns: [{ ...columns[0], rowGroup: true }, columns[1]],
+          rowKeyGetter: (row: TreeRow) => row.id,
+          labelRow: { isLabelRow: (row: TreeRow) => row.kind === 'label', getLabel: (row: TreeRow) => row.name },
+          enableRowDrag: true,
+          height: 300,
+          treeData,
+          motion: 'off',
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '描いたとき(rowGroup・labelRow・行ドラッグと重なった)');
+        ctx.snapshot('ツリーデータが勝つ');
+      },
+    });
+  }, 20000);
+
   it('サーバーサイドの rowGroup・auto-height・moveRow()', async () => {
     await expectParity({
       features: ['serverSide', 'grouping', 'autoHeight'],

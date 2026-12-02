@@ -1,0 +1,83 @@
+const { open, checkTree, frames, cellBox } = require('./lib.cjs')
+const q = process.argv[2] || 'depth=all&persist=0'
+;(async () => {
+  const { browser, page, logs, context } = await open(q)
+  await page.waitForTimeout(300)
+  let ng = 0
+  const c = async (l) => { const r = await checkTree(page, l); if (!r.ok) ng++; return r }
+  const row = (id) => page.evaluate((id) => { const r = window.bomRows().find((x) => x.id === id); return r && { qty: r.qty, unitPrice: r.unitPrice, name: r.name, supplier: r.supplier } }, id)
+  const undo = () => page.evaluate(() => JSON.stringify(window.grid.getUndoRedoState?.() ?? null))
+  await c('初期')
+  // 1. 末端の数量をダブルクリックで直す
+  let b = await cellBox(page, 'L000003', 'qty')
+  await page.mouse.dblclick(b.x, b.y)
+  await page.keyboard.press('Control+A'); await page.keyboard.type('20'); await page.keyboard.press('Enter')
+  await frames(page, 2)
+  console.log('L000003', JSON.stringify(await row('L000003')))
+  await c('数量 12→20')
+  // 2. 打ち始めで単価
+  b = await cellBox(page, 'L000006', 'unitPrice')
+  await page.mouse.click(b.x, b.y)
+  await page.keyboard.type('1000'); await page.keyboard.press('Enter')
+  await frames(page, 2)
+  console.log('L000006', JSON.stringify(await row('L000006')))
+  await c('単価 915→1000')
+  // 3. 親の集計のセル(金額)で打つ → 読み取り専用
+  b = await cellBox(page, 'L000002', 'amount')
+  await page.mouse.click(b.x, b.y)
+  await page.keyboard.type('5'); await frames(page, 2)
+  const editorOpen = await page.evaluate(() => !!document.querySelector('.ssg-cell-editor, .ssg-editor, input.ssg-editor-input, [data-ssg-editor]'))
+  console.log('集計セルで打ってエディタが開いたか', editorOpen, await page.evaluate(() => document.activeElement?.tagName + ' ' + document.activeElement?.className))
+  await page.keyboard.press('Escape')
+  // 4. 貼り付け(数量の列、親と子にまたがる 6 行)
+  b = await cellBox(page, 'L000002', 'qty')
+  await page.mouse.click(b.x, b.y)
+  await page.evaluate(() => navigator.clipboard.writeText('3\n4\n5\n6\n7\n8'))
+  await page.keyboard.press('Control+V'); await frames(page, 3)
+  console.log('貼り付け後', JSON.stringify(await Promise.all(['L000002', 'L000003', 'L000004', 'L000005', 'L000006', 'L000007'].map(row))))
+  await c('数量を 6 行に貼り付け')
+  // 5. 金額(集計 + 計算列)へ貼り付け → 書かない
+  b = await cellBox(page, 'L000002', 'amount')
+  await page.mouse.click(b.x, b.y)
+  await page.evaluate(() => navigator.clipboard.writeText('1\n2\n3'))
+  await page.keyboard.press('Control+V'); await frames(page, 3)
+  await c('金額へ貼り付け(書かない)')
+  // 6. フィルハンドル: 単価 L000008 を下へ 4 行
+  b = await cellBox(page, 'L000008', 'unitPrice')
+  await page.mouse.click(b.x, b.y); await frames(page, 2)
+  const fh = await page.evaluate(() => { const h = document.querySelector('.ssg-fill-handle'); if (!h) return null; const r = h.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })
+  console.log('fill handle', JSON.stringify(fh))
+  if (fh) {
+    await page.mouse.move(fh.x, fh.y); await page.mouse.down()
+    for (let i = 1; i <= 8; i++) { await page.mouse.move(fh.x, fh.y + i * 18); await frames(page, 1) }
+    await page.mouse.up(); await frames(page, 3)
+    console.log('フィル後', JSON.stringify(await Promise.all(['L000008', 'L000009', 'L000010', 'L000011', 'L000012'].map(row))))
+    await c('フィルハンドル 単価')
+  }
+  // 7. Delete(単価の範囲。親を含む)
+  b = await cellBox(page, 'L000012', 'unitPrice')
+  const b2 = await cellBox(page, 'L000015', 'unitPrice')
+  await page.mouse.click(b.x, b.y); await page.keyboard.down('Shift'); await page.mouse.click(b2.x, b2.y); await page.keyboard.up('Shift')
+  await page.keyboard.press('Delete'); await frames(page, 2)
+  console.log('Delete 後', JSON.stringify(await Promise.all(['L000012', 'L000013', 'L000014', 'L000015'].map(row))))
+  await c('Delete')
+  // 8. 元に戻す(全部)
+  for (let i = 0; i < 6; i++) { await page.keyboard.press('Control+Z'); await frames(page, 2) }
+  console.log('戻した後', JSON.stringify(await Promise.all(['L000002', 'L000003', 'L000006', 'L000008', 'L000012'].map(row))))
+  await c('元に戻す ×6')
+  for (let i = 0; i < 3; i++) { await page.keyboard.press('Control+Y'); await frames(page, 2) }
+  await c('やり直す ×3')
+  console.log('unsaved', await page.textContent('#save'))
+  // 9. 木の列の親を F2 で編集
+  b = await cellBox(page, 'L000004', 'name')
+  await page.mouse.click(b.x, b.y); await page.keyboard.press('F2'); await frames(page, 2)
+  const ed = await page.evaluate(() => { const a = document.activeElement; const cell = document.querySelector('[role="row"][data-pane="center"][data-row-key="L000004"] [data-ssg-col-key="name"]'); const r = a.getBoundingClientRect(); const cr = cell.getBoundingClientRect(); return { tag: a.tagName, value: a.value, left: Math.round(r.left - cr.left), width: Math.round(r.width), cellW: Math.round(cr.width) } })
+  console.log('editor', JSON.stringify(ed))
+  await page.screenshot({ path: '../shots/t04-editor.png', clip: { x: 0, y: 140, width: 1100, height: 320 } })
+  await page.keyboard.press('End'); await page.keyboard.type('(改)'); await page.keyboard.press('Tab'); await frames(page, 2)
+  console.log('品名', JSON.stringify(await row('L000004')))
+  await c('品名を編集')
+  console.log('NG', ng)
+  console.log(logs.filter(l => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

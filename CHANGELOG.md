@@ -11,6 +11,29 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- ツリーデータ。`treeData={{ getParentKey, column }}` で、平らな `rows` を `getParentKey(row)` が返す親の行のキー(`rowKeyGetter` の値)で木にし、開閉できる階層の表にします。`column` の列のセルを深さぶん字下げして開閉の印を出し、印・木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`)・ハンドルで開閉します。最初に開く深さは `defaultOpenDepth`(既定 `'all'`)。親のキーが `rows` に無い行と循環する行は一番上に置きます(開発時に警告)。clientSide で `rowKeyGetter` があるときだけ効き、`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えません(ツリーデータが勝ち、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/tree-data))。
+  - 親の行の値: 既定は親も自分の値で、`aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行の集計を出します(行グルーピングと同じ集計と書式。そのセルは読み取り専用で、コピーとエクスポートは集計値。木の列は `aggFunc` を書いても自分の値)。合計行(`totalRow`)は末端の行だけを集計します。
+  - 並べ替えは同じ親の下のきょうだいの中で(集計のある列では子を持つ行を集計値で比べる)、列フィルターと全体フィルターは当たった行とその下の行すべてを当たった行として出し、そこまでの親も出します(部の名前で探すとその部の課もすべて出る = AG Grid の既定と同じ。当たっていない親は薄い文字 = 行に `.ssg-body-row--tree-unmatched`。件数と親の集計は当たった行だけ。絞り込みを外すと絞り込む前の開閉に戻る)。行選択の全選択は当たった行の全部(閉じた中の行も入れる)です。
+  - 開閉の後もアクティブセルと選択は行に付いていき、閉じて隠れた行にあったものは閉じた親へ移ります。セル内検索(`find`)は閉じた中の行にも当たり、その結果へ移るときに親を開きます。木の列のセルの編集の入力欄は字下げと印の右から、列幅の自動調整は字下げと印の幅を足します。
+  - ハンドルの `setTreeRowOpen(rowKey, open)` / `expandAllTreeRows()` / `collapseAllTreeRows()` / `revealRow(rowKey, { columnKey? })`(閉じた親を開いてその行までスクロール。`columnKey` でそのセルも選ぶ)、開閉の通知 `onTreeRowOpenChange({ rowKey, open })`、状態の `closedTreeRows`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。
+  - `renderCell` の `ctx.tree`(`{ level, hasChildren, open, aggregate, setOpen }`)と `cellClassName` / `cellNote` の `ctx.tree`(`{ level, hasChildren, open, aggregate }` = 型 `CellTreeState`)。子を持つ行の集計のセルでは `aggregate` が `true` で `ctx.value` が集計値、セルに `.ssg-body-cell--tree-aggregate`(見た目は変えない目印)が付きます。
+  - 変更の追跡(`trackChanges`)と一緒に使うと、閉じた親の中に未保存の行があるとき、その親の行番号にも未保存の点を出します(読み上げは「閉じた中に未保存の変更あり」= 文言のキー `unsavedInClosedTreeRow`)。
+  - エクスポート: scope `'view'` は開閉に関わらず見せる行を親から順に出し、`getExportData` の `treeLevels` に行ごとの深さ、CSV の `treeIndent`(`true` で深さ 1 つに全角の空白 1 つ、文字列ならその文字)で木の列を字下げします。
+  - 読み上げ: 表本体は `role="treegrid"`、行に `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset`、開閉の印は「(行の名前)を開く / 閉じる」の名前のボタン(`Tab` の順番には入れない。名前の空の行は「行 3 を開く」)。ハイコントラスト(`forced-colors`)では当たっていない親の文字を `GrayText` に。
+  - 公開の CSS: `.ssg-tree-cell` / `.ssg-tree-toggle` / `.ssg-body-row--tree-unmatched` / `.ssg-body-cell--tree-aggregate` / `[data-ssg-tree-level]`、トークン `--ssg-tree-indent`(既定 `16px`)/ `--ssg-tree-unmatched-text`(デザインシステムのテーマ `themes/*.css` ではテーマの控えめな文字を本文へ少し寄せた色)。
+  - 開発時の警告: `column` が `columns` に無いとき、親のキーが行のキーと型だけ違う(数の `1` と文字列の `'1'`)とき。
+  - 型 `GridTreeDataOptions` / `GridTreeRow` / `CellTreeContext` / `CellTreeState` / `TreeRowOpenChangeParams` / `GridRevealRowOptions`、文言のキー `expandTreeRow` / `collapseTreeRow` / `treeRowNumber` / `unsavedInClosedTreeRow`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `treeDataFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `treeData`(`fullCoreFeatures` に含む)。
+
+### 修正
+
+- 元に戻す / やり直す(`Ctrl+Z` / `Ctrl+Y`)の後のアクティブセルと選択を、行のキーで今の並びの行へ付け替えます。並べ替え・絞り込み・行グルーピングの開閉の後に戻すと、同じ番号の別の行を指していました。`activeCellFollows="row"` では別の行へ付いていっていました(1.8.0 から)。
+- タッチの端末(`pointer: coarse`)で、行グループと展開行の開閉の印の押せる範囲を、見た目の大きさのまま上下左右に広げました(18px のままでした)。
+- 外したグリッドのハンドルの開発時の警告の文の余計な空白を消しました。
+
 ## 1.8.0 — 2026-12-01
 
 ### 追加

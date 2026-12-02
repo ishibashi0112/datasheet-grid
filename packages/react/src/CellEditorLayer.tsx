@@ -110,6 +110,8 @@ type CellEditorLayerProps<T> = {
   domId?: string;
   // 追加(段階 2 の確かめ直し N3-2): 編集中のセルが上にそろえて描かれているか(複数行のエディタの 1 行目をセルの文字にそろえる)。
   alignTop?: boolean;
+  // 追加(1.9.0 / ツリーデータ): 枠の左を空ける幅(CSS の長さ。木の列の字下げと開閉の印を隠さない)。
+  leadingInset?: string | undefined;
 };
 
 // 追加: 編集中セルの上にエディタを重ねる editor layer です。
@@ -136,6 +138,7 @@ export function CellEditorLayer<T>({
   enterMove,
   domId,
   alignTop,
+  leadingInset,
 }: CellEditorLayerProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -195,9 +198,9 @@ export function CellEditorLayer<T>({
   //   スタイルは styles.css(.ssg-cell-editor / .ssg-cell-editor-input)へ。枠色は accent 追従。
   const wrapperStyle: CSSProperties = {
     position: 'absolute',
-    left: leadingWidth + rect.left,
+    left: leadingInset ? `calc(${leadingWidth + rect.left}px + ${leadingInset})` : leadingWidth + rect.left,
     top: headerHeight + rect.top - baseOffset,
-    width: rect.width,
+    width: leadingInset ? `calc(${rect.width}px - ${leadingInset})` : rect.width,
     height: rect.height,
   };
 
@@ -373,7 +376,7 @@ export function CellEditorLayer<T>({
 
   return (
     <div
-      className={cx('ssg-cell-editor', slots?.cellEditor?.className)}
+      className={cx('ssg-cell-editor', leadingInset && 'ssg-cell-editor--tree-inset', slots?.cellEditor?.className)}
       style={{ ...slots?.cellEditor?.style, ...wrapperStyle }}
       // 追加(audit V-05): エディタは行の外に重ねて描画するため、どの列を編集しているかを名前で伝えます。
       {...(editorSession

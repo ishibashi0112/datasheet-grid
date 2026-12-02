@@ -44,6 +44,9 @@ export type RowModel<T> = {
   //   同じ契約 = 既存 consumer の !row ガードがラベル行を no-op として吸収します)。getRowKey は
   //   ラベル行でも定義され、rowKeyGetter(row, sourceIndex) の値を返します。
   getLabelRow?: ((viewIndex: number) => GridLabelRow<T> | undefined) | undefined;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ定義される任意アクセサです。行はどれも本物の行(getRow / getSourceIndex /
+  //   getRowKey は今までどおり)で、木の情報(深さ・子の有無・開閉・きょうだいの中の位置・当たったか・親の集計)だけをここで返します。
+  getTreeRow?: ((viewIndex: number) => GridTreeRow | undefined) | undefined;
 };
 
 // 追加(DS-4 ②): serverSide(SSRM)用のデータ供給契約群です。dataSource 指定時に serverSide
@@ -506,6 +509,9 @@ export type CellRenderContext<T, F extends GridFrameworkTypes = GridFrameworkTyp
   //   setValue は何もしません(表示だけ)。
   /** 固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ `'top'` / `'bottom'`(本体の行では無い)。 */
   pinned?: GridPinnedRowPosition | undefined;
+  // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ。深さ・子の有無・開閉と、開閉の操作。
+  /** ツリーデータ(`treeData`)のときだけ。`{ level, hasChildren, open, aggregate, setOpen }`(`aggregate` は子を持つ行の集計のセル)。 */
+  tree?: CellTreeContext | undefined;
 };
 
 // 追加(1.1.0 / 固定行): 固定行の帯(上 / 下)。
@@ -873,6 +879,9 @@ export type CellStyleContext<T, F extends GridFrameworkTypes = GridFrameworkType
   // 追加(1.1.0 / 固定行): 固定行のセルのときだけ 'top' / 'bottom'(rowIndex / sourceRowIndex は帯の中の位置)。
   /** 固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルのときだけ `'top'` / `'bottom'`。 */
   pinned?: GridPinnedRowPosition | undefined;
+  // 追加(1.9.0 の点検 案 A): ツリーデータの行のセルのときだけ。深さ・子の有無・開閉と、子を持つ行の集計のセルか。
+  /** ツリーデータ(`treeData`)の行のセルのときだけ。`{ level, hasChildren, open, aggregate }`(`aggregate` は子を持つ行の集計のセル)。 */
+  tree?: CellTreeState | undefined;
 };
 
 // 追加(audit RD-4): canEditCell の第 5 引数です。第 1 引数 rowIndex はビュー行 index(フィルター / ソート後の
@@ -1416,6 +1425,93 @@ export type GridGroupRow = {
   collapsed?: boolean | undefined;
 };
 
+// 追加(1.9.0 / ツリーデータ): 平らな rows と親の行のキーから開閉できる階層の表を作る設定です(treeData prop)。
+/**
+ * ツリーデータの設定(`treeData` prop。1.9.0 から)。
+ *
+ * 各フィールドの説明は React 版パッケージ `@ishibashi0112/spreadsheet-grid` に同梱の `API_REFERENCE.md`
+ * の「ツリーデータ」節と同じ内容です。
+ */
+export type GridTreeDataOptions<T> = {
+  /**
+   * 行の親の行のキー(`rowKeyGetter` の値)を返す。`null` / `undefined` は一番上の行。
+   * 親のキーが `rows` に無い行と、循環した行は一番上に置く(開発時に 1 回警告)。
+   */
+  getParentKey: (row: T) => GridRowKey | null | undefined;
+  /** 字下げと開閉の印を出す列の `key`(その列は今までどおり編集できる)。 */
+  column: string;
+  /**
+   * 最初に開く深さ。`'all'` は全部開く、数 `n` は深さ `n` 未満の行を開く(`0` なら一番上の行だけが見える)。
+   *
+   * @defaultValue `'all'`
+   */
+  defaultOpenDepth?: number | 'all' | undefined;
+};
+
+// 追加(1.9.0 / ツリーデータ): ビューの行の木の情報です(rowModel.getTreeRow が返す)。
+/** ツリーデータの行の情報(`renderCell` の `ctx.tree` と行モデル)。 */
+export type GridTreeRow = {
+  /** 深さ(一番上 = 0)。 */
+  level: number;
+  /** 見えている子があるか(絞り込みで子が全部外れた親は `false`)。 */
+  hasChildren: boolean;
+  /** 開いているか(子が無い行は `false`)。 */
+  open: boolean;
+  /** きょうだいの中の位置(1 から)。 */
+  posInSet: number;
+  /** きょうだいの数。 */
+  setSize: number;
+  /** 絞り込みで当たった行か(絞り込みが無ければ `true`。当たった行までの親は `false` = 薄い文字)。 */
+  matched: boolean;
+  /** 子を持つ行の、集計のある列(`aggFunc`)の集計値(列の key → 値)。子の無い行は `undefined`。 */
+  aggregates?: Record<string, unknown> | undefined;
+};
+
+// 追加(1.9.0 / ツリーデータ): renderCell の文脈の木の情報と開閉の操作です(木があるときだけ)。
+/** `renderCell` の `ctx.tree`(ツリーデータのときだけ)。 */
+export type CellTreeContext = CellTreeState & {
+  /** 開く(`true`)/ 閉じる(`false`)。子が無い行では何もしない。 */
+  setOpen: (open: boolean) => void;
+};
+
+// 追加(1.9.0 の実アプリの点検 T1-06 / T4-12。案 A「今の見た目 + 目印のクラス」): 木の行のセルの状態です
+//   (cellClassName / cellNote の ctx.tree。renderCell の ctx.tree はこれに setOpen を足したもの)。
+/** ツリーデータの行のセルの状態(`cellClassName` / `cellNote` の `ctx.tree`)。`renderCell` の `ctx.tree` はこれに `setOpen` を足したもの。 */
+export type CellTreeState = {
+  /** 深さ(一番上 = 0)。 */
+  level: number;
+  /** 見えている子があるか。 */
+  hasChildren: boolean;
+  /** 開いているか。 */
+  open: boolean;
+  /** 子を持つ行の集計のセル(集計のある列。`value` は集計値で、編集できない)なら `true`。 */
+  aggregate: boolean;
+};
+
+// 追加(1.9.0 / ツリーデータ): onTreeRowOpenChange の引数です。
+/** `onTreeRowOpenChange` の引数。 */
+export type TreeRowOpenChangeParams = {
+  /** 開閉した行のキー。 */
+  rowKey: GridRowKey;
+  /** 開いたら `true`。 */
+  open: boolean;
+};
+
+// 追加(1.9.0 / ツリーデータ): 木の開閉の内部状態です(GridUiState.treeOpen)。
+//   - base: 'default' は treeData.defaultOpenDepth で決める / 'open' は全部開く / 'closed' は全部閉じる。
+//   - overrides: 行のキー → 開いているか(base より先に見る)。
+//   - filtered: 絞り込みの間の開閉の控え(signature = 絞り込みの条件の文字列。条件が変わったら使わない = 当たった行までの
+//     親は開く)。絞り込みを外すと base / overrides に戻る。
+export type GridTreeOpenState = {
+  base: 'default' | 'open' | 'closed';
+  overrides: ReadonlyMap<GridRowKey, boolean>;
+  filtered: {
+    signature: string;
+    base: 'open' | 'closed';
+    overrides: ReadonlyMap<GridRowKey, boolean>;
+  } | null;
+};
+
 // 追加: 列定義です。将来のカスタムセル/カスタムヘッダー拡張を見据えています。
 /**
  * 列定義です(`columns` prop の要素)。
@@ -1581,8 +1677,9 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * グルーピング時と合計行(`totalRow`)のこの列の集計。
    * 組み込みは数値と数値の文字列だけを数える集計(空値・空白だけの文字列・`true` /
    * `false`・`Date`・配列などは対象外、`count` は配下 leaf 行数 / 合計行では対象の行数)。
-   * 関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。`rowGroup` 列も `totalRow`
-   * もないときは無視。
+   * 関数でカスタム集計可(返り値がグループ行 / 合計行に表示)。ツリーデータ(`treeData`)では、
+   * 子を持つ行のこの列のセルに下にある末端の行の集計を出す(1.9.0 から。「ツリーデータ」節)。
+   * `rowGroup` 列も `totalRow` も `treeData` もないときは無視。
    */
   aggFunc?: GridAggFuncName | GridAggFunc<T, F> | undefined;
   // 追加(1.1.0 / 2026-11-09 実アプリの総点検 AP-08): グループ行の見出しの文字です(既定 'value' = String(値))。
@@ -1900,6 +1997,9 @@ export type GridUiState = {
   //   省略可にしてあるのは、core を直接使って GridUiState を組み立てている利用側を壊さないためです(無い = 空)。
   //   undo/redo の履歴対象外です(表示状態であってデータ変更ではないため)。
   closedColumnGroupKeys?: ReadonlySet<string> | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の開閉(無い = 既定 = treeData.defaultOpenDepth)。省略可なのは closedColumnGroupKeys と同じ理由です。
+  //   undo/redo の履歴対象外です。
+  treeOpen?: GridTreeOpenState | undefined;
 };
 
 // 追加: 選択統計の派生 summary です。
@@ -2438,6 +2538,12 @@ export type GridLocaleText = {
   collapseColumnGroup: GridLocaleTextTemplate<{ group: string }>;
   /** 列のグループの見出しの掴み手(グループごと動かす)。既定 `ドラッグで {group} を移動`、英語 `Drag to move {group}`。 */
   dragColumnGroup: GridLocaleTextTemplate<{ group: string }>;
+  /** ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ。`{row}` は木の列の値。既定 `{row} を開く`、英語 `Expand {row}`。 */
+  expandTreeRow: GridLocaleTextTemplate<{ row: string }>;
+  /** 同上の開いた行の閉じる印。既定 `{row} を閉じる`、英語 `Collapse {row}`。 */
+  collapseTreeRow: GridLocaleTextTemplate<{ row: string }>;
+  /** 同上で、木の列の値が空か空白だけの行の `{row}`(`{row}` は行番号)。既定 `行 {row}`、英語 `Row {row}`。 */
+  treeRowNumber: GridLocaleTextTemplate<{ row: number }>;
   /** 検索できる選択エディタ(select の `search`)の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
   selectSearchLoading: string;
   /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
@@ -2460,6 +2566,8 @@ export type GridLocaleText = {
   unsavedUnchecked: string;
   /** 同上の未保存のセルがある行の行番号の読み上げの説明。既定 `未保存の変更あり`、英語 `Has unsaved changes`。 */
   unsavedRow: string;
+  /** 同上で、ツリーデータ(`treeData`)の閉じた親の中に未保存の行があるときの、その親の行番号の読み上げの説明。既定 `閉じた中に未保存の変更あり`、英語 `Has unsaved changes inside`。 */
+  unsavedInClosedTreeRow: string;
   /** 同上の右クリックメニューの項目(`revertItems`)。既定 `このセルの変更を取り消す`、英語 `Revert this cell`。 */
   revertCellChanges: string;
   /** 同上。既定 `この行の変更を取り消す`、英語 `Revert this row`。 */
@@ -2983,6 +3091,9 @@ export type CsvExportOptions = {
   // 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups)の段を見出しの行の前に入れるか(既定 false)。
   //   includeHeaders が false のときは出しません。グループの名前は最初の列の位置に置き、ほかは空です。
   includeColumnGroups?: boolean | undefined;
+  // 追加(1.9.0 / ツリーデータ): 木の列(treeData.column)の値の前に深さぶんの字下げを入れるか(既定 false)。true は深さ 1 つに
+  //   全角の空白 1 つ、文字列はその文字を深さの数だけ。
+  treeIndent?: boolean | string | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート用「整形済みデータ」のオプションです。CSV と同じ
@@ -3035,6 +3146,9 @@ export type GridExportData = {
   // 追加(1.6.0 / 列見出しの多段化): 列のグループの段(上の段から順。includeColumnGroups で columnGroups があるときだけ)。
   //   各段は columns の中の位置(start)と列数(span)のグループで、グループの無い所は入りません(Excel の結合セルの範囲)。
   columnGroups?: GridExportColumnGroup[][] | undefined;
+  // 追加(1.9.0 / ツリーデータ): rows と同じ長さの、木の深さ(一番上 = 0)。ツリーデータのときだけ。データの行でない行(ラベル行・
+  //   合計行・固定行)は null。
+  treeLevels?: (number | null)[] | undefined;
 };
 
 // 追加(state v2): 列メタのシリアライズ単位です(getState / applyState の GridState.columns 要素)。
@@ -3078,6 +3192,8 @@ export type GridState = {
   // 追加(1.6.0 / 列見出しの多段化): 閉じている列のグループの key(GridColumnGroup.key)。開閉できるグループ
   //   (collapsible)があるときだけ入ります。
   closedColumnGroups?: string[] | undefined;
+  // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー。ツリーデータのときだけ入ります(絞り込みの間の開閉は入らない)。
+  closedTreeRows?: GridRowKey[] | undefined;
 };
 
 // 追加(dogfood DU-06): applyState に渡せる形です。渡したスライスだけを変え、渡さない(undefined の)スライスは今のまま
@@ -3095,6 +3211,7 @@ export type GridStatePatch = {
   columns?: GridColumnState[] | undefined;
   collapsedGroups?: string[] | undefined;
   closedColumnGroups?: string[] | undefined;
+  closedTreeRows?: GridRowKey[] | undefined;
 };
 
 // 追加(imperative API #1): ref ハンドル(SpreadsheetGridProps.ref で受け取る命令的 API)です。
@@ -3572,6 +3689,39 @@ export type SpreadsheetGridHandle<T> = {
    * `getState().closedColumnGroups`(閉じているグループのキー)で読める。
    */
   setColumnGroupOpen: (groupKey: string, open: boolean) => void;
+  // 追加(1.9.0 / ツリーデータ): 木の行を開く / 閉じる・すべて開く / 閉じる・親を開いてその行までスクロール。
+  /**
+   * 指定した行を開く(`true`)/ 閉じる(`false`。1.9.0 から)。
+   * 見えている子が無い行・無いキーのときは何もしない。開閉が変わったら `onTreeRowOpenChange`
+   * を呼ぶ。
+   */
+  setTreeRowOpen: (rowKey: GridRowKey, open: boolean) => void;
+  /**
+   * すべての行を開く(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。
+   * 絞り込みの間は絞り込みの間の開閉だけを変える。
+   */
+  expandAllTreeRows: () => void;
+  /**
+   * すべての行を閉じる(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。
+   * 絞り込みの間は絞り込みの間の開閉だけを変える。
+   */
+  collapseAllTreeRows: () => void;
+  /**
+   * 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。
+   * `options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。
+   * キーボードで続けて操作するなら続けて `focus()`)。
+   * 絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、
+   * 見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて
+   * `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey`
+   * を使う)。
+   */
+  revealRow: (rowKey: GridRowKey, options?: GridRevealRowOptions | undefined) => void;
+};
+
+// 追加(1.9.0 の点検 T1-01 / T4-07): revealRow のオプション。
+export type GridRevealRowOptions = {
+  // 見せた後にその行のこの列のセルを選ぶ(アクティブセルにする。無い列のキーなら選ばずにスクロールだけ)。
+  columnKey?: string | undefined;
 };
 
 // 追加(THEME-2): グリッド全体の密度プリセットです。'standard' が従来既定と同値。
@@ -4505,6 +4655,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * ヘッダ左上コーナーの全選択チェック(tri-state: none/some/all)の有効化。clientSide
    * のフィルターで行が隠れている間は、見えている行だけを選ぶ / 外す(印も見えている行だけで決める)。
+   * ツリーデータ(`treeData`)では、絞り込みで当たった行の全部(閉じた中の行も入れ、
+   * 当たっていない親は入れない。1.9.0 から)。
    *
    * @defaultValue `enableRowSelection && multiple`
    */
@@ -4810,7 +4962,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   noRowsText?: string | undefined;
   // 追加(audit V-05): 表(role="grid" の要素)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前です。
   /**
-   * 表(`role="grid"` の要素)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前で、1
+   * 表(`role="grid"` の要素。ツリーデータでは `role="treegrid"`)のアクセシブル名。
+   * スクリーンリーダーが表を読み上げるときの名前で、1
    * 画面に複数のグリッドを置くときは付けておくと区別できる(「アクセシビリティ」節)。
    */
   ariaLabel?: string | undefined;
@@ -5117,6 +5270,27 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * は閉じている開閉できるグループのキーの一覧)。
    */
   onColumnGroupOpenChange?: ((params: ColumnGroupOpenChangeParams) => void) | undefined;
+  // ── 追加(1.9.0 / ツリーデータ): 平らな rows と親の行のキーから開閉できる階層の表を作る ──
+  /**
+   * **ツリーデータ(親子のある行)**。平らな `rows` を、`getParentKey(row)`
+   * が返す親の行のキーで木にし、`column` の列のセルを深さぶん字下げして開閉の印を出す(1.9.0 から)。
+   * `rowKeyGetter` が要り、clientSide だけ。
+   * `{ getParentKey, column, defaultOpenDepth? }`(`defaultOpenDepth` は最初に開く深さ。既定
+   * `'all'`)。並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を出す。
+   * `aggFunc` を書いた列は、子を持つ行のセルに下にある末端の行の集計を出す(読み取り専用)。
+   * `rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えない(ツリーデータが勝ち、
+   * 開発時に警告)。詳細は「ツリーデータ」節。
+   *
+   * @defaultValue —(無効)
+   */
+  treeData?: GridTreeDataOptions<T> | undefined;
+  /**
+   * ツリーデータ(`treeData`)の行を開閉したときの通知(1.9.0 から)。`params = { rowKey, open }`。
+   * 開閉の印・キー(`Alt+Shift+↓` / `Alt+Shift+↑`)
+   * ・`setTreeRowOpen`・`revealRow`・検索の移動で開いた行ごとに 1 回呼ぶ。`expandAllTreeRows` /
+   * `collapseAllTreeRows` / `applyState` では呼ばない(今の開閉は `getState().closedTreeRows`)。
+   */
+  onTreeRowOpenChange?: ((params: TreeRowOpenChangeParams) => void) | undefined;
   // ── 追加(フィルハンドル 1A): 選択範囲の右下の四角を引いて連続データ / コピーで埋める ──
   //   指定時のみ有効な opt-in 機能です。詳細は FillHandleOptions を参照。
   /**

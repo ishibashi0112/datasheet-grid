@@ -102,7 +102,8 @@ function GridPinnedRowsInner<T>({
       return null;
     }
     if (column.renderCell) {
-      return column.renderCell({ ...ctx, setValue: noop });
+      // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
+      return column.renderCell({ ...ctx, tree: undefined, setValue: noop });
     }
     if (column.editor?.type === 'checkbox') {
       return (
