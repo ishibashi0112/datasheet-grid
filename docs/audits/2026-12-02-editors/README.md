@@ -14,7 +14,7 @@
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | 済み(このコミット) |
 | 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 済み(0a8273d。`audit:test` 全体は React 版・Solid 版とも Chromium 1,359 / 1,359。Solid 版の 5 本は 1 回目にページの準備の前に読んで落ち、1 本ずつ回し直して通った = レビューを並べて回していた負荷) |
 | 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | 済み(レビュー 2 系統の修正は b25ae36。実アプリ 6 本の点検と修正はこのコミット。下の「別視点のレビュー」「実アプリ 6 本の点検」) |
-| 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
+| 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | 進行中: 実測は full 206.87 / lite 107.32 / standard 133.12 / solid-full 226.40 / solid-lite 114.79 / solid-standard 144.41KB(ai / solid-ai は不変)。上限は実測 + 0.5KB(切り上げ)= 207.4 / 107.9 / 133.7 / 227.0 / 115.3 / 144.9KB でユーザーに確認中。ドキュメントの大きさの数字(ED2-04)を直した。tsc・eslint・vp test(3,494)・Solid 版(484・SSR 13)・build:lib・size・types(21 通り)・examples(4)・サイトのビルドは通過 |
 
 ## 決まったこと
 
