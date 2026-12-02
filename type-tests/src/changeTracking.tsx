@@ -66,7 +66,12 @@ export function useSave() {
 }
 
 export const onChangesChange = (summary: GridChangesSummary) => {
-  assertType<Equal<typeof summary, { rowCount: number; cellCount: number }>>();
+  // 1.10.0 から行の追加と削除の数(trackChanges={{ rows: true }} のときだけ入る)。省略可なので 1.9 までの形の値もそのまま書ける
+  assertType<
+    Equal<typeof summary, { rowCount: number; cellCount: number; addedCount?: number | undefined; removedCount?: number | undefined }>
+  >();
+  const initial: GridChangesSummary = { rowCount: 0, cellCount: 0 };
+  return initial;
 };
 
 export const grid = (
