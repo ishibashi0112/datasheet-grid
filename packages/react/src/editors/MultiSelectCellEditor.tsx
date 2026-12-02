@@ -340,7 +340,11 @@ export function MultiSelectCellEditor({
           />
         ) : null}
       </div>
-      {errorMessage !== null ? <CellEditorErrorBubble message={errorMessage} /> : null}
+      {/* 変更(1.11.0 / レビュー EB-4): 一覧を出している間は、検査で拒まれた知らせを一覧の下(操作の説明の所)に出します
+          (セルの下の吹き出しは一覧に隠れていた)。一覧が隠れているときだけ吹き出し。 */}
+      {errorMessage !== null && (!placement || placement.hidden || !popupContainer) ? (
+        <CellEditorErrorBubble message={errorMessage} />
+      ) : null}
       {placement && popupContainer
         ? createPortal(
             <div
@@ -421,9 +425,20 @@ export function MultiSelectCellEditor({
                   </div>
                 </div>
               ) : null}
-              <div className="ssg-multi-select-hint" aria-hidden="true" style={{ height: rowHeight, lineHeight: `${rowHeight}px` }}>
-                {texts.multiSelectHint}
-              </div>
+              {errorMessage !== null ? (
+                <div className="ssg-multi-select-hint ssg-multi-select-hint--error" role="alert" style={{ minHeight: rowHeight }}>
+                  {errorMessage}
+                </div>
+              ) : texts.multiSelectHint !== '' ? (
+                <div
+                  className="ssg-multi-select-hint"
+                  aria-hidden="true"
+                  title={texts.multiSelectHint}
+                  style={{ height: rowHeight, lineHeight: `${rowHeight}px` }}
+                >
+                  {texts.multiSelectHint}
+                </div>
+              ) : null}
             </div>,
             popupContainer,
           )

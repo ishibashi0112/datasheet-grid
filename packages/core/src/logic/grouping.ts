@@ -41,7 +41,7 @@ import { formatCellText } from './cellText';
 //       文字列 '1' は別グループ、NaN 同士は同一グループ。オブジェクト値は文字列表現で
 //       同一視します(参照ベースにしないのは、データ再取得(行オブジェクト再生成)を
 //       またいで bucket と開閉キーを安定させるためです)。
-//     - 空値(null / undefined / '')は 1 つの「(空白)」グループへ集約します
+//     - 空値(null / undefined / '' / 空の配列)は 1 つの「(空白)」グループへ集約します
 //       (value は null、label は GROUP_EMPTY_LABEL)。
 //     - groupColumns は 1 本以上であること(0 本のときは呼び出し側がグルーピング自体を
 //       バイパスする契約です。SpreadsheetGrid の stage 組み込み参照)。
@@ -58,7 +58,8 @@ export const resolveGroupLabel = <T,>(column: GridColumn<T>, value: unknown, row
     return option({ value, row, column });
   }
   // 変更(1.11.0): 'formatted' は valueFormatter が無くてもセルと同じ文字(datetime は 'YYYY-MM-DD HH:mm'。logic/cellText)。
-  if (option === 'formatted') {
+  //   配列(複数選択の値)は既定でもセルと同じ文字(候補の名前を区切りでつなぐ。レビュー EA-11)。
+  if (option === 'formatted' || Array.isArray(value)) {
     return formatCellText(column, value, row);
   }
   return String(value);
@@ -84,9 +85,14 @@ export const groupIndexOfOrderValue = (value: number): number => -value - 1;
 
 // グループ値の bucket 文字列です(同一グループ判定のキー)。型タグは String() で衝突する
 //   別型値(数値 1 と文字列 '1' 等)を別グループに保つためです。
+// 変更(1.11.0 / レビュー EA-11): 配列(複数選択の値)は、空の配列を「(空白)」へ、ほかは要素の並びで分けます(文字の値の
+//   「a,b」と 2 つの値の [a, b] を別のグループに)。
 const encodeGroupBucket = (raw: unknown): string => {
-  if (raw == null || raw === '') {
+  if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
     return 'e';
+  }
+  if (Array.isArray(raw)) {
+    return `a:${raw.map((item) => String(item)).join('\u0001')}`;
   }
   const type = typeof raw;
   const tag =

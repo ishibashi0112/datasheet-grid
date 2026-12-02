@@ -87,6 +87,8 @@ type OptionLookup = {
   labelByValue: Map<string, string>;
   // 前後の空白を外した label → 値(空の label は入れない)。
   valueByLabel: Map<string, string>;
+  // 区切りの形(正規表現の source)→ 候補がまたがる区切りの数 + 1(maxOptionSpan)。
+  spans?: Map<string, number>;
 };
 
 // 候補の配列ごとの表(同じ配列なら作り直さない。後から候補を足した = 数が変わったときは作り直す。同じ値 / label が 2 つあれば先の候補)。
@@ -190,6 +192,30 @@ export const formatMultiSelectText = (
   return (useLabel ? ordered.map((item) => labelOfMultiSelectValue(item, options)) : ordered).join(separator);
 };
 
+// 追加(1.11.0 / レビュー EB-3): 列フィルターの文字の条件(含む / 等しい / 始まる / 終わる / 空白)で比べる文字です。値ごとの
+//   名前と値(名前が値と同じなら 1 つ)。どれかが当たれば残します(値を「,」でつないだ文字と比べていたので、「TypeScript を
+//   含む」が 0 件だった)。複数選択のセルでなければ null。
+export const resolveMultiSelectConditionTexts = <T,>(
+  column: GridColumn<T>,
+  value: unknown,
+  row: T | undefined,
+): string[] | null => {
+  const editor = resolveColumnEditor(column, row);
+  if (editor?.type !== 'select' || !isMultiSelectEditor(editor)) {
+    return null;
+  }
+  const options = resolveSelectEditorOptions(editor, row);
+  const texts: string[] = [];
+  for (const item of toMultiSelectValues(value)) {
+    const label = labelOfMultiSelectValue(item, options);
+    texts.push(item);
+    if (label !== item) {
+      texts.push(label);
+    }
+  }
+  return texts;
+};
+
 // 列のこの行の複数選択のセルの文字(画面・検索・列幅は label、コピー・CSV は `clipboard: 'label'` でなければ値)。複数選択の
 //   セルでなければ undefined。
 export const formatMultiSelectCellText = <T,>(
@@ -211,16 +237,35 @@ const SPLIT_CHARS = /[、,，]/;
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const splitPieces = (text: string, separator: string | undefined): string[] => {
+const splitPattern = (separator: string | undefined): RegExp => {
   const core = separator?.trim();
-  const pattern =
-    core && core !== '' && !SPLIT_CHARS.test(core) ? new RegExp(`${escapeRegExp(core)}|[、,，]`) : SPLIT_CHARS;
-  return text.split(pattern);
+  return core && core !== '' && !SPLIT_CHARS.test(core) ? new RegExp(`${escapeRegExp(core)}|[、,，]`) : SPLIT_CHARS;
+};
+
+// 追加(1.11.0 / レビュー EA-3): 区切りの文字を含む候補(「東京, 本社」など)がいくつの区切りにまたがるか(含む候補が無ければ 1)。
+//   候補の表に区切りごとに控えます(貼り付けのセルごとに数え直さない)。
+const maxOptionSpan = (options: readonly GridSelectEditorOption[], pattern: RegExp): number => {
+  const lookup = lookupOf(options);
+  const cached = lookup.spans?.get(pattern.source);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let span = 1;
+  for (const option of options) {
+    for (const text of [option.value, option.label]) {
+      if (typeof text === 'string') {
+        span = Math.max(span, text.split(pattern).length);
+      }
+    }
+  }
+  (lookup.spans ??= new Map()).set(pattern.source, span);
+  return span;
 };
 
 /**
  * 貼り付けた文字を複数選択の値へ(1.11.0 から)。空(空白だけ)は []。区切りで分けて候補の値か label に当て(`preferLabel` で
- * label を先に見る)、当たらない文字はその文字のまま。文字全体が候補 1 つと同じならその候補。並びは候補の順。
+ * label を先に見る)、当たらない文字はその文字のまま。文字全体が候補 1 つと同じならその候補。区切りの文字を含む候補は、続く文字を
+ * つないだものが当たればその候補。並びは候補の順。
  */
 export const parseMultiSelectText = (
   raw: string,
@@ -243,12 +288,34 @@ export const parseMultiSelectText = (
   if (whole !== undefined) {
     return [whole];
   }
+  const pattern = splitPattern(separator);
+  // 区切りも残して分けます(偶数番目 = 文字、奇数番目 = 区切り)。
+  const parts = text.split(new RegExp(`(${pattern.source})`));
+  const pieceCount = (parts.length + 1) / 2;
+  const maxSpan = maxOptionSpan(options, pattern);
   const values: string[] = [];
-  for (const piece of splitPieces(text, separator)) {
-    const trimmed = piece.trim();
-    if (trimmed !== '') {
-      values.push(match(trimmed) ?? trimmed);
+  for (let index = 0; index < pieceCount; ) {
+    // 変更(1.11.0 / レビュー EA-3): 区切りの文字を含む候補は、続く文字を元の区切りでつないだものが候補に当たれば 1 つにします
+    //   (長いものから)。当たらなければ 1 つずつ。
+    let taken = 1;
+    let matched: string | undefined;
+    for (let span = Math.min(maxSpan, pieceCount - index); span >= 2; span -= 1) {
+      const joined = parts.slice(index * 2, (index + span) * 2 - 1).join('').trim();
+      matched = match(joined);
+      if (matched !== undefined) {
+        taken = span;
+        break;
+      }
     }
+    if (matched !== undefined) {
+      values.push(matched);
+    } else {
+      const trimmed = parts[index * 2]!.trim();
+      if (trimmed !== '') {
+        values.push(match(trimmed) ?? trimmed);
+      }
+    }
+    index += taken;
   }
   return orderMultiSelectValues(values, options);
 };

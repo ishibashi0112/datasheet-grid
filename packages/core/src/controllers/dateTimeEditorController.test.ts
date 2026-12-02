@@ -178,6 +178,27 @@ describe('datetime', () => {
     expect(onCommit).toHaveBeenLastCalledWith('2026-11-21T17:45', 'down');
   });
 
+  it('時刻の入力欄の ↑↓ が 0 時をまたぐと日付も動く(1.11.0 / レビュー EA-5)', () => {
+    const { controller, snapshot } = setup({ kind: 'datetime', value: '2026-11-20T23:45', step: 15 });
+    controller.keyDownTime(key('ArrowUp'), undefined);
+    expect(snapshot().text).toBe('2026-11-21 00:00');
+    controller.keyDownTime(key('ArrowDown'), undefined);
+    expect(snapshot().text).toBe('2026-11-20 23:45');
+  });
+
+  it('時刻の入力欄に読めない時刻が残っていれば確定せずに知らせる(1.11.0 / レビュー EA-2)', () => {
+    const { controller, onCommit, snapshot } = setup({ kind: 'datetime', value: '2026-11-20T08:00' });
+    controller.inputTime('25:00', false);
+    expect(snapshot().text).toBe('2026-11-20 08:00');
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(snapshot().notice).not.toBeNull();
+    // 空の時刻の入力欄は入力欄の時刻のまま確定する。
+    controller.inputTime('', false);
+    controller.keyDown(key('Enter'), undefined);
+    expect(onCommit).toHaveBeenLastCalledWith('2026-11-20T08:00', 'down');
+  });
+
   it('Ctrl / ⌘ + Enter は一括入力、無ければ Enter と同じ', () => {
     const onCommitToSelection = vi.fn(() => ({ status: 'committed' as const }));
     const { controller, onCommit } = setup({ kind: 'datetime', onCommitToSelection });

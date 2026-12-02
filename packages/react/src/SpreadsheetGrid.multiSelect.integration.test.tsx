@@ -151,6 +151,31 @@ describe('検索の無い列', () => {
     expect(popup()).toBeNull();
   });
 
+  it('検査で拒まれた知らせは一覧の下(操作の説明の所)に出し、印を変えると消える(1.11.0 / レビュー EB-4)', () => {
+    const columns = baseColumns.map((column) =>
+      column.key === 'skills'
+        ? {
+            ...column,
+            validationMode: 'reject' as const,
+            validate: (value: unknown) => (Array.isArray(value) && value.length <= 2) || '2 つまでにしてください',
+          }
+        : column,
+    );
+    // (セルの下の吹き出しを出さないことは、セルの位置が測れる実ブラウザのハーネス t-editors で見る。)
+    const { openAt, popup } = setup({ columns });
+    const box = openAt(0, 1)!;
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.keyDown(box, { key: ' ' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(currentRows[0]?.skills).toEqual(['rs', 'ts']);
+    const notice = popup()!.querySelector('.ssg-multi-select-hint--error');
+    expect(notice?.textContent).toBe('2 つまでにしてください');
+    expect(notice?.getAttribute('role')).toBe('alert');
+    fireEvent.keyDown(box, { key: ' ' });
+    expect(popup()!.querySelector('.ssg-multi-select-hint--error')).toBeNull();
+    expect(popup()!.querySelector('.ssg-multi-select-hint')?.textContent).toBe('Space で選ぶ、Enter で確定、Esc で取り消し');
+  });
+
   it('Escape は取り消し、何も変えない Enter は書かない', () => {
     const { openAt } = setup();
     const box = openAt(0, 1)!;

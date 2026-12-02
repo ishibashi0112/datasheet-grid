@@ -154,4 +154,22 @@ describe('editorForRow(行ごとのエディタ)', () => {
     const invalid = ref.current?.getInvalidCells() ?? [];
     expect(invalid.map((entry) => entry.rowKey)).toEqual([1]);
   });
+
+  it('編集の間に外から行が変わってエディタの種類が替わったら、編集を取り消す(1.11.0 / レビュー EB-7)', () => {
+    const { ref, openAt, container } = setup();
+    const input = openAt(0)!;
+    fireEvent.change(input, { target: { value: '7' } });
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row) => (row.id === 1 ? { ...row, kind: 'flag' } : row)), { undoable: false });
+    });
+    expect(container.querySelector('.ssg-cell-editor-input')).toBeNull();
+    expect(currentRows[0]?.value).toBe(3);
+    // 種類が同じままの変更(ほかの列)では編集を続ける。
+    const again = openAt(3)!;
+    fireEvent.change(again, { target: { value: 'b' } });
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row) => (row.id === 4 ? { ...row, kind: 'note', id: 4 } : row)), { undoable: false });
+    });
+    expect(container.querySelector('.ssg-cell-editor-input')).not.toBeNull();
+  });
 });

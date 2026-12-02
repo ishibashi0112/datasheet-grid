@@ -433,6 +433,31 @@ describe('excelShortcuts で効かせる 6 つ', () => {
     expect(names()).toEqual(['alpha', 'beta', 'gamma']);
   });
 
+  it('Ctrl+D: 配列(複数選択の値)は行ごとに別の配列を書く(1.11.0 / レビュー EA-9)', () => {
+    const tagColumns = [
+      ...columns,
+      {
+        key: 'tags',
+        title: 'タグ',
+        width: 120,
+        editable: true,
+        editor: { type: 'select', multiple: true, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }] },
+      },
+    ] as GridColumn<Row>[];
+    const { ref, shell } = setup({ excelShortcuts: true, columns: tagColumns });
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row, index) => ({ ...row, tags: index === 0 ? ['x', 'y'] : [] })), { undoable: false });
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 4 }, end: { row: 2, col: 4 } });
+    });
+    key(shell, { key: 'd', ctrlKey: true });
+    const tags = currentRows.map((row) => (row as Row & { tags: string[] }).tags);
+    expect(tags).toEqual([['x', 'y'], ['x', 'y'], ['x', 'y']]);
+    expect(tags[1]).not.toBe(tags[0]);
+    expect(tags[2]).not.toBe(tags[1]);
+  });
+
   it('Ctrl+D: 1 行だけなら上の行の値。先頭の行では何もしない', () => {
     const { ref, shell } = setup({ excelShortcuts: true });
     act(() => {

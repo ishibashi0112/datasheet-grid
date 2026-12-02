@@ -17,7 +17,7 @@ export const formatEditorValueText = <T,>(
   separator?: string,
 ): string =>
   (editor?.type === 'datetime'
-    ? formatDateTimeText(value)
+    ? formatDateTimeText(value, editor.defaultTime)
     : editor?.type === 'select'
       ? formatMultiSelectCellText(editor, value, row, separator, 'display')
       : undefined) ?? String(value ?? '');

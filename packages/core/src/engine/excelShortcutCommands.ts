@@ -99,6 +99,11 @@ const isDataRow = <T,>(rowModel: RowModel<T>, viewIndex: number): boolean =>
   rowModel.getLabelRow?.(viewIndex) === undefined &&
   rowModel.getGroupRow?.(viewIndex) === undefined;
 
+// 追加(1.11.0 / レビュー EA-9): 配列(複数選択の値)と Date は行ごとに写します(同じ実体を複数の行で共有すると、
+//   1 つの行の値を書き換えたときにほかの行も変わる)。
+const freshCellValue = (value: unknown): unknown =>
+  Array.isArray(value) ? value.slice() : value instanceof Date ? new Date(value.getTime()) : value;
+
 export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
   let args: ExcelShortcutCommandsArgs<T> | null = null;
 
@@ -273,7 +278,7 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const source = sourceRow < 0 ? undefined : (rowModel.getRow(sourceRow) as T | undefined);
       if (column !== undefined && source != null && !isAggregateCell(rowModel, sourceRow, column)) {
-        writeEntryCell(current, liveActive, column, () => getCellValue(source, column));
+        writeEntryCell(current, liveActive, column, () => freshCellValue(getCellValue(source, column)));
       }
       return;
     }
@@ -313,7 +318,7 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const value = getCellValue(source, column);
       for (const viewIndex of targetRows) {
-        writes.push({ viewIndex, colIndex, column, value });
+        writes.push({ viewIndex, colIndex, column, value: freshCellValue(value) });
       }
     }
     writeCells(current, writes);
@@ -569,7 +574,7 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
           viewIndex === editing.row && colIndex === editing.col
             ? editingValue
             : column.key === editingColumn.key
-              ? parseCommittedValue(column, committedValue, row, separator)
+              ? freshCellValue(parseCommittedValue(column, committedValue, row, separator))
               : resolveCellParser(column, separator)(text, row);
         writes.push({ viewIndex, colIndex, column, value });
       }

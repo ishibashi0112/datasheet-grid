@@ -122,6 +122,7 @@ const columns: GridColumn<Setting>[] = [
 - 返したエディタが `editor` に勝ちます。`undefined` を返した行は列の `editor`(無ければ text)です。
 - 行の無い所(列フィルターの `filterType: 'auto'` の推定・条件の要約・`/ai`・`focusNewRow()` の列)は列の `editor` で決めます。列フィルターの種類を決めたいときは `filterType` を書きます。
 - 関数は描く途中で何度も呼ばれるので、純粋で軽くします(上のように定数の表を引くだけにする)。
+- 編集の間に外から行が変わってエディタの種類が替わったら(数値の行が checkbox の行になった など)、編集を取り消します。
 - 自分のコード(`renderCell` の中など)で行ごとのエディタも見たいときは `column.editorForRow?.(row) ?? column.editor` と書きます(`editor` の型は今までと同じで、関数は入りません)。
 
 ## 改行を含む値(`multiline`)

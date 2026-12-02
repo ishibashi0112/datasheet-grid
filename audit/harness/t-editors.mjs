@@ -11,6 +11,8 @@
 //   - 複数選択: チップと切れたときのツールチップ・Space で印・Home / End・Enter で候補の順に確定・押しても閉じない・別のセルを押すと確定・
 //     Escape・チップの ×・コピー・貼り付け(「、」と「, 」)・元に戻す・グローバルフィルター・エクスポート。
 //     検索あり: 打って絞る・↑↓ の後の Space は印・打ってすぐの Space は文字・Backspace で最後の値を外す。
+//   - 別視点のレビューの修正: フィルハンドルの時刻(EA-1)・複数選択の文字の条件(EB-3)・日時のグローバルフィルター(EB-5)・
+//     複数選択の検査の知らせの位置(EB-4)・編集の間に行の種類が替わったら取り消す(EB-7)。
 //   - 英語(?lang=en)の区切りと案内・タッチ(CDP の模擬。Chromium だけ)はブラウザの入力欄・ページの例外なし。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/editors-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, cellText, events, clearEvents, pasteText, waitForViewRows, SUPPORTS, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
@@ -675,6 +677,132 @@ const year = Number((await todayKey(page)).slice(0, 4));
     back.chips.join('/') === '伊藤 1' && JSON.stringify((await rowAt(page, 4)).members) === JSON.stringify(['m4']),
     { chips: back.chips, members: (await rowAt(page, 4)).members },
   );
+}
+
+// ── 別視点のレビューの修正(EA / EB) ──
+{
+  // EA-1: フィルハンドルで時刻を引くと時刻として続く(13:15 / 14:30 → 15:45 / 17:00。'14:60' にしない)。
+  await page.evaluate(() => window.__setProps({ fillHandle: true }));
+  await waitIdle(page, 200);
+  const startCol = await page.evaluate(() => window.__grid.getColIndex('start'));
+  await page.evaluate(() => {
+    document.querySelector('.ssg-scroll-container').scrollTop = 0;
+  });
+  await waitIdle(page, 150);
+  await page.evaluate((col) => window.__grid.selectRange({ start: { row: 5, col }, end: { row: 6, col } }), startCol);
+  await waitIdle(page, 150);
+  const handle = await page.evaluate(() => {
+    const element = document.querySelector('.ssg-fill-handle');
+    if (!element) return null;
+    const r = element.getBoundingClientRect();
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    const candidates = [[cx, cy], [cx - 3, cy - 3], [cx - 3, cy], [cx, cy - 3], [cx - 6, cy - 6]];
+    return candidates.find(([x, y]) => document.elementFromPoint(x, y) === element) ?? null;
+  });
+  let filled = null;
+  if (handle) {
+    await clearEvents(page);
+    await page.mouse.move(handle[0], handle[1]);
+    await page.mouse.down();
+    const to = await cell(page, 8, 'start').boundingBox();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 6 });
+    await waitIdle(page, 80);
+    await page.mouse.up();
+    await waitIdle(page, 200);
+    filled = [(await rowAt(page, 7)).start, (await rowAt(page, 8)).start];
+  }
+  check('レビュー EA-1: フィルハンドルで時刻を引くと時刻として続く(15:45 / 17:00)', JSON.stringify(filled) === JSON.stringify(['15:45', '17:00']), { handle: handle !== null, filled });
+  if (filled) {
+    await page.keyboard.press(undoKey);
+    await waitIdle(page, 150);
+  }
+  await page.evaluate(() => window.__setProps({ fillHandle: false }));
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+
+  // EB-3: 複数選択の列の文字の条件(含む)は、値ごとの名前で比べる(TypeScript を選んだ行)。
+  await page.evaluate(() =>
+    window.__grid.applyState({
+      filters: { columnFilters: { tags: { kind: 'textSet', condition: { mode: 'contains', value: 'TypeScript' }, set: null } } },
+    }),
+  );
+  const wantTs = await page.evaluate(() => window.__rows().filter((row) => row.tags.includes('ts')).length);
+  await waitForViewRows(page, wantTs);
+  const viewTs = await page.evaluate(() => window.__grid.getExportData({ scope: 'view' }).rows.length);
+  check('レビュー EB-3: 複数選択の列の「TypeScript を含む」は TypeScript を選んだ行', viewTs === wantTs && wantTs > 0 && wantTs < N, { viewTs, wantTs });
+  await page.evaluate(() => window.__grid.applyState({ filters: { columnFilters: {} } }));
+  await waitForViewRows(page, N);
+
+  // EB-5: グローバルフィルターは日時の画面の文字(空白)でも当たる。
+  await page.evaluate(() => window.__grid.applyState({ filters: { globalText: '2026-12-02 09:30' } }));
+  const wantAt = await page.evaluate(() => window.__rows().filter((row) => row.at === '2026-12-02T09:30').length);
+  await waitForViewRows(page, wantAt);
+  const viewAt = await page.evaluate(() => window.__grid.getExportData({ scope: 'view' }).rows.length);
+  check('レビュー EB-5: グローバルフィルターは日時の画面の文字(2026-12-02 09:30)でも当たる', viewAt === wantAt && wantAt > 0, { viewAt, wantAt });
+  await page.evaluate(() => window.__grid.applyState({ filters: { globalText: '' } }));
+  await waitForViewRows(page, N);
+
+  // EB-4: 複数選択の検査で拒まれた知らせは一覧の下に見える(セルの下の吹き出しは出さない)。
+  await page.evaluate(() =>
+    window.__setColumns(
+      window.__columns().map((column) =>
+        column.key === 'tags'
+          ? { ...column, validationMode: 'reject', validate: ({ value }) => (Array.isArray(value) && value.length <= 1) || '1 つまでにしてください' }
+          : column,
+      ),
+    ),
+  );
+  await waitIdle(page, 150);
+  const oneTag = await page.evaluate(() => window.__rows().findIndex((row, index) => index > 10 && index < 18 && row.tags.length === 1));
+  let notice = null;
+  if (oneTag >= 0) {
+    await cell(page, oneTag, 'tags').click();
+    await page.keyboard.press('F2');
+    await until(() => msEditor(page), (value) => value.popoverOpen);
+    await page.keyboard.press('Home');
+    const firstChecked = await page.evaluate(() => document.querySelector('.ssg-select-editor-popover--multi .ssg-select-editor-option')?.getAttribute('aria-selected'));
+    if (firstChecked === 'true') await page.keyboard.press('ArrowDown');
+    await page.keyboard.press(' ');
+    await page.keyboard.press('Enter');
+    await waitIdle(page, 300);
+    notice = await page.evaluate(() => {
+      const element = document.querySelector('.ssg-select-editor-popover--multi .ssg-multi-select-hint--error');
+      if (!element) return { found: false, bubble: document.querySelector('.ssg-cell-editor-error') !== null };
+      const r = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { found: true, text: element.textContent, visible: hit === element || element.contains(hit), bubble: document.querySelector('.ssg-cell-editor-error') !== null };
+    });
+    await page.keyboard.press('Escape');
+    await waitIdle(page, 150);
+  }
+  check(
+    'レビュー EB-4: 複数選択の検査で拒まれた知らせは一覧の下に見え、セルの下の吹き出しは出さない',
+    notice?.found === true && notice.visible && notice.text === '1 つまでにしてください' && !notice.bubble && (await rowAt(page, oneTag)).tags.length === 1,
+    { oneTag, notice },
+  );
+  await page.evaluate(() =>
+    window.__setColumns(window.__columns().map((column) => (column.key === 'tags' ? { ...column, validationMode: undefined, validate: undefined } : column))),
+  );
+  await waitIdle(page, 150);
+
+  // EB-7: 編集の間に外から行の種類が変わったら(A = number → D = checkbox)、編集を取り消す(値を変えない)。
+  const rowA = 12;
+  const beforeVal = (await rowAt(page, rowA)).val;
+  await cell(page, rowA, 'val').click();
+  await page.keyboard.type('42');
+  await waitIdle(page, 100);
+  const opened = await page.evaluate(() => document.querySelector('.ssg-cell-editor-input') !== null);
+  await page.evaluate((index) => window.__setRows(window.__rows().map((row, i) => (i === index ? { ...row, category: 'D' } : row))), rowA);
+  await waitIdle(page, 200);
+  const closed = await page.evaluate(() => document.querySelector('.ssg-cell-editor-input') === null);
+  check(
+    'レビュー EB-7: 編集の間に行の種類が替わったら編集を取り消す(値は変えない)',
+    (await rowAt(page, rowA)).category === 'D' && opened && closed && (await rowAt(page, rowA)).val === beforeVal,
+    { opened, closed, val: (await rowAt(page, rowA)).val, beforeVal },
+  );
+  await page.evaluate((index) => window.__setRows(window.__rows().map((row, i) => (i === index ? { ...row, category: 'A' } : row))), rowA);
+  await waitIdle(page, 150);
 }
 
 // ── 一覧とカレンダーの位置(画面の下の行) ──

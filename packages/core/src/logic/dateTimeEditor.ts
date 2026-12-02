@@ -64,7 +64,8 @@ const readLooseTime = (text: string): string | null => {
  * 時刻のエディタに打った文字を 'HH:mm' へ。空は ''、読めなければ null。
  */
 export const readTypedTime = (raw: string): string | null => {
-  const text = toHalfWidthDateTimeText(raw);
+  // 追加(1.11.0 / レビュー EB の要望): 「9時半」は 9:30。
+  const text = toHalfWidthDateTimeText(raw).replace(/時\s*半$/, '時30分');
   if (text === '') {
     return '';
   }
@@ -157,6 +158,18 @@ export const readTypedDateTime = (raw: string, context: TypedDateTimeContext): s
     if (time) {
       return `${context.currentDate ?? formatDateKey(context.today)}T${time}`;
     }
+    // 変更(1.11.0 の見直し EA-4): 日付に空白の入る書き方(「Dec 5, 2026 9:30 AM」)は、後ろの空白から順に分けて読みます。
+    //   時刻の印があるのに分けられなければ読めない文字(日付だけを読んで時刻を黙って落とさない)。
+    const spaces = [...text.matchAll(/\s+/g)].reverse();
+    for (const space of spaces) {
+      const index = space.index ?? 0;
+      const date = readTypedDate(text.slice(0, index), context.today);
+      const time = readTypedTime(text.slice(index + space[0].length));
+      if (date && time) {
+        return `${date}T${time}`;
+      }
+    }
+    return null;
   }
   const date = readTypedDate(text, context.today);
   return date ? `${date}T${context.defaultTime}` : null;
@@ -230,13 +243,24 @@ const fromMinutes = (minutes: number): string => {
 };
 
 // 時刻('HH:mm')を step 分の刻みの上で 1 つ動かします(direction 1 = 後、-1 = 前)。刻みの上に無い時刻は刻みへそろえて
-//   から(09:07 の ↑ は 09:15、↓ は 09:00)。日をまたぐと回ります(23:45 の ↑ は 00:00)。
-export const shiftTimeValue = (time: string, direction: 1 | -1, step: number): string => {
+//   から(09:07 の ↑ は 09:15、↓ は 09:00)。日をまたぐと回ります(23:45 の ↑ は 00:00)。dayShift は日をまたいだ向き
+//   (日時の時刻の入力欄が日付も動かすため)。
+// 変更(1.11.0 の見直し EA-8): 1440 を割り切らない step(25 など)は、回るときに一覧の端(00:00 / 最後の刻み)へ寄せます
+//   (今までは 23:45 の ↑ が一覧に無い 00:10 になっていた)。
+export const shiftTimeStep = (time: string, direction: 1 | -1, step: number): { time: string; dayShift: -1 | 0 | 1 } => {
   const minutes = toMinutes(time);
   const base =
     direction > 0 ? Math.floor(minutes / step) * step + step : Math.ceil(minutes / step) * step - step;
-  return fromMinutes(base);
+  if (base >= MINUTES_PER_DAY) {
+    return { time: fromMinutes(0), dayShift: 1 };
+  }
+  if (base < 0) {
+    return { time: fromMinutes(Math.floor((MINUTES_PER_DAY - 1) / step) * step), dayShift: -1 };
+  }
+  return { time: fromMinutes(base), dayShift: 0 };
 };
+export const shiftTimeValue = (time: string, direction: 1 | -1, step: number): string =>
+  shiftTimeStep(time, direction, step).time;
 
 // 今の時刻を step 分の刻みへ切り下げます(空の入力欄の ↑ / ↓ と、時刻の一覧の初めに見せる所)。
 export const floorTimeToStep = (now: Date, step: number): string =>

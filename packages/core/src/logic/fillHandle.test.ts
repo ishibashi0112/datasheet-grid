@@ -388,6 +388,55 @@ describe('buildFillEdits(下 / 上)', () => {
     ).toBe('C-0005');
   });
 
+  it('time / datetime のエディタの列は時刻 / 日時として続ける(1.11.0 / レビュー EA-1)', () => {
+    const timeColumns: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editor: { type: 'time' } },
+      { key: 'name', width: 120, editor: { type: 'datetime' } },
+    ];
+    const rows = rowsOf(4, (index) =>
+      index === 0 ? { no: '09:30', name: '2026-12-02T09:00' } : index === 1 ? { no: '09:45', name: '2026-12-02T09:00' } : {},
+    );
+    const result = buildFillEdits({
+      rowModel: modelOf(rows),
+      columns: timeColumns,
+      source: range(0, 1, 0, 1),
+      target: { direction: 'down', range: range(2, 3, 0, 1) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(result.edits.map((edit) => [edit.column.key, edit.value])).toEqual([
+      ['no', '10:00'],
+      ['no', '10:15'],
+      ['name', '2026-12-02T09:00'],
+      ['name', '2026-12-02T09:00'],
+    ]);
+    // ツールチップの値も同じ。1 つの時刻は 1 時間ずつ。
+    expect(
+      previewFillValue({
+        rowModel: modelOf(rows),
+        columns: timeColumns,
+        source: range(0, 0, 0, 0),
+        target: { direction: 'down', range: range(1, 3, 0, 0) },
+        request: 'auto',
+      })?.value,
+    ).toBe('12:30');
+    // 左右へは、元の列がすべて time / datetime の同じ種類のときだけ。
+    const timeOnly: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editor: { type: 'time' } },
+      { key: 'name', width: 120, editor: { type: 'time' } },
+      { key: 'qty', width: 80, editor: { type: 'time' } },
+    ];
+    const horizontal = buildFillEdits({
+      rowModel: modelOf(rowsOf(1, () => ({ no: '09:00' }))),
+      columns: timeOnly,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'right', range: range(0, 0, 1, 2) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(horizontal.edits.map((edit) => edit.value)).toEqual(['10:00', '11:00']);
+  });
+
   it('続き方の無い値だけならコピーで、連続データは選べない', () => {
     const rows = rowsOf(3, (index) => (index === 0 ? { name: '東京' } : {}));
     const result = buildFillEdits({

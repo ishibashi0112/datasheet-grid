@@ -27,6 +27,7 @@ import {
   resolveTimeListAnchor,
   resolveTimeStep,
   shiftDateKey,
+  shiftTimeStep,
   shiftTimeValue,
   type DateTimeEditorKind,
 } from '../logic/dateTimeEditor';
@@ -202,7 +203,15 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
   };
 
   // 確定する値('' = 値を消す)。読めなければ null。
-  const resolveCommitValue = (): string | null => read(store.getSnapshot().text);
+  // 変更(1.11.0 の見直し EA-2): 日時の時刻の入力欄に読めない時刻(「25:00」「93」)が残っていたら読めない値です(今までは
+  //   前に読めた時刻のまま、知らせを出さずに確定していた)。空の時刻の入力欄は入力欄の時刻のまま。
+  const resolveCommitValue = (): string | null => {
+    const { text, timeText } = store.getSnapshot();
+    if (kind === 'datetime' && readTypedTime(timeText) === null) {
+      return null;
+    }
+    return read(text);
+  };
 
   const showRejected = (result: EditorCommitResult | void) => {
     if (result && result.status === 'rejected') {
@@ -250,8 +259,14 @@ export const createDateTimeEditorController = (init: DateTimeEditorInit): DateTi
       setValue(`${date}T${selectedTime ?? currentTime ?? defaultTime}`);
       return;
     }
-    const time = selectedTime === null ? floorTimeToStep(now(), step) : shiftTimeValue(selectedTime, direction, step);
-    setValue(`${selectedDate ?? currentDate ?? todayKey()}T${time}`);
+    // 変更(1.11.0 の見直し EA-5): 時刻が 0 時をまたいだら日付も動かします(23:45 の ↑ は翌日の 00:00)。
+    const date = selectedDate ?? currentDate ?? todayKey();
+    if (selectedTime === null) {
+      setValue(`${date}T${floorTimeToStep(now(), step)}`);
+      return;
+    }
+    const shifted = shiftTimeStep(selectedTime, direction, step);
+    setValue(`${shifted.dayShift === 0 ? date : shiftDateKey(date, shifted.dayShift)}T${shifted.time}`);
   };
 
   const handleKey = (

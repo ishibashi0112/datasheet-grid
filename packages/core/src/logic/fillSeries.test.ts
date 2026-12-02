@@ -277,3 +277,61 @@ describe('resolveFillLineKind', () => {
     expect(resolveFillLineKind(single, 'series')).toBe('series');
   });
 });
+
+// 追加(1.11.0 / レビュー EA-1): time / datetime のエディタの列の文字は時刻 / 日時として続ける('09:45' の次が '09:60' に
+//   なっていた)。
+describe('時刻 / 日時(valueKind)', () => {
+  const run = (source: unknown[], count: number, valueKind: 'time' | 'datetime', backward = false) => {
+    const analysis = analyzeFillLine(source, { backward, valueKind });
+    const kind = resolveFillLineKind(analysis, 'auto');
+    const valueAt = createFillLineValues(source, analysis, kind);
+    return { kind, values: Array.from({ length: count }, (_, index) => valueAt(index)) };
+  };
+
+  it('時刻: 1 つは 1 時間ずつ、2 つ以上は分の直線で 0:00〜23:59 を回る', () => {
+    expect(run(['09:00'], 3, 'time')).toEqual({ kind: 'series', values: ['10:00', '11:00', '12:00'] });
+    expect(run(['09:30', '09:45'], 3, 'time').values).toEqual(['10:00', '10:15', '10:30']);
+    expect(run(['23:00', '23:30'], 3, 'time').values).toEqual(['00:00', '00:30', '01:00']);
+    expect(run(['00:30'], 2, 'time', true).values).toEqual(['23:30', '22:30']);
+    // 時刻の印の無い書き方も読む(既定のパーサの形)。
+    expect(run(['9:00', '9:20'], 1, 'time').values).toEqual(['09:40']);
+  });
+
+  it('日時: 1 つは 1 日ずつ、時刻がそろえば日付の規則(月単位も)、ほかは分の直線', () => {
+    expect(run(['2026-12-02T09:00'], 2, 'datetime').values).toEqual(['2026-12-03T09:00', '2026-12-04T09:00']);
+    // 日が違えば日単位(28 日ごと)。
+    expect(run(['2026-01-31T08:00', '2026-02-28T08:00'], 1, 'datetime').values).toEqual(['2026-03-28T08:00']);
+    expect(run(['2026-01-15T08:00', '2026-02-15T08:00'], 2, 'datetime').values).toEqual([
+      '2026-03-15T08:00',
+      '2026-04-15T08:00',
+    ]);
+    expect(run(['2026-12-02T22:00', '2026-12-02T23:00'], 2, 'datetime').values).toEqual([
+      '2026-12-03T00:00',
+      '2026-12-03T01:00',
+    ]);
+    expect(run(['2026-12-02T09:00'], 1, 'datetime', true).values).toEqual(['2026-12-01T09:00']);
+    // 区切りは最後の値に合わせる(空白の書き方は空白のまま)。
+    expect(run(['2026-12-02 09:00'], 1, 'datetime').values).toEqual(['2026-12-03 09:00']);
+  });
+
+  it('読めない文字はコピー、文字でない値は今までの規則', () => {
+    expect(run(['09:00', '25:00'], 2, 'time')).toEqual({ kind: 'copy', values: ['09:00', '25:00'] });
+    expect(run(['未定'], 1, 'datetime')).toEqual({ kind: 'copy', values: ['未定'] });
+    const date = run([new Date(2026, 0, 1, 9, 30)], 1, 'datetime').values[0] as Date;
+    expect([date.getDate(), date.getHours()]).toEqual([2, 9]);
+  });
+});
+
+// 追加(1.11.0 / レビュー EA-9): コピーの配列(複数選択の値)は行ごとに別の配列。
+describe('配列のコピー', () => {
+  it('行ごとに写す', () => {
+    const source = [['ts', 'go']];
+    const analysis = analyzeFillLine(source);
+    const valueAt = createFillLineValues(source, analysis, resolveFillLineKind(analysis, 'auto'));
+    const first = valueAt(0);
+    const second = valueAt(1);
+    expect(first).toEqual(['ts', 'go']);
+    expect(first).not.toBe(source[0]);
+    expect(first).not.toBe(second);
+  });
+});

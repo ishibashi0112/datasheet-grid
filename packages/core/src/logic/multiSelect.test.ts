@@ -110,6 +110,33 @@ describe('貼り付けと確定', () => {
     expect(parseMultiSelectText('Go, Rust', options, ', ')).toEqual(['go', 'rs']);
   });
 
+  it('区切りの文字を含む候補は、続く文字をつないで当てる(1.11.0 / レビュー EA-3)', () => {
+    // コピーした文字(値は「、」でつなぐ)を貼り直すと同じ値。
+    expect(parseMultiSelectText('ts、A、B 両方、rs', options)).toEqual(['ts', 'rs', 'ab']);
+    expect(parseMultiSelectText('A、B 両方、Go', options, undefined, true)).toEqual(['go', 'ab']);
+    // 値に区切りが入る候補(長いものから当てる)。
+    const comma: GridSelectEditorOption[] = [
+      { value: 'tokyo,hq', label: '東京本社' },
+      { value: 'tokyo', label: '東京' },
+      { value: 'hq', label: '本社' },
+    ];
+    expect(parseMultiSelectText('tokyo,hq', comma)).toEqual(['tokyo,hq']);
+    expect(parseMultiSelectText('hq, tokyo,hq', comma)).toEqual(['tokyo,hq', 'hq']);
+    // つなぐのは元の区切り(「、」でつないだ文字は別の 2 つ)。
+    expect(parseMultiSelectText('tokyo、hq', comma)).toEqual(['tokyo', 'hq']);
+    // 当たらなければ 1 つずつ。
+    expect(parseMultiSelectText('A、Go', options)).toEqual(['go', 'A']);
+  });
+
+  it('値を先に見て、clipboard: label の列は名前を先に見る(1.11.0 / レビュー EA-7)', () => {
+    const swapped: GridSelectEditorOption[] = [
+      { value: 'Go', label: 'Rust' },
+      { value: 'Rust', label: 'Go' },
+    ];
+    expect(parseMultiSelectText('Go', swapped)).toEqual(['Go']);
+    expect(parseMultiSelectText('Go', swapped, undefined, true)).toEqual(['Rust']);
+  });
+
   it('列の既定のパーサ(貼り付け)と、確定した文字の読み方', () => {
     expect(resolveCellParser(multi())('Rust、Go', row)).toEqual(['go', 'rs']);
     expect(resolveCellParser(multi(), ' / ')('Rust / Go', row)).toEqual(['go', 'rs']);
@@ -148,6 +175,25 @@ describe('列フィルターとグローバルフィルター', () => {
     expect(
       asArray(filterOrderByColumns(rows, order, [column], { skills: { kind: 'set', mode: 'exclude', values: ['go', 'ts'] } })),
     ).toEqual([1, 2, 3]);
+  });
+
+  it('文字の条件は値ごとの名前と値で比べ、どれかが当たれば残す(1.11.0 / レビュー EB-3)', () => {
+    const column = { ...multi(), filterType: 'textSet' as const };
+    const condition = (mode: 'contains' | 'equals' | 'startsWith' | 'endsWith' | 'blank' | 'notBlank', value = '') =>
+      asArray(
+        filterOrderByColumns(rows, order, [column], {
+          skills: { kind: 'textSet', condition: mode === 'blank' || mode === 'notBlank' ? { mode } : { mode, value }, set: null },
+        }),
+      );
+    expect(condition('contains', 'type')).toEqual([0]);
+    expect(condition('equals', 'go')).toEqual([0, 4]);
+    expect(condition('startsWith', 'ru')).toEqual([1]);
+    expect(condition('endsWith', 'script')).toEqual([0]);
+    expect(condition('blank')).toEqual([2, 3]);
+    expect(condition('notBlank')).toEqual([0, 1, 4]);
+    // filterType: 'text' も同じ。
+    const text = { ...multi(), filterType: 'text' as const };
+    expect(asArray(filterOrderByColumns(rows, order, [text], { skills: { kind: 'text', value: 'rust' } }))).toEqual([1]);
   });
 
   it('select の条件は、その値を含む行', () => {

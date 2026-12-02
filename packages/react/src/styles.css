@@ -2032,6 +2032,19 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* 検査で拒まれたときの知らせ(操作の説明の所。色はエラーの吹き出しと同じ。長い文は折り返す)。 */
+  .ssg-multi-select-hint--error {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-top: 0;
+    border-radius: 6px;
+    background-color: var(--ssg-invalid);
+    color: var(--ssg-invalid-contrast);
+    line-height: 1.45;
+    white-space: normal;
+  }
   @media (forced-colors: active) {
     .ssg-multi-select-chip {
       outline: 1px solid CanvasText;

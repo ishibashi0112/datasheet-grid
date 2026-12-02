@@ -31,7 +31,7 @@ import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
-import { resolveColumnEditor } from '../logic/columnEditor';
+import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
 
 export type EditControllerArgs<T extends object> = {
   uiState: GridUiState;
@@ -115,6 +115,21 @@ type EditIdentity = {
   columnKey: string;
   // この同一性が指していた editingCell(前回 update 時点)。
   cell: CellCoord;
+  // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集を始めたときのエディタの種類(ほかの列と入力行は undefined)。
+  editorKind?: string | undefined;
+};
+
+// editorForRow のある列のこの行のエディタの種類(複数選択の select は別の種類)。ほかの列と入力行は undefined(見ない)。
+const editorKindAt = <T extends object>(current: EditControllerArgs<T>, cell: CellCoord): string | undefined => {
+  const column = current.visibleColumns[cell.col];
+  if (!column || !hasRowEditor(column) || isNewRowAt(current.rowModel, cell.row)) {
+    return undefined;
+  }
+  const editor = resolveColumnEditor(column, current.rowModel.getRow(cell.row) as T | undefined);
+  if (editor === undefined) {
+    return '';
+  }
+  return (editor as { multiple?: unknown }).multiple === true ? `${editor.type}:multiple` : editor.type;
 };
 
 // 追加(確定後のアクティブセル上書き): 方向なしの確定(エディタの blur / custom の commit(value) / select の
@@ -279,6 +294,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
     if (matchesIdentity) {
       // 同じ行 / 列を指している(通常の再レンダー、または下の再ターゲット後)。座標だけ更新します。
       identity = { ...identity!, cell: editingCell };
+      cancelIfEditorKindChanged(next, editingCell);
       return;
     }
     const sameCellAsBefore =
@@ -287,7 +303,7 @@ export const createEditController = <T extends object>(): EditController<T> => {
       identity.cell.col === editingCell.col;
     if (identity === null || !sameCellAsBefore) {
       // 新しい編集セッションの開始(startEdit 直後)。この時点の行 / 列を同一性として控えます。
-      identity = keysHere ? { ...keysHere, cell: editingCell } : null;
+      identity = keysHere ? { ...keysHere, cell: editingCell, editorKind: editorKindAt(next, editingCell) } : null;
       // 追加(1.3.0 / RV5-3): 前の編集の後処理がまだなら取りやめ、再入抑止も外します(新しいエディタの確定が空振りしない)。
       if (pendingAfterEdit !== null) {
         pendingAfterEdit.superseded = true;
@@ -304,11 +320,23 @@ export const createEditController = <T extends object>(): EditController<T> => {
       identity = { ...identity, cell: located };
       // 変更(1.2.0 の確かめ直し J): アクティブセルと選択も一緒に付いていく(これまでは startEdit で、選択だけ元の位置に残った)。
       next.dispatch(gridActions.retargetEdit(located, next.rowModel.getRowCount()));
+      cancelIfEditorKindChanged(next, located);
     } else {
       const lost = identity;
       identity = null;
       finishLostEdit(next, lost);
     }
+  };
+
+  // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集の間に外から行が変わってエディタの種類が替わったら、編集を
+  //   取り消します(開いた時と別の種類のエディタで確定すると、数値の 40 が checkbox の false になるなど値が変わっていた)。
+  const cancelIfEditorKindChanged = (next: EditControllerArgs<T>, cell: CellCoord) => {
+    if (identity === null || identity.editorKind === undefined || editorKindAt(next, cell) === identity.editorKind) {
+      return;
+    }
+    identity = null;
+    draftFlush = null;
+    cancelEdit();
   };
 
   // 追加(1.3.0 / Solid 版の品質の段 2 S7-03 / S8-04): 編集していた行が表から消えたときの終わり方です。これまでは知らせなく

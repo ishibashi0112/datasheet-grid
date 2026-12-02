@@ -12,8 +12,8 @@
 | 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(37f6349) |
 | 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | 済み(dd58900) |
 | 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | 済み(このコミット) |
-| 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | `t-editors.mjs` は済み(このコミット)。`audit:test` 全体は回している |
-| 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | まだ |
+| 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 済み(0a8273d。`audit:test` 全体は React 版・Solid 版とも Chromium 1,359 / 1,359。Solid 版の 5 本は 1 回目にページの準備の前に読んで落ち、1 本ずつ回し直して通った = レビューを並べて回していた負荷) |
+| 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | レビュー 2 系統の修正は済み(このコミット。下の「別視点のレビュー」)。実アプリの点検はまだ |
 | 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
 
 ## 決まったこと
@@ -46,13 +46,43 @@
 - Solid 版: スナップショットは signal へ写し、イベントの中ではコントローラから読む(検索できる選択エディタと同じ)。確定 / 取り消し / 一括入力 / 知らせの文言はコントローラの `setHandlers` に getter で渡す(呼んだときの props を読む)。カレンダーは描いてから測るので、ポップアップは読み込んだら見えない状態で出し、`createEffect` で測る。React はポータルの中の pointerdown をシェルへ伝えて `data-ssg-pointer` を付ける(Solid は付けない。今までの select と同じ差で、比べるテストでは pointerdown を送らない)。
 
 - 複数選択の値の扱いは core `logic/multiSelect`(本体。値の形 `toMultiSelectValues`・並び `orderMultiSelectValues`・中身の比較 `isSameMultiSelectValue` / `isSameCellValue`・文字 `formatMultiSelectText`・貼り付け `parseMultiSelectText`(区切りは `multiSelectSeparator` と「、」「,」「，」。文字全体が名前と同じならその候補)・列フィルターの照合のキー `toFilterMembershipKeys`・グローバルフィルターの列 `toGlobalFilterColumns`)。セルの文字 `formatCellText` とコピーの `formatCellClipboardText` に区切りを渡し、セル・コピー・CSV・エクスポート・検索(`findController` の `multiSelectSeparator`)・固定行・ツリーの名前で共用。区切りを渡していない所(フィルハンドルのツールチップ・行ドラッグの名前・行のグループの名前・変更の追跡の説明)は既定の「、」。
-- 列フィルター: 値の一覧(set)は値ごとに集め(`collectSelectOptions` の `multiOptions` = 候補の順、(空白)は最後)、「どれかを含む」(除くは、外した値をどれか含む行を除く)。select の条件はその値を含む行。グローバルフィルターは名前と値を値ごとに見る(境目をまたがない)。
+- 列フィルター: 値の一覧(set)は値ごとに集め(`collectSelectOptions` の `multiOptions` = 候補の順、(空白)は最後)、「どれかを含む」(除くも同じ考え方で、外していない値をどれか含む行を残す = 外した値だけの行を除く。段 6 のレビュー EA-6 で文書をコードに合わせた)。select の条件はその値を含む行。文字の条件は値ごとの名前と値で比べる(段 6 の EB-3)。グローバルフィルターは名前と値を値ごとに見る(境目をまたがない)。
 - 何も変えない確定は `isUnchangedEditorCommit` が中身で比べる。変更の追跡(`isUnsavedCell`)と変更のハイライト(`changeHighlightController`)も `isSameCellValue`。入力行の空の判定と元の値との比較は `[]` を空とみなす。選択範囲の集計は `[]` を空のセルに数える。
 - エディタの状態とキーは core `controllers/multiSelectEditorController`(React 版・Solid 版で共通)。印を変えていなければ確定は開いたときの値(書かない)。検索の無い列は箱(`tabIndex=0`)、ある列はチップの後ろの入力欄が combobox。一覧は検索できる選択エディタと同じポータル(`.ssg-select-editor-popover--multi`)で、見えている分だけ描き、下に操作の案内の 1 行(`multiSelectHint`)。`Ctrl` / `⌘+Enter` は一括入力へ `valueToCommit()` を渡す。編集していた行が表から外れたときの `flush` は印を変えていたときだけ書く。
 - セルのチップは機能があって `valueFormatter` が無い列だけ(React 版 `view/GridMultiSelectChips`・Solid 版も同じ形)。検索のヒットの印はチップごとに分ける(`splitRangesByChips`)。チップの並びに `data-ssg-tooltip-overflow`(切れているときだけ全部の名前)。ツールチップのコントローラは、切れていない overflow マーカーの中では外側の対象を探すようにした(ツリーデータの木の列の名前の上でセルのメモの文言が出なかった 1.9.0 からの不具合も直る)。
 - 列の自動調整は、複数選択の列をチップの幅で測る(DOM の計測でチップの要素を作る・canvas の見積もりはチップの枠と間の幅を足す)。
 - 機能が無いとき: エディタは text エディタ(開いたときの文字は値を「,」でつないだもの = 確定で値が変わらない。確定した文字は既定のパーサが区切りで分ける)、セルは名前をつないだ文字。開発時の警告は `multiSelect`。`allowFreeText` / `fillRow` / `rowGroup` の警告は機能の有無に関係なく出す(`describeMultiSelectColumnProblems`。グリッド 1 つにつき id ごとに 1 回)。
 - 大きさ: `/lite` の機能なしが +1.2KB(本体の値の扱い・コピー・貼り付け・フィルター・ツールチップ・自動調整の配線)、`multiSelectFeature` は React 版 +5.2KB・Solid 版 +5.7KB(エディタの部品とコントローラ)。
+
+## 別視点のレビュー(段 6)
+
+2 系統を並べて回した。A = コードを読んで単体テストで確かめる(EA-*)、B = React 版と Solid 版を実ブラウザで操作する(EB-*。Chromium・Firefox 161・WebKitGTK 2.52)。B は途中から A の修正の入った作業ツリーで確かめ直したので、A と同じものは B の番号を括弧に書く。React 版と Solid 版の結果はどの操作でも同じだった(どれも core の処理)。
+
+| ID | 重さ | 所見 | 対応 |
+| --- | --- | --- | --- |
+| EA-1(EB-2) | 高 | フィルハンドルで time / datetime の列を引くと末尾の数字の規則で `09:60` `09:90` を書き、1 つの時刻は 1 分ずつ増えた | 直した: core `logic/fillSeries` の `valueKind`(time は 1 つなら 1 時間ずつ・2 つ以上は分の直線で 0:00〜23:59 を回る、datetime は 1 つなら 1 日ずつ・時刻がそろえば日付の規則・ほかは分の直線、読めない文字はコピー)。`logic/fillHandle` が列(左右は元の列がすべて同じ種類のとき)のエディタで渡す |
+| EA-2 | 中 | 日時の時刻の入力欄に読めない時刻(`25:00`)が残っていても、前に読めた時刻のまま知らせを出さずに確定した | 直した: `dateTimeEditorController` の確定は時刻の入力欄も読む(空の入力欄は入力欄の時刻のまま) |
+| EA-3(EB-6) | 中 | 名前や値に区切りの入った候補(「A、B 両方」)を含む値をコピーして貼り直すと、別の 2 つの値になった | 直した: `logic/multiSelect` の `parseMultiSelectText` は、続く文字を元の区切りでつないだものが候補に当たれば 1 つにする(長いものから。区切りを含む候補が無ければ今までと同じ) |
+| EA-4(EB-1) | 中(B は高) | 日時に `Dec 5, 2026 9:30 AM` / `2026-12-05 09:30:15` などを打つと、日付だけ読んで時刻を黙って落とした(`T00:00` で保存) | 直した: `logic/dateTimeEditor` の `readTypedDateTime` は時刻の印があれば後ろの空白から分けて読み、読めなければ読めない文字(知らせ) |
+| EA-5 | 低 | 日時の時刻の入力欄で 23:45 から `↑` を押すと同じ日の 00:00 | 直した: 0 時をまたいだら日付も動かす(`shiftTimeStep` の `dayShift`) |
+| EA-6 | 低 | 複数選択の値の一覧の「除く」の書き方がコードと逆 | 文書をコードに合わせた(外していない値をどれか含む行を残す。「含む」と同じ考え方) |
+| EA-7 | 低 | 貼り付けは「名前を先に見る」と書いていたが、コードは値が先(`clipboard: 'label'` の列は名前が先) | 文書をコードに合わせた |
+| EA-8 | 低 | 1440 を割り切らない `step`(25)で 0 時をまたぐと、一覧に無い時刻(00:10)になった | 直した: 回るときは一覧の端(00:00 / 最後の刻み)へ |
+| EA-9 | 低 | フィルハンドルのコピー・`Ctrl+D`・`Ctrl+Enter` の一括入力で、複数選択の配列を行どうしで共有した | 直した: 行ごとに写す(`createFillLineValues` と `excelShortcutCommands` の `freshCellValue`) |
+| EA-10 | 低 | datetime の列の日付だけの値は、セルに `00:00` で出し、開いて確定すると `defaultTime` になった | 直した: セルの文字も列の `defaultTime`(`formatDateTimeText` の 2 つ目の引数) |
+| EA-11 | 低(推測) | 複数選択の列を `rowGroup` にすると `[]` が「(空白)」に入らず、名前は値を「,」でつないだ文字 | 直した: `[]` は「(空白)」、ほかは要素の並びで分け、名前はセルと同じ文字(`logic/grouping`) |
+| EA の要望 | — | カレンダーの中を矢印で動けないこと・`editorForRow` だけで候補を決める列の値の一覧が値になること・`options` を描くたびに作り直さないこと、を書く | 文書に書いた |
+| EB-3 | 中 | 複数選択の列の `filterType: 'auto'`(textSet)と `'text'` の文字の条件が、値を「,」でつないだ文字と比べていて「TypeScript を含む」が 0 件 | 直した: 値ごとの名前と値で比べ、どれかが当たれば残す(空白は何も選んでいない行。`resolveMultiSelectConditionTexts`) |
+| EB-4 | 中 | 複数選択の `validate` の reject の文が、セルの下の吹き出しに出て候補の一覧に隠れた | 直した: 一覧を出している間は一覧の下(操作の説明の所)に知らせ(`.ssg-multi-select-hint--error`、`role="alert"`)。一覧が隠れているときだけ吹き出し。React 版・Solid 版 |
+| EB-5 | 中 | グローバルフィルターで日時の画面の文字(`2026-12-02 09:30`)が当たらない | 直した: datetime の列(`valueFormatter` の無い列)は値と画面の文字のどちらでも当たる(`toGlobalFilterColumns`) |
+| EB-7 | 中(まれ) | `editorForRow` の列で編集の間に外から行の種類が変わると、別の種類のエディタで確定して値が変わった(数の 40 が checkbox の `false`) | 直した: core `editController` が編集を始めたときのエディタの種類を控え、替わったら取り消す |
+| EB-8 | 低 | 「検索とグローバルフィルターは名前と値に当たる」と書いていたが、セル内検索は名前だけ | 文書をコードに合わせた |
+| EB-9 | 低 | `loadOptions` で取った名前はエディタのチップだけで、セルのチップは値の文字 | 文書に書いた(セルのチップ・コピー・検索は `options` の名前) |
+| EB-10 | 低(見た目) | 狭い列で操作の説明が切れる・エディタの中で幅を超えたチップが切れる(検索のある列では入力欄の前で切れて重なって見える) | 一部: 説明に `title`、説明を空にしたときは行を出さない(書いたとおりに)。チップの切れ方は見送り(セルの高さの中に収める今の形のまま。数で出すなどは要望として残す) |
+| EB-11 | — | `fillHandle` + `selectCell` で React の「`NaN` は top に使えない」の警告 | 直さない: レビューのスクリプトが `selectCell({ row, col })` と渡していた(引数は `(viewRowIndex, colIndex)` で、型で止まる) |
+| EB の要望 | — | 「9時半」を読む・複数選択の並べ替えを名前の順で・カレンダーの月を `PageUp` / `PageDown` で・名前の貼り付けで大文字小文字を区別しない | 「9時半」は入れた(エディタの打った文字)。ほかは見送り(要望として残す) |
+
+足したテスト: core の単体(`fillSeries` / `fillHandle` / `dateTimeEditor` / `dateTimeEditorController` / `multiSelect` / `grouping`)、React 版の結合(`excelShortcuts` の配列・`editorForRow` の種類の替わり・`multiSelect` の知らせ)、ハーネス `t-editors.mjs` に 5 項目(68 項目。React 版・Solid 版とも Chromium 68 / 68)。
 
 ## 検証
 

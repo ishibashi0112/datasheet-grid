@@ -26,6 +26,7 @@ import {
   resolveFillLineKind,
   type FillLineAnalysis,
   type FillRequest,
+  type FillValueKind,
 } from './fillSeries';
 import { decideCellWrite } from './validation';
 import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
@@ -268,6 +269,20 @@ const isSelectFillColumn = <T,>(column: GridColumn<T>, sourceRow: T | undefined)
 const withCopyByDefault = (analysis: FillLineAnalysis, copyByDefault: boolean): FillLineAnalysis =>
   copyByDefault && analysis.defaultKind === 'series' ? { ...analysis, defaultKind: 'copy' } : analysis;
 
+// 追加(1.11.0 / レビュー EA-1): time / datetime のエディタの列は値を時刻 / 日時として続けます('09:45' の次が '09:60' に
+//   なっていた)。横に埋めるときは、元の列がすべて同じ種類のときだけ。editorForRow のある列はその行のエディタで決めます。
+const fillValueKind = <T,>(sourceColumns: readonly (GridColumn<T> | undefined)[], row: T | undefined): FillValueKind | undefined => {
+  let kind: FillValueKind | undefined;
+  for (const column of sourceColumns) {
+    const type = column ? resolveColumnEditor(column, row)?.type : undefined;
+    if ((type !== 'time' && type !== 'datetime') || (kind !== undefined && kind !== type)) {
+      return undefined;
+    }
+    kind = type;
+  }
+  return kind;
+};
+
 // 埋める位置(元の範囲の直後から、埋める向きの順)。縦はラベル行 / グループ行を、横は合成列を除きます。
 const fillPositions = (from: number, to: number, step: 1 | -1, include: (index: number) => boolean): number[] => {
   const positions: number[] = [];
@@ -302,12 +317,12 @@ export const buildFillEdits = <T,>({
     sourceValues: unknown[],
     positions: number[],
     cellAt: (position: number) => { viewIndex: number; colIndex: number; row: T | undefined; column: GridColumn<T> },
-    copyByDefault = false,
+    { copyByDefault = false, valueKind }: { copyByDefault?: boolean; valueKind?: FillValueKind | undefined } = {},
   ) => {
     if (sourceValues.length === 0 || positions.length === 0) {
       return;
     }
-    const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), copyByDefault);
+    const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward, valueKind }), copyByDefault);
     const lineKind = resolveFillLineKind(analysis, request);
     if (analysis.series !== null) {
       seriesAvailable = true;
@@ -379,7 +394,7 @@ export const buildFillEdits = <T,>({
           row: rowModel.getRow(viewIndex) as T | undefined,
           column,
         }),
-        isSelectFillColumn(column, lastSourceRow),
+        { copyByDefault: isSelectFillColumn(column, lastSourceRow), valueKind: fillValueKind([column], lastSourceRow) },
       );
     }
   } else {
@@ -405,6 +420,7 @@ export const buildFillEdits = <T,>({
         sourceCols.map((colIndex) => getCellValue(row, columns[colIndex])),
         targetCols,
         (colIndex) => ({ viewIndex, colIndex, row, column: columns[colIndex] }),
+        { valueKind: fillValueKind(sourceCols.map((colIndex) => columns[colIndex]), row) },
       );
     }
   }
@@ -444,6 +460,7 @@ export const previewFillValue = <T,>({
   let targetRowMissing = false;
   let lastIndex: number;
   let selectSourceRow: T | undefined;
+  let previewValueKind: FillValueKind | undefined;
   if (vertical) {
     const firstCol = fillPositions(source.startCol, source.endCol, 1, (index) => {
       const candidate = columns[index];
@@ -476,6 +493,7 @@ export const previewFillValue = <T,>({
     lastIndex = targetRows.length - 1;
     viewIndex = targetRows[lastIndex];
     selectSourceRow = lastSourceRow;
+    previewValueKind = fillValueKind([column], lastSourceRow);
     row = rowModel.getRow(viewIndex) as T | undefined;
     targetRowMissing = row === undefined;
     // 未読み込みの行は表示の整形に元の行を使います(valueFormatter が row を読む列でも投げないように)。
@@ -503,13 +521,17 @@ export const previewFillValue = <T,>({
       return null;
     }
     sourceValues = sourceCols.map((colIndex) => getCellValue(sourceRow, columns[colIndex]));
+    previewValueKind = fillValueKind(sourceCols.map((index) => columns[index]), sourceRow);
     lastIndex = targetCols.length - 1;
     colIndex = targetCols[lastIndex];
     column = columns[colIndex];
     viewIndex = firstRow;
     row = sourceRow;
   }
-  const analysis = withCopyByDefault(analyzeFillLine(sourceValues, { backward: !forward }), vertical && isSelectFillColumn(column, selectSourceRow));
+  const analysis = withCopyByDefault(
+    analyzeFillLine(sourceValues, { backward: !forward, valueKind: previewValueKind }),
+    vertical && isSelectFillColumn(column, selectSourceRow),
+  );
   const kind = resolveFillLineKind(analysis, request);
   const defaultValue = createFillLineValues(sourceValues, analysis, kind)(lastIndex);
   const value =

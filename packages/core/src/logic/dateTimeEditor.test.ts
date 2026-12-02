@@ -14,6 +14,7 @@ import {
   resolveTimeListAnchor,
   resolveTimeStep,
   shiftDateKey,
+  shiftTimeStep,
   shiftTimeValue,
 } from './dateTimeEditor';
 import {
@@ -27,6 +28,7 @@ import { formatCellText, formatEditorValueText } from './cellText';
 import { getInvalidMessage } from './validation';
 import { resolveCellParser, toEditorStartText } from './editorValues';
 import { inferColumnFilterType } from './inferFilterType';
+import { createSourceOrder, filterOrderByGlobalText, toGlobalFilterColumns } from './filtering';
 import type { GridColumn } from '../model/gridTypes.unbound';
 
 const TODAY = new Date(2026, 11, 2, 10, 7);
@@ -89,6 +91,10 @@ describe('値の読み方(貼り付け・既定のパーサ)', () => {
     expect(formatDateTimeText('abc')).toBeUndefined();
     expect(formatEditorValueText({ type: 'datetime' }, '2026-12-05T09:30')).toBe('2026-12-05 09:30');
     expect(formatEditorValueText({ type: 'datetime' }, 'abc')).toBe('abc');
+    // 日付だけの値は列の defaultTime で出す(1.11.0 / レビュー EA-10)。
+    expect(formatEditorValueText({ type: 'datetime' }, '2026-12-05')).toBe('2026-12-05 00:00');
+    expect(formatEditorValueText({ type: 'datetime', defaultTime: '09:00' }, '2026-12-05')).toBe('2026-12-05 09:00');
+    expect(formatEditorValueText({ type: 'datetime', defaultTime: '09:00' }, '2026-12-05T08:00')).toBe('2026-12-05 08:00');
     expect(formatEditorValueText({ type: 'time' }, '09:30')).toBe('09:30');
     expect(formatEditorValueText(undefined, null)).toBe('');
     const column: GridColumn<unknown> = {
@@ -156,6 +162,12 @@ describe('打った文字の読み方(エディタ)', () => {
     expect(readTypedDateTime('', context)).toBe('');
     expect(readTypedDateTime('12/5 25:00', context)).toBeNull();
     expect(readTypedDateTime('abc', context)).toBeNull();
+    // 日付に空白の入る書き方は後ろの空白から分ける。時刻が読めなければ読めない文字(1.11.0 / レビュー EA-4)。
+    expect(readTypedDateTime('2026年 12月 5日 9:30', context)).toBe('2026-12-05T09:30');
+    // 「9時半」は 9:30(レビュー EB の要望)。
+    expect(readTypedDateTime('12/5 9時半', context)).toBe('2026-12-05T09:30');
+    expect(readTypedDateTime('午後3時半', context)).toBe('2026-11-20T15:30');
+    expect(readTypedDateTime('2026年 12月 5日 25:00', context)).toBeNull();
   });
 
   it('開いたときの文字と、打ち始めの文字の見分け', () => {
@@ -198,6 +210,12 @@ describe('↑ / ↓ と時刻の一覧', () => {
     expect(shiftTimeValue('09:15', -1, 15)).toBe('09:00');
     expect(shiftTimeValue('23:45', 1, 15)).toBe('00:00');
     expect(shiftTimeValue('00:00', -1, 30)).toBe('23:30');
+    // 1440 を割り切らない刻みは、回るときに一覧の端へ(1.11.0 / レビュー EA-8)。
+    expect(shiftTimeValue('23:45', 1, 25)).toBe('00:00');
+    expect(shiftTimeValue('00:00', -1, 25)).toBe('23:45');
+    expect(shiftTimeStep('23:50', 1, 15)).toEqual({ time: '00:00', dayShift: 1 });
+    expect(shiftTimeStep('00:10', -1, 15)).toEqual({ time: '00:00', dayShift: 0 });
+    expect(shiftTimeStep('00:00', -1, 15)).toEqual({ time: '23:45', dayShift: -1 });
     expect(floorTimeToStep(TODAY, 15)).toBe('10:00');
   });
 
@@ -209,5 +227,21 @@ describe('↑ / ↓ と時刻の一覧', () => {
     expect(findTimeListIndex('09:31', 15)).toBe(-1);
     expect(findTimeListIndex(null, 15)).toBe(-1);
     expect(resolveTimeListAnchor('09:31', 15)).toBe(38);
+  });
+});
+
+// 追加(1.11.0 / レビュー EB-5): グローバルフィルターは datetime の列の値と画面の文字のどちらでも当たる。
+describe('グローバルフィルター(datetime)', () => {
+  it('値(T)と画面の文字(空白)のどちらでも当たり、valueFormatter のある列は今までどおり', () => {
+    type Plan = { at: unknown };
+    const rows: Plan[] = [{ at: '2026-12-02T09:30' }, { at: '2026-12-03T10:00' }, { at: null }];
+    const order = createSourceOrder(rows.length);
+    const columns = toGlobalFilterColumns<Plan>([{ key: 'at', width: 120, editor: { type: 'datetime' } }], undefined);
+    expect(Array.from(filterOrderByGlobalText(rows, order, columns, '2026-12-02 09:30'))).toEqual([0]);
+    expect(Array.from(filterOrderByGlobalText(rows, order, columns, '2026-12-02T09:30'))).toEqual([0]);
+    const formatted: GridColumn<Plan>[] = [
+      { key: 'at', width: 120, editor: { type: 'datetime' }, valueFormatter: ({ value }) => `[${String(value)}]` },
+    ];
+    expect(toGlobalFilterColumns(formatted, undefined)).toBe(formatted);
   });
 });

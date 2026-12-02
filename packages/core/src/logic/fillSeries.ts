@@ -14,6 +14,11 @@
 //       (Excel と同じ)、0 埋めは最後の値が 0 で始まるときだけ桁数を保ちます。
 //     - 数値の文字列('1.5' / '-3'): 数値と同じ規則で文字列を返します(数字だけの文字列は末尾の数の規則)。
 //   - 空(null / undefined / '')を含む元の値、型の混在、真偽値などはコピーです。
+//   - 追加(1.11.0 / レビュー EA-1): time / datetime のエディタの列(呼ぶ側が valueKind を渡す)の文字は時刻 / 日時として続けます
+//     (末尾の数字の規則で '09:45' の次が '09:60' になっていた)。時刻は 1 つなら 1 時間ずつ、2 つ以上は分の直線(0:00〜23:59 で
+//     折り返す)。日時は 1 つなら 1 日ずつ、時刻がそろっていれば日付の規則(月単位も)、ほかは分の直線。読めない文字はコピーです。
+
+import { toDateTimeValue, toTimeValue } from './dateTimeValues';
 
 export type FillKind = 'series' | 'copy';
 // 'auto' = 既定の決め方 / 'toggled' = Ctrl で入れ替え / 'series' | 'copy' = 埋めたあとのボタンで選び直し。
@@ -276,11 +281,81 @@ const trailingNumberSeries = (values: readonly string[], singleStep: SingleStep)
   return (index) => `${prefix}${String(Math.abs(Math.round(next(index)))).padStart(width, '0')}`;
 };
 
+// ---- 時刻 / 日時(time / datetime のエディタの列) ----
+
+// 値の種類(time / datetime のエディタの列だけ。ほかは undefined = 値の形から決める)。
+export type FillValueKind = 'time' | 'datetime';
+
+const MINUTES_PER_DAY = 24 * 60;
+const wrapDayMinutes = (minutes: number): number => ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+const timeTextToMinutes = (time: string): number => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+const minutesToTimeText = (minutes: number): string => `${pad2(Math.floor(minutes / 60))}:${pad2(minutes % 60)}`;
+
+// 時刻の続き('HH:mm')。1 つなら 1 時間ずつ(Excel と同じ)、2 つ以上は分の直線。
+const timeSeries = (times: readonly string[], singleStep: SingleStep): ((index: number) => string) => {
+  const minutes = times.map(timeTextToMinutes);
+  if (minutes.length === 1) {
+    const last = minutes[0];
+    return (index) => minutesToTimeText(wrapDayMinutes(last + singleStep * 60 * (index + 1)));
+  }
+  const next = numericSeries(minutes, singleStep);
+  return (index) => minutesToTimeText(wrapDayMinutes(Math.round(next(index))));
+};
+
+// 日時の続き('YYYY-MM-DDTHH:mm'。区切りは最後の値に合わせて T か空白)。1 つなら 1 日ずつ、時刻がそろっていれば
+//   日付の規則(月単位も)、ほかは分の直線。
+const dateTimeSeries = (
+  values: readonly string[],
+  separator: string,
+  singleStep: SingleStep,
+): ((index: number) => string) => {
+  const parts = values.map((value) => ({
+    date: { year: Number(value.slice(0, 4)), monthIndex: Number(value.slice(5, 7)) - 1, day: Number(value.slice(8, 10)) },
+    minutes: timeTextToMinutes(value.slice(11, 16)),
+  }));
+  const format = (date: CalendarDate, minutes: number): string =>
+    `${String(date.year).padStart(4, '0')}-${pad2(date.monthIndex + 1)}-${pad2(date.day)}${separator}${minutesToTimeText(minutes)}`;
+  const firstMinutes = parts[0].minutes;
+  if (parts.every((part) => part.minutes === firstMinutes)) {
+    const next = calendarSeries(
+      parts.map((part) => part.date),
+      singleStep,
+    );
+    return (index) => format(next(index), firstMinutes);
+  }
+  const next = numericSeries(
+    parts.map((part) => toDaySerial(part.date) * MINUTES_PER_DAY + part.minutes),
+    singleStep,
+  );
+  return (index) => {
+    const total = Math.round(next(index));
+    const serial = Math.floor(total / MINUTES_PER_DAY);
+    return format(fromDaySerial(serial), total - serial * MINUTES_PER_DAY);
+  };
+};
+
+const analyzeDateTimeFillLine = (
+  texts: readonly string[],
+  valueKind: FillValueKind,
+  singleStep: SingleStep,
+): FillLineAnalysis => {
+  const normalized = texts.map((text) => (valueKind === 'time' ? toTimeValue(text) : toDateTimeValue(text)));
+  if (normalized.some((value) => value === '')) {
+    return { defaultKind: 'copy', series: null };
+  }
+  if (valueKind === 'time') {
+    return { defaultKind: 'series', series: timeSeries(normalized, singleStep) };
+  }
+  const separator = /\dT\d/.test(texts[texts.length - 1]) ? 'T' : ' ';
+  return { defaultKind: 'series', series: dateTimeSeries(normalized, separator, singleStep) };
+};
+
 // 元の値(埋める向きの順)を調べ、既定の埋め方と連続データの作り方を返します。
 //   backward = 上 / 左へ埋める(元の値が 1 つのときに 1 ずつ戻す。2 つ以上は並び順で向きが決まる)。
+//   valueKind = time / datetime のエディタの列(文字の値を時刻 / 日時として続ける)。
 export const analyzeFillLine = (
   source: readonly unknown[],
-  options: { backward?: boolean } = {},
+  options: { backward?: boolean; valueKind?: FillValueKind | undefined } = {},
 ): FillLineAnalysis => {
   const copyOnly: FillLineAnalysis = { defaultKind: 'copy', series: null };
   if (source.length === 0 || source.some(isEmptyFillValue)) {
@@ -288,6 +363,10 @@ export const analyzeFillLine = (
   }
   const single = source.length === 1;
   const singleStep: SingleStep = options.backward ? -1 : 1;
+
+  if (options.valueKind !== undefined && source.every((value): value is string => typeof value === 'string')) {
+    return analyzeDateTimeFillLine(source, options.valueKind, singleStep);
+  }
 
   if (source.every(isFiniteNumber)) {
     // 数値 1 つは既定コピー(Ctrl で +1)。
@@ -385,8 +464,12 @@ export const createFillLineValues = (
     return analysis.series;
   }
   // Date は書き換えられる値のため、行ごとに別の実体にします(同じ参照を複数行で共有しない)。
+  // 変更(1.11.0 / レビュー EA-9): 配列(複数選択の値)も行ごとに写します。
   return (index) => {
     const value = source[index % source.length];
-    return value instanceof Date ? new Date(value.getTime()) : value;
+    if (value instanceof Date) {
+      return new Date(value.getTime());
+    }
+    return Array.isArray(value) ? value.slice() : value;
   };
 };

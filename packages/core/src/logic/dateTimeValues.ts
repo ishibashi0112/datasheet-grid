@@ -105,10 +105,12 @@ export const toDateTimeValue = (value: unknown, defaultTime = '00:00'): string =
 };
 
 /**
- * 日時の値のセルの文字('YYYY-MM-DD HH:mm')。読めない値は undefined(呼ぶ側は値の文字のまま出す)。
+ * 日時の値のセルの文字('YYYY-MM-DD HH:mm')。読めない値は undefined(呼ぶ側は値の文字のまま出す)。日付だけの値の時刻は
+ * `defaultTime`(エディタの defaultTime。既定 '00:00')。
  */
-export const formatDateTimeText = (value: unknown): string | undefined => {
-  const normalized = toDateTimeValue(value);
+// 変更(1.11.0 / レビュー EA-10): 日付だけの値は列の defaultTime で出します(エディタで開いて確定した値と同じ時刻)。
+export const formatDateTimeText = (value: unknown, defaultTime?: string): string | undefined => {
+  const normalized = toDateTimeValue(value, defaultTime);
   return normalized === '' ? undefined : normalized.replace('T', ' ');
 };
 

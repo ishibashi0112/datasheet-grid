@@ -338,7 +338,9 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
           />
         </Show>
       </div>
-      <CellEditorError message={error()} />
+      {/* 変更(1.11.0 / レビュー EB-4): 一覧を出している間は、検査で拒まれた知らせを一覧の下(操作の説明の所)に出します
+          (セルの下の吹き出しは一覧に隠れていた)。一覧が隠れているときだけ吹き出し。React 版と同じ。 */}
+      <CellEditorError message={mount() !== null && placement()?.hidden !== true ? null : error()} />
       <Show when={mount()}>
         {(container) => (
           <Portal mount={container()}>
@@ -447,13 +449,25 @@ export function MultiSelectCellEditor(props: MultiSelectCellEditorProps) {
                   </div>
                 </div>
               </Show>
-              <div
-                class="ssg-multi-select-hint"
-                aria-hidden="true"
-                style={{ height: px(rowHeight), 'line-height': px(rowHeight) }}
+              <Show
+                when={error() === null}
+                fallback={
+                  <div class="ssg-multi-select-hint ssg-multi-select-hint--error" role="alert" style={{ 'min-height': px(rowHeight) }}>
+                    {error()}
+                  </div>
+                }
               >
-                {texts().multiSelectHint}
-              </div>
+                <Show when={texts().multiSelectHint !== ''}>
+                  <div
+                    class="ssg-multi-select-hint"
+                    aria-hidden="true"
+                    title={texts().multiSelectHint}
+                    style={{ height: px(rowHeight), 'line-height': px(rowHeight) }}
+                  >
+                    {texts().multiSelectHint}
+                  </div>
+                </Show>
+              </Show>
             </div>
           </Portal>
         )}
