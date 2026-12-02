@@ -9,7 +9,7 @@
 | 1 | Excel のキー 7 つ(core・React 版・Solid 版・`/lite` の `excelShortcutsFeature`・テスト・API リファレンス) | 済み(d172f6b) |
 | 2 | 入力行 `newRow`(core の段と下書き・React 版・Solid 版・`/lite` の `newRowFeature`・`focusNewRow()`・文言・API リファレンス・型のテスト) | 済み(045065b) |
 | 3 | 行の追加と削除の追跡 `trackChanges={{ rows: true }}`(core の changeTracker・React 版・Solid 版・文言・API リファレンス・テスト) | 済み(f0e5eef) |
-| 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | 済み(このコミット。サイトのビルドは通した) |
+| 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md` | 済み(1ee64f3。サイトのビルドは通した) |
 | 5 | 実ブラウザのハーネス `t-entry-row.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
 | 6 | 別視点のレビュー 2 回・実アプリ 約 6 本の点検(`audit/dogfood/2026-12-02-entry-row-excel-keys/`) | まだ |
 | 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
