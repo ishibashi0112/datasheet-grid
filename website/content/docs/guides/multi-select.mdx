@@ -1,0 +1,139 @@
+---
+title: 複数選択
+description: select エディタの multiple で 1 つのセルに候補をいくつでも選ぶ(チップ・チェックつきの一覧・コピーと貼り付け・列フィルター)
+---
+
+select エディタに `multiple: true` を書くと、1 つのセルに候補をいくつでも選べます(1.11.0 から)。担当者・タグ・スキルのように、1 行に値がいくつも付く列向けです。セルは選んだ候補の名前のチップで、エディタは下に候補の一覧(チェックつき)を出します。`multiple` を書かない select の列は今までどおりです。
+
+## デモ(チームのメンバー表)
+
+<MultiSelectDemo />
+
+- **スキル** — セルを選んで `Enter`(または `F2` / ダブルクリック)で開きます。`↑` / `↓` でハイライトを動かし、`Space` で印を付け外し、`Enter` で確定します。候補を押すと印が切り替わるだけで、確定はしません。`Escape` で取り消し、ほかの所を押してフォーカスが外れたときは確定します。
+- **スキル**の列見出しのフィルターで「React」を選ぶと、React を**含む**行が残ります。
+- **担当のプロジェクト** — 打って絞れる列(`search: true`)。打った直後の `Space` は空白の文字で、`↑` / `↓` でハイライトを動かした後の `Space` が印の切り替えです。打った文字が無いときの `Backspace` は最後の値を外します。チップの `×` でも外せます。
+- **メンター** — 候補をサーバーから取る列(`loadOptions`。300ms 待つ)。
+- セルを選んで `Ctrl+C` を押すと値を「、」でつないだ文字(`react、design` など)になります。表計算ソフトから `TypeScript、Go` のような文字を貼り付けると、区切りで分けて候補に当てます。
+
+## 使い方
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid';
+
+type Member = { id: number; name: string; skills: string[] };
+
+const SKILLS: GridSelectEditorOption[] = [
+  { value: 'ts', label: 'TypeScript' },
+  { value: 'react', label: 'React' },
+  { value: 'go', label: 'Go' },
+];
+
+const columns: GridColumn<Member>[] = [
+  { key: 'name', title: '名前', width: 110 },
+  {
+    key: 'skills',
+    title: 'スキル',
+    width: 230,
+    editable: true,
+    filterType: 'set',
+    editor: { type: 'select', multiple: true, options: SKILLS },
+  },
+];
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} />;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridColumn, type GridSelectEditorOption } from '@ishibashi0112/spreadsheet-grid-solid';
+
+type Member = { id: number; name: string; skills: string[] };
+
+const SKILLS: GridSelectEditorOption[] = [
+  { value: 'ts', label: 'TypeScript' },
+  { value: 'react', label: 'React' },
+  { value: 'go', label: 'Go' },
+];
+
+const columns: GridColumn<Member>[] = [
+  { key: 'name', title: '名前', width: 110 },
+  {
+    key: 'skills',
+    title: 'スキル',
+    width: 230,
+    editable: true,
+    filterType: 'set',
+    editor: { type: 'select', multiple: true, options: SKILLS },
+  },
+];
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />;
+```
+
+## 値
+
+- 値は候補の `value` の配列(`string[]`)です。何も選んでいなければ `[]` を書きます(`null` / `undefined` も `[]` と同じに扱います)。
+- 並びは候補の並びにそろえます(選んだ順ではありません)。候補に無い値は後ろに元の順で残し、同じ値は 1 つにします。
+- 比べるときは中身で比べます。開いて何も変えずに確定したときは書かず、[変更の追跡](/docs/guides/change-tracking)と変更のハイライトも、中身が同じなら変わっていない扱いです(`['go', 'ts']` と `['ts', 'go']` は同じ)。
+
+## セルのチップ
+
+選んだ候補の名前をチップで並べます。列の幅に収まらないチップは切れ、ポインタを乗せると全部の名前がツールチップに出ます。候補に無い値は値そのものがチップになります。列に `valueFormatter` があるときはチップではなくその文字です。
+
+チップの色はトークンで変えられます(既定はセルの文字の色を薄く混ぜた 1 色)。
+
+```css
+.ssg-root {
+  --ssg-multi-select-chip-bg: #e0f2fe;
+  --ssg-multi-select-chip-text: #075985;
+}
+```
+
+## コピー・貼り付け・エクスポート
+
+- コピー・CSV・エクスポートの文字は、値を「、」でつないだ文字です(英語の文言 `localeTextEn` では「, 」)。区切りは `localeText` の `multiSelectSeparator` で変えられます。`clipboard: 'label'` の列は名前をつなぎます。`getExportData` のセルの `value` は配列のままです。
+- 貼り付けた文字は、区切り(`multiSelectSeparator` と「、」「,」「，」)で分けて前後の空白を外し、候補の名前か値に当てます(名前を先に見る。当たらない文字はそのまま値に入れる)。名前に区切りの文字が入った候補(「A、B 両方」)は、文字全体が名前と同じならその候補です。
+
+## フィルターと検索
+
+- 値の一覧の列フィルター(`filterType: 'set'`。`'auto'` も値の一覧)は、候補を 1 つずつ並べ、選んだ値の**どれかを含む**行を残します。「(空白)」は何も選んでいない行です。除く(`mode: 'exclude'`)は、外した値をどれか含む行を除きます。
+- [セル内検索](/docs/guides/find)とグローバルフィルターは、名前と値に当たります(値どうしの境目をまたいでは当たりません)。
+
+## キー操作
+
+| キー | 動き |
+| --- | --- |
+| `↑` / `↓` / `PageUp` / `PageDown` | ハイライトを動かす |
+| `Space` | ハイライトの候補の印を付け外す(検索のある列は `↑` / `↓` の後だけ。打った直後は空白の文字) |
+| `Enter` | 確定して `editorEnterMove` の向きへ |
+| `Tab` / `Shift+Tab` | 確定して右 / 左へ |
+| `Escape` | 取り消す |
+| `Backspace` | 打った文字が無いとき、最後の値を外す |
+| `Home` / `End` | 検索の無い列は一覧の先頭 / 末尾、検索のある列は入力欄のカーソル |
+| 印字キー | 検索の無い列は名前の前方一致のタイプアヘッド、検索のある列は打って絞る |
+| `Ctrl` / `⌘+Enter` | 選んだ範囲へまとめて書く([Excel のキー](/docs/guides/keyboard)の `excelShortcuts`) |
+
+フォーカスがグリッドの外へ移ったときは確定します(1 つ選ぶ select は取り消し)。選びかけを残すためです。
+
+## 打って絞る・候補をサーバーから取る
+
+`search: true`(`loadOptions` があれば省略しても検索になる)で、チップの後ろに打って絞る入力欄を置きます。探し方は[検索できる選択エディタ](/docs/guides/select-search)と同じで、全角と半角・大文字と小文字・ひらがなとカタカナを区別せず、`description` / `searchText` でも探せます。打った文字は確定に使いません(絞るためだけ)。`loadOptions` も同じ書き方です(開いたときに 1 回、打つたびに約 200ms 待って呼び、`signal` で中断)。
+
+## この版で使えないもの
+
+`allowFreeText`(候補に無い文字を入れる)・`fillRow`・選べる数の上限・値ごとの行のグループ化はありません。`allowFreeText` / `fillRow` を書いても効かず、`rowGroup` は選んだ値の組み合わせごとのグループになります(どれも開発時に 1 回警告)。
+
+## `/lite` で使う
+
+```tsx tab="React"
+import { createSpreadsheetGrid, multiSelectFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, multiSelectFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
+```
+
+機能が無い構成では、エディタは文字の入力欄、セルは名前をつないだ文字です(開発時に 1 回警告)。値の形・コピー・貼り付け・フィルターは本体にあるので同じです。
+
+詳しくは [API リファレンス](/docs/api/column#複数選択multiple)。

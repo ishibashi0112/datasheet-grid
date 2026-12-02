@@ -12,6 +12,8 @@
     "editing",
     "new-row",
     "select-search",
+    "multi-select",
+    "date-time-editors",
     "validation",
     "change-tracking",
     "fill-handle",

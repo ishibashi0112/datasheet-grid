@@ -1,0 +1,121 @@
+---
+title: 時刻・日時・カレンダーの日付
+description: time / datetime のエディタと date の picker calendar(打った文字を読む・カレンダー・時刻の一覧・日時の時刻の入力欄)
+---
+
+時刻(`editor: { type: 'time' }`)・日時(`{ type: 'datetime' }`)のエディタと、日付のカレンダー(`{ type: 'date', picker: 'calendar' }`)です(1.11.0 から)。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日` のような打ち方も読みます。date の既定(`picker` 無し)は今までどおりブラウザの `<input type="date">` なので、上げても今の列の見た目は変わりません。
+
+## デモ(シフト表)
+
+<DateTimeEditorsDemo />
+
+- **勤務日** — カレンダーの日付(`picker: 'calendar'`)。開くと下にカレンダーが出ます。`12/24` や `1224` と打つと、カレンダーがその月へ動いて日に印が付き、`Enter` で確定します(年が無ければ今年)。日を押しても確定します。月の名前を押すと月の一覧、もう一度で年の一覧になります。
+- **始業** — 時刻(`type: 'time'`)。`930` と打って `Enter` で `09:30`。`↑` / `↓` で 15 分ずつ動きます。
+- **終業** — 時刻 + `strict: true`。読めない文字(`25:00` など)を打って確定しようとすると「時刻で入力してください(例: 9:30)」と出して編集を続けます。貼り付けた読めない文字には印が付きます。
+- **休憩** — 30 分ごとの時刻の一覧(`picker: 'list'`, `step: 30`)。今の値がハイライトされ、押すと確定します。
+- **確認日時** — 日時(`type: 'datetime'`)+ カレンダーの下の時刻の入力欄(`timeInput: true`)。日を押すと日付だけ変わって編集を続けるので、時刻の入力欄で時刻を直して `Enter` で確定します。`13:15` のように時刻だけ打つと日付はセルのまま、`12/5` のように日付だけ打つと `defaultTime`(この例は `09:00`)です。
+
+## 使い方
+
+```tsx tab="React"
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+
+type Shift = { id: number; day: string | null; start: string | null; rest: string | null; checkedAt: string | null };
+
+const columns: GridColumn<Shift>[] = [
+  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'start', title: '始業', width: 80, editable: true, editor: { type: 'time' } },
+  { key: 'rest', title: '休憩', width: 80, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
+  {
+    key: 'checkedAt',
+    title: '確認日時',
+    width: 160,
+    editable: true,
+    editor: { type: 'datetime', defaultTime: '09:00', timeInput: true },
+  },
+];
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} />;
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid-solid';
+
+type Shift = { id: number; day: string | null; start: string | null; rest: string | null; checkedAt: string | null };
+
+const columns: GridColumn<Shift>[] = [
+  { key: 'day', title: '勤務日', width: 120, editable: true, editor: { type: 'date', picker: 'calendar' } },
+  { key: 'start', title: '始業', width: 80, editable: true, editor: { type: 'time' } },
+  { key: 'rest', title: '休憩', width: 80, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
+  {
+    key: 'checkedAt',
+    title: '確認日時',
+    width: 160,
+    editable: true,
+    editor: { type: 'datetime', defaultTime: '09:00', timeInput: true },
+  },
+];
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} />;
+```
+
+## 値の形
+
+| エディタ | 値 | セル・コピー・CSV の文字 |
+| --- | --- | --- |
+| `date` | `'YYYY-MM-DD'` | 値のまま |
+| `time` | `'HH:mm'`(24 時間・秒なし) | 値のまま |
+| `datetime` | `'YYYY-MM-DDTHH:mm'`(タイムゾーンなし・秒なし) | `'YYYY-MM-DD HH:mm'`(`valueFormatter` が無いとき) |
+
+空のセルは `null` です。タイムゾーンを持たない「壁の時計の時刻」なので、サーバーへ送るときに必要ならタイムゾーンを足してください。表示の形を変えたいときは、今までどおり列の `valueFormatter` を使います。
+
+## 打った文字の読み方
+
+- 時刻: `930`(9:30)・`9`(9:00)・`1745`・`9:30`・`9.30`・`9時30分`・`午後3時`・`3pm`・全角の数字。
+- 日付: `2026/12/5`・`2026-12-05`・`2026年12月5日`・`20261205`・`12/5`・`1205`(年が無ければ今年)。
+- 日時: 日付と時刻を空白か `T` でつなぐ(`12/5 9:30`・`2026年12月5日 9時`)。日付だけなら `defaultTime`(既定 `'00:00'`)、時刻だけならセルの今の日付(空なら今日)のその時刻。
+
+貼り付けと既定のパーサは、エディタより狭く読みます(数字だけの「930」「1205」は時刻・日付として読みません。数量やコードを誤って時刻にしないため)。読めない文字はそのまま入るので、印を付けたいときは `strict: true` を書きます([バリデーション](/docs/guides/validation))。
+
+## キー操作
+
+| キー | 動き |
+| --- | --- |
+| `Enter` | 確定して `editorEnterMove` の向きへ(打たずに押したときは今の値のまま) |
+| `Tab` / `Shift+Tab` | 確定して右 / 左へ |
+| `Escape` | 取り消す |
+| `↑` / `↓` | 後 / 前へ(date は 1 日、time は `step` 分、datetime のセルの入力欄は 1 日・時刻の入力欄は `step` 分。空のセルは今日 / 今の時刻から) |
+| `Ctrl` / `⌘+Enter` | 選んだ範囲へまとめて書く([Excel のキー](/docs/guides/keyboard)の `excelShortcuts`) |
+
+フォーカスがグリッドの外へ移ったときは取り消します。読めない文字で確定しようとしたときは、カレンダー / 時刻の一覧の一番上(一覧の無い time はエディタの下の吹き出し)に知らせを出して編集を続けます(文言は `localeText` の `enterDate` / `enterTime` / `enterDateTime`)。
+
+## オプション
+
+| オプション | 対象 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `picker` | date | `'native'` | `'calendar'` でセルが文字の入力欄になり、下にカレンダー |
+| `picker` | time | 一覧なし | `'list'` で入力欄の下に `step` 分ごとの時刻の一覧 |
+| `step` | time / datetime | `15` | `↑` / `↓` で動く分(1〜720)。時刻の一覧の間隔 |
+| `defaultTime` | datetime | `'00:00'` | 日付だけを打った・時刻の無いセルで日を押したときの時刻 |
+| `timeInput` | datetime | `false` | `true` でカレンダーの下に時刻の入力欄 |
+| `strict` | date / time / datetime | `false` | `true` で読めない値に印 |
+
+## タッチの端末
+
+タッチが主の端末(`pointer: coarse`)では、ダブルタップ / `F2` / `Enter` で開いたときはブラウザの入力欄(日付 / 時刻 / 日時)で開きます(ソフトキーボードより選びやすいため)。文字から打ち始めたときは文字の入力欄です。
+
+## `/lite` で使う
+
+```tsx tab="React"
+import { createSpreadsheetGrid, dateTimeEditorsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, dateTimeEditorsFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
+```
+
+機能が無い構成では、time / datetime は文字の入力欄(確定した文字を既定のパーサが読む)、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に 1 回警告)。値の形・セルの文字・貼り付け・`strict` は本体にあるので同じです。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読めます)。
+
+詳しくは [API リファレンス](/docs/api/column#時刻日時カレンダーの日付のエディタtime--datetime--picker-calendar)。

@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 1 | 行ごとのエディタ `editorForRow`(core の入口 `logic/columnEditor`・editor を読んでいた所をすべて通す・React 版・Solid 版・テスト・型のテスト・API リファレンス) | 済み(0a1d447) |
 | 2 | 時刻 `time`・日時 `datetime`・カレンダーの日付 `date` の `picker: 'calendar'`(読み方・キー・カレンダーは遅れて読む部品・タッチはブラウザの入力欄・時刻の一覧 `picker: 'list'`・日時の時刻の入力欄 `timeInput`・`/lite` の `dateTimeEditorsFeature`) | 済み(37f6349) |
-| 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | 済み(このコミット) |
-| 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | まだ |
+| 3 | 複数選択 `select` の `multiple`(値は文字列の配列・チップ・コピーと貼り付けの区切り・列フィルター・`/lite` の `multiSelectFeature`) | 済み(dd58900) |
+| 4 | ドキュメント(ガイド・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド・`docs/next-major.md`(日付の既定をカレンダーにするのは 2.0 の候補) | 済み(このコミット) |
 | 5 | 実ブラウザのハーネス `t-editors.mjs`(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
 | 6 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-02-editors/`) | まだ |
 | 7 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
@@ -58,6 +58,7 @@
 
 | 段 | 確かめたこと |
 | --- | --- |
+| 4 | ガイド 2 本(`guides/date-time-editors` / `guides/multi-select`)と `guides/editing` の「行ごとのエディタ」の節、デモ 3 つ(シフト表・チームのメンバー表・設定の表。どれも `theme="class"`)、プレイグラウンドのトグル 2 つ(時刻・日時・カレンダー / 複数選択)。サイトの本番ビルドが通り、追加・変更したページ(ガイド 4 本・API リファレンス 3 ページ)のリンク先のページと見出しの id がビルドした HTML にあることを確かめた。`next start` で 3 つのデモとプレイグラウンドを開き、ページの例外が無いこと(404 は手元に無い Vercel の解析のスクリプトだけ)、カレンダー・時刻・複数選択のエディタが開くことを見た。Skill / CSS の契約 / API リファレンスのページ / JSDoc のテストは通過、eslint 0 |
 | 3 | core `logic/multiSelect.test.ts`(14。値の形・並び・比べ方・文字・貼り付け(英語の区切り・区切りの入った名前)・確定・列フィルター・グローバルフィルター・値の一覧・警告)と `controllers/multiSelectEditorController.test.ts`(18。印・Space・Enter / Tab / Escape・候補を押す・× と Backspace・検索のある列の Space・IME・blur・flush・loadOptions)、`tooltipController.test.ts` に 1、React 版 `SpreadsheetGrid.multiSelect.integration.test.tsx`(12)と `GridShell.features.integration.test.tsx` に 2(機能なし / それだけの構成。dateTimeEditors も)、Solid 版 `parity/multiSelect.parity.test.tsx`(4。検索の無い列・ある列・貼り付けと英語・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`。大きさ(段 3 の後の実測): full 204.55 / lite 106.75 / standard 132.34 / solid-full 224.06 / solid-lite 114.15 / solid-standard 143.57KB |
 | 2 | core `logic/dateTimeEditor.test.ts`(13。値・パーサ・検査の文言・フィルターの推定・セルの文字・打った文字・開いたときの文字・step / ↑↓ / 一覧)と `controllers/dateTimeEditorController.test.ts`(15。確定・知らせ・↑↓・カレンダーの日 / 月 / 年・時刻の入力欄・一覧・blur・flush)、React 版 `SpreadsheetGrid.dateTimeEditors.integration.test.tsx`(8)、Solid 版 `parity/dateTimeEditors.parity.test.tsx`(4。カレンダーの段・読めない文字・時刻の一覧・日時の時刻の入力欄・機能なし)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx`、`types:check` 21 通り。大きさ(段 2 の後の実測): full 199.41 / lite 105.54 / standard 130.28 / solid-full 217.56 / solid-lite 112.35 / solid-standard 141.01KB(上限は段 7 でユーザーに聞く)。`/lite` の `dateTimeEditorsFeature` は React 版 +5.6KB(+ 遅延 3.2KB)・Solid 版 約 +6.1KB |
 | 1 | core `logic/columnEditor.test.ts`(12。入口・パーサ・確定・開いたときの文字・検査・label・IME・検索・フィルハンドル)、React 版 `SpreadsheetGrid.editorForRow.integration.test.tsx`(6)、Solid 版 `parity/editorForRow.parity.test.tsx`(3。行の種類を入れ替えたときの描き直しを含む)、`type-tests/src/editors.tsx` / `type-tests/solid/src/editors.tsx` |
