@@ -1,0 +1,27 @@
+import { createRequire } from 'node:module'
+const { chromium } = createRequire(import.meta.url)('playwright')
+const browser = await chromium.launch()
+const context = await browser.newContext({ viewport: { width: 1400, height: 820 } })
+await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+await context.addInitScript(() => {
+  for (const t of ['cut', 'copy', 'paste']) document.addEventListener(t, (e) => console.log('event', t, e.defaultPrevented, e.clipboardData?.getData('text/plain')), true)
+})
+const page = await context.newPage()
+page.on('console', (m) => { if (!/vite|DevTools/.test(m.text())) console.log('console', m.type(), m.text().slice(0, 300)) })
+await page.goto('http://localhost:5666/#purchase')
+await page.waitForSelector('[data-row-key="L0001"]')
+await page.waitForTimeout(500)
+const sel = (r, c) => `[data-pane="center"][data-row-key="${r}"] [data-ssg-col-key="${c}"]`
+const click = async (r, c) => { const b = await page.locator(sel(r, c)).boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(150) }
+await click('L0006', 'note')
+await page.keyboard.press('Control+x')
+await page.waitForTimeout(300)
+console.log('clip after cut:', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())))
+console.log('copy overlay', await page.evaluate(() => document.querySelectorAll('.ssg-copy-range, [class*="copy-range"]').length))
+await click('L0013', 'note')
+await page.keyboard.press('Control+v')
+await page.waitForTimeout(500)
+console.log('L0006', await page.locator(sel('L0006', 'note')).textContent(), 'L0013', await page.locator(sel('L0013', 'note')).textContent())
+console.log('log', JSON.stringify(await page.evaluate(() => window.__log)))
+console.log('invalid', JSON.stringify(await page.evaluate(() => window.__purchase.getInvalidCells().slice(0, 5))), await page.evaluate(() => window.__purchase.getInvalidCells().length))
+await browser.close()

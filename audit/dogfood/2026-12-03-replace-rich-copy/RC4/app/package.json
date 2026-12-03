@@ -1,0 +1,28 @@
+{
+  "name": "rc4-glossary",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5664 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 5664 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/2381fbf4-8146-5fa0-b73b-1ea35d75346b/scratchpad/dogfood-rc/pack/ishibashi0112-spreadsheet-grid-1.11.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/2381fbf4-8146-5fa0-b73b-1ea35d75346b/scratchpad/dogfood-rc/pack/ishibashi0112-spreadsheet-grid-core-1.11.0.tgz",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.0.0",
+    "axe-core": "^4.10.0",
+    "typescript": "~5.8.3",
+    "vite": "^7.0.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

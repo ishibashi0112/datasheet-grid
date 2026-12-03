@@ -138,6 +138,12 @@ describe('React 版と同じ検索と置換', () => {
           (ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).click();
         }, 120);
         ctx.snapshot('範囲の中だけ(色と件数)');
+        // 入れたらアクティブセルは範囲の中の当たりへ(1.12.0 の実アプリの点検 RC6-03)。
+        const active = call(ctx, 'getActiveCell') as { row: number; col: number } | null;
+        ctx.log('getActiveCell', active);
+        if (active?.row !== 2 || active.col !== 0) {
+          throw new Error(`[${ctx.framework}] アクティブセルが範囲の中の当たりへ移っていません: ${JSON.stringify(active)}`);
+        }
         await ctx.act(async () => {
           ctx.log('replaceAll', await (call(ctx, 'replaceAll', '関西') as Promise<unknown>));
         }, 200);
@@ -262,6 +268,48 @@ describe('React 版と同じ検索と置換', () => {
           ctx.log('replaceAll', await (call(ctx, 'replaceAll', '神戸') as Promise<unknown>));
         }, 200);
         ctx.snapshot('範囲の中だけ置換');
+        if ((ctx.rows() as Row[]).map((row) => row.name).join() !== '神戸 A,神戸 B,大阪 C') {
+          throw new Error(`[${ctx.framework}] 範囲の外の行を置換しました`);
+        }
+      },
+    });
+  }, 20_000);
+
+  it('絞り込みの中で範囲の当たりを使い切っても範囲は外れない(1.12.0 の実アプリの点検 RC3-09 / RC3-13)', async () => {
+    await expectParity({
+      features: ['find', 'findReplace', 'filtering'],
+      props: props({
+        rows: [
+          { id: 1, name: '大阪 A', origin: 'osaka', client: '', price: 1 },
+          { id: 2, name: '大阪 B', origin: 'osaka', client: '', price: 2 },
+          { id: 3, name: '大阪 C', origin: 'osaka', client: '', price: 3 },
+        ],
+        enableGlobalFilter: true,
+      }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '大阪' } });
+        });
+        await ctx.act(() => {
+          call(ctx, 'openFind', { query: '大阪', replace: true });
+        }, 120);
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+        });
+        await ctx.act(() => {
+          (ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).click();
+        }, 120);
+        for (let i = 0; i < 2; i += 1) {
+          await ctx.act(() => {
+            ctx.log('replaceNext', call(ctx, 'replaceNext', '神戸'));
+          }, 200);
+        }
+        ctx.snapshot('範囲の当たりを使い切った(範囲は空)');
+        await ctx.act(() => {
+          button(ctx, '置換').click();
+        }, 200);
+        ctx.snapshot('当たりの無い置換(置換するものがありません)');
         if ((ctx.rows() as Row[]).map((row) => row.name).join() !== '神戸 A,神戸 B,大阪 C') {
           throw new Error(`[${ctx.framework}] 範囲の外の行を置換しました`);
         }

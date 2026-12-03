@@ -127,6 +127,16 @@ export type ClipboardController<T extends object> = {
 declare const process: { env: { NODE_ENV?: string } };
 
 const normalizeClipboardTextForCompare = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+// 追加(1.12.0 の実アプリの点検 RC3-11): 文字の指紋(FNV-1a 32 bit)。copyHeaders の見出しを飛ばすかを、コピーした文字を
+//   持ち続けずに見分けます(140 万セルの Ctrl+A のコピーで約 20MB を次のコピーまで持っていた)。
+const textFingerprint = (text: string): number => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+};
 
 // 追加(1.11.0 の実アプリの点検 ED5-01): 貼り付けのイベントの発火元は、フォーカスではなく文書の選択(キャレット)の位置に
 //   なります(Chromium)。表の右の余白を押すと最後の列の見出しのボタン(列メニュー)にキャレットが残り、セルを押しても
@@ -445,7 +455,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
   };
 
   // 追加(1.12.0 / copyHeaders): 最後のコピーの見出し(このグリッドへすぐ貼り直したときに飛ばす)。
-  let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string; text: string } | null = null;
+  let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string; length: number; fingerprint: number } | null = null;
 
   const copySelection = async (cut: boolean) => {
     if (args === null) {
@@ -491,7 +501,12 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       ? await current.richCopy.writeRichToClipboard(text, html)
       : await writeTextToClipboard(text);
     if (written && selection) {
-      ownCopyHeader = header === null ? null : { selection, header, text };
+      if (header === null) {
+        ownCopyHeader = null;
+      } else {
+        const normalizedText = normalizeClipboardTextForCompare(text);
+        ownCopyHeader = { selection, header, length: normalizedText.length, fingerprint: textFingerprint(normalizedText) };
+      }
       const cutSource = cut ? buildCutSource(current, selection, text) : undefined;
       if (cutSource === undefined) {
         current.onCopied?.(selection);
@@ -536,17 +551,19 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     return normalizeClipboardTextForCompare(serializeCopyText(current, copied.selection).text) === normalized ? cut : null;
   };
 
-  // 追加(1.12.0 / copyHeaders): このグリッドでコピーした見出しつきの文字を、すぐ(コピーした時点の見え方のまま)このグリッドへ
-  //   貼るときは、先頭の見出しの行を飛ばします(見出しが値として入らない)。
-  const stripOwnCopyHeader = (current: ClipboardControllerArgs<T>, text: string): string => {
+  // 追加(1.12.0 / copyHeaders): このグリッドでコピーした見出しつきの文字をこのグリッドへ貼るときは、先頭の見出しの行を飛ばし
+  //   ます(見出しが値として入らない)。
+  // 変更(1.12.0 のレビュー): 貼る文字がコピーした文字そのものときだけ(ほかのアプリで同じ見出しから始まる文字をコピーし直した
+  //   ときに、その 1 行目を落とさない)。
+  // 変更(1.12.0 の実アプリの点検 RC2-02): 点線が出ているかに関係なく、コピーした文字そのものなら飛ばします(Esc や編集で点線が
+  //   消えた後・点線を描かない /lite の構成で、見出しが値として 1 行多く入っていた)。
+  const stripOwnCopyHeader = (text: string): string => {
     const own = ownCopyHeader;
-    const live = current.getLiveCopiedRange?.() ?? null;
-    if (own === null || live === null || live.selection !== own.selection) {
+    if (own === null) {
       return text;
     }
-    // 変更(1.12.0 のレビュー): 貼る文字がコピーした文字そのものときだけ(ほかのアプリで同じ見出しから始まる文字をコピーし直した
-    //   ときに、その 1 行目を落とさない)。
-    if (normalizeClipboardTextForCompare(text) !== normalizeClipboardTextForCompare(own.text)) {
+    const normalizedPaste = normalizeClipboardTextForCompare(text);
+    if (normalizedPaste.length !== own.length || textFingerprint(normalizedPaste) !== own.fingerprint) {
       return text;
     }
     const normalized = text.replace(/\r\n?/g, '\n');
@@ -648,7 +665,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     }
 
     event.preventDefault();
-    const text = stripOwnCopyHeader(current, rawText);
+    const text = stripOwnCopyHeader(rawText);
 
     const parsedMatrix = parseClipboardText(text);
     if (parsedMatrix.length === 0) {

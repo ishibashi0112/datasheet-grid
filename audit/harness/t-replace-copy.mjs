@@ -13,7 +13,7 @@
 //     ClipboardItem を消して、無いブラウザ(Firefox 126 まで)の copy イベントの道も見る。
 //   - 見出しの行と列のグループの段(rowspan / colspan)・罫線と寄せ・文字の列の mso-number-format・チップとカラースケールの色
 //     (ライトの既定値の #hex)・ダークの表でもライトの色・切り取りは見出し無し・同じ表へすぐ貼り直すと見出しを飛ばす・
-//     見え方が変わった後は見出しも値・20,000 セルを超えると TSV だけ・既定(text)は今までどおり writeText だけ。
+//     見え方が変わった後もコピーした文字そのものなら見出しを飛ばす・20,000 セルを超えると TSV だけ・既定(text)は今までどおり writeText だけ。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/replace-copy-<版>-<ブラウザ>.png。
 import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, pasteText, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
@@ -442,7 +442,7 @@ const selectRange = async (page, startRow, startKey, endRow, endKey) => {
   await close();
 }
 
-// ════════ 3b. 実アプリの点検で直したこと(1.12.0 段 5: RC1 / RC4) ════════
+// ════════ 3b. 実アプリの点検で直したこと(1.12.0 段 5: RC1 / RC4 / RC6) ════════
 {
   const { page, pageErrors, close } = await open('basic', { query: 'n=40', viewport: { width: 1400, height: 800 } });
   await waitIdle(page, 400);
@@ -458,6 +458,19 @@ const selectRange = async (page, startRow, startKey, endRow, endKey) => {
   {
     const b = await bar(page);
     check('範囲を選んでから Ctrl+H → 打つ → 「選んだ範囲だけ」: 打つ前の範囲を使う(5 件)', b.scope === true && b.count === '1 / 5' && b.overlay > 0, b);
+  }
+  await page.locator('.ssg-find-bar-check input').click();
+  await waitIdle(page, 150);
+  // 「選んだ範囲だけ」を入れたら、アクティブセルは範囲の中の当たりへ移る(RC6-03)。
+  await typeQuery(page, 'item-0000');
+  await selectRange(page, 20, 'name', 24, 'name');
+  await page.locator('.ssg-find-bar-check input').click();
+  await waitIdle(page, 250);
+  {
+    const b = await bar(page);
+    const nameCol = await colIndex(page, 'name');
+    const active = await page.evaluate(() => window.__grid.getActiveCell());
+    check('「選んだ範囲だけ」を入れるとアクティブセルが範囲の中の当たりへ移る(行 21)', b.scope === true && b.count === '1 / 5' && active?.row === 20 && active?.col === nameCol, { b, active, nameCol });
   }
   await page.locator('.ssg-find-bar-check input').click();
   await waitIdle(page, 150);
@@ -637,7 +650,7 @@ let lightTable = null;
     await page.evaluate(() => document.getElementById('paste-box')?.remove());
   }
 
-  // 同じ表へすぐ貼り直すと見出しを飛ばす。見え方が変わった後は見出しも値。
+  // 同じ表へ貼り直すと見出しを飛ばす(並べ替えて見え方が変わった後も、コピーした文字そのものなら飛ばす。1.12.0 の RC2-02)。
   await selectRange(page, 0, 'name', 1, 'name');
   const two = await copyRange(page);
   await cell(page, 20, 'name').click();
@@ -658,7 +671,7 @@ let lightTable = null;
   await waitIdle(page, 250);
   {
     const pasted = await page.evaluate(() => [35, 34, 33].map((id) => window.__rows().find((r) => r.id === id)?.name));
-    check('並べ替えて見え方が変わった後に貼る: 見出しの行も値として入る', pasted[0] === '名前' && pasted[1] === 'item-000001' && pasted[2] === 'item-000002', pasted);
+    check('並べ替えて見え方が変わった後に貼る: コピーした文字そのものなので見出しの行は飛ばす', pasted[0] === 'item-000001' && pasted[1] === 'item-000002' && pasted[2] === 'item-000033', pasted);
   }
   await page.evaluate(() => window.__grid.applyState({ sort: [] }));
   await waitIdle(page, 300);

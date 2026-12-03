@@ -583,7 +583,7 @@ describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
     expect(writeText).toHaveBeenLastCalledWith('b');
   });
 
-  it('このグリッドへすぐ貼り直すときは見出しの行を飛ばす(見え方が変わった後・ほかの文字はそのまま)', async () => {
+  it('このグリッドへコピーした文字そのものを貼るときは見出しの行を飛ばす(点線が消えた後も。ほかの文字はそのまま)', async () => {
     const c = createClipboardController<Row>();
     const onRowsChange = vi.fn();
     let copied: unknown = null;
@@ -607,9 +607,12 @@ describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
       { id: 1, name: 'a' },
       { id: '1', name: 'a' },
     ]);
-    // 見え方が変わった後(点線が消えた)は見出しも値として貼る。
+    // 変更(1.12.0 の実アプリの点検 RC2-02): 点線が消えた後(Esc・編集・並べ替え)も、コピーした文字そのものなら飛ばす。
     copied = null;
     paste('ID\tName\n1\ta');
+    expect(onRowsChange.mock.calls.at(-1)?.[0]?.[1]).toEqual({ id: '1', name: 'a' });
+    // コピーした文字と違う文字(見出しは同じ)は見出しも値。
+    paste('ID\tName\n2\tb');
     expect(onRowsChange.mock.calls.at(-1)?.[0]?.[1]).toEqual({ id: 'ID', name: 'Name' });
   });
 

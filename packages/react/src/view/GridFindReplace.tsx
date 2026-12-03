@@ -137,7 +137,8 @@ export function GridFindReplaceSection({
           type="button"
           className="ssg-find-bar-text-btn"
           onClick={() => {
-            if (!disabled) {
+            // 当たりが無いときに押すと「置換するものがありません」を出します(前の知らせを残さない。RC3-13)。
+            if (!snapshot.running) {
               onReplace();
             }
           }}
@@ -150,7 +151,12 @@ export function GridFindReplaceSection({
           type="button"
           className="ssg-find-bar-text-btn"
           onClick={() => {
-            if (!disabled) {
+            if (snapshot.running) {
+              return;
+            }
+            if (matchCount === 0) {
+              onReplace();
+            } else {
               onReplaceAll();
             }
           }}

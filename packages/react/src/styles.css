@@ -1384,6 +1384,24 @@
     margin: 0;
     accent-color: var(--ssg-panel-accent);
   }
+  /* 追加(1.12.0 の実アプリの点検 RC2-04): タッチの端末(pointer: coarse)では検索バーのボタンと「選んだ範囲だけ」の押せる範囲を
+     広げます(見た目の大きさは同じ。セルの的を広げた 1.2.0 の L-12 と同じ考え)。 */
+  @media (pointer: coarse) {
+    .ssg-find-bar-btn,
+    .ssg-find-bar-text-btn {
+      position: relative;
+    }
+    .ssg-find-bar-btn::after,
+    .ssg-find-bar-text-btn::after {
+      content: '';
+      position: absolute;
+      inset: -6px -3px;
+    }
+    .ssg-find-bar-check {
+      padding-block: 8px;
+      margin-block: -8px;
+    }
+  }
   /* 知らせの行(置換の結果など)。幅は上の段に合わせ(width: 0 + min-width: 100% で長い文は折り返す)、空のときは高さを持たない
      (aria-live の領域は空でも置いておく = 文が入ったときに読み上げられるように)。 */
   .ssg-find-bar-message {

@@ -121,6 +121,9 @@ export type FindController<T> = {
   //   そのセルの次のヒットを行のキーと列で覚えておき、探し直した結果の同じセルへ(置換した行が絞り込みから外れたり並びが
   //   動いたりしても、次のヒットを飛ばさない)。そのセルが当たらなくなっていたら、その位置から後ろの最初のヒットへ。
   continueAfter: (rowIndex: number, colIndex: number, afterRescan: boolean) => void;
+  // 追加(1.12.0 の実アプリの点検 RC6-03): 次の探し直しが終わったら、今のヒットへ移ります(「選んだ範囲だけ」を入れた / 外した
+  //   ときに、アクティブセルを範囲の中の当たりへ。↑↓ と同じ)。
+  navigateAfterRescan: () => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FindSnapshot;
   dispose: () => void;
@@ -199,6 +202,8 @@ export const createFindController = <T,>(): FindController<T> => {
   } | null = null;
   // 追加(1.0.1 / AP-19): 打った直後の走査(最初のヒットへ移る)が、行の変化によるやり直しで取り消されても移動を忘れない。
   let pendingNavigate = false;
+  // 追加(1.12.0 の実アプリの点検 RC6-03): 次の探し直しが終わったら、今のヒットへ ↑↓ と同じ移動('step')をします。
+  let pendingStepNavigate = false;
   // 追加(1.12.0 / 検索と置換): 置換の後の探し直しで移る先(このセルより後ろの最初のヒット)。
   let resumeAfter: { rowIndex: number; colIndex: number; rowKey: unknown; columnKey: string } | null = null;
   // 追加(1.9.0): 印の索引を作ったときの写し(ツリーデータの開閉で変わったら索引だけ作り直す)。
@@ -270,6 +275,7 @@ export const createFindController = <T,>(): FindController<T> => {
     scanned = null;
     hitCache = null;
     pendingNavigate = false;
+    pendingStepNavigate = false;
     resumeAfter = null;
     patch({ matches: [], index: EMPTY_INDEX, currentIndex: null, scanning: false, truncated: false });
   };
@@ -394,6 +400,8 @@ export const createFindController = <T,>(): FindController<T> => {
         return;
       }
       pendingNavigate = false;
+      const stepAfterRescan = pendingStepNavigate;
+      pendingStepNavigate = false;
       // 確かめた結果が控えの結果と同じなら、そのままにします(印を描き直さない)。
       if (fresh && truncated === store.getSnapshot().truncated && isSameMatches(store.getSnapshot().matches, matches)) {
         return;
@@ -409,7 +417,7 @@ export const createFindController = <T,>(): FindController<T> => {
       notify();
       if (shouldNavigate) {
         navigateToCurrent('query');
-      } else if (resume !== null) {
+      } else if (resume !== null || stepAfterRescan) {
         navigateToCurrent('step');
       }
       if (!fresh && cacheHits > 0) {
@@ -522,6 +530,9 @@ export const createFindController = <T,>(): FindController<T> => {
       patch({ currentIndex: firstFindMatchAfter(s.matches, rowIndex, colIndex) });
       notify();
       navigateToCurrent('step');
+    },
+    navigateAfterRescan: () => {
+      pendingStepNavigate = true;
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,

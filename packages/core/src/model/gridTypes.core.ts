@@ -3973,9 +3973,9 @@ export type SpreadsheetGridHandle<T> = {
   // 追加(F-2): セル内検索。
   /**
    * 検索バーを開く(`find` が無効なら何もしない)。`query` を渡すとその文字列で検索し、
-   * 先頭のヒットへ移動する。省略時は前回のクエリのまま開く。
-   * `{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、`replace: true`
-   * で置換の段も開く(置換が使える表だけ。1.12.0 から)。
+   * 先頭のヒットへ移動する。省略時は空の欄で開く(閉じると探す文字は消える。
+   * 開いているときは今の文字のまま)。`{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、
+   * `replace: true` で置換の段も開く(置換が使える表だけ。1.12.0 から)。
    * 開いているときに呼ぶと検索の欄へフォーカスを移す(1.12.0 から)。
    */
   openFind: (query?: string | GridFindOpenOptions) => void;
@@ -3996,6 +3996,8 @@ export type SpreadsheetGridHandle<T> = {
    * 今の検索の文字をすべて `text` で置換する(1 回の変更 = 元に戻すも 1 回。1.12.0 から)。
    * すべての行を時間で分けて調べ、終わったら置換した数と飛ばした数で解決する
    * `Promise<GridFindReplaceResult>` を返す。
+   * 途中で検索バーを閉じた・表が変わり続けたなどでやめたときは何も書かずに
+   * `{ replaced: 0, skipped: 0 }`。
    */
   replaceAll: (text: string) => Promise<GridFindReplaceResult>;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループを開く / 閉じる。
@@ -4541,9 +4543,8 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   // 追加(1.12.0 / copyHeaders): コピーの先頭に列の名前の行(列のグループの段も)。本体の機能('text' でも効く)。
   /**
    * コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。
-   * `copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドへ、
-   * コピーした範囲の点線が出ている間(見え方を変える・`Esc` の前)
-   * にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす。
+   * `copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。
+   * このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは見出しの行を飛ばす。
    *
    * @defaultValue `false`
    */

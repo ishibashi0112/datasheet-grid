@@ -137,7 +137,8 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
           type="button"
           class="ssg-find-bar-text-btn"
           onClick={() => {
-            if (!disabled()) {
+            // 当たりが無いときに押すと「置換するものがありません」を出します(前の知らせを残さない。RC3-13)。
+            if (!props.snapshot.running) {
               props.onReplace();
             }
           }}
@@ -150,7 +151,12 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
           type="button"
           class="ssg-find-bar-text-btn"
           onClick={() => {
-            if (!disabled()) {
+            if (props.snapshot.running) {
+              return;
+            }
+            if (props.matchCount === 0) {
+              props.onReplace();
+            } else {
               props.onReplaceAll();
             }
           }}

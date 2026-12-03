@@ -1,0 +1,37 @@
+const L = require('./lib.cjs');
+(async () => {
+  await L.resetServer();
+  const { browser, page, logs } = await L.open('/');
+  const initial = await L.serverRows();
+  const byId = new Map(initial.map((r) => [r.id, r]));
+  await (await L.cellLocator(page, 'INQ-00001', 'subject')).click();
+  await page.keyboard.press('Control+h');
+  await page.waitForSelector(L.F.repl);
+  await page.keyboard.type('Pending');
+  await L.waitCount(page);
+  await page.fill(L.F.repl, 'Resolved');
+  await (await L.btn(page, 'Replace')).click();
+  await page.waitForTimeout(300);
+  await (await L.btn(page, 'Replace all')).click();
+  await page.waitForTimeout(600);
+  let st = await L.appState(page);
+  console.log('after replace+all: unsaved', st.unsavedRows, st.unsavedCells, 'msg', (await L.findState(page)).msg);
+  // click into grid, undo
+  await (await L.cellLocator(page, 'INQ-00001', 'subject')).click();
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  st = await L.appState(page);
+  console.log('undo1: unsaved', st.unsavedRows, 'find bar', (await L.findState(page))?.count);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  st = await L.appState(page);
+  const rows = await page.evaluate(() => window.__rc2.rows());
+  const diff = rows.filter((r) => JSON.stringify(r) !== JSON.stringify(byId.get(r.id))).length;
+  console.log('undo2: unsaved', st.unsavedRows, 'rows differing from server', diff, 'marks', await page.evaluate(() => document.querySelectorAll('.ssg-body-cell--unsaved').length));
+  await page.keyboard.press('Control+y');
+  await page.waitForTimeout(400);
+  st = await L.appState(page);
+  console.log('redo: unsaved', st.unsavedRows, 'status values of changed', [...new Set(st.changes.map((c) => c.row.status))]);
+  console.log('LOGS\n' + logs.filter((l) => !/DevTools|HMR|503/.test(l)).join('\n'));
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -135,6 +135,44 @@ describe('FC-09: 何も変えずに確定しても書き直さない', () => {
   });
 });
 
+describe('1.12.0 の実アプリの点検 RC3-05: 開いている間に外で値が変わったら、何も変えない確定で書き戻さない', () => {
+  const columns: GridColumn<Row>[] = [
+    { key: 'id', title: 'ID', width: 80 },
+    { key: 'qty', title: 'Qty', width: 100, editable: true },
+  ];
+
+  it('applyRows で外から変えた値を残す。打ち直したときは書く', async () => {
+    const { ref, shell, container } = setup(columns, [
+      { id: 1, qty: '(株)会社' },
+      { id: 2, qty: 'b' },
+    ]);
+    act(() => {
+      ref.current?.setActiveCell({ row: 0, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    expect(editorInput(container)?.value).toBe('(株)会社');
+    act(() => {
+      ref.current?.applyRows((rows) => rows.map((row) => (row.id === 1 ? { ...row, qty: '株式会社' } : row)));
+    });
+    expect(changeCount).toBe(1);
+    fireEvent.keyDown(editorInput(container)!, { key: 'Enter' });
+    expect(currentRows[0].qty).toBe('株式会社');
+    expect(changeCount).toBe(1);
+    await nextFrame();
+    // 打ち直した値は今までどおり書く。
+    act(() => {
+      ref.current?.setActiveCell({ row: 1, col: 1 });
+    });
+    fireEvent.keyDown(shell, { key: 'F2' });
+    act(() => {
+      ref.current?.applyRows((rows) => rows.map((row) => (row.id === 2 ? { ...row, qty: 'c' } : row)));
+    });
+    fireEvent.change(editorInput(container)!, { target: { value: 'd' } });
+    fireEvent.keyDown(editorInput(container)!, { key: 'Enter' });
+    expect(currentRows[1].qty).toBe('d');
+  });
+});
+
 describe('FC-17: number 列を数値でない文字から打ち始めたとき', () => {
   const columns: GridColumn<Row>[] = [
     { key: 'id', title: 'ID', width: 80 },

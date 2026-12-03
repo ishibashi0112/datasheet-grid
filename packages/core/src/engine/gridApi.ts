@@ -1399,7 +1399,19 @@ export const createGridApi = <T,>(
             '(getState() and so on) return the values from when it was removed.',
         );
       }
-      return name === 'startEditing' || name === 'focusNewRow' ? false : undefined;
+      // 変更(1.12.0 の実アプリの点検 RC5-01): 値を返すメソッドは何もしなかったときの値を返します(置換は 0 件。replaceAll は
+      //   Promise で。今までは undefined で、`const { replaced } = await grid.replaceAll(...)` が例外になっていた。commitNewRow も
+      //   false = 1.10.0 から)。
+      if (name === 'startEditing' || name === 'focusNewRow' || name === 'commitNewRow') {
+        return false;
+      }
+      if (name === 'replaceNext') {
+        return { replaced: 0, skipped: 0 };
+      }
+      if (name === 'replaceAll') {
+        return Promise.resolve({ replaced: 0, skipped: 0 });
+      }
+      return undefined;
     };
   }
 

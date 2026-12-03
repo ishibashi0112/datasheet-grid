@@ -179,6 +179,7 @@ export const createInertFindController = <T,>(): FindController<T> => ({
   next: noop,
   prev: noop,
   continueAfter: noop,
+  navigateAfterRescan: noop,
   subscribe: unsubscribeNoop,
   getSnapshot: () => CLOSED_FIND_SNAPSHOT,
   dispose: noop,

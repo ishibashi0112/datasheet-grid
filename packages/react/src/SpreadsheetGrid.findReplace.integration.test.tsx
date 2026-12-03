@@ -236,6 +236,34 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
     expect(container.querySelector('.ssg-find-scope-overlay')).toBeNull();
   });
 
+  it('「選んだ範囲だけ」を入れたらアクティブセルが範囲の中の当たりへ、外したら全体の当たりへ移る(1.12.0 の実アプリの点検 RC6-03)', async () => {
+    const { container, ref } = renderGrid();
+    act(() => {
+      ref.current?.openFind({ query: '大阪', replace: true });
+    });
+    await flush();
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 0 });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } });
+    });
+    const scope = container.querySelector<HTMLInputElement>('.ssg-find-bar-check input') as HTMLInputElement;
+    act(() => {
+      scope.click();
+    });
+    await flush();
+    expect(scope.checked).toBe(true);
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('1 / 1');
+    expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 0 });
+    act(() => {
+      scope.click();
+    });
+    await flush();
+    expect(scope.checked).toBe(false);
+    // 全体の当たり(大阪 たこ焼き / 大阪倉庫 / 大阪商事 / 大阪産 玉ねぎ / 大阪倉庫)の今の当たり = 範囲の中で選んでいた当たりのまま。
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('4 / 5');
+    expect(ref.current?.getActiveCell()).toEqual({ row: 2, col: 0 });
+  });
+
   it('範囲は行で覚え、置換した行が絞り込みから外れても下の行を範囲に入れない(1.12.0 のレビュー)', async () => {
     const ref = createRef<SpreadsheetGridHandle<Row>>();
     const latest: { rows: Row[] } = { rows: [] };
@@ -290,6 +318,66 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
     await flush();
     await expect(all).resolves.toEqual({ replaced: 1, skipped: 0 });
     expect(latest.rows.map((row) => row.name)).toEqual(['神戸 A', '神戸 B', '大阪 C']);
+  });
+
+  it('絞り込みの中で範囲の当たりを使い切っても範囲は外れず、範囲の外を置換しない(1.12.0 の実アプリの点検 RC3-09 / RC3-13)', async () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const latest: { rows: Row[] } = { rows: [] };
+    const start: Row[] = [
+      { id: 1, name: '大阪 A', origin: 'osaka', client: '', price: 1 },
+      { id: 2, name: '大阪 B', origin: 'osaka', client: '', price: 2 },
+      { id: 3, name: '大阪 C', origin: 'osaka', client: '', price: 3 },
+    ];
+    function Harness() {
+      const [rows, setRows] = useState(start);
+      latest.rows = rows;
+      return (
+        <SpreadsheetGrid<Row>
+          ref={ref}
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          find={{ replace: true }}
+          enableGlobalFilter
+          onRowsChange={setRows}
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '大阪' } });
+    });
+    act(() => {
+      ref.current?.openFind({ query: '大阪', replace: true });
+    });
+    await flush();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    const scope = container.querySelector<HTMLInputElement>('.ssg-find-bar-check input') as HTMLInputElement;
+    act(() => {
+      scope.click();
+    });
+    await flush();
+    for (let i = 0; i < 2; i += 1) {
+      act(() => {
+        ref.current?.replaceNext('神戸');
+      });
+      await flush();
+    }
+    expect(latest.rows.map((row) => row.name)).toEqual(['神戸 A', '神戸 B', '大阪 C']);
+    expect(container.querySelectorAll('.ssg-center-pane .ssg-body-row[data-row-key]').length).toBe(1);
+    // 範囲の行はどちらも絞り込みから外れたが、範囲は外れず当たりは 0 件。
+    expect(scope.checked).toBe(true);
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('0 件');
+    let result: { replaced: number; skipped: number } | undefined;
+    act(() => {
+      result = ref.current?.replaceNext('神戸');
+    });
+    await flush();
+    expect(result).toEqual({ replaced: 0, skipped: 0 });
+    expect(latest.rows[2]?.name).toBe('大阪 C');
+    expect(container.querySelector('.ssg-find-bar-message')?.textContent).toBe('置換するものがありません');
   });
 
   it('打つ前に選んだ範囲を「選んだ範囲だけ」に使う・値の変わらない置換は飛ばす・同じ知らせも読み上げ直す(1.12.0 の実アプリの点検)', async () => {

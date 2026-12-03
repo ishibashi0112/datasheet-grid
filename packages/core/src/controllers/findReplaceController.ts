@@ -315,7 +315,8 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   const inScope = (current: FindReplaceArgs<T>, scope: FindScope | null, rowIndex: number, colIndex: number): boolean =>
     scope === null || isInFindScope(scope, current.toViewRow ? current.toViewRow(rowIndex) : rowIndex, colIndex);
 
-  // 覚えた行のキーが今いる表のビューの行(続いていなければ rows に集まり)。1 行も残っていなければ null。
+  // 覚えた行のキーが今いる表のビューの行(続いていなければ rows に集まり)。1 行も見えていなければ空の範囲
+  //   (置換した行が絞り込みから外れて範囲の行が無くなっても、範囲を外して表全体へ広げない。1.12.0 の実アプリの点検 RC3-09)。
   const deriveScope = (current: FindReplaceArgs<T>): FindScope | null => {
     if (anchor === null) {
       return null;
@@ -338,7 +339,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       endRow = Math.max(endRow, viewRow);
     }
     if (endRow < 0) {
-      return null;
+      return { startRow: 0, endRow: -1, startCol: anchor.startCol, endCol: anchor.endCol, rows };
     }
     return {
       startRow,
@@ -474,6 +475,9 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       }
       if (!enabled) {
         clearScope();
+        if (store.getSnapshot().scope !== null) {
+          current.find.navigateAfterRescan();
+        }
         patch({ scope: null, notice: null });
         return true;
       }
@@ -517,6 +521,8 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         patch({ notice: { kind: 'scopeNeedsRange' } });
         return false;
       }
+      // 探し直した後に範囲の中の今の当たりへ移ります(アクティブセルが範囲の外に残っていた。RC6-03)。
+      current.find.navigateAfterRescan();
       patch({ scope, notice: null });
       return true;
     },
@@ -547,6 +553,10 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         }
       }
       if (!match) {
+        // 当たりが無いのに押した(止まったボタン・ハンドル)ときは「置換するものがありません」(前の知らせを残さない。RC3-13)。
+        if (findSnapshot.matches.length === 0 && !findSnapshot.scanning) {
+          patch({ notice: { kind: 'result', replaced: 0, skipped: 0 } });
+        }
         return NO_RESULT;
       }
       const decided = decideAt(current, query, replacement, match.rowIndex, match.colIndex);

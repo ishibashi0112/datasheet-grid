@@ -117,6 +117,9 @@ type EditIdentity = {
   cell: CellCoord;
   // 追加(1.11.0 / レビュー EB-7): editorForRow のある列で、編集を始めたときのエディタの種類(ほかの列と入力行は undefined)。
   editorKind?: string | undefined;
+  // 追加(1.12.0 の実アプリの点検 RC3-05): 編集を始めたときのセルの値(入力行は undefined)。開いたときの値のまま確定したとき、
+  //   その間に外で値が変わっていたら書き戻さない(すべて置換の間に開いたエディタの Enter で置換を取り消していた)。
+  startValue?: { value: unknown } | undefined;
 };
 
 // editorForRow のある列のこの行のエディタの種類(複数選択の select は別の種類)。ほかの列と入力行は undefined(見ない)。
@@ -126,6 +129,16 @@ const editorKindAt = <T extends object>(current: EditControllerArgs<T>, cell: Ce
     return undefined;
   }
   return editorKindOf(resolveColumnEditor(column, current.rowModel.getRow(cell.row) as T | undefined));
+};
+
+// 追加(1.12.0 の実アプリの点検 RC3-05): 編集を始めたときのセルの値。入力行と行の無いセルは undefined。
+const startValueAt = <T extends object>(current: EditControllerArgs<T>, cell: CellCoord): { value: unknown } | undefined => {
+  const column = current.visibleColumns[cell.col];
+  if (!column || isNewRowAt(current.rowModel, cell.row)) {
+    return undefined;
+  }
+  const row = current.rowModel.getRow(cell.row) as T | undefined;
+  return row == null ? undefined : { value: getCellValue(row, column) };
 };
 
 // 追加(確定後のアクティブセル上書き): 方向なしの確定(エディタの blur / custom の commit(value) / select の
@@ -299,7 +312,9 @@ export const createEditController = <T extends object>(): EditController<T> => {
       identity.cell.col === editingCell.col;
     if (identity === null || !sameCellAsBefore) {
       // 新しい編集セッションの開始(startEdit 直後)。この時点の行 / 列を同一性として控えます。
-      identity = keysHere ? { ...keysHere, cell: editingCell, editorKind: editorKindAt(next, editingCell) } : null;
+      identity = keysHere
+        ? { ...keysHere, cell: editingCell, editorKind: editorKindAt(next, editingCell), startValue: startValueAt(next, editingCell) }
+        : null;
       // 追加(1.3.0 / RV5-3): 前の編集の後処理がまだなら取りやめ、再入抑止も外します(新しいエディタの確定が空振りしない)。
       if (pendingAfterEdit !== null) {
         pendingAfterEdit.superseded = true;
@@ -744,7 +759,16 @@ export const createEditController = <T extends object>(): EditController<T> => {
 
     // 追加(1.0 前の最終チェック FC-09): 何も変えずに確定したら書き込まず(onRowsChange / updateRows を呼ばず、履歴も
     //   積まない)、確定と同じ後処理(フォーカス復帰 + 方向への移動)だけをします。
-    const unchanged = isUnchangedEditorCommit(column, getCellValue(row, column), committedValue, row);
+    const currentValue = getCellValue(row, column);
+    const startValue =
+      identity !== null && identity.cell.row === editingCell.row && identity.cell.col === editingCell.col ? identity.startValue : undefined;
+    // 変更(1.12.0 の実アプリの点検 RC3-05): 開いたときの値のまま確定したとき、その間に外(すべて置換・applyRows・親の rows の
+    //   差し替え)で値が変わっていたら書きません(外の値を残す。開いたときの値で書き戻していた)。
+    const unchanged =
+      isUnchangedEditorCommit(column, currentValue, committedValue, row) ||
+      (startValue !== undefined &&
+        !Object.is(startValue.value, currentValue) &&
+        isUnchangedEditorCommit(column, startValue.value, committedValue, row));
     if (!unchanged && applyServerSideCellEdits) {
       const parsedValue = parseCommittedValue(column, committedValue, row, args.localeTexts?.multiSelectSeparator);
       const decision = decideCellWrite(column, row, parsedValue, args.localeTexts);
