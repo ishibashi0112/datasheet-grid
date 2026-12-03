@@ -4531,9 +4531,9 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   // 追加(1.12.0 / copyHeaders): コピーの先頭に列の名前の行(列のグループの段も)。本体の機能('text' でも効く)。
   /**
    * コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。
-   * `copyFormat` が `'text'` でも効く)。切り取りには入れない。
-   * このグリッドへすぐ(並べ替え・絞り込みなどで見え方が変わる前に)
-   * 貼り直したときは見出しの行を飛ばす。
+   * `copyFormat` が `'text'` でも効く)。切り取りには入れない。このグリッドへ、
+   * コピーした範囲の点線が出ている間(見え方を変える・`Esc` の前)
+   * にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす。
    *
    * @defaultValue `false`
    */

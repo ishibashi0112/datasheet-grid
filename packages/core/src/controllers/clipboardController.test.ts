@@ -603,6 +603,50 @@ describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
     expect(onRowsChange.mock.calls.at(-1)?.[0]?.[1]).toEqual({ id: 'ID', name: 'Name' });
   });
 
+  it('点線が出ていても、コピーした文字と違う文字(ほかのアプリで同じ見出しから始まる文字をコピーし直した)は飛ばさない', async () => {
+    const c = createClipboardController<Row>();
+    const onRowsChange = vi.fn();
+    let copied: unknown = null;
+    const base = makeArgs({
+      uiState: { ...cellSelection(0, 1), activeCell: { row: 1, col: 0 } },
+      copyHeaders: true,
+      onRowsChange,
+      onCopied: (selection) => {
+        copied = { selection, view: {} };
+      },
+      getLiveCopiedRange: () => copied as never,
+    }).args;
+    c.update(base);
+    await c.handleCopy();
+    c.update({ ...base, uiState: { ...createInitialGridUiState(), activeCell: { row: 0, col: 0 } } });
+    c.handlePaste({ clipboardData: { getData: () => 'ID\tName\n7\tz' }, preventDefault: () => {} });
+    expect(onRowsChange.mock.calls.at(-1)?.[0]).toEqual([
+      { id: 'ID', name: 'Name' },
+      { id: '7', name: 'z' },
+    ]);
+  });
+
+  it('書式つきの表を作る途中で例外になったら文字だけを書く(コピーは止めない)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const writeRich = vi.fn(() => Promise.resolve(true));
+    const richCopy = {
+      buildClipboardHtml: () => {
+        throw new Error('chips');
+      },
+      createClipboardColorResolver: () => ({ background: () => null, text: () => null, dispose: () => {} }),
+      writeRichToClipboard: writeRich,
+    };
+    const onCopied = vi.fn();
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(1, 1), richCopy, onCopied }).args);
+    await c.handleCopy();
+    expect(writeRich).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenLastCalledWith('1\ta\n2\tb');
+    expect(onCopied).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
   it('copyFormat="rich" は text/html の表も書く。部品が無い・20,000 セルを超えると文字だけ', async () => {
     const writeRich = vi.fn(() => Promise.resolve(true));
     const buildHtml = vi.fn(() => '<table></table>');

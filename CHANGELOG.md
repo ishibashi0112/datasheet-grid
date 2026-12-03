@@ -25,7 +25,7 @@
 - 書式つきのコピー。`copyFormat="rich"` で、コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)が TSV(text/plain)と一緒に罫線・寄せ・色の付いた表(text/html)もクリップボードへ書きます(既定 `'text'` は今までどおり TSV だけ)。Excel・Google スプレッドシート・Word・Gmail・Outlook に貼ると表の形になり、このグリッドへの貼り付けは今までどおり TSV を読みます。ガイドは[書式つきのコピー](https://datasheet-grid.vercel.app/docs/guides/rich-copy)。
   - 行と列は文字のコピーと同じ(合成列なし・`isRowExportable`)。表のセルは画面と同じ文字(`valueFormatter` / エディタの種類で決まる文字)で、すべてのセルに罫線、見出しは太字で地の色、寄せは列の `align`。色は状態チップ(`conditionalFormat.chips`)とカラースケール(`colorScale`)だけを、コピーした時点の色(`#rrggbb`)で背景と文字の両方に書きます(表の地と文字の色は書かない)。表がダークのときもライトのときの色です。データバーと `renderCell` の列は文字だけ。数値・日付・時刻・日時・チェックボックス以外の列は、Excel が数や日付に読み替えないよう「文字列」の書式で書きます。
   - 20,000 セルを超える範囲は TSV だけ書きます。`navigator.clipboard.write`(`ClipboardItem`)が無いブラウザ(Firefox 126 まで)は `copy` イベントで書き、どちらも書けなければ TSV だけ(今までどおり)。
-  - `copyHeaders`: コピーの先頭に列の名前の行を入れます(列のグループ `columnGroups` があればその段も。`copyFormat="text"` でも効きます)。切り取りには入れず、このグリッドへすぐ(並べ替え・絞り込みなどで見え方が変わる前に)貼り直したときは見出しの行を飛ばします。
+  - `copyHeaders`: コピーの先頭に列の名前の行を入れます(列のグループ `columnGroups` があればその段も。`copyFormat="text"` でも効きます)。切り取りには入れず、このグリッドへ、コピーした範囲の点線が出ている間にコピーした文字をそのまま貼り直したときは見出しの行を飛ばします。
   - `/lite` の機能の部品 `richCopyFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では `copyFormat="rich"` は TSV だけで、開発時に 1 回警告します。`copyHeaders` は本体にあります。
 
 ### 修正

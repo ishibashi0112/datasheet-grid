@@ -18,6 +18,8 @@ import {
   type ConditionalFormatStatsMap,
 } from './conditionalFormat';
 import { getCellValue } from '../utils/permissions';
+import { formatTotalRowCellText } from './totalRow';
+import { isMultiSelectCell } from './multiSelect';
 import {
   clipboardHeaderTitle,
   copyTextViaExecCommand,
@@ -76,6 +78,10 @@ const isTextCell = <T,>(column: GridColumn<T>, row: T | undefined, value: unknow
 
 const PAD = 'padding:4px 8px;';
 
+// 画面で自分の見た目を描くセル(チェックボックスのトグル・複数選択のチップ)。
+const hasOwnCellLook = <T,>(column: GridColumn<T>, row: T | undefined): boolean =>
+  resolveColumnEditor(column, row)?.type === 'checkbox' || (column.valueFormatter === undefined && isMultiSelectCell(column, row));
+
 export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => {
   const { columns, rows, header, groupAlign, conditionalFormat, separator, colors } = input;
   const border = colors.background('var(--ssg-panel-border)');
@@ -83,8 +89,9 @@ export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => 
   const headBg = colors.background('var(--ssg-header-bg)');
   const headText = colors.text('var(--ssg-header-text)');
   const cellText = colors.text('var(--ssg-cell-text)');
+  // 見出しの名前も「文字列」の書式(「2024」「4-6」の名前を数や日付に変えない。1.12.0 のレビュー)。
   const thStyle = (align: string, extra = ''): string =>
-    `${PAD}${borderStyle}${headBg ? `background:${headBg};` : ''}${headText ? `color:${headText};` : ''}font-weight:bold;text-align:${align};white-space:nowrap;${extra}`;
+    `${PAD}${borderStyle}${headBg ? `background:${headBg};` : ''}${headText ? `color:${headText};` : ''}font-weight:bold;text-align:${align};white-space:nowrap;mso-number-format:"\\@";${extra}`;
   // style の値は自分で作った文字だけ(色は #rrggbb)なので、属性は ' で囲み、mso-number-format の " をそのまま書きます。
   const th = (attrs: string, style: string, text: string) => `<th${attrs} style='${style}'>${cellHtml(text)}</th>`;
   const out: string[] = ["<table style='border-collapse:collapse;font-size:13px'>"];
@@ -127,18 +134,24 @@ export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => 
     const { row, aggregates } = entry;
     const cells: string[] = [];
     for (const column of columns) {
-      const isAggregate = aggregates !== undefined && column.key in aggregates;
+      const isAggregate = aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
       const value = isAggregate ? aggregates[column.key] : getCellValue(row, column);
-      let text = formatCellText(column, value, row, separator);
+      // 子を持つ行の集計のセルは画面と同じ書式(合計行・グループ行と同じ。件数は列の valueFormatter を通さない)。
+      let text = String(
+        isAggregate
+          ? formatTotalRowCellText(column, { value, kind: typeof column.aggFunc === 'string' ? column.aggFunc : 'custom' })
+          : formatCellText(column, value, row, separator),
+      );
       let style = `${PAD}${borderStyle}text-align:${column.align ?? 'left'};`;
       let background: string | null = null;
       let color: string | null = null;
       const format = conditionalFormat && !isAggregate ? column.conditionalFormat : undefined;
-      if (format?.chips) {
+      // 状態チップは画面でチップを描くセルだけ(renderCell の列・チェックボックス・複数選択のセルは画面もチップを描かない)。
+      if (format?.chips && column.renderCell === undefined && !hasOwnCellLook(column, row)) {
         const spec = resolveChipSpec(format.chips, conditionalFormat!.chipContext(entry, column, value));
         if (spec) {
           if (spec.label !== undefined) {
-            text = spec.label;
+            text = String(spec.label);
           }
           if (spec.color) {
             // 画面のチップは 14% を透明と混ぜた地(ライトの白い地の上と同じ色)。
@@ -248,6 +261,11 @@ export type ClipboardColorResolver = ClipboardHtmlColors & { dispose: () => void
 //   color-mix(in srgb, …) を通して sRGB で読みます(oklch などのデザインシステムの色も #rrggbb にできる)。表のセルの地が暗い
 //   (ダーク)ときは、見えない要素にライトの既定値(LIGHT_COPY_TOKENS)を書いてから読みます。host が無い(表を外した)ときは
 //   ページの直下で、ライトの既定値で読みます。DOM の無い所では #hex だけ読みます。
+// 目印の色(ほかの色と取り違えないよう、ふつうは使わない半透明の色)。
+const UNRESOLVED_SENTINEL = 'rgba(1, 2, 3, 0.5)';
+const isSentinel = ([r, g, b, a]: Rgba): boolean =>
+  Math.round(r) === 1 && Math.round(g) === 2 && Math.round(b) === 3 && Math.abs(a - 0.5) < 0.01;
+
 export const createClipboardColorResolver = (host: Element | null): ClipboardColorResolver => {
   const doc = host?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
   const parent = host ?? doc?.body ?? null;
@@ -258,10 +276,15 @@ export const createClipboardColorResolver = (host: Element | null): ClipboardCol
     };
     return { background: literal, text: literal, dispose: () => {} };
   }
+  // 見えない要素は目印の色の箱の中に置きます。トークンが決まっていない(var() が無効)ときの色は親から受け継いだ色 = 目印の色に
+  //   なるので、それを「決められない」とします(表の文字の色をチップの色として書かない。1.12.0 のレビュー)。
+  const shell = doc.createElement('span');
+  shell.setAttribute('aria-hidden', 'true');
+  shell.style.display = 'none';
+  shell.style.color = UNRESOLVED_SENTINEL;
   const probe = doc.createElement('span');
-  probe.setAttribute('aria-hidden', 'true');
-  probe.style.display = 'none';
-  parent.appendChild(probe);
+  shell.appendChild(probe);
+  parent.appendChild(shell);
   const cache = new Map<string, string | null>();
   const read = (css: string): Rgba | null => {
     probe.style.removeProperty('color');
@@ -273,7 +296,8 @@ export const createClipboardColorResolver = (host: Element | null): ClipboardCol
         return null;
       }
     }
-    return parseComputedColor(getComputedStyle(probe).getPropertyValue('color'));
+    const parsed = parseComputedColor(getComputedStyle(probe).getPropertyValue('color'));
+    return parsed !== null && isSentinel(parsed) ? null : parsed;
   };
   const writeLightTokens = () => {
     for (const [name, value] of Object.entries(LIGHT_COPY_TOKENS)) {
@@ -302,7 +326,7 @@ export const createClipboardColorResolver = (host: Element | null): ClipboardCol
     background: resolve,
     text: resolve,
     dispose: () => {
-      probe.remove();
+      shell.remove();
     },
   };
 };

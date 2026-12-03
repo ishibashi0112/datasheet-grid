@@ -134,6 +134,61 @@ describe('buildClipboardHtml', () => {
     expect(table.rows[0]!.cells[2]!.textContent).toBe('9,000円');
     expect(table.rows[0]!.cells[4]!.textContent).toBe('99');
     expect(table.rows[0]!.cells[4]!.getAttribute('style')).not.toContain('background');
+    // 集計のセルは画面と同じ書式(合計行と同じ。件数は列の valueFormatter を通さない)。
+    const counted = parse(
+      buildClipboardHtml(
+        input({
+          columns: [{ ...columns[2]!, aggFunc: 'count' }],
+          rows: [{ row: rows[0]!, viewIndex: 0, aggregates: { price: 12000 } }],
+        }),
+      ),
+    );
+    expect(counted.rows[0]!.cells[0]!.textContent).toBe('12,000');
+  });
+
+  it('状態チップは画面でチップを描くセルだけ(renderCell の列・チェックボックス・複数選択には付けない)。見出しも「文字列」の書式', () => {
+    type Cell = { s: string; tags: string[] };
+    const chips = { 好調: 'good' as const, 'a、b': 'good' as const, true: 'good' as const };
+    const cellColumns: GridColumn<Cell>[] = [
+      { key: 's', title: '2024', width: 80, conditionalFormat: { chips }, renderCell: () => null },
+      { key: 's', title: '4-6', width: 80, conditionalFormat: { chips } },
+      {
+        key: 'tags',
+        title: 'タグ',
+        width: 80,
+        editor: { type: 'select', multiple: true, options: [{ value: 'a', label: 'a' }, { value: 'b', label: 'b' }] },
+        conditionalFormat: { chips },
+      },
+    ];
+    const html = buildClipboardHtml<Cell>({
+      columns: cellColumns,
+      rows: [{ row: { s: '好調', tags: ['a', 'b'] }, viewIndex: 0 }],
+      header: { groupRows: [], depths: [0, 0, 0] },
+      conditionalFormat: {
+        stats: new Map(),
+        chipContext: (entry, column, value) => ({
+          row: entry.row,
+          rowIndex: 0,
+          sourceRowIndex: 0,
+          rowKey: 0,
+          colIndex: cellColumns.indexOf(column),
+          value,
+          column,
+          isActive: false,
+          isSelected: true,
+          isEditing: false,
+          readOnly: false,
+        }),
+      },
+      separator: '、',
+      colors,
+    });
+    const table = parse(html);
+    const style = (col: number) => table.rows[1]!.cells[col]!.getAttribute('style') ?? '';
+    expect(style(0)).not.toContain('background');
+    expect(style(1)).toContain('background:bg(var(--ssg-cf-good-bg));');
+    expect(style(2)).not.toContain('background');
+    expect(table.rows[0]!.cells[0]!.getAttribute('style')).toContain('mso-number-format:"\\@";');
   });
 
   it('見出しは太字で地の色。列のグループは段をつなげ、グループに入らない列は上の段から伸ばす(入れ子も)', () => {
@@ -201,8 +256,9 @@ describe('計算した色', () => {
       () => ({ getPropertyValue: () => 'rgb(26, 27, 30)' }) as unknown as CSSStyleDeclaration,
     );
     const resolver = createClipboardColorResolver(host);
-    const probe = host.querySelector('span') as HTMLSpanElement;
-    expect(probe.style.display).toBe('none');
+    const shell = host.querySelector('span') as HTMLSpanElement;
+    const probe = host.querySelector('span > span') as HTMLSpanElement;
+    expect(shell.style.display).toBe('none');
     expect(probe.style.getPropertyValue('--ssg-header-bg')).toBe('#f8fafc');
     computed.mockImplementation(() => ({ getPropertyValue: () => 'rgb(248, 250, 252)' }) as unknown as CSSStyleDeclaration);
     expect(resolver.background('#f8fafc')).toBe('#f8fafc');
@@ -211,7 +267,10 @@ describe('計算した色', () => {
     // ライトの表(地が明るい)では書かない。
     computed.mockImplementation(() => ({ getPropertyValue: () => 'rgb(255, 255, 255)' }) as unknown as CSSStyleDeclaration);
     const light = createClipboardColorResolver(host);
-    expect((host.querySelector('span') as HTMLSpanElement).style.getPropertyValue('--ssg-header-bg')).toBe('');
+    expect((host.querySelector('span > span') as HTMLSpanElement).style.getPropertyValue('--ssg-header-bg')).toBe('');
+    // 決まっていないトークン(var() が無効)は親から受け継いだ目印の色になるので、決められない = null(表の文字の色を書かない)。
+    computed.mockImplementation(() => ({ getPropertyValue: () => 'rgba(1, 2, 3, 0.5)' }) as unknown as CSSStyleDeclaration);
+    expect(light.background('var(--ssg-cf-undefined)')).toBeNull();
     light.dispose();
     host.remove();
   });

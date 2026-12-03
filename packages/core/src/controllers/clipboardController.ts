@@ -123,6 +123,9 @@ export type ClipboardController<T extends object> = {
 };
 
 // 追加(1.10.0 / 切り取り): クリップボードの文字を比べるための形(Windows の CRLF と末尾の改行の違いを無視)。
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
 const normalizeClipboardTextForCompare = (text: string): string => text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
 
 // 追加(1.11.0 の実アプリの点検 ED5-01): 貼り付けのイベントの発火元は、フォーカスではなく文書の選択(キャレット)の位置に
@@ -442,7 +445,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
   };
 
   // 追加(1.12.0 / copyHeaders): 最後のコピーの見出し(このグリッドへすぐ貼り直したときに飛ばす)。
-  let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string } | null = null;
+  let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string; text: string } | null = null;
 
   const copySelection = async (cut: boolean) => {
     if (args === null) {
@@ -462,12 +465,26 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       return;
     }
     // 変更(1.12.0 / 書式つきコピー): copyFormat="rich" なら text/html も一緒に書きます(書けない大きさ・行の無い範囲は文字だけ)。
-    const html = current.richCopy ? buildRichHtml(current, current.richCopy, selection, withHeaders) : null;
+    //   表を作る途中で例外になったら(valueFormatter / チップの関数が投げたなど)、文字だけを書きます(コピーそのものは止めない)。
+    let html: string | null = null;
+    if (current.richCopy) {
+      try {
+        html = buildRichHtml(current, current.richCopy, selection, withHeaders);
+      } catch (error) {
+        if (process.env.NODE_ENV !== 'production') {
+          console.error(
+            '[SpreadsheetGrid] 書式つきのコピー(copyFormat="rich")の表を作れなかったため、文字だけをコピーしました。\n' +
+              '[SpreadsheetGrid] Could not build the rich copy (copyFormat="rich"); copied the text only.',
+            error,
+          );
+        }
+      }
+    }
     const written = current.richCopy && html !== null
       ? await current.richCopy.writeRichToClipboard(text, html)
       : await writeTextToClipboard(text);
     if (written && selection) {
-      ownCopyHeader = header === null ? null : { selection, header };
+      ownCopyHeader = header === null ? null : { selection, header, text };
       const cutSource = cut ? buildCutSource(current, selection, text) : undefined;
       if (cutSource === undefined) {
         current.onCopied?.(selection);
@@ -518,6 +535,11 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const own = ownCopyHeader;
     const live = current.getLiveCopiedRange?.() ?? null;
     if (own === null || live === null || live.selection !== own.selection) {
+      return text;
+    }
+    // 変更(1.12.0 のレビュー): 貼る文字がコピーした文字そのものときだけ(ほかのアプリで同じ見出しから始まる文字をコピーし直した
+    //   ときに、その 1 行目を落とさない)。
+    if (normalizeClipboardTextForCompare(text) !== normalizeClipboardTextForCompare(own.text)) {
       return text;
     }
     const normalized = text.replace(/\r\n?/g, '\n');
