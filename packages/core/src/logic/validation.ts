@@ -5,18 +5,31 @@
 import type {
   CellValidationResult,
   GridColumn,
+  GridColumnEditor,
   GridInvalidCell,
   GridRowKey,
 } from '../model/gridTypes.unbound';
+import { hasRowEditor, resolveColumnEditor } from './columnEditor';
 import { getCellValue } from '../utils/permissions';
 import { parseNumberText, toDateInputValue } from './editorValues';
+import { toDateTimeValue, toTimeValue } from './dateTimeValues';
 import type { GridLocaleText } from '../model/gridTypes.core';
 import { DEFAULT_GRID_LOCALE_TEXT, formatLocaleText } from './localeText';
 
 // 追加(英語対応): 検査のメッセージの文言(localeText の一部)。未指定は日本語の既定です。
 export type ValidationLocaleText = Pick<
   GridLocaleText,
-  'invalidValue' | 'enterNumber' | 'enterInteger' | 'enterMin' | 'enterMax' | 'enterRange' | 'enterDate'
+  | 'invalidValue'
+  | 'enterNumber'
+  | 'enterInteger'
+  | 'enterMin'
+  | 'enterMax'
+  | 'enterRange'
+  | 'enterDate'
+  | 'enterTime'
+  | 'enterDateTime'
+  // 追加(1.11.0 / 複数選択): 貼り付け・確定した文字を分ける区切り(書き込みの経路が検査の文言と一緒に受け取る)。
+  | 'multiSelectSeparator'
 >;
 
 // validate が false / 空メッセージを返した場合の既定メッセージです。
@@ -49,7 +62,8 @@ export const normalizeValidationResult = (
 //   検査の順番は 数値か → 整数か → 範囲 で、最初に引っかかったものを返します。min / max の null は未指定と同じ扱い。
 // 変更(1.2.0 / 2026-11-09 実アプリの総点検 A-07): `strict: true` だけでも「数値か」を検査します(min / max / integer が無い列で、
 //   数値として読めない文字が印も付かずに入っていたため)。
-const getNumberRules = <T,>({ editor }: GridColumn<T>) =>
+// 変更(1.11.0 / 行ごとのエディタ): 行で解決した editor を受けます。
+const getNumberRules = <T,>(editor: GridColumnEditor<T> | undefined) =>
   editor?.type === 'number' && (editor.min != null || editor.max != null || editor.integer || editor.strict)
     ? editor
     : undefined;
@@ -57,11 +71,20 @@ const getNumberRules = <T,>({ editor }: GridColumn<T>) =>
 // 追加(1.2.0 / A-07): date エディタの `strict: true` の検査です。空(null / undefined / 空白だけの文字列)は通し、
 //   有効な Date と、列の既定パーサが日付として読む文字列(toDateInputValue。'2026/3/15' などの初期データも)だけを日付と
 //   みなします。それ以外(読めない文字列・数・真偽値など)は enterDate のメッセージです。
-const isDateRuleColumn = <T,>({ editor }: GridColumn<T>): boolean => editor?.type === 'date' && editor.strict === true;
+// 変更(1.11.0 / 時刻と日時のエディタ): time / datetime の strict も同じ形です(既定パーサが読む文字列と有効な Date だけを
+//   時刻 / 日時とみなす。メッセージは enterTime / enterDateTime)。
+const isDateRuleEditor = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
+  (editor?.type === 'date' || editor?.type === 'time' || editor?.type === 'datetime') && editor.strict === true;
 
-const getDateRuleMessage = <T,>(column: GridColumn<T>, value: unknown, texts: ValidationLocaleText): string | null => {
-  if (!isDateRuleColumn(column) || value == null || (typeof value === 'string' && !value.trim())) {
+const getDateRuleMessage = <T,>(editor: GridColumnEditor<T> | undefined, value: unknown, texts: ValidationLocaleText): string | null => {
+  if (!editor || !isDateRuleEditor(editor) || value == null || (typeof value === 'string' && !value.trim())) {
     return null;
+  }
+  if (editor.type === 'time') {
+    return toTimeValue(value) !== '' ? null : texts.enterTime;
+  }
+  if (editor.type === 'datetime') {
+    return toDateTimeValue(value) !== '' ? null : texts.enterDateTime;
   }
   if ((value instanceof Date || typeof value === 'string') && toDateInputValue(value) !== '') {
     return null;
@@ -70,8 +93,8 @@ const getDateRuleMessage = <T,>(column: GridColumn<T>, value: unknown, texts: Va
 };
 
 // 変更(英語対応): メッセージは文言の表から作ります(enterNumber / enterInteger / enterMin / enterMax / enterRange)。
-const getNumberRuleMessage = <T,>(column: GridColumn<T>, value: unknown, texts: ValidationLocaleText): string | null => {
-  const rules = getNumberRules(column);
+const getNumberRuleMessage = <T,>(editor: GridColumnEditor<T> | undefined, value: unknown, texts: ValidationLocaleText): string | null => {
+  const rules = getNumberRules(editor);
   if (!rules || value == null || (typeof value === 'string' && !value.trim())) {
     return null;
   }
@@ -96,8 +119,14 @@ const getNumberRuleMessage = <T,>(column: GridColumn<T>, value: unknown, texts: 
 // 追加(数値の検査): 検査のある列か(validate か、number エディタの min / max / integer)。mark 表示と
 //   getInvalidCells の走査はこの列だけを評価します。
 // 変更(1.2.0 / A-07): date エディタの strict も検査のある列です。
-export const hasCellValidation = <T,>(column: GridColumn<T>): boolean =>
-  !!(column.validate || getNumberRules(column) || isDateRuleColumn(column));
+// 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、行ごとに検査があるかもしれないので検査のある列として扱います。
+export const hasCellValidation = <T,>(column: GridColumn<T>): boolean => {
+  if (column.validate || hasRowEditor(column)) {
+    return true;
+  }
+  const editor = resolveColumnEditor(column, undefined);
+  return !!(getNumberRules(editor) || isDateRuleEditor(editor));
+};
 
 // 検証 OK / 検査なしは null、NG はメッセージを返します(mark 表示・スキャン共用)。
 // 変更(数値の検査): validate が NG ならそのメッセージ、validate が通した(か無い)ときだけ組み込みの検査(数値か →
@@ -116,7 +145,8 @@ export const getInvalidMessage = <T,>(
       return normalized.message;
     }
   }
-  return getNumberRuleMessage(column, value, texts) ?? getDateRuleMessage(column, value, texts);
+  const editor = resolveColumnEditor(column, row);
+  return getNumberRuleMessage(editor, value, texts) ?? getDateRuleMessage(editor, value, texts);
 };
 
 // 書き込み可否の判定です。validationMode 既定 'mark' は常に write(警告は表示側で導出)、

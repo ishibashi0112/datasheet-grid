@@ -28,6 +28,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   rowDragColumnName: '移動',
   none: 'なし',
   listSeparator: '、',
+  // 追加(1.11.0 / 複数選択): 値をつなぐ区切り(logic/multiSelect)。
+  multiSelectSeparator: '、',
   globalFilterPlaceholder: 'グローバルフィルター',
   globalFilterLabel: '表全体を検索',
   clearGlobalFilter: 'フィルターをクリア',
@@ -65,6 +67,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   enterMax: '{max} 以下で入力してください',
   enterRange: '{min}〜{max} で入力してください',
   enterDate: '日付で入力してください(例: 2026/3/15)',
+  enterTime: '時刻で入力してください(例: 9:30)',
+  enterDateTime: '日時で入力してください(例: 2026/3/15 9:30)',
   saveFailedCell: '保存に失敗しました。値を戻しました',
   totalRowLabel: '合計',
   totalAverage: '平均',

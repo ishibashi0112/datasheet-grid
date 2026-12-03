@@ -192,6 +192,41 @@ for (const scenario of ['label', 'grouping', 'ssrm']) {
   await close();
 }
 
+// ---- 1.11.0 のエディタ: カレンダーを開いて打つ・月を動かす・日時の日を押す・複数選択(実アプリの点検 ED5-03 = カレンダーの
+//   日のボタンを作り直して UNSTABLE_LIST_IDENTITY が出ていた) ----
+{
+  const { page, close } = await openWatched('basic', { query: 'ed=1&n=40', viewport: { width: 1700, height: 900 } });
+  await waitIdle(page, 300);
+  for (let i = 0; i < 2; i += 1) {
+    await cell(page, 1 + i, 'date').click();
+    await page.keyboard.press('F2');
+    await waitIdle(page, 200);
+    await page.keyboard.type('12/5');
+    await waitIdle(page, 150);
+    await page.keyboard.press('ArrowUp');
+    await waitIdle(page, 100);
+    await page.locator('.ssg-date-editor-popover .ssg-dp-nav button').last().click();
+    await waitIdle(page, 150);
+    await page.keyboard.press('Escape');
+    await waitIdle(page, 150);
+    await cell(page, 1 + i, 'at').click();
+    await page.keyboard.press('F2');
+    await waitIdle(page, 200);
+    await page.locator('.ssg-date-editor-popover .ssg-dp-day:not(.ssg-dp-day--out)').nth(10 + i).click();
+    await waitIdle(page, 150);
+    await page.keyboard.press('Escape');
+    await waitIdle(page, 150);
+    await cell(page, 1 + i, 'tags').click();
+    await page.keyboard.press('F2');
+    await waitIdle(page, 200);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await waitIdle(page, 150);
+  }
+  await close();
+}
+
 // effect の名前が読めない知らせ(名前の無い effect = connectController / createEffect に name を渡し忘れた)も未知として数える。
 const unknown = seen.filter((d) => d.effect === null || !KNOWN.some((k) => k.code === d.code && k.effect === d.effect));
 const errors = seen.filter((d) => d.type === 'error');

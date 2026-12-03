@@ -86,7 +86,9 @@ export const inferColumnFilterType = ({
   if (editorType === 'number') {
     return { filterType: 'numberSet', source: 'editor', conclusive: true };
   }
-  if (editorType === 'date') {
+  // 変更(1.11.0 / 時刻と日時のエディタ): datetime は日付の部分で比べる日付のフィルター。time はヒントにしない(値から推定 =
+  //   clientSide は値の一覧、serverSide は文字)。
+  if (editorType === 'date' || editorType === 'datetime') {
     return { filterType: 'dateSet', source: 'editor', conclusive: true };
   }
 

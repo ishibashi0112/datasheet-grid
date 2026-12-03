@@ -9,6 +9,7 @@ import { formatParsedDateFilter } from './dateFilterCondition';
 import { normalizeDateFilterPresets, type NormalizedDateFilterPreset } from './dateFilterPresets';
 // 追加(英語対応): 要約の文言(localeText の一部。既定 = 日本語)。
 import { DEFAULT_FILTER_LOCALE_TEXT, formatLocaleText, type FilterLocaleText } from './localeTextFilters';
+import { resolveStaticColumnEditor } from './columnEditor';
 
 // 追加(FM-1 / フィルター管理パネル): 列フィルター値(判別共用体)を人間可読な要約文字列へ
 //   変換する純関数です。FilterManagementPanel の一覧行で使い、FM-2(フィルターチップバー)
@@ -96,7 +97,9 @@ export const createColumnFilterDescribeOptions = <T,>(
   texts: FilterLocaleText = DEFAULT_FILTER_LOCALE_TEXT,
 ): ColumnFilterDescribeOptions => {
   const labels = new Map<string, string>();
-  const editorOptions = column.editor?.type === 'select' && Array.isArray(column.editor.options) ? column.editor.options : [];
+  // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor の候補を使います(editorForRow は見ない)。
+  const staticEditor = resolveStaticColumnEditor(column);
+  const editorOptions = staticEditor?.type === 'select' && Array.isArray(staticEditor.options) ? staticEditor.options : [];
   for (const option of [...editorOptions, ...(column.filterOptions ?? [])]) {
     labels.set(option.value, option.label);
   }

@@ -16,6 +16,7 @@ import {
   type HeaderFilterPopoverState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
 import { inferColumnFilterType } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/inferFilterType';
+import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
 import type {
@@ -85,7 +86,8 @@ export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPo
       const rows = inputs.rows();
       const isLabelRow = inputs.isLabelRow?.();
       const result = inferColumnFilterType({
-        editorType: column.editor?.type,
+        // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で推定します(editorForRow は見ない)。
+        editorType: resolveStaticColumnEditor(column)?.type,
         isServerSide: inputs.isServerSide(),
         rowCount: rows.length,
         // ラベル行は空として数えます(見出しの文字で数値の列が文字の列に推定されないように)。

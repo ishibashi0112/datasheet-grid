@@ -13,6 +13,7 @@ import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-
 import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
+import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
@@ -24,6 +25,7 @@ import { CheckboxCell } from '../editors/CheckboxCell';
 import { px } from '../primitives/style';
 import { CHIP_COMPACT_MAX_WIDTH } from './GridBodyLayer';
 import type { GridPaneKind } from './GridHeaderRow';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -45,11 +47,14 @@ type GridPinnedRowsProps<T> = {
   showCellOverflowTooltip: boolean;
   conditionalFormat: SolidGridFeatures['conditionalFormat'];
   conditionalFormatStats: ConditionalFormatStatsMap;
+  // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルを本体と同じチップで描くための部品(機能が無ければ文字。React 版と同じ)。
+  multiSelect?: SolidGridFeatures['multiSelect'] | undefined;
   slots: GridResolvedSlots;
   onPointerEnter: () => void;
 };
 
 const noop = () => {};
+const plainLabel = (label: string) => label;
 
 // ピンの印(行見出し)。読み上げの名前(「上に固定 1」)は行見出しではなくこの印(role="img")に付けます(React 版と同じ。
 //   文字の無い行見出しにしない)。
@@ -186,12 +191,14 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                         // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
                         return current.renderCell({ ...context, tree: undefined, setValue: noop });
                       }
-                      if (current.editor?.type === 'checkbox') {
+                      // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列はこの固定行で決めます。
+                      const cellEditor = resolveColumnEditor(current, context.row);
+                      if (cellEditor?.type === 'checkbox') {
                         return (
                           <CheckboxCell
                             slot={props.slots.checkbox}
                             label={current.title || current.key}
-                            checked={isCheckboxChecked(context.value, current.editor)}
+                            checked={isCheckboxChecked(context.value, cellEditor)}
                             readOnly
                             onToggle={noop}
                           />
@@ -202,9 +209,22 @@ export function GridPinnedRows<T>(props: GridPinnedRowsProps<T>) {
                       if (format?.dataBar?.showValue === false) {
                         return null;
                       }
-                      const text = current.valueFormatter
-                        ? current.valueFormatter({ value: context.value, row: context.row, column: current })
-                        : String(context.value ?? '');
+                      // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
+                      const multiSelect = props.multiSelect;
+                      const chipLabels =
+                        multiSelect && current.valueFormatter === undefined
+                          ? multiSelect.resolveChipLabels(cellEditor, context.value, context.row)
+                          : undefined;
+                      if (multiSelect && chipLabels !== undefined) {
+                        return (
+                          <multiSelect.MultiSelectChips
+                            labels={chipLabels}
+                            separator={texts().multiSelectSeparator}
+                            renderLabel={plainLabel}
+                          />
+                        );
+                      }
+                      const text = formatCellText(current, context.value, context.row, texts().multiSelectSeparator);
                       // core の関数は描画の型(F)を素通しで受ける(束ねる型だけが違う同じ値)。
                       const chips = unbound().conditionalFormat?.chips;
                       const chip =

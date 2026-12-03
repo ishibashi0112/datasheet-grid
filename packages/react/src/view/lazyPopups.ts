@@ -22,17 +22,20 @@ import { scheduleIdleTask } from '@ishibashi0112/spreadsheet-grid-core/internal/
 // 変更(差し込み式 段階 3): 使われない側(機能を外した構成のツールパネル等)をバンドラが取り除けるよう、副作用なしの印を付けます。
 export const filterPopoverModule = /* @__PURE__ */ createLazyModule(() => import('./ColumnFilterPopover'));
 export const toolPanelModule = /* @__PURE__ */ createLazyModule(() => import('./toolPanelViews'));
+// 追加(1.11.0): カレンダーの日付・日時のエディタのカレンダー(dateTimeEditors の機能のエディタが開いたときに読む)。
+export const dateEditorCalendarModule = /* @__PURE__ */ createLazyModule(() => import('./DateEditorCalendar'));
 
 export type ToolPanelViews = typeof import('./toolPanelViews');
 export type FilterPopoverViews = typeof import('./ColumnFilterPopover');
+export type DateEditorCalendarViews = typeof import('./DateEditorCalendar');
 
 /**
- * 列フィルターポップオーバーとツールパネルの部品を先に読み込みます。
+ * 列フィルターポップオーバーとツールパネル、カレンダーの日付・日時のエディタのカレンダーの部品を先に読み込みます。
  * グリッドはマウント後に自動で先読みするため通常は呼ぶ必要はありません。テストでポップオーバーを開いた直後に
  * 同期で中身を確かめたいときは、`beforeAll` などで `await preloadGridPopups()` してください。
  */
 export const preloadGridPopups = async (): Promise<void> => {
-  await Promise.all([filterPopoverModule.load(), toolPanelModule.load()]);
+  await Promise.all([filterPopoverModule.load(), toolPanelModule.load(), dateEditorCalendarModule.load()]);
 };
 
 // 変更(英語対応): 文は日本語の行と英語の行の 2 行です(読み込みの失敗は本番でも出します)。

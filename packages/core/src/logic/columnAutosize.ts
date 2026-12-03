@@ -64,6 +64,9 @@
 //     極端に横長になります。consumer が選んだ width を維持し、折り返し(autoHeight 有効時)に委ねます。
 import type { GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
+import { formatCellText } from './cellText';
+import { mayBeMultiSelectColumn, resolveMultiSelectChipLabels } from './multiSelect';
+import { resolveColumnEditor } from './columnEditor';
 
 // ── レイアウト定数(GridBodyLayer / GridHeaderRow の style と同期) ──
 // セル: padding '0 10px'(=20) + borderRight 1px、box-sizing: border-box。
@@ -82,6 +85,9 @@ const DOM_ROUNDING_SAFETY = 1;
 // 追加(1.0.2 / 2026-11-09 実アプリの総点検 D-02): 状態チップ(.ssg-chip)の枠(DOM で測れないときの補正)。
 //   padding 6 + 8、アイコン 12 + 間 5。
 const CHIP_HORIZONTAL_FRAME = 31;
+// 追加(1.11.0 / 複数選択): 複数選択のチップ 1 つの枠(padding 7 + 7)と、チップの間(4)。DOM で測れないときの補正。
+const MULTI_SELECT_CHIP_FRAME = 14;
+const MULTI_SELECT_CHIP_GAP = 4;
 // ヘッダーセルのテキスト以外の固定幅です(現行の hover オーバーレイヘッダーと同期。styles.css):
 //   padding 0 6px(=12) + borderRight 1 + ラベル↔状態スロットの gap 4
 //   + 状態スロット(ソート矢印 + フィルター漏斗 + 内部 gap)~24
@@ -197,10 +203,8 @@ const resolveCellDisplayText = <T,>(
   row: T,
   column: GridColumn<T>,
 ): string => {
-  const value = getCellValue(row, column);
-  return column.valueFormatter
-    ? column.valueFormatter({ value, row, column })
-    : String(value ?? '');
+  // 変更(1.11.0): datetime は 'YYYY-MM-DD HH:mm'(logic/cellText)。
+  return formatCellText(column, getCellValue(row, column), row);
 };
 
 // 追加(②-S1): Phase 2 の計測コンテナを grid root 配下に生成します(作れなければ null)。
@@ -293,6 +297,27 @@ const createChipMeasuringNode = (label: string, icon: boolean): HTMLElement => {
   node.appendChild(chip);
   return node;
 };
+
+// 追加(1.11.0 / 複数選択): 複数選択のセル 1 つぶんの計測ノード(実際のチップと同じクラスで、チップを並べる)。
+const createMultiSelectMeasuringNode = (labels: readonly string[]): HTMLElement => {
+  const node = createMeasuringNode('');
+  const list = document.createElement('span');
+  list.style.cssText = `display:inline-flex;gap:${MULTI_SELECT_CHIP_GAP}px;`;
+  for (const label of labels) {
+    const chip = document.createElement('span');
+    chip.className = 'ssg-multi-select-chip';
+    chip.textContent = label;
+    list.appendChild(chip);
+  }
+  node.appendChild(list);
+  return node;
+};
+
+// 複数選択のセルのチップの名前(複数選択のセルでない・valueFormatter の列は undefined = 文字を測る)。
+const resolveMultiSelectCandidateLabels = <T,>(row: T, column: GridColumn<T>): string[] | undefined =>
+  column.valueFormatter === undefined && mayBeMultiSelectColumn(column)
+    ? resolveMultiSelectChipLabels(resolveColumnEditor(column, row), getCellValue(row, column), row)
+    : undefined;
 
 // 状態チップの列の候補のチップ(チップの列でない / 渡されていなければ null)。
 const resolveCandidateChip = <T,>(
@@ -399,6 +424,10 @@ export function createColumnWidthAccumulator<T>(
   // 追加(②-S2): estimateCellWidth 指定列用。候補 / テキスト計測を使わず、consumer 申告の content 幅
   //   (px)の全行 running-max を保持します(finalize でセル枠を足して確定)。
   const maxEstimateWidth: number[] = columns.map(() => 0);
+  // 追加(1.11.0 / 複数選択): 複数選択になりうる列(候補を名前をつないだ文字で選ぶ)。
+  const multiSelectColumn: boolean[] = columns.map(
+    (column) => column.valueFormatter === undefined && mayBeMultiSelectColumn(column),
+  );
   // 追加(1.0.2 / QB-2): チップが値だけで決まる列(chips がマップ)は、値ごとの推定の文字を控えます。
   const chipTextCache: (Map<string, string> | null)[] = columns.map((column) =>
     chipOf !== undefined && column.conditionalFormat?.chips !== undefined && typeof column.conditionalFormat.chips !== 'function'
@@ -439,7 +468,13 @@ export function createColumnWidthAccumulator<T>(
         continue;
       }
       const aggregate = aggregateTextOf !== undefined && viewIndex >= 0 ? aggregateTextOf(columns[ci], viewIndex) : undefined;
-      const rawText = aggregate !== undefined ? aggregateLabelOf(aggregate) : String(getCellValue(row, columns[ci]) ?? '');
+      // 変更(1.11.0 / 複数選択): 複数選択の列は名前をつないだ文字で候補を選びます(値の配列の文字では名前の長さが分からない)。
+      const rawText =
+        aggregate !== undefined
+          ? aggregateLabelOf(aggregate)
+          : multiSelectColumn[ci]
+            ? formatCellText(columns[ci], getCellValue(row, columns[ci]), row)
+            : String(getCellValue(row, columns[ci]) ?? '');
       if (rawText === '') {
         continue;
       }
@@ -557,6 +592,16 @@ export function createColumnWidthAccumulator<T>(
               }
               continue;
             }
+            // 追加(1.11.0 / 複数選択): 複数選択のセルはチップを並べて測ります。
+            const multiLabels = resolveMultiSelectCandidateLabels(rows[j], columns[ci]);
+            if (multiLabels !== undefined) {
+              if (multiLabels.length > 0) {
+                const node = createMultiSelectMeasuringNode(multiLabels);
+                container.appendChild(node);
+                nodes.push(node);
+              }
+              continue;
+            }
             const text = resolveCellDisplayText(rows[j], columns[ci]);
             const chip = resolveCandidateChip(chipOf, rows[j], columns[ci], candidateIndex[ci][j]);
             const shown = chip?.label ?? text;
@@ -618,6 +663,20 @@ export function createColumnWidthAccumulator<T>(
           const rows = candidateRow[ci];
           for (let j = 0; j < rows.length; j += 1) {
             const aggregate = resolveCandidateAggregate(aggregateTextOf, column, candidateIndex[ci][j]);
+            // 追加(1.11.0 / 複数選択): チップの名前の幅 + チップの枠と間。
+            const multiLabels = aggregate !== undefined ? undefined : resolveMultiSelectCandidateLabels(rows[j], column);
+            if (multiLabels !== undefined) {
+              const width =
+                multiLabels.length === 0
+                  ? 0
+                  : context.measureText(multiLabels.join('')).width * 0.92 +
+                    multiLabels.length * MULTI_SELECT_CHIP_FRAME +
+                    (multiLabels.length - 1) * MULTI_SELECT_CHIP_GAP;
+              if (width > maxCellTextWidth) {
+                maxCellTextWidth = width;
+              }
+              continue;
+            }
             const text = aggregate !== undefined ? aggregateLabelOf(aggregate) : resolveCellDisplayText(rows[j], column);
             const chip = aggregate !== undefined ? null : resolveCandidateChip(chipOf, rows[j], column, candidateIndex[ci][j]);
             const shown = chip?.label ?? text;

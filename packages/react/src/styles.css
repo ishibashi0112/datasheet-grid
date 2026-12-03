@@ -145,6 +145,9 @@
     --ssg-note-indicator: #f59e0b;
     /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
     --ssg-unsaved-indicator: var(--ssg-accent);
+    /* 追加(1.11.0): 複数選択(select の multiple)のセルとエディタのチップの地と文字(既定の 1 色。セルの文字の色を地に薄く混ぜる)。 */
+    --ssg-multi-select-chip-bg: color-mix(in srgb, var(--ssg-cell-text) 9%, var(--ssg-cell-bg));
+    --ssg-multi-select-chip-text: var(--ssg-cell-text);
     /* 追加(1.9.0): ツリーデータの絞り込みで当たっていない親(当たった行までの親)の文字。 */
     --ssg-tree-unmatched-text: var(--ssg-readonly-text);
     /* 追加(motion-7 / M-9): セル単位の保存状態(SSRM 書き戻し)の色。 */
@@ -1908,6 +1911,222 @@
   /* 打ち直して取り直している間は前の一覧を薄く見せます(Enter は届いた一覧で確定する)。 */
   .ssg-select-editor-popover--loading .ssg-select-editor-rows {
     opacity: 0.55;
+  }
+  /* ── 複数選択(1.11.0 / editor: select の multiple) ── */
+  /* セルのチップ(view/GridMultiSelectChips)。幅が足りなければ切り、切れているときだけ全部の名前をツールチップに出す。 */
+  .ssg-multi-select-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .ssg-multi-select-chip {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-size: 0.92em;
+    line-height: 1.6;
+    color: var(--ssg-multi-select-chip-text);
+    background-color: var(--ssg-multi-select-chip-bg);
+    white-space: nowrap;
+  }
+  .ssg-multi-select-chip-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* エディタ: セルの枠の中にチップを並べ、検索のある列は後ろに打つ欄。チップが多いときは先に切れる(打つ欄は 3em を残す)。 */
+  .ssg-cell-editor-input--multi {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow: hidden;
+    cursor: default;
+  }
+  .ssg-cell-editor-input--multi-search {
+    cursor: text;
+  }
+  .ssg-cell-editor-input--multi-top {
+    align-items: flex-start;
+    padding-top: 4px;
+  }
+  .ssg-multi-select-editor-chips {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .ssg-multi-select-editor-chips .ssg-multi-select-chip {
+    padding-right: 2px;
+  }
+  .ssg-multi-select-chip-remove {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0 0 0 2px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    line-height: 16px;
+    opacity: 0.6;
+    cursor: pointer;
+  }
+  .ssg-multi-select-chip-remove:hover {
+    opacity: 1;
+    background-color: color-mix(in srgb, currentColor 14%, transparent);
+  }
+  .ssg-multi-select-editor-search {
+    flex: 1 0 3em;
+    min-width: 3em;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+  }
+  /* 一覧の候補の印(チェック)と、下の操作の案内。 */
+  .ssg-select-editor-popover--multi .ssg-select-editor-option {
+    align-items: center;
+    gap: 8px;
+  }
+  .ssg-multi-select-check {
+    flex: none;
+    display: inline-flex;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 1.5px solid color-mix(in srgb, var(--ssg-panel-text-muted) 70%, transparent);
+    border-radius: 3px;
+    color: #ffffff;
+  }
+  .ssg-select-editor-option--checked .ssg-multi-select-check {
+    border-color: var(--ssg-panel-accent);
+    background-color: var(--ssg-panel-accent);
+  }
+  .ssg-multi-select-check svg {
+    width: 11px;
+    height: 11px;
+  }
+  /* 変更(1.11.0 の実アプリの点検 ED4-10): 細い列では切らずに折り返します。 */
+  .ssg-multi-select-hint {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    padding: 3px 10px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 11px;
+    line-height: 1.4;
+    color: var(--ssg-panel-text-muted);
+    white-space: normal;
+  }
+  /* 検査で拒まれたときの知らせ(操作の説明の所。色はエラーの吹き出しと同じ。長い文は折り返す)。 */
+  .ssg-multi-select-hint--error {
+    display: flex;
+    align-items: center;
+    margin-top: 4px;
+    padding: 4px 8px;
+    border-top: 0;
+    border-radius: 6px;
+    background-color: var(--ssg-invalid);
+    color: var(--ssg-invalid-contrast);
+    line-height: 1.45;
+    white-space: normal;
+  }
+  @media (forced-colors: active) {
+    /* 変更(1.11.0 の実アプリの点検 ED4-05): 枠を内側に引きます(チップの並びの overflow で上下が切れていた)。 */
+    .ssg-multi-select-chip {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .ssg-select-editor-option--checked .ssg-multi-select-check {
+      background-color: Highlight;
+      border-color: Highlight;
+    }
+  }
+
+  /* 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタのポップアップ(枠・影・z-index は .ssg-select-editor-popover)。カレンダーは
+     列フィルターの日付のカレンダーと同じ大きさと中身(.ssg-dp-*)、時刻の一覧は select の一覧と同じ行(.ssg-select-editor-option)。 */
+  .ssg-date-editor-popover--calendar {
+    width: 218px;
+    padding: 8px;
+    overflow: visible;
+  }
+  .ssg-date-editor-popover--times {
+    overflow: hidden;
+  }
+  .ssg-date-editor-popover--times .ssg-select-editor-option {
+    position: absolute;
+    left: 0;
+    right: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 読めない文字・検査で拒まれたときの知らせ(カレンダー / 時刻の一覧の一番上)。色はエラーの吹き出しと同じ。 */
+  .ssg-date-editor-notice {
+    margin-bottom: 6px;
+    padding: 5px 7px;
+    border-radius: 6px;
+    background-color: var(--ssg-invalid);
+    color: var(--ssg-invalid-contrast);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  /* 日時のカレンダーの下の時刻の入力欄(timeInput)。 */
+  .ssg-date-editor-time {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 11px;
+    color: var(--ssg-panel-text-muted);
+  }
+  .ssg-date-editor-time-label {
+    margin-right: auto;
+  }
+  .ssg-date-editor-time-input {
+    box-sizing: border-box;
+    width: 72px;
+    padding: 3px 6px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    font: inherit;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    outline: none;
+  }
+  .ssg-date-editor-time-input:focus {
+    border-color: var(--ssg-panel-accent);
+  }
+  /* タッチが主の端末(文字から打ち始めたときだけカレンダーを出す): 日の的は 36px(下の .ssg-dp-day)なので幅を広げ、時刻の入力欄は
+     16px 以上(iOS の拡大を避ける)。 */
+  @media (pointer: coarse) {
+    .ssg-date-editor-popover--calendar {
+      width: 280px;
+    }
+    .ssg-date-editor-time-input {
+      width: 88px;
+      min-height: 36px;
+      font-size: max(16px, 1em);
+    }
   }
   .ssg-select-editor-error {
     display: flex;
@@ -3693,6 +3912,23 @@
   }
   .ssg-dp-day--selected:hover {
     background-color: var(--ssg-panel-accent);
+  }
+  /* 追加(1.11.0 の実アプリの点検 ED4-04): ハイコントラスト(forced-colors)では塗りと内側の枠が消え、選んだ日・今日・月の外の日が
+     太字だけで見分けられませんでした。選んだ日はシステムの強調色で塗り、今日は枠、月の外の日は薄い文字の色で描きます。 */
+  @media (forced-colors: active) {
+    .ssg-dp-day--today {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .ssg-dp-day--selected,
+    .ssg-dp-day--selected:hover {
+      forced-color-adjust: none;
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    .ssg-dp-day--out {
+      color: GrayText;
+    }
   }
   /* 月 / 年ビュー(3 × 4 グリッド)。 */
   .ssg-dp-grid {

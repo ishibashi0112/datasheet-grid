@@ -56,7 +56,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `undoHistoryLimit` | `number` | `100` | 保持する undo ステップ数の上限。超過分は古い順に破棄。 |
 | `enableClearOnDelete` | `boolean` | `true` | `Delete` / `Backspace` キーによる選択セル(なければアクティブセル)の値クリア。`false` でキーは何もしない(素通し)。ペースト・エディタでの上書き・undo/redo には影響しない(クリアのキーボード操作だけの opt-out)。 |
 | `editorEnterMove` | `EditorEnterMove` | `'down'` | 組み込みエディタ(text / number / select / date)の `Enter` 確定後にアクティブセルをどこへ移すか(`'down'` \| `'up'` \| `'right'` \| `'left'` \| `'none'`。Excel の「Enter キーを押したら、セルを移動する(方向)」相当)。`'none'` は移動せずその場に留まる。`labelRow` 有効時、上下の移動はラベル行に止まらず同じ向きの次のデータ行へ読み飛ばす(↑ / ↓ キーと同じ。先がラベル行だけなら確定した行に留まる)。`Tab` / `Shift+Tab`(右 / 左)と `Escape` には影響しない。custom エディタはキーバインドが consumer 責務のため対象外(`ctx.commit(value, direction)` の direction で指定)。 |
-| `imeDirectInput` | `boolean` | `false` | **IME オンのままの直接入力**(Excel / SPREAD と同じ)。`true` で、編集していないあいだグリッドのフォーカスをアクティブセル上の透明な入力欄(入力受け)に置き、IME の変換をそこで始める。text エディタ(`editor` 未指定 / `type: 'text'`)の編集可能セルでは変換中の文字をセルの上に表示し、変換を確定すると確定した文字列を初期値に編集を始める(もう一度 `Enter` でセルを確定して移動)。number エディタの列では確定した全角の数字・符号・小数点・3 桁区切りを半角に直して編集を始め(「１２．５」→ `12.5`)、数値として読めない変換は捨てる(「ー」「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText` に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)の列は確定した文字で絞った一覧から開く(1.7.0 から)。それ以外の列(select / date / checkbox / 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。 |
+| `imeDirectInput` | `boolean` | `false` | **IME オンのままの直接入力**(Excel / SPREAD と同じ)。`true` で、編集していないあいだグリッドのフォーカスをアクティブセル上の透明な入力欄(入力受け)に置き、IME の変換をそこで始める。text エディタ(`editor` 未指定 / `type: 'text'`)の編集可能セルでは変換中の文字をセルの上に表示し、変換を確定すると確定した文字列を初期値に編集を始める(もう一度 `Enter` でセルを確定して移動)。number エディタの列では確定した全角の数字・符号・小数点・3 桁区切りを半角に直して編集を始め(「１２．５」→ `12.5`)、数値として読めない変換は捨てる(「ー」「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText` に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、複数選択の列は検索のある列なら確定した文字で絞った一覧から、検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1 つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。 |
 | `onUndoRedoStateChange` | `(state: UndoRedoState) => void` | — | undo / redo 可能状態が**変化したとき**に呼ばれる(ツールバーの undo/redo ボタンの disabled 表示などリアクティブな UI 用)。初回マウントでは発火せず、同値では再発火しない。毎レンダーのインライン関数でも問題ない。引数の型 `UndoRedoState`(`{ canUndo, canRedo }`)はパッケージから import できる。 |
 | `trackChanges` | `boolean \| GridTrackChangesOptions` | `false` | **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア / フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す / ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。`true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。計算列(`getValue` だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。 |
 | `onChangesChange` | `(summary: GridChangesSummary) => void` | — | 未保存の行とセルの数(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは足した行と消した行の数 `addedCount` / `removedCount` も)が変わったときに呼ばれる(保存ボタンの有効 / 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。1 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0 件から始まるので、親が持つ件数を戻す)。`trackChanges` が効いているときだけ。 |
@@ -486,7 +486,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `enterMin` | `{min} 以上で入力してください` | `Enter {min} or more` | number エディタの検査(`min` だけ)。 |
 | `enterMax` | `{max} 以下で入力してください` | `Enter {max} or less` | number エディタの検査(`max` だけ)。 |
 | `enterRange` | `{min}〜{max} で入力してください` | `Enter a number from {min} to {max}` | number エディタの検査(`min` と `max`)。 |
-| `enterDate` | `日付で入力してください(例: 2026/3/15)` | `Enter a date (e.g. 2026-03-15)` | date エディタで文字から打ち始めた入力が日付として読めないとき。 |
+| `enterDate` | `日付で入力してください(例: 2026/3/15)` | `Enter a date (e.g. 2026-03-15)` | date エディタで文字から打ち始めた入力が日付として読めないとき(`picker: 'calendar'` のエディタも)。date の `strict` の印。 |
+| `enterTime` | `時刻で入力してください(例: 9:30)` | `Enter a time (e.g. 9:30)` | time エディタに打った文字が時刻として読めないとき。time の `strict` の印(1.11.0 から)。 |
+| `enterDateTime` | `日時で入力してください(例: 2026/3/15 9:30)` | `Enter a date and time (e.g. 2026-03-15 09:30)` | 同上(datetime エディタ)。 |
 | `saveFailedCell` | `保存に失敗しました。値を戻しました` | `Couldn't save. The value was restored.` | serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。 |
 | `loadFailed` | `行の取得に失敗しました({count} ブロック)` | (数で変わる) | serverSide の読み込みに失敗したときのバー。 |
 | `dismissLoadError` | `エラー通知を閉じる` | `Dismiss the error` | 同上の × の読み上げの名前。 |
@@ -502,6 +504,15 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `selectSearchLoading` | `候補を取得中…` | `Loading options…` | 検索できる選択エディタ(`loadOptions`)の候補を取っている間(1.7.0 から)。 |
 | `selectSearchFailed` | `候補の取得に失敗しました` | `Couldn't load the options` | 同上の取得に失敗したとき(隣に「再試行」= `retry`)。 |
 | `selectSearchNoMatch` | `一致する候補がありません` | `No matching options` | 検索できる選択エディタで、打った文字に一致する候補が無いとき(開いたときに候補が無ければ `noOptions`)。 |
+| `multiSelectSeparator` | `、` | `, ` | 複数選択の列(select の `multiple`)の値をつなぐ区切り(1.11.0 から)。セルのツールチップ・コピー・CSV・エクスポート・検索とグローバルフィルターの文字で使い、貼り付けた文字もこれ(と「、」「,」「，」)で分ける。 |
+| `multiSelectHint` | `Space で選ぶ、Enter で確定、Esc で取り消し` | `Space to select, Enter to save, Esc to cancel` | 複数選択のエディタの一覧の下の操作の説明(空の文字なら出さない)。 |
+| `multiSelectSearchHint` | `打って Enter で足す、Enter で確定、Esc で取り消し` | `Type and press Enter to add, Enter to save, Esc to cancel` | 同上の検索のある列(`search` / `loadOptions`)の操作の説明(空の文字なら出さない)。 |
+| `multiSelectLoading` | `候補を取得中…` | `Loading options…` | 複数選択のエディタ(`loadOptions`)の候補を取っている間。 |
+| `multiSelectFailed` | `候補の取得に失敗しました` | `Couldn't load the options` | 同上の取得に失敗したとき(隣に「再試行」= `retry`)。 |
+| `multiSelectNoMatch` | `一致する候補がありません` | `No matching options` | 複数選択のエディタで、打った文字に一致する候補が無いとき(開いたときに候補が無ければ `noOptions`)。 |
+| `dateEditorCalendar` | `{column} のカレンダー` | `Calendar for {column}` | 日付 / 日時のエディタのカレンダーの読み上げの名前(1.11.0 から)。`{column}` は列の `title`。 |
+| `timeEditorList` | `{column} の時刻` | `Times for {column}` | 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。 |
+| `dateTimeEditorTime` | `時刻` | `Time` | 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。 |
 | `contextMenuCell` | `セルのメニュー` | `Cell menu` | 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前(1.2.0 から)。 |
 | `contextMenuRow` | `行のメニュー` | `Row menu` | 同上(行番号で開いたとき)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
@@ -602,6 +613,7 @@ renderBottomBar={(ctx) => {
   - 日付: `Date` と `'YYYY-MM-DD'` / `'YYYY/MM/DD'` の文字列(形式を保つ)。日が同じで月の差が一定なら月単位(`2026-01-15, 2026-02-15` → `2026-03-15`。その月に無い日は月末に丸める)、それ以外は日単位です(1 つだけなら 1 日ずつ)。
   - 曜日 / 月の名前: 日本語(`月` / `月曜` / `月曜日`、`1月`)と英語の短縮・正式(`Mon` / `Monday`、`Jan` / `January`)。英語は大文字小文字を最後の値に合わせます。
   - 末尾が数字の文字列(`P-001`、`No.9`): 前置きが同じとき末尾の数を進めます。0 埋めは最後の値が 0 で始まるときだけ桁数を保ちます。
+  - 時刻 / 日時(time / datetime のエディタの列。1.11.0 から): 時刻は 1 つなら 1 時間ずつ、2 つ以上は分の直線(`09:00, 09:15` → `09:30`。0:00〜23:59 で折り返す)。日時は 1 つなら 1 日ずつ、時刻がそろっていれば日付と同じ規則(月単位も)、ほかは分の直線。読めない文字はコピー。左右へ埋めるときは、元の列がすべて同じ種類のときだけ。
   - 空のセルを含む元の値・型の混在・真偽値は常にコピーです(空のセルから引くと埋める範囲を空にする。Excel と同じ)。
 - **埋めたあとのボタン**: 埋めた範囲の右下に出ます。押すとメニュー(連続データ / セルのコピー)を開き、選び直すと埋める前の値から作り直します(履歴は 1 つのまま = 元に戻す 1 回で埋める前へ)。列 / 行ごとに埋め方が混ざるときに選ぶと、すべての列 / 行をその埋め方にします(続き方の無い値はコピーのまま)。連続データにできる値が無いときは「連続データ」を選べません。右下に余地が無い(表の下端・合計行・見えている範囲の下端にかかる)ときは角の上に出します。選択を変える・セルの値が外から変わる・列が変わる・ソート / フィルター / グループの開閉が変わる・編集を始めると消えます。
 - **ダブルクリック**: ハンドル(見えている四角)のダブルクリックで、左隣(値が無ければ右隣)の列に値が続く行まで下へ埋めます。埋める列にすでに値があるセル・ラベル行 / グループ行・未読み込み行の手前で止まり、既存の値は上書きしません。
@@ -1076,7 +1088,7 @@ const lastYear: Sale = { id: 'last-year', region: '前年', q1: 980, q2: 1110, q
 />
 ```
 
-- **表示**: セルは本体の行と同じ規則で描きます(列の `valueFormatter` / `renderCell` / `cellClassName` / `getRowClassName`、`editor: { type: 'checkbox' }` の印、条件付き書式の色とチップ。条件付き書式の最小 / 最大は本体の行で決まります)。`renderCell` / `cellClassName` の ctx と `getRowClassName` の ctx には `pinned`(`'top'` / `'bottom'`)が入り、`rowIndex` / `sourceRowIndex` は固定行の中の位置(0 から)、`isActive` / `isSelected` / `isEditing` は `false`、`readOnly` は `true` です。`renderCell` の `setValue` は何もしません。展開行(`detailRow`)があっても `renderCell` の ctx の `detail` は入りません(固定行は展開しない)。入力の検査の印(`validate`)とメモ(`cellNote`)は出しません。行ドラッグのハンドル / 展開のトグル / 自動グループ列のセルは空です。行の高さは `rowHeight` で、`autoHeight` の列も伸びません(1 行で省略)。行見出しはピンの印です。
+- **表示**: セルは本体の行と同じ規則で描きます(列の `valueFormatter` / `renderCell` / `cellClassName` / `getRowClassName`、`editor: { type: 'checkbox' }` の印、複数選択(`multiple`)の名前のチップ、条件付き書式の色とチップ。条件付き書式の最小 / 最大は本体の行で決まります)。`renderCell` / `cellClassName` の ctx と `getRowClassName` の ctx には `pinned`(`'top'` / `'bottom'`)が入り、`rowIndex` / `sourceRowIndex` は固定行の中の位置(0 から)、`isActive` / `isSelected` / `isEditing` は `false`、`readOnly` は `true` です。`renderCell` の `setValue` は何もしません。展開行(`detailRow`)があっても `renderCell` の ctx の `detail` は入りません(固定行は展開しない)。入力の検査の印(`validate`)とメモ(`cellNote`)は出しません。行ドラッグのハンドル / 展開のトグル / 自動グループ列のセルは空です。行の高さは `rowHeight` で、`autoHeight` の列も伸びません(1 行で省略)。行見出しはピンの印です。
 - **位置**: 上の固定行は列見出しの下、下の固定行は表の下端(合計行があればそのすぐ上。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の下)に留まり、本体の行はその間を流れます。行が少ないときは、下の固定行は最後の行の直後に来ます。横スクロールと左右の固定列には通常の行と同じく付いていきます。キーボード操作 / `scrollToRow` / `scrollToCell` で行を見せるときは固定行の裏に隠しません(上へ見せる行は上の固定行の下、下へ見せる行は下の固定行の上)。
 - **表示専用**: セル選択 / 編集 / 貼り付け / コピー / クリア / 行選択 / 右クリックメニュー / 行のホバー / セル内検索(`find`)/ 変わった値のフラッシュ(`highlightChanges`)の対象外です(押しても選択は動きません)。件数表示(下部バーの行数)・ビュー行 index・`getRowNumber`・選択範囲の集計・合計行の集計には数えません。値を変えるときは配列を作り直して渡します。
 - **エクスポート**: 既定では含みません。`exportCsv` / `getExportData` の `includePinnedRows: true` で、上の固定行を本体の行の前、下の固定行を本体の行の後(合計行の前。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の後)に出します(範囲の選択(scope `'selection'`)では出しません)。値の規則は本体の行と同じで、`getExportData` は `rowKinds` の `'pinned'` で判別できます。
@@ -1147,7 +1159,7 @@ const [rows, setRows] = useState(initialRows);
 ```
 
 - **動き**: 編集していないあいだ、グリッドのフォーカスはアクティブセルの上の透明な入力欄(入力受け)にあります。日本語を打ち始めると変換中の文字がセルの上にエディタと同じ見た目で表示され、変換を確定(`Enter` / 候補の確定)すると確定した文字列を初期値に編集が始まります。そのまま続けて入力でき、もう一度 `Enter` でセルを確定して移動します(移動先は `editorEnterMove`)。変換を取り消した(`Escape` で空にした)ときは編集を始めません。
-- **対象**: text エディタ(`editor` 未指定 / `type: 'text'`)と number エディタ、`imeDirectInput: true` を付けた custom エディタ、検索できる select エディタ(`search` / `loadOptions` / `allowFreeText`。確定した文字で絞った一覧から開く。1.7.0 から)の編集可能なデータセル。それ以外の select / date / checkbox / 付けていない custom の列、読み取り専用セル、グループ行 / ラベル行、SSRM の未ロード行では変換を捨てます(従来どおり何も入りません)。
+- **対象**: text エディタ(`editor` 未指定 / `type: 'text'`)と number エディタ、`imeDirectInput: true` を付けた custom エディタ、検索できる select エディタ(`search` / `loadOptions` / `allowFreeText`。確定した文字で絞った一覧から開く。1.7.0 から)、time / datetime / カレンダーの date(`picker: 'calendar'`。確定した文字を打ち始めとして開く)と複数選択(検索のある列は確定した文字で絞った一覧から、無い列はその文字で探した候補へハイライトして開く。どれも 1.11.0 から)の編集可能なデータセル。それ以外の select(1 つ選ぶ検索の無い列)/ ブラウザの日付の入力欄の date / checkbox / 付けていない custom の列、読み取り専用セル、グループ行 / ラベル行、SSRM の未ロード行では変換を捨てます(従来どおり何も入りません)。
 - **number 列**: 変換を確定すると、全角の数字・符号・小数点・3 桁区切りを半角に直した値で編集が始まります(「１２．５」→ `12.5`、「ー５」→ `-5`、「１，２３４」→ `1234`。句読点の設定が「、。」の IME で入る「１２。５」も `12.5`)。符号や小数点だけの変換(「ー」「。」)は `-` / `.` の打ち始めとして編集を始めます(続けて数字を打てる)。かなや漢字など数値として読めない変換は捨てます。IME そのものはオフにしません(ブラウザからは IME をオンへ戻せないため。Chrome / Edge は CSS の `ime-mode` にも対応していません)。
 - **custom エディタ**(1.2.0 から): エディタの定義に `imeDirectInput: true` を付けると、変換を確定した文字を `ctx.initialText` に入れて開きます(英字のキーで打ち始めたときにそのキーが `initialText` に入るのと同じ)。エディタは `initialText` を入力欄の初期値にしてください。変換中の文字は text エディタと同じ見た目でセルの上に出ます。付けない custom の列は 1.1 までと同じく変換を捨てます(エディタが `initialText` を使わない作りのとき、確定した文字が消えたように見えないため)。
 
@@ -1546,6 +1558,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-bar-chip--unsaved` | 既定の下部バーの「未保存 2 行・3 セル」(左の点は `::before`)。 |
 | `.ssg-body-cell--cf-bar` | 条件付き書式のデータバーがあるセル(帯は子要素 `.ssg-cf-bar`。負の値は `.ssg-cf-bar--negative`)。 |
 | `.ssg-body-cell--cf-scale` | 条件付き書式のカラースケールで背景を染めたセル。 |
+| `.ssg-multi-select-chips` / `.ssg-multi-select-chip` | 複数選択(select エディタの `multiple`)の列のセルのチップの並び / 1 つのチップ(エディタの中のチップにも `.ssg-multi-select-chip`。1.11.0 から)。 |
 | `.ssg-chip` | 条件付き書式の状態チップ(色味は `.ssg-chip--neutral` / `.ssg-chip--info` / `.ssg-chip--good` / `.ssg-chip--warning` / `.ssg-chip--critical`、任意色は `.ssg-chip--custom`。中身は `.ssg-chip-icon` / `.ssg-chip-label`)。 |
 | `.ssg-body-cell--row-hovered` | 行ホバー中のセル(`enableRowHover` 有効時)。 |
 | `.ssg-body-cell--autoheight` | auto-height 列のセル(箱は行の高さ。中身は子要素 `.ssg-autoheight-content` に入り、その高さで行の高さを測る)。 |
@@ -1625,6 +1638,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | 影と固定ペイン | `--ssg-root-shadow` / `--ssg-panel-shadow` / `--ssg-popover-shadow` / `--ssg-overlay-chip-shadow`、`--ssg-pane-border` / `--ssg-pane-shadow-left` / `--ssg-pane-shadow-right`(固定列のペインの境目) |
 | 暗いチップとドラッグ | `--ssg-pill-bg` / `--ssg-pill-text` / `--ssg-pill-shadow`(列幅の計測中の表示 / スクロール位置の吹き出し / SSRM のエラーバーなど)、`--ssg-ghost-bg` / `--ssg-ghost-text` / `--ssg-ghost-border` / `--ssg-ghost-shadow`(ドラッグのゴースト)、`--ssg-tooltip-bg` / `--ssg-tooltip-text` / `--ssg-tooltip-shadow`(ツールチップ)、`--ssg-drop-indicator`(ドラッグの挿入位置の線) |
 | 入力の検査とメモ | `--ssg-invalid` / `--ssg-invalid-bg` / `--ssg-invalid-contrast`(エラーの色 / セルの背景 / 吹き出しの文字)、`--ssg-note-indicator`(メモの印)、`--ssg-unsaved-indicator`(変更の追跡の未保存の印)、`--ssg-tree-unmatched-text`(ツリーデータの絞り込みで当たっていない親の文字) |
+| 複数選択 | `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(複数選択の列のセルとエディタのチップの背景 / 文字) |
 | 保存の印(SSRM の書き戻し) | `--ssg-save-pending` / `--ssg-save-ok` / `--ssg-save-ok-contrast` / `--ssg-save-failed` |
 | 検索とフィルハンドル | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`、`--ssg-fill-line` / `--ssg-fill-handle-ring` |
 | 条件付き書式 | `--ssg-cf-bar` / `--ssg-cf-bar-negative`(データバー)、`--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive`(カラースケール)、`--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg`(チップ) |

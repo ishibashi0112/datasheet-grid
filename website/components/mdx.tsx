@@ -25,6 +25,9 @@ import { TotalRowDemo } from '@/components/demo/total-row-demo';
 import { PinnedRowsDemo } from '@/components/demo/pinned-rows-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
+import { DateTimeEditorsDemo } from '@/components/demo/date-time-editors-demo';
+import { MultiSelectDemo } from '@/components/demo/multi-select-demo';
+import { EditorForRowDemo } from '@/components/demo/editor-for-row-demo';
 import { ChangeTrackingDemo } from '@/components/demo/change-tracking-demo';
 import { NewRowDemo } from '@/components/demo/new-row-demo';
 import { ExcelKeysDemo } from '@/components/demo/excel-keys-demo';
@@ -79,6 +82,9 @@ export function getMDXComponents(components?: MDXComponents) {
     PinnedRowsDemo,
     FillHandleDemo,
     SelectSearchDemo,
+    DateTimeEditorsDemo,
+    MultiSelectDemo,
+    EditorForRowDemo,
     ChangeTrackingDemo,
     NewRowDemo,
     ExcelKeysDemo,

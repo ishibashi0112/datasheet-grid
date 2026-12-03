@@ -20,6 +20,16 @@ import {
   normalizeDateFilterPresets,
   type NormalizedDateFilterPreset,
 } from './dateFilterPresets';
+import {
+  formatMultiSelectCellText,
+  isMultiSelectCell,
+  mayBeMultiSelectColumn,
+  resolveMultiSelectConditionTexts,
+  toFilterMembershipKeys,
+  toMultiSelectValues,
+} from './multiSelect';
+import { hasRowEditor, resolveColumnEditor, resolveStaticColumnEditor } from './columnEditor';
+import { formatDateTimeText } from './dateTimeValues';
 
 // 追加(DS-1 / index ベースパイプライン): 「ビュー順に並んだ元 rows の index 列」です。
 //   オブジェクト配列({row, sourceIndex, ...})を各段で割り当て直す従来方式に代えて、
@@ -645,14 +655,20 @@ const compileParsedTextPredicate = <T,>(
   parsed: ParsedTextFilter,
   column: GridColumn<T>,
 ): CompiledColumnFilterPredicate<T> => {
+  // 変更(1.11.0 / レビュー EB-3): 複数選択の列は値ごとの名前と値で比べます(どれかが当たれば残す。空白は何も選んでいない行)。
+  const multi = mayBeMultiSelectColumn(column);
   if (parsed.mode === 'blank' || parsed.mode === 'notBlank') {
     const wantBlank = parsed.mode === 'blank';
-    return (row) => isBlankCellValue(getCellValue(row, column)) === wantBlank;
+    return (row) => {
+      const value = getCellValue(row, column);
+      const texts = multi ? resolveMultiSelectConditionTexts(column, value, row) : null;
+      return (texts === null ? isBlankCellValue(value) : texts.length === 0) === wantBlank;
+    };
   }
   const needle = parsed.value.toLowerCase();
   const mode = parsed.mode;
-  return (row) => {
-    const normalizedCell = String(getCellValue(row, column) ?? '').toLowerCase();
+  const matches = (text: string): boolean => {
+    const normalizedCell = text.toLowerCase();
     switch (mode) {
       case 'equals':
         return normalizedCell === needle;
@@ -665,6 +681,11 @@ const compileParsedTextPredicate = <T,>(
         return normalizedCell.includes(needle);
     }
   };
+  return (row) => {
+    const value = getCellValue(row, column);
+    const texts = multi ? resolveMultiSelectConditionTexts(column, value, row) : null;
+    return texts === null ? matches(String(value ?? '')) : texts.some(matches);
+  };
 };
 
 // 追加(filter-ext B): set 照合(mode + values)を行 predicate へコンパイルします。
@@ -676,6 +697,19 @@ const compileSetMembershipPredicate = <T,>(
   column: GridColumn<T>,
 ): CompiledColumnFilterPredicate<T> => {
   const targetValues = new Set(values);
+  // 追加(1.11.0 / 複数選択): 複数選択の列の配列の値は「どれかを含む」(空の配列は空白)。選んだ値(include)のどれかを含む行、
+  //   外した値(exclude)の外のどれかを含む行を残します。
+  if (mayBeMultiSelectColumn(column)) {
+    return (row) => {
+      const value = getCellValue(row, column);
+      const keys = toFilterMembershipKeys(value);
+      if (keys === null) {
+        const key = String(value ?? '');
+        return mode === 'exclude' ? !targetValues.has(key) : targetValues.has(key);
+      }
+      return mode === 'exclude' ? keys.some((key) => !targetValues.has(key)) : keys.some((key) => targetValues.has(key));
+    };
+  }
   if (mode === 'exclude') {
     return (row) => !targetValues.has(String(getCellValue(row, column) ?? ''));
   }
@@ -843,6 +877,14 @@ const compileSingleColumnFilter = <T,>(
     // 追加(記述子化 / select): 完全一致です(旧 String(filterValue ?? '') と等価)。
     case 'select': {
       const expectedValue = value.value;
+      // 追加(1.11.0 / 複数選択): 複数選択の列は、その値を含む行(空は空の配列)。
+      if (mayBeMultiSelectColumn(column)) {
+        return (row) => {
+          const cellValue = getCellValue(row, column);
+          const keys = toFilterMembershipKeys(cellValue);
+          return keys === null ? String(cellValue ?? '') === expectedValue : keys.includes(expectedValue);
+        };
+      }
       return (row) =>
         String(getCellValue(row, column) ?? '') === expectedValue;
     }
@@ -852,6 +894,16 @@ const compileSingleColumnFilter = <T,>(
     case 'text':
     case 'date': {
       const normalizedFilter = value.value.trim().toLowerCase();
+      // 変更(1.11.0 / レビュー EB-3): 複数選択の列は値ごとの名前と値で比べます。
+      if (mayBeMultiSelectColumn(column)) {
+        return (row) => {
+          const cellValue = getCellValue(row, column);
+          const texts = resolveMultiSelectConditionTexts(column, cellValue, row);
+          return texts === null
+            ? String(cellValue ?? '').toLowerCase().includes(normalizedFilter)
+            : texts.some((text) => text.toLowerCase().includes(normalizedFilter));
+        };
+      }
       return (row) =>
         String(getCellValue(row, column) ?? '')
           .toLowerCase()
@@ -906,17 +958,48 @@ export const rowMatchesGlobalText = <T,>(
 //   「照らし合わせる文字」に差し替えた列を返します('both' は値の文字と画面の文字を、検索語に入らない \u0000 でつなぐ =
 //   どちらかに当たれば一致、境目をまたいでは当たらない)。'value'(既定)と valueFormatter の無い列はそのまま(参照も同じ)。
 //   照らし合わせ(rowMatchesGlobalText)は文字にしてから小文字で比べるので、ここでは文字を返すだけです。
+// 変更(1.11.0 / 複数選択): 複数選択の列(valueFormatter で画面の文字を照らし合わせる列を除く)は、値と候補の名前を 1 つずつ
+//   \u0000 でつないだ文字で照らし合わせます(セルには名前のチップが出るため。値どうしの境目をまたいでは当たらない)。
 export const toGlobalFilterColumns = <T,>(
   columns: GridColumn<T>[],
   match: GridGlobalFilterMatch | undefined,
 ): GridColumn<T>[] => {
-  if ((match !== 'display' && match !== 'both') || !columns.some((column) => column.valueFormatter)) {
+  const display = match === 'display' || match === 'both';
+  // 追加(1.11.0 / レビュー EB-5): datetime のエディタの列(valueFormatter の無い列)は、値と画面の文字(「YYYY-MM-DD HH:mm」)の
+  //   どちらでも当たります(画面の文字で探すと 0 件だった)。
+  const mayBeDateTime = (column: GridColumn<T>) =>
+    !column.valueFormatter && (hasRowEditor(column) || resolveStaticColumnEditor(column)?.type === 'datetime');
+  if (
+    !columns.some(
+      (column) => (display && column.valueFormatter) || mayBeMultiSelectColumn(column) || mayBeDateTime(column),
+    )
+  ) {
     return columns;
   }
   return columns.map((column) => {
-    const format = column.valueFormatter;
+    const format = display ? column.valueFormatter : undefined;
     if (!format) {
-      return column;
+      const multi = mayBeMultiSelectColumn(column);
+      const dateTime = mayBeDateTime(column);
+      if (!multi && !dateTime) {
+        return column;
+      }
+      return {
+        ...column,
+        getValue: (row: T) => {
+          const value = getCellValue(row, column);
+          const editor = resolveColumnEditor(column, row);
+          if (dateTime && editor?.type === 'datetime') {
+            const text = formatDateTimeText(value, editor.defaultTime);
+            return text === undefined ? value : `${String(value ?? '')}\u0000${text}`;
+          }
+          if (!multi || !isMultiSelectCell(column, row)) {
+            return value;
+          }
+          const labels = formatMultiSelectCellText(editor, value, row, '\u0000', 'display');
+          return `${toMultiSelectValues(value).join('\u0000')}\u0000${labels ?? ''}`;
+        },
+      };
     }
     return {
       ...column,

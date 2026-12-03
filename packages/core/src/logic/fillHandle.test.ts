@@ -388,6 +388,99 @@ describe('buildFillEdits(下 / 上)', () => {
     ).toBe('C-0005');
   });
 
+  it('time / datetime のエディタの列は時刻 / 日時として続ける(1.11.0 / レビュー EA-1)', () => {
+    const timeColumns: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editor: { type: 'time' } },
+      { key: 'name', width: 120, editor: { type: 'datetime' } },
+    ];
+    const rows = rowsOf(4, (index) =>
+      index === 0 ? { no: '09:30', name: '2026-12-02T09:00' } : index === 1 ? { no: '09:45', name: '2026-12-02T09:00' } : {},
+    );
+    const result = buildFillEdits({
+      rowModel: modelOf(rows),
+      columns: timeColumns,
+      source: range(0, 1, 0, 1),
+      target: { direction: 'down', range: range(2, 3, 0, 1) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(result.edits.map((edit) => [edit.column.key, edit.value])).toEqual([
+      ['no', '10:00'],
+      ['no', '10:15'],
+      ['name', '2026-12-02T09:00'],
+      ['name', '2026-12-02T09:00'],
+    ]);
+    // ツールチップの値も同じ。1 つの時刻は 1 時間ずつ。
+    expect(
+      previewFillValue({
+        rowModel: modelOf(rows),
+        columns: timeColumns,
+        source: range(0, 0, 0, 0),
+        target: { direction: 'down', range: range(1, 3, 0, 0) },
+        request: 'auto',
+      })?.value,
+    ).toBe('12:30');
+    // 左右へは、元の列がすべて time / datetime の同じ種類のときだけ。
+    const timeOnly: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editor: { type: 'time' } },
+      { key: 'name', width: 120, editor: { type: 'time' } },
+      { key: 'qty', width: 80, editor: { type: 'time' } },
+    ];
+    const horizontal = buildFillEdits({
+      rowModel: modelOf(rowsOf(1, () => ({ no: '09:00' }))),
+      columns: timeOnly,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'right', range: range(0, 0, 1, 2) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(horizontal.edits.map((edit) => edit.value)).toEqual(['10:00', '11:00']);
+  });
+
+  it('editorForRow の列は、書く先の行のエディタの種類が違えば貼り付けと同じく文字から読む(1.11.0 の点検 ED4-01)', () => {
+    // 行の no が種類(qty)で決まる: text / checkbox / 複数選択 / time。
+    const KIND_EDITORS: Record<string, GridColumn<Row>['editor']> = {
+      checkbox: { type: 'checkbox' },
+      multi: { type: 'select', multiple: true, options: [{ value: 'hello', label: 'こんにちは' }] },
+      time: { type: 'time' },
+    };
+    const rowColumns: GridColumn<Row>[] = [
+      { key: 'no', width: 80, editorForRow: (row) => KIND_EDITORS[String(row.qty)] },
+      { key: 'name', width: 120 },
+      { key: 'qty', width: 80 },
+    ];
+    const rows = rowsOf(4, (index) => ({ qty: ['text', 'checkbox', 'multi', 'time'][index], no: index === 0 ? 'hello' : null }));
+    const result = buildFillEdits({
+      rowModel: modelOf(rows),
+      columns: rowColumns,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'down', range: range(1, 3, 0, 0) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    // checkbox は読めない文字 = false、複数選択は候補の値の配列、time は読めない文字のまま(貼り付けと同じ)。
+    expect(result.edits.map((edit) => edit.value)).toEqual([false, ['hello'], 'hello']);
+    expect(
+      previewFillValue({
+        rowModel: modelOf(rows),
+        columns: rowColumns,
+        source: range(0, 0, 0, 0),
+        target: { direction: 'down', range: range(1, 2, 0, 0) },
+        request: 'auto',
+      })?.value,
+    ).toEqual(['hello']);
+    // 同じ種類の行どうしは値のまま(1.10 と同じ)。editorForRow の無い列も値のまま。
+    const sameKind = buildFillEdits({
+      rowModel: modelOf(rowsOf(3, (index) => ({ qty: 'multi', no: index === 0 ? ['hello'] : [] }))),
+      columns: rowColumns,
+      source: range(0, 0, 0, 0),
+      target: { direction: 'down', range: range(1, 2, 0, 0) },
+      request: 'auto',
+      canWriteCell: allowAll,
+    });
+    expect(sameKind.edits.map((edit) => edit.value)).toEqual([['hello'], ['hello']]);
+  });
+
   it('続き方の無い値だけならコピーで、連続データは選べない', () => {
     const rows = rowsOf(3, (index) => (index === 0 ? { name: '東京' } : {}));
     const result = buildFillEdits({

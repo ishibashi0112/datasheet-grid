@@ -10,10 +10,12 @@ import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from '../logic/localeTextFeatures
 import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FILTERING_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FIND_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_GROUPING_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_NEW_ROW_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -51,10 +53,12 @@ const DEFAULT_TABLES = {
   columnGroups: DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   columnMenu: DEFAULT_COLUMN_MENU_LOCALE_TEXT,
   contextMenu: DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
+  dateTimeEditors: DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT,
   fillHandle: DEFAULT_FILL_HANDLE_LOCALE_TEXT,
   filtering: DEFAULT_FILTERING_LOCALE_TEXT,
   find: DEFAULT_FIND_LOCALE_TEXT,
   grouping: DEFAULT_GROUPING_LOCALE_TEXT,
+  multiSelect: DEFAULT_MULTI_SELECT_LOCALE_TEXT,
   newRow: DEFAULT_NEW_ROW_LOCALE_TEXT,
   pinnedRows: DEFAULT_PINNED_ROWS_LOCALE_TEXT,
   rowDrag: DEFAULT_ROW_DRAG_LOCALE_TEXT,

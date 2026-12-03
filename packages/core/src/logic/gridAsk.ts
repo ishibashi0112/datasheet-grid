@@ -20,6 +20,7 @@ import { formatParsedNumberFilter } from './numberFilterCondition';
 // 追加(英語対応): /ai の文言(既定 = 日本語)。
 import { resolveGridAskLocaleText, type GridAskLocaleText, type GridAskOp } from './gridAskLocaleText';
 import { formatLocaleText } from './localeTextFilters';
+import { resolveStaticColumnEditor } from './columnEditor';
 
 // 追加(ことばで絞り込み): 利用者の文(「東京の在庫が 10 個以下を高い順に」)を AI に渡す頼みへ組み立て、
 //   AI の答えを検査して GridState(フィルター / 並び / 検索 / 列の表示)へ変える純ロジックです。
@@ -216,10 +217,12 @@ const resolveAutoFilterType = <T,>(
   ) {
     return current.kind;
   }
-  if (column.editor?.type === 'number') {
+  // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で決めます(editorForRow は見ない)。
+  const editorType = resolveStaticColumnEditor(column)?.type;
+  if (editorType === 'number') {
     return 'numberSet';
   }
-  if (column.editor?.type === 'date') {
+  if (editorType === 'date') {
     return 'dateSet';
   }
   return 'text';
@@ -239,7 +242,7 @@ const resolveFilterType = <T,>(
 // 候補は filterOptions、無ければ select エディタの静的な選択肢です(行から集める候補は送りません)。
 //   空の配列はグリッドと同じく「行から集める」= 候補なしです。
 const resolveOptions = <T,>(column: GridColumn<T>): AskOption[] | null => {
-  const editor = column.editor;
+  const editor = resolveStaticColumnEditor(column);
   const source =
     column.filterOptions && column.filterOptions.length > 0
       ? column.filterOptions

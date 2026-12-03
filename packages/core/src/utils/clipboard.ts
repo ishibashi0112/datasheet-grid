@@ -139,8 +139,9 @@ export const resolvePasteColumnIndexes = <T,>(
 
 // コピーするセルの文字列(formatClipboardValue があればその返り値、無ければ生値の文字列)。
 // 変更(1.1.0 / AP-08): select エディタの `clipboard: 'label'` の列は候補の label(logic/selectLabels)。
-export const formatClipboardCell = <T,>(row: T, column: GridColumn<T>): string =>
-  formatCellClipboardText(column, getCellValue(row, column), row);
+// 変更(1.11.0 / 複数選択): separator = 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
+export const formatClipboardCell = <T,>(row: T, column: GridColumn<T>, separator?: string): string =>
+  formatCellClipboardText(column, getCellValue(row, column), row, separator);
 
 // 追加(FC-03): 全体選択のコピー(と行選択)で出す列。合成列を除きます。
 export const filterClipboardColumns = <T,>(columns: GridColumn<T>[]): GridColumn<T>[] =>
@@ -171,6 +172,8 @@ export const serializeSelectionToTsv = <T,>(
   isRowIncluded?: (row: T, viewRowIndex: number) => boolean,
   // 追加(1.9.0 / ツリーデータ): ビューの行の集計値(子を持つ行の集計のある列は、画面と同じく集計値をコピーする)。
   aggregatesAt?: (viewRowIndex: number) => Record<string, unknown> | undefined,
+  // 追加(1.11.0 / 複数選択): 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
+  separator?: string,
 ): string => {
   if (!selection) {
     return '';
@@ -180,8 +183,8 @@ export const serializeSelectionToTsv = <T,>(
   const cellText = (row: T, column: GridColumn<T>, rowIndex: number): string => {
     const aggregates = aggregatesAt?.(rowIndex);
     return aggregates !== undefined && column.key in aggregates
-      ? formatCellClipboardText(column, aggregates[column.key], row)
-      : formatClipboardCell(row, column);
+      ? formatCellClipboardText(column, aggregates[column.key], row, separator)
+      : formatClipboardCell(row, column, separator);
   };
 
   // 追加: セル範囲選択のコピーです。
@@ -349,7 +352,7 @@ export const applyClipboardMatrixToRows = <T extends object,>(
       }
 
       // 変更(editor 基盤): パーサ解決を logic/editorValues.ts の共通規則へ集約しました。
-      const parsedValue = resolveCellParser(column)(rawValue, currentRow);
+      const parsedValue = resolveCellParser(column, validationTexts?.multiSelectSeparator)(rawValue, currentRow);
 
       // 追加(validation): reject 列は検証 NG のセルのみスキップします(readonly セルの
       //   canWriteCell skip と同じ意味論 — reject 列の「不正値は決して入らない」契約を
@@ -430,7 +433,7 @@ export const buildClipboardCellEdits = <T extends object,>(
         onSkip?.({ rowIndex: viewIndex, sourceRowIndex: undefined, colIndex, row, column, text: rawValue, reason: 'readOnly' });
         continue;
       }
-      const parsedValue = resolveCellParser(column)(rawValue, row);
+      const parsedValue = resolveCellParser(column, validationTexts?.multiSelectSeparator)(rawValue, row);
       const decision = decideCellWrite(column, row, parsedValue, validationTexts);
       if (decision.action === 'reject') {
         onSkip?.({

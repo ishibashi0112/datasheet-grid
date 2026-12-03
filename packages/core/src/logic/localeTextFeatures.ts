@@ -79,6 +79,17 @@ export const DEFAULT_SELECT_SEARCH_LOCALE_TEXT = {
   selectSearchNoMatch: '一致する候補がありません',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.11.0): 複数選択のエディタの一覧の下の操作の説明と、一覧の取得中・失敗・0 件(multiSelect の機能。検索できる選択エディタと
+//   同じ文だが、機能ごとに表を分けるので別のキー)
+export const DEFAULT_MULTI_SELECT_LOCALE_TEXT = {
+  multiSelectHint: 'Space で選ぶ、Enter で確定、Esc で取り消し',
+  // 追加(1.11.0 の実アプリの点検 ED4-02 / ED4-10): 検索のある列(打った文字があれば Enter で候補を足す)。
+  multiSelectSearchHint: '打って Enter で足す、Enter で確定、Esc で取り消し',
+  multiSelectLoading: '候補を取得中…',
+  multiSelectFailed: '候補の取得に失敗しました',
+  multiSelectNoMatch: '一致する候補がありません',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.8.0): 変更の追跡(changeTracking の機能。trackChanges)の件数・セルの説明・右クリックの項目
 export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
   unsavedChanges: '未保存 {rows} 行・{cells} セル',
@@ -164,4 +175,12 @@ export const DEFAULT_SERVER_SIDE_LOCALE_TEXT = {
   dismissLoadError: 'エラー通知を閉じる',
   saveFailed: '変更の保存に失敗しました({count} 行)。値を元に戻しました',
   dismissSaveError: '保存エラー通知を閉じる',
+} satisfies Partial<GridLocaleText>;
+
+// 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタのカレンダー・時刻の一覧・時刻の入力欄の名前(dateTimeEditors の機能。
+//   カレンダーの見出しやボタンの文言は列フィルターの日付と同じ calendar* = logic/localeTextPopups)
+export const DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT = {
+  dateEditorCalendar: '{column} のカレンダー',
+  timeEditorList: '{column} の時刻',
+  dateTimeEditorTime: '時刻',
 } satisfies Partial<GridLocaleText>;

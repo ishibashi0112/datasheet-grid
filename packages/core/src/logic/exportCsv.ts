@@ -32,8 +32,9 @@ export const escapeCsvFormula = (value: string): string =>
   FORMULA_TRIGGER.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
 
 // セル 1 個ぶんのエクスポート文字列を、コピーと同じ規則で求めます(1.1.0 から select の `clipboard: 'label'` も同じ)。
-const exportCellText = <T,>(row: T, column: GridColumn<T>): string =>
-  formatCellClipboardText(column, getCellValue(row, column), row);
+// 変更(1.11.0 / 複数選択): separator = 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
+const exportCellText = <T,>(row: T, column: GridColumn<T>, separator?: string): string =>
+  formatCellClipboardText(column, getCellValue(row, column), row, separator);
 
 // 追加(1.9.0 / ツリーデータ): 木の行の出力の情報(深さと、子を持つ行の集計値。集計のある列は画面と同じく集計値を出す)。
 export type TreeExportCell = {
@@ -85,6 +86,8 @@ export type SerializeRowsToCsvParams<T> = {
   getTreeCell?: ((rowIndex: number) => TreeExportCell | undefined) | undefined;
   // 追加(1.9.0): 木の列の値の前に入れる字下げ(深さの数だけ unit を繰り返す。CsvExportOptions.treeIndent)。
   treeIndent?: { columnKey: string; unit: string } | undefined;
+  // 追加(1.11.0 / 複数選択): 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator。省略は「、」)。
+  separator?: string | undefined;
 };
 
 // 追加(label-row ④): ラベル行 1 行ぶんの出力値です(列順)。
@@ -117,6 +120,7 @@ export const serializeRowsToCsv = <T,>({
   headerGroupLines,
   getTreeCell,
   treeIndent,
+  separator,
 }: SerializeRowsToCsvParams<T>): string => {
   const lines: string[] = [];
   // 追加(audit L-20): セル(とラベル行)の値に適用する無害化。ヘッダーは consumer の列タイトルなので対象外です。
@@ -138,7 +142,7 @@ export const serializeRowsToCsv = <T,>({
   // 追加(1.1.0 / 固定行): 固定行は本体の行と同じ規則のセル。
   const pushPinned = (pinnedRows: readonly T[] | undefined) => {
     for (const row of pinnedRows ?? []) {
-      lines.push(columns.map((column) => cellField(exportCellText(row, column))).join(delimiter));
+      lines.push(columns.map((column) => cellField(exportCellText(row, column, separator))).join(delimiter));
     }
   };
   pushPinned(pinnedTop);
@@ -167,7 +171,7 @@ export const serializeRowsToCsv = <T,>({
     if (getTreeCell) {
       const tree = getTreeCell(rowIndex);
       const cells = columns.map((column) => {
-        const text = formatCellClipboardText(column, treeExportCellValue(row, column, tree), row);
+        const text = formatCellClipboardText(column, treeExportCellValue(row, column, tree), row, separator);
         return cellField(
           treeIndent && tree && column.key === treeIndent.columnKey ? treeIndent.unit.repeat(tree.level) + text : text,
         );
@@ -175,7 +179,7 @@ export const serializeRowsToCsv = <T,>({
       lines.push(cells.join(delimiter));
       continue;
     }
-    const cells = columns.map((column) => cellField(exportCellText(row, column)));
+    const cells = columns.map((column) => cellField(exportCellText(row, column, separator)));
     lines.push(cells.join(delimiter));
   }
 

@@ -10,8 +10,11 @@ import type { CellCoord, GridColumn, RowModel, SpreadsheetGridProps } from '../m
 import { isSyntheticColumnKey } from './detailRow';
 import { isNumberInputPrefix, normalizeNumberText, toNumberInputText } from './editorValues';
 import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
-import { resolveEditRow } from './newRow';
+import { peekEditRow, resolveEditRow } from './newRow';
+import { hasRowEditor, isDateTimeEditor, resolveColumnEditor } from './columnEditor';
+import type { GridColumnEditor } from '../model/gridTypes.unbound';
 import { isSearchSelectEditor } from './selectEditorState';
+import { isMultiSelectEditor } from './multiSelect';
 
 export type ImeEditTargetContext<T> = {
   rowModel: RowModel<T>;
@@ -36,36 +39,46 @@ export const canStartImeEdit = <T,>(ctx: ImeEditTargetContext<T>, cell: CellCoor
   // 変更(1.2.0 / 2026-11-09 実アプリの総点検 F-06): custom エディタは `imeDirectInput: true` を付けた列だけ入力します(確定した
   //   文字は ctx.initialText へ。付けない列は従来どおり捨てる)。
   // 追加(1.7.0 / 検索できる選択エディタ): 検索できる select の列も入力します(確定した文字で絞った一覧から開く)。
-  const editor = column.editor;
-  if (
-    editor !== undefined &&
-    editor.type !== 'text' &&
-    editor.type !== 'number' &&
-    !(editor.type === 'custom' && editor.imeDirectInput === true) &&
-    !isSearchSelectEditor(editor)
-  ) {
+  // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、行を読んでからその行のエディタで決めます。
+  if (!hasRowEditor(column) && !acceptsImeInput(resolveColumnEditor(column, undefined))) {
     return false;
   }
   // 変更(1.10.0 / 入力行): 入力行は下書きの行(無ければ createRow で作った行)で決めます。
   const row = resolveEditRow(rowModel, cell.row, isColumnEditable(readOnly, column));
-  if (!row) {
+  if (!row || !acceptsImeInput(resolveColumnEditor(column, row))) {
     return false;
   }
   return isViewCellEditable({ readOnly, canEditCell }, rowModel, cell.row, cell.col, row, column);
 };
+
+// IME の変換を受けるエディタか(text / number / imeDirectInput: true の custom / 検索できる select / 複数選択 / 時刻・日時・カレンダーの日付)。
+// 変更(1.11.0 / 複数選択): 複数選択の列も入力します(確定した文字で候補を探して開く)。
+// 変更(1.11.0): 時刻・日時・カレンダーの日付の列も入力します(確定した「１２／５」「９時」を読む。機能が無い構成の time / datetime は
+//   文字の入力欄、calendar の date はブラウザの日付の入力欄の文字の欄で開く)。
+const acceptsImeInput = <T,>(editor: GridColumnEditor<T> | undefined): boolean =>
+  editor === undefined ||
+  editor.type === 'text' ||
+  editor.type === 'number' ||
+  (editor.type === 'custom' && editor.imeDirectInput === true) ||
+  isSearchSelectEditor(editor) ||
+  isMultiSelectEditor(editor) ||
+  isDateTimeEditor(editor);
 
 // 追加(全角数値): 確定した文字列から編集の初期値を決めます(null = 変換を捨てる)。text エディタの列はそのまま、
 //   number エディタの列は半角の数値表記へ直し(「１２．５」→ "12.5" / 「ー５」→ "-5" / 「１，２３４」→ "1234")、
 //   数値として読めなければ null です。
 // 変更(数値の打ち始め): 数値の書き始め(「ー」「－」「。」だけの確定)は半角の "-" / "." にして編集を始めます(キーの
 //   「-」「.」で始めたときと同じ。続けて打った数字と合わせて数値になる)。
+// 変更(1.11.0 / 行ごとのエディタ): rowModel を渡すと、editorForRow のある列もその行のエディタで決めます。
 export const resolveImeEditText = <T,>(
   columns: readonly GridColumn<T>[],
   cell: CellCoord,
   text: string,
+  rowModel?: Pick<RowModel<T>, 'getRow' | 'newRow'>,
 ): string | null => {
   const column = columns[cell.col];
-  if (column?.editor?.type === 'number') {
+  const row = column !== undefined && rowModel !== undefined && hasRowEditor(column) ? peekEditRow(rowModel, cell.row) : undefined;
+  if (column !== undefined && resolveColumnEditor(column, row)?.type === 'number') {
     const prefix = normalizeNumberText(text);
     return toNumberInputText(text) ?? (isNumberInputPrefix(prefix) ? prefix : null);
   }

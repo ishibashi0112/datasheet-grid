@@ -145,6 +145,14 @@ export type Row = {
   secret: string;
   isLabel?: boolean;
   label?: string;
+  // 追加(1.11.0 / エディタの種類。?ed=1 のときだけ入れる。t-editors)。
+  start?: string | null;
+  slot?: string | null;
+  at?: string | null;
+  at2?: string | null;
+  tags?: string[];
+  members?: string[];
+  val?: unknown;
 };
 const CATS = ['A', 'B', 'C', 'D'];
 const STATUSES = ['open', 'closed', 'pending'];
@@ -178,6 +186,9 @@ export function makeRows(n: number, seed = 1): Row[] {
       status: STATUSES[i % STATUSES.length],
       secret: `s${i}`,
     };
+    if (params.get('ed') === '1') {
+      Object.assign(rows[i], editorRowFields(i, iso));
+    }
   }
   return rows;
 }
@@ -241,7 +252,81 @@ export function baseColumns(deps: HarnessDeps): GridColumn<Row>[] {
     },
     { key: 'secret', title: '非表示', width: 100, visible: false, editable: true },
   ];
+  if (params.get('ed') === '1') {
+    return withEditorColumns(columns);
+  }
   return params.get('ss') === '1' ? withSelectSearchColumns(columns) : columns;
+}
+
+// ---------- エディタの種類(1.11.0。?ed=1。t-editors) ----------
+//   - 日付の列をカレンダー(picker: 'calendar')に。
+//   - 始業 start(time)/ 枠 slot(time の picker: 'list'、step 30)/ 予定 at(datetime の timeInput、defaultTime 09:00)/
+//     記録 at2(datetime)/ タグ tags(multiple・検索なし 6 つ・clipboard: 'label')/ 担当 members(multiple・search 40 人)/
+//     値 val(editorForRow: カテゴリ A = number、B = select、C = カレンダーの date、D = checkbox、それ以外 = text)。
+//   - 数量・単価・有効・備考・スコア・カスタム・非表示の列は外す(幅 1700px で全部の列が見えるように)。
+const pad2 = (value: number) => String(value).padStart(2, '0');
+export const EDITOR_TAGS = [
+  { value: 'ts', label: 'TypeScript' },
+  { value: 'react', label: 'React' },
+  { value: 'solid', label: 'Solid' },
+  { value: 'go', label: 'Go' },
+  { value: 'sql', label: 'SQL' },
+  { value: 'design', label: 'デザイン' },
+];
+const FAMILIES = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本', '中村'];
+export const EDITOR_MEMBERS = Array.from({ length: 40 }, (_, i) => ({
+  value: `m${i}`,
+  label: `${FAMILIES[i % FAMILIES.length]} ${Math.floor(i / FAMILIES.length) + 1}`,
+  description: `M-${String(i + 1).padStart(3, '0')}`,
+}));
+const MEMBER_ORDER = new Map(EDITOR_MEMBERS.map((member, index) => [member.value, index]));
+function editorRowFields(i: number, iso: string): Partial<Row> {
+  const category = CATS[i % CATS.length];
+  const members = [...new Set([`m${i % 40}`, `m${(i * 7) % 40}`])].sort(
+    (a, b) => (MEMBER_ORDER.get(a) ?? 0) - (MEMBER_ORDER.get(b) ?? 0),
+  );
+  return {
+    start: i % 7 === 0 ? null : `${pad2(8 + (i % 10))}:${['00', '15', '30', '45'][i % 4]}`,
+    slot: i % 5 === 0 ? null : `${pad2(9 + (i % 8))}:${i % 2 === 0 ? '00' : '30'}`,
+    at: i % 6 === 0 ? null : `2026-12-${pad2(1 + (i % 28))}T${pad2(8 + (i % 9))}:${i % 2 === 0 ? '00' : '30'}`,
+    at2: i % 4 === 0 ? null : `2026-11-${pad2(1 + (i % 28))}T12:00`,
+    tags: i % 9 === 0 ? [] : EDITOR_TAGS.filter((_, k) => (((i * 37) >> k) & 1) === 1).map((tag) => tag.value),
+    members: i % 3 === 0 ? [] : members,
+    val: category === 'A' ? i * 10 : category === 'B' ? (i % 2 === 0 ? 'x' : 'y') : category === 'C' ? iso || null : Math.floor(i / 4) % 2 === 0,
+  };
+}
+function withEditorColumns(columns: GridColumn<Row>[]): GridColumn<Row>[] {
+  const byKey = new Map(columns.map((column) => [column.key, column]));
+  const take = (key: string) => byKey.get(key) as GridColumn<Row>;
+  return [
+    take('id'),
+    { ...take('name'), width: 140 },
+    { ...take('category'), width: 100 },
+    { ...take('date'), editor: { type: 'date', picker: 'calendar' } },
+    { key: 'start', title: '始業', width: 90, editable: true, editor: { type: 'time' } },
+    { key: 'slot', title: '枠', width: 90, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
+    { key: 'at', title: '予定', width: 170, editable: true, editor: { type: 'datetime', timeInput: true, defaultTime: '09:00' }, filterType: 'auto' },
+    { key: 'at2', title: '記録', width: 170, editable: true, editor: { type: 'datetime' } },
+    { key: 'tags', title: 'タグ', width: 190, editable: true, editor: { type: 'select', multiple: true, options: EDITOR_TAGS, clipboard: 'label' }, filterType: 'auto' },
+    { key: 'members', title: '担当', width: 190, editable: true, editor: { type: 'select', multiple: true, search: true, options: EDITOR_MEMBERS } },
+    {
+      key: 'val',
+      title: '値',
+      width: 130,
+      editable: true,
+      editorForRow: (row) =>
+        row.category === 'A'
+          ? { type: 'number', min: 0 }
+          : row.category === 'B'
+            ? { type: 'select', options: [{ value: 'x', label: 'エックス' }, { value: 'y', label: 'ワイ' }] }
+            : row.category === 'C'
+              ? { type: 'date', picker: 'calendar' }
+              : row.category === 'D'
+                ? { type: 'checkbox' }
+                : undefined,
+    },
+    take('status'),
+  ];
 }
 
 // ---------- 検索できる選択エディタ(1.7.0。?ss=1。t-select-search) ----------

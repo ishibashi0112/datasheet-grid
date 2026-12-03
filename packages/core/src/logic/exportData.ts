@@ -43,6 +43,8 @@ export type BuildGridExportDataParams<T> = {
   pinnedBottomAfterTotal?: boolean | undefined;
   // 追加(1.9.0 / ツリーデータ): 木の行の深さと集計値(serializeRowsToCsv と同じ契約)。指定時は treeLevels も返します。
   getTreeCell?: ((rowIndex: number) => TreeExportCell | undefined) | undefined;
+  // 追加(1.11.0 / 複数選択): 複数選択の値をつなぐ区切り(serializeRowsToCsv と同じ)。
+  separator?: string | undefined;
 };
 
 // 行レンジ × 列集合から、列メタ(key / title)と 2 次元セル(value / text)を生成します。
@@ -59,6 +61,7 @@ export const buildGridExportData = <T,>({
   pinnedBottom,
   pinnedBottomAfterTotal,
   getTreeCell,
+  separator,
 }: BuildGridExportDataParams<T>): GridExportData => {
   // 列メタは key(オブジェクト系ライブラリ用)と title(ヘッダー表示用)の双方を持たせます。
   const exportColumns = columns.map((column) => ({
@@ -78,7 +81,7 @@ export const buildGridExportData = <T,>({
   const dataCells = (row: T, tree?: TreeExportCell) =>
     columns.map((column) => {
       const value = tree ? treeExportCellValue(row, column, tree) : getCellValue(row, column);
-      return { value, text: formatCellClipboardText(column, value, row) };
+      return { value, text: formatCellClipboardText(column, value, row, separator) };
     });
   // 追加(1.1.0 / 固定行): 固定行は本体の行と同じ規則のセル(行種は 'pinned')。
   const pushPinned = (pinnedRows: readonly T[] | undefined) => {

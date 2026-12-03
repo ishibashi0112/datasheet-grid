@@ -16,6 +16,7 @@ import {
   isBuiltinAggFuncName,
   type BuiltinAggAccumulator,
 } from './aggregation';
+import { formatCellText } from './cellText';
 
 // 追加(grouping ①): 行グルーピングの純ロジックです。パイプラインの sorted order を入力に、
 //   2 段で表示リストを作ります(SpreadsheetGrid 側で別 useMemo に分かれる想定):
@@ -40,7 +41,7 @@ import {
 //       文字列 '1' は別グループ、NaN 同士は同一グループ。オブジェクト値は文字列表現で
 //       同一視します(参照ベースにしないのは、データ再取得(行オブジェクト再生成)を
 //       またいで bucket と開閉キーを安定させるためです)。
-//     - 空値(null / undefined / '')は 1 つの「(空白)」グループへ集約します
+//     - 空値(null / undefined / '' / 空の配列)は 1 つの「(空白)」グループへ集約します
 //       (value は null、label は GROUP_EMPTY_LABEL)。
 //     - groupColumns は 1 本以上であること(0 本のときは呼び出し側がグルーピング自体を
 //       バイパスする契約です。SpreadsheetGrid の stage 組み込み参照)。
@@ -56,8 +57,10 @@ export const resolveGroupLabel = <T,>(column: GridColumn<T>, value: unknown, row
   if (typeof option === 'function') {
     return option({ value, row, column });
   }
-  if (option === 'formatted' && column.valueFormatter) {
-    return column.valueFormatter({ value, row, column });
+  // 変更(1.11.0): 'formatted' は valueFormatter が無くてもセルと同じ文字(datetime は 'YYYY-MM-DD HH:mm'。logic/cellText)。
+  //   配列(複数選択の値)は既定でもセルと同じ文字(候補の名前を区切りでつなぐ。レビュー EA-11)。
+  if (option === 'formatted' || Array.isArray(value)) {
+    return formatCellText(column, value, row);
   }
   return String(value);
 };
@@ -82,10 +85,11 @@ export const groupIndexOfOrderValue = (value: number): number => -value - 1;
 
 // グループ値の bucket 文字列です(同一グループ判定のキー)。型タグは String() で衝突する
 //   別型値(数値 1 と文字列 '1' 等)を別グループに保つためです。
-const encodeGroupBucket = (raw: unknown): string => {
-  if (raw == null || raw === '') {
-    return 'e';
-  }
+// 変更(1.11.0 / レビュー EA-11): 配列(複数選択の値)は、空の配列を「(空白)」へ、ほかは要素の並びで分けます(文字の値の
+//   「a,b」と 2 つの値の [a, b] を別のグループに)。
+// 変更(1.11.0 の実アプリの点検 ED6-01): 配列は値の集まりで分けます(並びと重なりを見ない。['b', 'a'] と ['a', 'b'] は同じ
+//   グループ = 比べるときに並びの違いを同じとみなすのと同じ。同じ名前のグループが 2 つできていた)。
+const encodeScalarBucket = (raw: unknown): string => {
   const type = typeof raw;
   const tag =
     type === 'number'
@@ -96,6 +100,17 @@ const encodeGroupBucket = (raw: unknown): string => {
           ? 's'
           : 'o';
   return `${tag}:${String(raw)}`;
+};
+
+const encodeGroupBucket = (raw: unknown): string => {
+  if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
+    return 'e';
+  }
+  if (Array.isArray(raw)) {
+    const items = [...new Set(raw)].map(encodeScalarBucket).sort();
+    return `a:${items.join('\u0001')}`;
+  }
+  return encodeScalarBucket(raw);
 };
 
 // 列定義から「グループ対象列(rowGroup、columns 出現順 = 階層順)」と「集計対象列(aggFunc)」を

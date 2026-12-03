@@ -1,0 +1,20 @@
+const { open, shot } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open({ url: 'http://localhost:5654/' })
+  await page.evaluate(() => window.__grid.current.applyRows((p) => p.map((r) => r.id === 'S0009' ? { ...r, value: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } : r), { undoable: false }))
+  await page.waitForTimeout(200)
+  const hover = async (gridSel, label) => {
+    const cell = page.locator(`${gridSel} [role=row][aria-rowindex="10"] [role=gridcell][aria-colindex="5"]`).first()
+    const b = await cell.boundingBox()
+    await page.mouse.move(b.x + b.width - 20, b.y + b.height / 2); await page.waitForTimeout(900)
+    const tip = await page.evaluate(() => { const t = document.querySelector('[role=tooltip], .ssg-tooltip'); return t ? { text: t.textContent, inDialog: !!t.closest('dialog'), visible: t.getBoundingClientRect().width > 0 } : null })
+    console.log(label, JSON.stringify(tip))
+    await shot(page, `24-tooltip-${label}`, { clip: { x: b.x - 20, y: b.y - 60, width: 420, height: 140 } })
+    await page.mouse.move(5, 5); await page.waitForTimeout(300)
+  }
+  await hover('.grid-area', 'main')
+  await page.click('[data-testid=open-dialog]'); await page.waitForSelector('dialog[open] .ssg-root'); await page.waitForTimeout(400)
+  await hover('dialog', 'dialog')
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

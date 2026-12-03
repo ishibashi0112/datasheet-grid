@@ -40,6 +40,7 @@ import {
   type UnsavedRecords,
 } from '../logic/changeTracking';
 import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
+import { isSameCellValue } from '../logic/multiSelect';
 
 export type ChangeTrackerArgs<T> = {
   // trackChanges && clientSide && rowKeyGetter あり(シェルが決める)。
@@ -406,7 +407,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
           continue;
         }
         const sentValue = getCellValue(entry.row, column);
-        if (row === undefined || Object.is(getCellValue(row, column), sentValue)) {
+        if (row === undefined || isSameCellValue(column, row, getCellValue(row, column), sentValue)) {
           saved.delete(columnKey);
         } else {
           saved.set(columnKey, sentValue);
@@ -454,7 +455,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       const saved = new Map<string, unknown>();
       for (const [columnKey, column] of trackedColumns) {
         const sentValue = getCellValue(entry.row, column);
-        if (!Object.is(getCellValue(row, column), sentValue)) {
+        if (!isSameCellValue(column, row, getCellValue(row, column), sentValue)) {
           saved.set(columnKey, sentValue);
         }
       }
@@ -690,7 +691,11 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       for (const [columnKey, savedValue] of record.saved) {
         const column = trackedColumns.get(columnKey);
         const value = column ? getCellValue(row, column) : undefined;
-        if (!column || Object.is(value, savedValue) || Object.is(value, getCellValue(savedRow, column))) {
+        if (
+          !column ||
+          isSameCellValue(column, row, value, savedValue) ||
+          isSameCellValue(column, row, value, getCellValue(savedRow, column))
+        ) {
           saved.delete(columnKey);
           continue;
         }
@@ -747,7 +752,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
         for (const [columnKey, column] of trackedColumns) {
           const value = getCellValue(row, column);
           const savedValue = getCellValue(savedRow, column);
-          if (!Object.is(value, savedValue)) {
+          if (!isSameCellValue(column, row, value, savedValue)) {
             saved.set(columnKey, savedValue);
             writeCellValue(merged, column, value);
           }

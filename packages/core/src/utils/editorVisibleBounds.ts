@@ -80,9 +80,12 @@ export const resolveShiftIntoView = (element: Element): number => {
 // 追加(1.7.0 / 実アプリの点検 S6-07・S1-05・S4-10): エディタ(セルの入力欄)がグリッドの見えている範囲から外れたか(スクロールで
 //   見出しの行の上・合計行の下・枠の外・固定ペインの下へ出た)。select の候補の一覧を隠すのに使います(一覧だけが見出しや
 //   ページのボタンの上に浮いていた。1.6.0 から)。セルが少しでも見えていれば外れていない。大きさの無い環境(jsdom)では false。
+// 変更(1.11.0 の実アプリの点検 ED6-05): 見えている帯の高さが 0 以下(すべての要素が同じ矩形になる jsdom のスタブ =
+//   installJsdomLayoutStubs では、見出しの行の下端が枠の下端と同じになる)のときも判断せず false にします(一覧とカレンダーが
+//   visibility: hidden のままで、利用側のテストの getByRole('listbox') が取れなかった。select は 1.7.0 から)。
 export const isEditorOutOfView = (element: Element): boolean => {
   const band = resolveGridVisibleBand(element);
-  if (!band) {
+  if (!band || band.bottom - band.top <= 0) {
     return false;
   }
   const rect = element.getBoundingClientRect();

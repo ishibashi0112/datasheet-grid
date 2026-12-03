@@ -176,6 +176,48 @@ describe('buildGroupTree', () => {
     expect(tree.roots[0].groupRow.leafCount).toBe(3);
   });
 
+  it('配列(複数選択の値)は空の配列を「(空白)」へ、ほかは要素の並びで分け、名前はセルと同じ文字(1.11.0 / レビュー EA-11)', () => {
+    const SKILLS = col('skills', {
+      rowGroup: true,
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'ts', label: 'TypeScript' },
+          { value: 'go', label: 'Go' },
+        ],
+      },
+    });
+    const rows: Row[] = [{ skills: ['ts', 'go'] }, { skills: [] }, { skills: 'ts,go' }, { skills: null }, { skills: ['ts', 'go'] }];
+    const tree = buildGroupTree(rows, createSourceOrder(rows.length), [SKILLS], []);
+    expect(tree.roots.map((n) => [n.groupRow.label, n.groupRow.leafCount])).toEqual([
+      ['TypeScript、Go', 2],
+      [GROUP_EMPTY_LABEL, 2],
+      ['ts,go', 1],
+    ]);
+  });
+
+  // 追加(1.11.0 の実アプリの点検 ED6-01)
+  it('配列は値の集まりで分ける(並びの違う ["go", "ts"] と ["ts", "go"] は同じグループ)', () => {
+    const SKILLS = col('skills', {
+      rowGroup: true,
+      editor: {
+        type: 'select',
+        multiple: true,
+        options: [
+          { value: 'ts', label: 'TypeScript' },
+          { value: 'go', label: 'Go' },
+        ],
+      },
+    });
+    const rows: Row[] = [{ skills: ['ts', 'go'] }, { skills: ['go', 'ts'] }, { skills: ['go'] }, { skills: ['go', 'go'] }];
+    const tree = buildGroupTree(rows, createSourceOrder(rows.length), [SKILLS], []);
+    expect(tree.roots.map((n) => [n.groupRow.label, n.groupRow.leafCount])).toEqual([
+      ['TypeScript、Go', 2],
+      ['Go', 2],
+    ]);
+  });
+
   it('数値 1 と文字列 "1" は別グループになる(型タグ付き bucket)', () => {
     const rows: Row[] = [{ region: 1 }, { region: '1' }, { region: 1 }];
     const tree = buildGroupTree(

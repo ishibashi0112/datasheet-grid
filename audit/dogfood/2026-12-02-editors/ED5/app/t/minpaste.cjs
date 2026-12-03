@@ -1,0 +1,23 @@
+// 最小の再現(min110 / mincand で同じ)
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const context = await browser.newContext({ viewport: { width: 900, height: 600 } })
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:5655' })
+  const page = await context.newPage()
+  await page.goto('http://localhost:5655/'); await page.waitForSelector('.ssg-root'); await page.waitForTimeout(400)
+  const cellBox = async (r, c) => page.locator(`.ssg-body-row[data-row-key="${r}"] [data-ssg-col-key="${c}"]`).first().boundingBox()
+  const clickCell = async (r, c) => { const b = await cellBox(r, c); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(100) }
+  const root = await page.locator('.ssg-root').boundingBox()
+  const x = root.x + root.width + 8, y = root.y + 200
+  const sel = async () => page.evaluate(() => { const n = document.getSelection().anchorNode; const e = n && (n.nodeType === 1 ? n : n.parentElement); return e ? e.className + ' / ' + (e.getAttribute('aria-label') || '') : null })
+  await page.evaluate(() => navigator.clipboard.writeText('貼った'))
+  await clickCell('2', 'a'); await page.keyboard.press('Control+v'); await page.waitForTimeout(300)
+  const before = await page.evaluate(() => window.__rows().find((r) => r.id === 2).a)
+  await page.mouse.click(x, y); await page.waitForTimeout(150)
+  const s = await sel()
+  await clickCell('3', 'a'); await page.keyboard.press('Control+v'); await page.waitForTimeout(300)
+  const after = await page.evaluate(() => window.__rows().find((r) => r.id === 3).a)
+  console.log(`paste before outside click: ${before} / clicked (${x},${y}) selection → ${s} / paste after: ${after}`)
+  await browser.close()
+})()

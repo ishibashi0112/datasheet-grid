@@ -1259,6 +1259,18 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * 呼ばない。検索の無い select の列でも使える。
        */
       fillRow?: ((option: GridSelectEditorOption, context: GridSelectFillRowContext<T>) => Partial<T>) | undefined;
+      // 追加(1.11.0 / 複数選択): 値は候補の value の配列(logic/multiSelect.ts)。エディタは multiSelect の機能
+      //   (controllers/multiSelectEditorController.ts)、セルはチップ。allowFreeText と fillRow はこの版では使えない(開発時に警告)。
+      /**
+       * `true` で、候補をいくつでも選べる(1.11.0 から)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、
+       * `null` / `undefined` は `[]` と同じ)で、順番は候補の並びにそろえる。セルは選んだ候補の名前のチップ。エディタは打って
+       * 絞り込める一覧で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し(フォーカスが外れたときは確定)。コピー・
+       * CSV は値を「、」(英語の表は「, 」。localeText の `multiSelectSeparator`)でつないだ文字、貼り付けは区切りで分けて候補に
+       * 当てる。この版では `allowFreeText` と `fillRow` は使えない。`/lite` では `multiSelect` の機能が要る(無ければ文字の入力欄)。
+       *
+       * @defaultValue `false`
+       */
+      multiple?: boolean | undefined;
     }
   | {
       // 日付エディタ(ネイティブ <input type="date">)。ドラフトは 'YYYY-MM-DD' | ''。
@@ -1270,6 +1282,77 @@ export type GridColumnEditor<T, F extends GridFrameworkTypes = GridFrameworkType
        * `true` で、日付として読めない値(「2026年11月4日」「来週」「2026/2/30」など)に「日付で入力してください」の印を付ける
        * (`'reject'` の列では書かない。1.2.0 から)。日付として数えるのは有効な `Date` と、既定のパーサが読む文字列
        * (`'2026-03-15'` / `'2026/3/15'` など)。空は通す。
+       *
+       * @defaultValue `false`
+       */
+      strict?: boolean | undefined;
+      // 追加(1.11.0 / 日付のカレンダー): 'calendar' でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出ます
+      //   (dateTimeEditors の機能。タッチの端末はブラウザの日付の入力欄)。既定 'native' は今までのブラウザの <input type="date">。
+      /**
+       * 日付の入力欄(1.11.0 から)。`'calendar'` でセルが文字の入力欄になり、下にグリッドの見た目のカレンダーが出る
+       * (`12/5`・`1205`・`2026年12月5日` も読む。年が無ければ今年)。タッチが主の端末(`pointer: coarse`)はブラウザの日付の入力欄。
+       * `/lite` では `dateTimeEditors` の機能が要る(無ければブラウザの日付の入力欄)。
+       *
+       * @defaultValue `'native'`(ブラウザの `<input type="date">`)
+       */
+      picker?: 'native' | 'calendar' | undefined;
+    }
+  | {
+      // 追加(1.11.0 / 時刻のエディタ): 値は 'HH:mm'(24 時間・秒なし)。セルがそのまま文字の入力欄(930・9:30・9・9時30分・全角の
+      //   数字を読む)。既定パーサ: 空 → null / 時刻として読める → 'HH:mm' / 読めない → 生の文字のまま(logic/dateTimeValues)。
+      /**
+       * 時刻のエディタ(1.11.0 から)。値は `'HH:mm'`(24 時間・秒なし)。セルがそのまま文字の入力欄で、`930`・`9:30`・`9時30分`・
+       * 全角の数字も読む。`/lite` では `dateTimeEditors` の機能が要る(無ければ文字の入力欄で、確定した文字を既定のパーサが読む)。
+       */
+      type: 'time';
+      /**
+       * `↑` / `↓` で動く分と、`picker: 'list'` の一覧の間隔(分)。
+       *
+       * @defaultValue `15`
+       */
+      step?: number | undefined;
+      /**
+       * `'list'` で入力欄の下に時刻の一覧(`step` 分ごと)を出す。
+       *
+       * @defaultValue 一覧なし(打つだけ)
+       */
+      picker?: 'list' | undefined;
+      /**
+       * `true` で、時刻として読めない値に「時刻で入力してください」の印を付ける(`'reject'` の列では書かない)。空は通す。
+       *
+       * @defaultValue `false`
+       */
+      strict?: boolean | undefined;
+    }
+  | {
+      // 追加(1.11.0 / 日時のエディタ): 値は 'YYYY-MM-DDTHH:mm'(タイムゾーンなし・秒なし)。セルは文字の入力欄で、下にカレンダー。
+      //   既定パーサ: 空 → null / 日時として読める → 'YYYY-MM-DDTHH:mm'(日付だけなら defaultTime)/ 読めない → 生の文字のまま。
+      //   セルの表示(valueFormatter が無いとき)とコピーは 'YYYY-MM-DD HH:mm'。
+      /**
+       * 日時のエディタ(1.11.0 から)。値は `'YYYY-MM-DDTHH:mm'`(タイムゾーンなし・秒なし)、セルとコピーの文字は `'YYYY-MM-DD HH:mm'`。
+       * セルが文字の入力欄で、下にカレンダー。`/lite` では `dateTimeEditors` の機能が要る(無ければ文字の入力欄)。
+       */
+      type: 'datetime';
+      /**
+       * 日付だけを打った・カレンダーで時刻の無いセルの日を押したときの時刻(`'HH:mm'`)。
+       *
+       * @defaultValue `'00:00'`
+       */
+      defaultTime?: string | undefined;
+      /**
+       * `true` でカレンダーの下に時刻の入力欄を出す(`↑` / `↓` は `step` 分ずつ)。
+       *
+       * @defaultValue `false`(時刻はセルの入力欄で打つ)
+       */
+      timeInput?: boolean | undefined;
+      /**
+       * 時刻の入力欄(`timeInput`)の `↑` / `↓` で動く分。
+       *
+       * @defaultValue `15`
+       */
+      step?: number | undefined;
+      /**
+       * `true` で、日時として読めない値に「日時で入力してください」の印を付ける(`'reject'` の列では書かない)。空は通す。
        *
        * @defaultValue `false`
        */
@@ -1992,12 +2075,23 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   //   編集可否は従来どおり editable / readOnly / canEditCell で判定されます(editor は種別のみ)。
   /**
    * セルエディタ種別(判別共用体)。
-   * `{ type: 'text' | 'number' | 'select' | 'date' | 'checkbox' | 'custom', ... }`。
-   * 詳細は「セルエディタ」節。
+   * `{ type: 'text' | 'number' | 'select' | 'date' | 'time' | 'datetime' | 'checkbox' | 'custom', ... }`(`time`
+   * / `datetime` は 1.11.0 から)。行ごとに変えるときは `editorForRow`。詳細は「セルエディタ」節。
    *
    * @defaultValue text 相当
    */
   editor?: GridColumnEditor<T, F> | undefined;
+  // 追加(1.11.0 / 行ごとのエディタ): 行ごとにエディタを変える関数です。返した値が editor に勝ち、undefined なら editor を使います。
+  //   描く途中で呼ぶので純粋にします(select の options の関数と同じ決まり)。行が無い所(列フィルターの filterType: 'auto' の推定・
+  //   条件の要約の select の名前・/ai の条件・focusNewRow() の列)は editor を使います。解決は core logic/columnEditor の resolveColumnEditor。
+  //   editor の型を広げなかったのは、column.editor?.type を読む利用側のコードを型エラーにしないため。
+  /**
+   * 行ごとのエディタ(1.11.0 から)。返したエディタが `editor` に勝ち、`undefined` を返した行は
+   * `editor`。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使う。
+   * 描く途中で呼ばれるので純粋で軽いこと(select の `options` の関数と同じ)。
+   * 詳細は「行ごとのエディタ」節。
+   */
+  editorForRow?: ((row: T) => GridColumnEditor<T, F> | undefined) | undefined;
   // 追加(validation): セル値の検証関数です。純粋・軽量であること(cellClassName 関数と同じ
   //   コスト階級で、描画中の可視セルごとに毎レンダー評価されます)。
   /**
@@ -2179,6 +2273,8 @@ export type GridLocaleText = {
   none: string;
   /** 並べた項目の区切り(並び替えの列)。既定 `、`、英語 `, `。 */
   listSeparator: string;
+  /** 複数選択(select の `multiple`)の値をつなぐ区切り(1.11.0 から)。画面の名前・検索・コピー・CSV・エクスポートの文字で使い、貼り付けた文字もこれ(と「、」「,」「，」)で分ける。既定 `、`、英語 `, `。 */
+  multiSelectSeparator: string;
   /** 上部バーの検索欄の placeholder(prop `globalFilterPlaceholder` を渡せばそちら)。既定 `グローバルフィルター`、英語 `Filter all columns`。 */
   globalFilterPlaceholder: string;
   /** 上部バーの検索欄の読み上げの名前(placeholder を空にしたとき)。既定 `表全体を検索`、英語 `Search the whole table`。 */
@@ -2625,6 +2721,10 @@ export type GridLocaleText = {
   enterRange: GridLocaleTextTemplate<{ min: number; max: number }>;
   /** date エディタで文字から打ち始めた入力が日付として読めないとき。既定 `日付で入力してください(例: 2026/3/15)`、英語 `Enter a date (e.g. 2026-03-15)`。 */
   enterDate: string;
+  /** time エディタの検査(`strict`)と、エディタに打った文字が時刻として読めないとき(1.11.0 から)。既定 `時刻で入力してください(例: 9:30)`、英語 `Enter a time (e.g. 9:30)`。 */
+  enterTime: string;
+  /** datetime エディタの検査(`strict`)と、エディタに打った文字が日時として読めないとき(1.11.0 から)。既定 `日時で入力してください(例: 2026/3/15 9:30)`、英語 `Enter a date and time (e.g. 2026-03-15 09:30)`。 */
+  enterDateTime: string;
   /** serverSide の保存に失敗したセルの下に出るチップ(`showSaveStatus`)。既定 `保存に失敗しました。値を戻しました`、英語 `Couldn't save. The value was restored.`。 */
   saveFailedCell: string;
   /** serverSide の読み込みに失敗したときのバー。既定 `行の取得に失敗しました({count} ブロック)`、英語は数で変わる(関数)。 */
@@ -2663,6 +2763,22 @@ export type GridLocaleText = {
   selectSearchFailed: string;
   /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
   selectSearchNoMatch: string;
+  /** 複数選択のエディタ(select の `multiple`。1.11.0 から)の一覧の下の操作の説明(空の文字なら出さない)。既定 `Space で選ぶ、Enter で確定、Esc で取り消し`、英語 `Space to select, Enter to save, Esc to cancel`。 */
+  multiSelectHint: string;
+  /** 同上の検索のある列(`search` / `loadOptions`)の操作の説明(空の文字なら出さない。打った文字があれば `Enter` で候補を足す)。既定 `打って Enter で足す、Enter で確定、Esc で取り消し`、英語 `Type and press Enter to add, Enter to save, Esc to cancel`。 */
+  multiSelectSearchHint: string;
+  /** 同上の一覧で、`loadOptions` の候補を取っている間。既定 `候補を取得中…`、英語 `Loading options…`。 */
+  multiSelectLoading: string;
+  /** 同上の取得に失敗したとき(「再試行」のボタンは `retry`)。既定 `候補の取得に失敗しました`、英語 `Couldn't load the options`。 */
+  multiSelectFailed: string;
+  /** 同上で、打った文字に当たる候補が無いとき。既定 `一致する候補がありません`、英語 `No matching options`。 */
+  multiSelectNoMatch: string;
+  /** 時刻・日時・カレンダーの日付のエディタ(1.11.0 から)のカレンダーの読み上げの名前(`{column}` = 列の名前)。既定 `{column} のカレンダー`、英語 `Calendar for {column}`。 */
+  dateEditorCalendar: GridLocaleTextTemplate<{ column: string }>;
+  /** 時刻のエディタの時刻の一覧(`picker: 'list'`)の読み上げの名前。既定 `{column} の時刻`、英語 `Times for {column}`。 */
+  timeEditorList: GridLocaleTextTemplate<{ column: string }>;
+  /** 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。既定 `時刻`、英語 `Time`。 */
+  dateTimeEditorTime: string;
   /** 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前。既定 `セルのメニュー`、英語 `Cell menu`。 */
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */
@@ -4745,12 +4861,15 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、
    * エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText`
    * に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)
-   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。それ以外の列(select / date / checkbox /
-   * 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 /
-   * コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由:
-   * 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、
-   * 入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)
-   * が効かなくなるため。詳細は「IME オンのままの直接入力」節。
+   * の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの
+   * date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、
+   * 複数選択の列は検索のある列なら確定した文字で絞った一覧から、
+   * 検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1
+   * つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)
+   * と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab`
+   * は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ
+   * `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine
+   * の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。
    *
    * @defaultValue `false`
    */

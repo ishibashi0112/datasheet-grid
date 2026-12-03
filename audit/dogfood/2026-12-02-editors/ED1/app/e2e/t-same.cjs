@@ -1,0 +1,23 @@
+const { open, rowVal, clickCell } = require('./lib.cjs');
+(async () => {
+  const { browser, page } = await open();
+  const k = '2026-11-01-E1002';
+  const n = () => page.evaluate(() => window.__app.rowsChangeLog.length);
+  const n0 = await n();
+  await clickCell(page, k, 'day'); await page.keyboard.press('F2'); await page.waitForTimeout(300);
+  await page.click('[role="dialog"] button[aria-label="2026-11-01"]'); await page.waitForTimeout(200);
+  console.log('click same day: onRowsChange +', (await n()) - n0, 'changes', await page.evaluate(() => window.__app.grid().getChanges().cellCount));
+  const n1 = await n();
+  await clickCell(page, k, 'rest'); await page.keyboard.press('F2'); await page.waitForTimeout(300);
+  await page.locator('[role="option"]', { hasText: '01:00' }).click(); await page.waitForTimeout(200);
+  console.log('click same time: onRowsChange +', (await n()) - n1);
+  const n2 = await n();
+  await clickCell(page, k, 'approvedAt'); await page.keyboard.press('F2'); await page.waitForTimeout(300);
+  await page.click('[role="dialog"] button[aria-label="2026-12-02"]'); await page.waitForTimeout(100);
+  await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  console.log('datetime same day + Enter: onRowsChange +', (await n()) - n2);
+  const n3 = await n();
+  await clickCell(page, k, 'start'); await page.keyboard.type('945'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  console.log('type same time 945: onRowsChange +', (await n()) - n3, 'start', await rowVal(page, k, 'start'));
+  await browser.close();
+})();

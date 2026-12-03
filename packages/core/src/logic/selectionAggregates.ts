@@ -121,7 +121,8 @@ export const accumulateSelectionAggregateRow = <T,>(
       continue;
     }
     const value = getCellValue(row, column);
-    if (value === null || value === undefined || value === '') {
+    // 変更(1.11.0 / 複数選択): 何も選んでいない複数選択のセル([])も空として数えません。
+    if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) {
       continue;
     }
     accumulator.count += 1;

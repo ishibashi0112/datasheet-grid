@@ -24,6 +24,8 @@ import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
 import { selectSearchFeature } from './selectSearch';
+import { dateTimeEditorsFeature } from './dateTimeEditors';
+import { multiSelectFeature } from './multiSelect';
 import { selectionAggregatesFeature } from './selectionAggregates';
 import { serverSideFeature } from './serverSide';
 import { toolPanelFeature } from './toolPanel';
@@ -43,6 +45,8 @@ export const fullGridFeatures = {
   columnGroups: columnGroupsFeature,
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
+  dateTimeEditors: dateTimeEditorsFeature,
+  multiSelect: multiSelectFeature,
   changeTracking: changeTrackingFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,

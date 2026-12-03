@@ -11,6 +11,9 @@
 import { createEffect, createMemo } from 'solid-js';
 import { AUTO_HEIGHT_MAX_ROWS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
 import { isSearchSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectEditorState';
+import { isMultiSelectEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
+import { isDateTimeEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
@@ -56,7 +59,21 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   selectSearch: [
     {
       prop: 'columns[].editor.search / loadOptions / allowFreeText',
-      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(column.editor)),
+      isUsed: (props) => props.columns.some((column) => isSearchSelectEditor(resolveStaticColumnEditor(column))),
+    },
+  ],
+  // 追加(1.11.0): time / datetime / date の picker: 'calendar' のエディタ(React 版と同じ)。
+  dateTimeEditors: [
+    {
+      prop: "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'",
+      isUsed: (props) => props.columns.some((column) => isDateTimeEditor(resolveStaticColumnEditor(column))),
+    },
+  ],
+  // 追加(1.11.0 / 複数選択): multiple: true の select(React 版と同じ)。
+  multiSelect: [
+    {
+      prop: 'columns[].editor.multiple',
+      isUsed: (props) => props.columns.some((column) => isMultiSelectEditor(resolveStaticColumnEditor(column))),
     },
   ],
   // 変更の追跡(React 版と同じ)。
@@ -274,6 +291,8 @@ export type ShellDevWarningArgs = {
   newRowUnavailable: () => 'serverSide' | 'rowGroup' | { missing: string } | null;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
   treeDataWarnings: () => readonly { id: string; message: string }[];
+  // 追加(1.11.0 / 複数選択): 複数選択の列の警告(allowFreeText / fillRow / rowGroup)。id ごとに 1 回。
+  multiSelectWarnings: () => readonly { id: string; message: string }[];
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -409,6 +428,13 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
   createChangeEffect(args.treeDataWarnings, (warnings) => {
     for (const warning of warnings) {
       warnOncePerGrid(treeDataWarned, warning.id, warning.message);
+    }
+  });
+  // 複数選択の列の警告(React 版の GridShell.tsx と同じ id で、グリッド 1 つにつき 1 回ずつ)。
+  const multiSelectWarned = new Set<string>();
+  createChangeEffect(args.multiSelectWarnings, (warnings) => {
+    for (const warning of warnings) {
+      warnOncePerGrid(multiSelectWarned, warning.id, warning.message);
     }
   });
   // 削除(段 3-2 / S1-01): rows に store を渡したときの警告。store の rows は中身を読むようにした(primitives/storeRows)。

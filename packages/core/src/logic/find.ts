@@ -5,6 +5,9 @@
 import type { CellStyleContext, GridColumn } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
 import { resolveChipSpec } from './conditionalFormat';
+import { resolveColumnEditor } from './columnEditor';
+import { formatCellText } from './cellText';
+import { DEFAULT_MULTI_SELECT_SEPARATOR, isMultiSelectEditor, resolveMultiSelectChipLabels } from './multiSelect';
 
 export type FindMatch = {
   rowIndex: number;
@@ -28,9 +31,16 @@ export type FindChipPosition = Pick<CellStyleContext<unknown>, 'rowIndex' | 'sou
 // 変更(1.0.2 / 2026-11-09 実アプリの総点検 G-16): 状態チップ(`conditionalFormat.chips`)の `label` で文字を変えた
 //   セルは、画面に出ている label を探します(これまでは label の前の値を探し、「FATAL!」と出ているのに「FATAL!」では
 //   見つからなかった)。renderCell の列はチップを描かないので対象外。
-export const resolveFindCellText = <T,>(column: GridColumn<T>, row: T, chipPosition?: FindChipPosition): string => {
+// 変更(1.11.0 / 複数選択): 複数選択のセルは候補の label を separator(文言の `multiSelectSeparator`)でつないだ文字。
+export const resolveFindCellText = <T,>(
+  column: GridColumn<T>,
+  row: T,
+  chipPosition?: FindChipPosition,
+  separator?: string,
+): string => {
   const value = getCellValue(row, column);
-  const text = column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+  // 変更(1.11.0): datetime は画面と同じ 'YYYY-MM-DD HH:mm'(logic/cellText)。
+  const text = formatCellText(column, value, row, separator);
   const chips = column.renderCell === undefined ? column.conditionalFormat?.chips : undefined;
   if (chips !== undefined && chipPosition !== undefined) {
     const label = resolveChipSpec<T>(chips, {
@@ -55,10 +65,41 @@ export const resolveFindCellText = <T,>(column: GridColumn<T>, row: T, chipPosit
 //   renderCell の列は renderCell が中身を描く(この 2 つより先に効く)ので、従来どおり対象にします。
 //   変更(1.0.2 / レビュー QB-1): 条件付き書式を描かない構成(`/lite` で機能が無い)では、データバーの showValue: false の
 //   列も値の文字を出すので対象にします(conditionalFormatShown = false)。
-export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatShown = true): boolean =>
+//   変更(1.11.0 / 行ごとのエディタ): row を渡すと、editorForRow のある列もその行のエディタで決めます。
+export const isFindableColumn = <T,>(column: GridColumn<T>, conditionalFormatShown = true, row?: T): boolean =>
   column.renderCell !== undefined ||
-  (column.editor?.type !== 'checkbox' &&
+  (resolveColumnEditor(column, row)?.type !== 'checkbox' &&
     (!conditionalFormatShown || column.conditionalFormat?.dataBar?.showValue !== false));
+
+// 追加(1.11.0 の実アプリの点検 ED3-02): セルの文字(resolveFindCellText)の中のヒットの範囲です。複数選択のチップのセル
+//   (文字が名前を区切りでつないだもの)は名前ごとに探します(区切りの文字と、名前の境目をまたいだ文字には当たらない。
+//   グローバルフィルターと同じ)。範囲はつないだ文字の中の位置。
+export const findRangesInCell = <T,>(
+  column: GridColumn<T>,
+  row: T,
+  text: string,
+  query: string,
+  caseSensitive: boolean,
+  separator?: string,
+): Array<{ start: number; length: number }> => {
+  const editor = column.valueFormatter === undefined && query.length > 0 ? resolveColumnEditor(column, row) : undefined;
+  if (isMultiSelectEditor(editor)) {
+    const labels = resolveMultiSelectChipLabels(editor, getCellValue(row, column), row);
+    const joiner = separator ?? DEFAULT_MULTI_SELECT_SEPARATOR;
+    if (labels !== undefined && labels.join(joiner) === text) {
+      const ranges: Array<{ start: number; length: number }> = [];
+      let offset = 0;
+      for (const label of labels) {
+        for (const range of findRangesInText(label, query, caseSensitive)) {
+          ranges.push({ start: range.start + offset, length: range.length });
+        }
+        offset += label.length + joiner.length;
+      }
+      return ranges;
+    }
+  }
+  return findRangesInText(text, query, caseSensitive);
+};
 
 // text 内の query の出現位置(重ならない範囲)を返します。query が空なら空配列。
 export const findRangesInText = (

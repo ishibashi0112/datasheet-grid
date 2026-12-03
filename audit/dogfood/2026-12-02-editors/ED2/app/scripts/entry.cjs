@@ -1,0 +1,28 @@
+const { open, cell, row, editorInfo } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/');
+  const log = (...a) => console.log(...a);
+  const active = () => page.evaluate(() => { const c = document.querySelector('.ssg-active-cell-overlay, [data-ssg-active]'); const sel = document.querySelector('.ssg-body-cell[aria-selected="true"]'); return sel ? sel.getAttribute('data-ssg-col-key') + '@' + sel.closest('.ssg-body-row').getAttribute('data-row-key') : null; });
+  await (await cell(page, 7, 'date')).click();
+  await page.keyboard.type('12/5'); await page.keyboard.press('Tab');
+  log('after date Tab', await active());
+  await page.keyboard.type('930'); await page.keyboard.press('Tab');
+  log('after time Tab', await active());
+  await page.keyboard.press('Enter'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Tab');
+  log('after category Tab', await active());
+  await page.keyboard.type('c'); await page.keyboard.press('Space'); await page.keyboard.type('u'); await page.keyboard.press('Space'); await page.keyboard.press('Tab');
+  log('after tags Tab', await active());
+  await page.keyboard.type('tanaka'); await page.waitForTimeout(300); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('smith'); await page.waitForTimeout(300); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('Space');
+  await page.keyboard.press('Tab');
+  log('after attendees Tab', await active());
+  await page.keyboard.type('4500'); await page.keyboard.press('Tab');
+  await page.keyboard.type('Client dinner'); await page.keyboard.press('Tab');
+  log('after memo Tab', await active());
+  await page.keyboard.type('12/6 10'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  log('r7', JSON.stringify(await row(page, 7)));
+  log('after Enter', await active());
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

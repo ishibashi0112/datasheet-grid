@@ -433,6 +433,67 @@ describe('excelShortcuts で効かせる 6 つ', () => {
     expect(names()).toEqual(['alpha', 'beta', 'gamma']);
   });
 
+  it('Ctrl+D: 配列(複数選択の値)は行ごとに別の配列を書く(1.11.0 / レビュー EA-9)', () => {
+    const tagColumns = [
+      ...columns,
+      {
+        key: 'tags',
+        title: 'タグ',
+        width: 120,
+        editable: true,
+        editor: { type: 'select', multiple: true, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }] },
+      },
+    ] as GridColumn<Row>[];
+    const { ref, shell } = setup({ excelShortcuts: true, columns: tagColumns });
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row, index) => ({ ...row, tags: index === 0 ? ['x', 'y'] : [] })), { undoable: false });
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 4 }, end: { row: 2, col: 4 } });
+    });
+    key(shell, { key: 'd', ctrlKey: true });
+    const tags = currentRows.map((row) => (row as Row & { tags: string[] }).tags);
+    expect(tags).toEqual([['x', 'y'], ['x', 'y'], ['x', 'y']]);
+    expect(tags[1]).not.toBe(tags[0]);
+    expect(tags[2]).not.toBe(tags[1]);
+  });
+
+  it('Ctrl+D / Ctrl+Enter: editorForRow の列で行のエディタの種類が違えば、貼り付けと同じく文字から読む(1.11.0 の点検 ED4-01)', () => {
+    // 種類 b の行のメモは複数選択(候補 x / y)、ほかの行は文字。
+    const MULTI = { type: 'select', multiple: true, options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }] } as const;
+    const rowColumns = columns.map((column) =>
+      column.key === 'note' ? { ...column, editorForRow: (row: Row) => (row.kind === 'b' ? MULTI : undefined) } : column,
+    ) as GridColumn<Row>[];
+    const { ref, shell, container } = setup({ excelShortcuts: true, columns: rowColumns });
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row, index) => (index === 0 ? { ...row, note: 'x、y' } : row)), {
+        undoable: false,
+      });
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 1 }, end: { row: 2, col: 1 } });
+    });
+    key(shell, { key: 'd', ctrlKey: true });
+    // 複数選択の行は文字を区切りで分けた配列、文字の行は文字のまま(1.11.0 の候補では文字がそのまま入っていた)。
+    expect(notes()).toEqual(['x、y', ['x', 'y'], 'x、y']);
+    // 複数選択の行(2 行目)で開いて Ctrl+Enter: 文字の行へは配列ではなくつないだ文字。
+    act(() => {
+      ref.current?.applyRows((prev) => prev.map((row, index) => (index === 2 ? { ...row, note: 'zzz' } : row)), {
+        undoable: false,
+      });
+    });
+    act(() => {
+      ref.current?.selectRange({ start: { row: 1, col: 1 }, end: { row: 2, col: 1 } });
+    });
+    key(shell, { key: 'F2' });
+    const box = container.querySelector('.ssg-cell-editor-input') as HTMLElement;
+    act(() => {
+      fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    });
+    expect(notes()).toEqual(['x、y', ['x', 'y'], 'x、y']);
+    expect(Array.isArray(currentRows[2]?.note)).toBe(false);
+  });
+
   it('Ctrl+D: 1 行だけなら上の行の値。先頭の行では何もしない', () => {
     const { ref, shell } = setup({ excelShortcuts: true });
     act(() => {

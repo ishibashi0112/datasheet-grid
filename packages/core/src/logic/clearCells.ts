@@ -103,7 +103,9 @@ type ClearCellsArgs<T extends object> = {
 };
 
 // 空のセルの値(null / undefined / 空文字)。空のセルを空のクリア値で上書きしない判定に使います。
-const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
+// 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
+const isEmptyCellValue = (value: unknown): boolean =>
+  value == null || value === '' || (Array.isArray(value) && value.length === 0);
 
 export const clearCellsInSelection = <T extends object>({
   rows,

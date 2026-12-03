@@ -32,6 +32,23 @@ const PARTIAL_PROPS: Record<string, readonly [string, string, string, string]> =
   ],
 };
 
+// 追加(1.11.0 の実アプリの点検 ED2-06): 列のエディタの指定は、機能が無くても何もしないのではなく、ほかのエディタで開きます
+//   (「prop … 何もしません」と出ると、セルが開くのを見て警告を読み違えた)。主語を「列の指定」にし、どう開くかを書きます。
+const FALLBACK_PROPS: Record<string, readonly [string, string]> = {
+  'columns[].editor.search / loadOptions / allowFreeText': [
+    '打って絞り込まない選択エディタで開きます',
+    'the cells open in the select editor without typing to filter',
+  ],
+  "columns[].editor.type 'time' / 'datetime' / picker: 'calendar'": [
+    'time / datetime は文字の入力欄、calendar の date はブラウザの日付の入力欄で開きます',
+    'time / datetime cells open in a text box and calendar dates in the browser date input',
+  ],
+  'columns[].editor.multiple': [
+    '文字の入力欄で開き、セルは値を文字にして出します',
+    'the cells open in a text box and show the values as text',
+  ],
+};
+
 // props: 使われているのに機能セットに無い prop の名前。feature: その prop の機能(機能セットのキー)。
 export const warnUnregisteredFeatureProps = (props: readonly string[], feature?: string): void => {
   if (process.env.NODE_ENV === 'production') {
@@ -42,6 +59,16 @@ export const warnUnregisteredFeatureProps = (props: readonly string[], feature?:
       continue;
     }
     warnedProps.add(prop);
+    const fallback = FALLBACK_PROPS[prop];
+    if (fallback !== undefined) {
+      console.warn(
+        `[spreadsheet-grid] 列の指定 \`${prop}\` が使われていますが、その機能が機能セットに入っていないため${fallback[0]}。` +
+          hintFor(feature) +
+          `\n[spreadsheet-grid] The column option \`${prop}\` is used, but its feature is not in the feature set, so ${fallback[1]}. ` +
+          hintForEn(feature),
+      );
+      continue;
+    }
     const partial = PARTIAL_PROPS[prop];
     console.warn(
       `[spreadsheet-grid] prop \`${prop}\`${partial?.[0] ?? ''} が渡されましたが、その機能が機能セットに入っていないため何もしません${partial?.[1] ?? ''}。` +

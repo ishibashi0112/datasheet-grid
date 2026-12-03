@@ -44,7 +44,7 @@ Tiers reflect each vendor's public documentation as of 2026-10. Please open an i
 - Column groups (multi-level column headers, `columnGroups`) — group headers above the column headers, written by column `key` so `columns` stays as it is. Groups split at pinned boundaries, keep their label in view while scrolling sideways, select / resize their columns together, can be collapsed (`collapsible`, with columns to `keep`), move as a block by their grip, and show up in the tool panel and in exports (`includeColumnGroups`).
 - Sorting, per-column filters (`text` / `number` / `date` / `select` / `set`, the combined condition + value-list filters `textSet` / `numberSet` / `dateSet`, `auto` to pick the kind from the values, and `custom`), and a global filter.
 - In-cell editing and clipboard copy / paste, with range selection, keyboard navigation, and Delete / Backspace to clear selected cells. Cell editing is IME-aware (composing Enter never commits the cell).
-- Built-in cell editor types via `column.editor` — `text` (default), `number` (`min` / `max` / `step`), `select` (dropdown with keyboard navigation & type-ahead, including IME input for Japanese option names; static or per-row options; `search: true` turns it into a searchable combobox that filters as you type — width / case / hiragana-katakana insensitive, virtualized for thousands of options — with `allowFreeText`, server-side `loadOptions`, and `fillRow` to fill other fields from the chosen option in one edit), `date` (native date input on `Enter` / `F2` / double-click; typing into a selected cell opens a text input that is read as a date on commit), `checkbox` (direct toggle by click / Space, no edit session, custom checked/unchecked value mapping), and `custom` (render your own editor with `ctx.commit` / `ctx.cancel`; committing a non-string value bypasses parsing). Built-in editors auto-supply a default string→value parser (an explicit `parseClipboardValue` always wins) so paste and clear stay type-consistent.
+- Built-in cell editor types via `column.editor` — `text` (default), `number` (`min` / `max` / `step`), `select` (dropdown with keyboard navigation & type-ahead, including IME input for Japanese option names; static or per-row options; `search: true` turns it into a searchable combobox that filters as you type — width / case / hiragana-katakana insensitive, virtualized for thousands of options — with `allowFreeText`, server-side `loadOptions`, and `fillRow` to fill other fields from the chosen option in one edit; `multiple: true` picks any number of options per cell — the value is a `string[]`, the cell shows chips, the editor is a checklist where `Space` ticks and `Enter` saves, copy / paste join and split on 「、」 (`, ` in English) and the value-list filter keeps rows that contain any of the chosen values), `date` (native date input on `Enter` / `F2` / double-click; typing into a selected cell opens a text input that is read as a date on commit; `picker: 'calendar'` turns the cell into a text input with a grid-styled calendar below), `time` (`'HH:mm'`; reads `930`, `9:30`, `3pm`; `picker: 'list'` adds a list of times every `step` minutes) and `datetime` (`'YYYY-MM-DDTHH:mm'` with a calendar and an optional time field `timeInput`), `checkbox` (direct toggle by click / Space, no edit session, custom checked/unchecked value mapping), and `custom` (render your own editor with `ctx.commit` / `ctx.cancel`; committing a non-string value bypasses parsing). Built-in editors auto-supply a default string→value parser (an explicit `parseClipboardValue` always wins) so paste and clear stay type-consistent. `editorForRow: (row) => editor` picks the editor per row (a settings table where one "value" column holds numbers, choices and flags).
 - Cell validation via `column.validate` — default `'mark'` mode accepts the value but flags the cell (background + corner marker + a message on hover or when the cell becomes the active cell by keyboard / tap, derived at render time so it always matches `rows`, including after undo or external replacement); opt-in `'reject'` mode (`validationMode: 'reject'`) refuses invalid writes: the editor keeps editing with an inline error bubble, paste / clear skip the offending cells. `getInvalidCells()` on the imperative handle scans all rows for a pre-save check. Mark visibility is controlled declaratively with the `showValidationMarks` prop (default `true`) — flip it from state to show marks only on submit; `getInvalidCells()` and `'reject'` keep working regardless.
 - Undo / redo for grid edits (cell edits, paste, clear) — `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y`, plus `undo()` / `redo()` / `canUndo()` / `canRedo()` on the imperative handle and an `onUndoRedoStateChange` callback for toolbars. Restores the edited cell's active cell & selection and scrolls it back into view. History is snapshot-based with structural sharing, capped by `undoHistoryLimit` (default 100), and clears automatically when `rows` is replaced externally (client-side row model only).
 - Entry row (`newRow`) — an empty row at the end of the table (row number "＊") where typing adds a row, like the last row of an Excel table. The row becomes a draft ("✎") while you type and is appended to `rows` with one `onRowsChange` (one undo step) when you leave it; `Escape` drops the draft. `createRow` is called once when editing starts there, and the entry row is never counted, copied, searched, exported or selected as a range. `focusNewRow()` moves to it.
@@ -310,7 +310,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 194KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 207KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -322,11 +322,11 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~194KB |
-| `/lite`, no features | ~104KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~129KB |
+| `SpreadsheetGrid` (everything) | ~207KB |
+| `/lite`, no features | ~107KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~133KB |
 
-Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 22 features and their sizes.
+Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 30 features and their sizes.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -479,7 +479,7 @@ Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japane
 - 列のグループ（多段の列見出し。`columnGroups`）。列見出しの上にまとめの見出しの段を足します。グループは列の `key` で書くので `columns` はそのまま。固定列の境目では分けて名前を両方に出し、横にスクロールしても名前は見えている所に留まります。見出しを押すと中の列をまとめて選び、右端で幅を比のまま変え、開閉（`collapsible`。閉じても残す列は `keep`）・掴み手でグループごとの移動・ツールパネル・エクスポート（`includeColumnGroups`）にも対応。
 - ソート、列ごとのフィルター（`text` / `number` / `date` / `select` / `set`、条件と値の一覧を組み合わせる `textSet` / `numberSet` / `dateSet`、値から種別を決める `auto`、`custom`）、グローバルフィルター。
 - セル内編集とクリップボードのコピー／貼り付け、範囲選択、キーボード操作、Delete / Backspace による選択セルのクリア。セル編集は IME 対応（変換確定の Enter でセルが確定されない）。
-- `column.editor` による組み込みエディタ種別 — `text`（既定）/ `number`（`min` / `max` / `step`）/ `select`（キーボード操作・タイプアヘッド付きドロップダウン。日本語の名前は IME でも引ける。候補は静的配列 or 行依存関数。`search: true` で打って絞り込む検索できる選択に（全角半角・大文字小文字・ひらがなカタカナを区別せず、数千件でも一覧は見えている分だけ描く）。候補に無い文字も入れる `allowFreeText`、サーバーから候補を取る `loadOptions`、選んだ候補でほかの項目も 1 回の編集で埋める `fillRow`）/ `date`（`Enter` / `F2` / ダブルクリックはブラウザの日付の入力欄。セルを選んで打ち始めると文字の入力欄で開き、確定で日付として読む）/ `checkbox`（クリック / Space の直接トグル。編集セッションなし、checked/unchecked の値マッピング可）/ `custom`（`ctx.commit` / `ctx.cancel` で自作エディタを差し込み。非 string の commit はパースをバイパス）。組み込みエディタは「文字列 → 値」の既定パーサを自動供給し（明示の `parseClipboardValue` が常に優先）、貼り付け・クリアでも型が揃います。
+- `column.editor` による組み込みエディタ種別 — `text`（既定）/ `number`（`min` / `max` / `step`）/ `select`（キーボード操作・タイプアヘッド付きドロップダウン。日本語の名前は IME でも引ける。候補は静的配列 or 行依存関数。`search: true` で打って絞り込む検索できる選択に（全角半角・大文字小文字・ひらがなカタカナを区別せず、数千件でも一覧は見えている分だけ描く）。候補に無い文字も入れる `allowFreeText`、サーバーから候補を取る `loadOptions`、選んだ候補でほかの項目も 1 回の編集で埋める `fillRow`。`multiple: true` で 1 つのセルに候補をいくつでも選べる（値は `string[]`、セルはチップ、エディタはチェックつきの一覧で `Space` で選び `Enter` で確定、コピーと貼り付けは「、」でつなぐ / 分ける、値の一覧の列フィルターは「どれかを含む」））/ `date`（`Enter` / `F2` / ダブルクリックはブラウザの日付の入力欄。セルを選んで打ち始めると文字の入力欄で開き、確定で日付として読む。`picker: 'calendar'` でセルが文字の入力欄になり下にグリッドの見た目のカレンダー）/ `time`（`'HH:mm'`。`930`・`9時30分`・`3pm` も読む。`picker: 'list'` で `step` 分ごとの時刻の一覧）/ `datetime`（`'YYYY-MM-DDTHH:mm'`。カレンダーと、`timeInput` で時刻の入力欄）/ `checkbox`（クリック / Space の直接トグル。編集セッションなし、checked/unchecked の値マッピング可）/ `custom`（`ctx.commit` / `ctx.cancel` で自作エディタを差し込み。非 string の commit はパースをバイパス）。組み込みエディタは「文字列 → 値」の既定パーサを自動供給し（明示の `parseClipboardValue` が常に優先）、貼り付け・クリアでも型が揃います。`editorForRow: (row) => エディタ` で行ごとにエディタを変えられます（1 つの「値」の列に数値・選択・チェックボックスが混ざる設定値の表など）。
 - `column.validate` によるセル検証 — 既定の `'mark'` モードは値を受け入れつつセルへ invalid 表示（背景 + 右上マーカー + メッセージ。メッセージはマウスを乗せたときと、キーボード / タップでそのセルがアクティブセルになったときに出る。表示時導出のため undo や外部差し替え後も常に `rows` と整合）。`validationMode: 'reject'` で不正な書き込み自体を拒否（エディタはエラーバブル表示で編集継続、貼り付け / クリアは該当セルのみスキップ）。ハンドルの `getInvalidCells()` で保存前の全行チェックができます。マークの表示可否は `showValidationMarks` prop（既定 `true`）で宣言的に切り替えられ、「送信時にだけマークを出す」UX を state 1 つで実現できます（`getInvalidCells()` / `'reject'` は表示状態と無関係に機能）。
 - グリッド編集の undo / redo（セル編集・貼り付け・クリア）— `Ctrl/Cmd+Z`、`Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` に加え、ハンドルの `undo()` / `redo()` / `canUndo()` / `canRedo()` とツールバー向けの `onUndoRedoStateChange` コールバック。編集時のアクティブセル・選択範囲まで復元し、画面外なら可視位置へスクロールで追従。履歴は構造共有のスナップショット方式で `undoHistoryLimit`（既定 100）まで保持し、`rows` が外部から差し替えられたときは自動破棄（クライアントサイド行モデル専用）。
 - 入力行（`newRow`）— 表の最後に空の入力行（行番号は「＊」）を出し、そこに打つと行が増えます（Excel のテーブルの最後の行と同じ）。打っている間は下書き（「✎」）で、行を出ると `rows` の末尾へ足します（`onRowsChange` 1 回・元に戻す 1 回。`Escape` で下書きを捨てる）。`createRow` は入力行で編集を始めたときに 1 回だけ呼び、入力行は件数・コピー・検索・エクスポート・範囲の選択に入りません。`focusNewRow()` で入力行へ移れます。
@@ -745,7 +745,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 194KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 207KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -757,11 +757,11 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 194KB |
-| `/lite` 機能なし | 約 104KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 129KB |
+| `SpreadsheetGrid`(全部入り) | 約 207KB |
+| `/lite` 機能なし | 約 107KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 133KB |
 
-props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。22 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
+props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。30 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

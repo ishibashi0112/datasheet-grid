@@ -1,0 +1,27 @@
+const { open, shot, cell, getRow } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  const log = (...a) => console.log(...a)
+  // 一番下に見えている行
+  const lastId = await page.evaluate(() => { const rows = [...document.querySelectorAll('[data-pane=center][data-row-key]')].filter(r => { const b = r.getBoundingClientRect(); return b.bottom < 860 }); return Number(rows.sort((a, b) => b.getBoundingClientRect().top - a.getBoundingClientRect().top)[0].getAttribute('data-row-key')) })
+  log('last visible', lastId)
+  await cell(page, lastId, 'assignees').click(); await page.keyboard.press('Enter'); await page.waitForTimeout(400)
+  const geo = await page.evaluate(() => { const p = document.querySelector('.ssg-select-editor-popover'); const e = document.querySelector('.ssg-cell-editor'); return { pop: p.getBoundingClientRect().toJSON(), ed: e.getBoundingClientRect().toJSON() } })
+  log('pop above?', geo.pop.bottom <= geo.ed.top + 1, JSON.stringify({ popTop: geo.pop.top, popBottom: geo.pop.bottom, edTop: geo.ed.top }))
+  await shot(page, 'place-bottom')
+  // 開いたままスクロール
+  await page.mouse.move(300, 500); await page.mouse.wheel(0, 2000); await page.waitForTimeout(500)
+  const vis = await page.evaluate(() => { const p = document.querySelector('.ssg-select-editor-popover'); return p ? getComputedStyle(p).visibility + ' ' + getComputedStyle(p).display + ' ' + JSON.stringify(p.getBoundingClientRect().toJSON()) : 'none' })
+  log('after scroll pop', vis, 'editor', await page.locator('.ssg-cell-editor').count(), 'focus', await page.evaluate(() => document.activeElement.className))
+  await page.mouse.wheel(0, -2000); await page.waitForTimeout(500)
+  log('after scroll back pop', await page.evaluate(() => { const p = document.querySelector('.ssg-select-editor-popover'); return p ? getComputedStyle(p).visibility : 'none' }))
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Space'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  log('row after', JSON.stringify((await getRow(page, lastId)).assignees))
+  // カレンダーを一番下で
+  await cell(page, lastId, 'due').click(); await page.keyboard.press('Enter'); await page.waitForTimeout(500)
+  const g2 = await page.evaluate(() => { const p = document.querySelector('[role=dialog]'); const e = document.querySelector('.ssg-cell-editor'); return { pop: p.getBoundingClientRect().toJSON(), ed: e.getBoundingClientRect().toJSON(), vh: innerHeight } })
+  log('calendar', JSON.stringify({ top: g2.pop.top, bottom: g2.pop.bottom, edTop: g2.ed.top, vh: g2.vh }))
+  await shot(page, 'place-cal-bottom')
+  await page.keyboard.press('Escape')
+  await browser.close()
+})()

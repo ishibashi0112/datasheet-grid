@@ -22,6 +22,8 @@ export { pinnedRowsFeature } from './features/pinnedRows';
 export { columnGroupsFeature } from './features/columnGroups';
 export { imeDirectInputFeature } from './features/imeDirectInput';
 export { selectSearchFeature } from './features/selectSearch';
+export { dateTimeEditorsFeature } from './features/dateTimeEditors';
+export { multiSelectFeature } from './features/multiSelect';
 export { changeTrackingFeature } from './features/changeTracking';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';

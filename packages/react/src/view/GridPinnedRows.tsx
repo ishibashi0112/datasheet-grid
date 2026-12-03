@@ -34,6 +34,8 @@ import type { ReactGridFeatures } from '../features/types';
 import { CheckboxCell } from '../editors/CheckboxCell';
 import { useFeatureLocaleText } from '../hooks/useGridLocaleText';
 import type { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
 
 type GridPinnedRowsProps<T> = {
   pane: GridPaneKind;
@@ -55,11 +57,14 @@ type GridPinnedRowsProps<T> = {
   showCellOverflowTooltip: boolean;
   conditionalFormat: ReactGridFeatures['conditionalFormat'];
   conditionalFormatStats: ConditionalFormatStatsMap;
+  // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルを本体と同じチップで描くための部品(機能が無ければ文字)。
+  multiSelect?: ReactGridFeatures['multiSelect'] | undefined;
   slots?: GridResolvedSlots;
   onPointerEnter?: () => void;
 };
 
 const noop = () => {};
+const plainLabel = (label: string) => label;
 
 // 本体のセルと同じ(view/GridBodyLayer の CHIP_COMPACT_MAX_WIDTH)。細い列の状態チップは余白を詰めてアイコンを外す。
 const CHIP_COMPACT_MAX_WIDTH = 80;
@@ -89,6 +94,7 @@ function GridPinnedRowsInner<T>({
   showCellOverflowTooltip,
   conditionalFormat,
   conditionalFormatStats,
+  multiSelect,
   slots,
   onPointerEnter,
 }: GridPinnedRowsProps<T>) {
@@ -105,12 +111,14 @@ function GridPinnedRowsInner<T>({
       // 固定行に木の情報は無い(書式の文脈の tree と renderCell の tree は型が違うので、明示して外す)。
       return column.renderCell({ ...ctx, tree: undefined, setValue: noop });
     }
-    if (column.editor?.type === 'checkbox') {
+    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その固定行で決めます(固定行は編集しないので見た目だけ)。
+    const cellEditor = resolveColumnEditor(column, row);
+    if (cellEditor?.type === 'checkbox') {
       return (
         <CheckboxCell
           slot={slots?.checkbox}
           label={column.title || column.key}
-          checked={isCheckboxChecked(ctx.value, column.editor)}
+          checked={isCheckboxChecked(ctx.value, cellEditor)}
           readOnly
           onToggle={noop}
         />
@@ -120,7 +128,17 @@ function GridPinnedRowsInner<T>({
     if (rules?.dataBar?.showValue === false) {
       return null;
     }
-    const text = column.valueFormatter ? column.valueFormatter({ value: ctx.value, row, column }) : String(ctx.value ?? '');
+    // 追加(1.11.0 の実アプリの点検 ED6-02): 複数選択のセルは本体と同じチップ(valueFormatter の列は文字のまま)。
+    const chipLabels =
+      multiSelect && column.valueFormatter === undefined
+        ? multiSelect.resolveChipLabels(cellEditor, ctx.value, row)
+        : undefined;
+    if (multiSelect && chipLabels !== undefined) {
+      return (
+        <multiSelect.MultiSelectChips labels={chipLabels} separator={texts.multiSelectSeparator} renderLabel={plainLabel} />
+      );
+    }
+    const text = formatCellText(column, ctx.value, row, texts.multiSelectSeparator);
     const chip = conditionalFormat && rules?.chips ? conditionalFormat.resolveChipSpec(rules.chips, ctx) : null;
     if (conditionalFormat && chip) {
       return <conditionalFormat.GridChip spec={chip}>{chip.label ?? text}</conditionalFormat.GridChip>;

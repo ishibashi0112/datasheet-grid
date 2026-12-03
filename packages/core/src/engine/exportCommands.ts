@@ -427,6 +427,7 @@ export const createExportCommands = <T,>(
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
       getTreeCell: resolved.getTreeCell,
       treeIndent: resolveTreeIndent(options?.treeIndent),
+      separator: getArgs()?.localeTexts?.multiSelectSeparator,
       headerGroupLines: groupRows?.map((row) => {
         const line: string[] = exportColumns.map(() => '');
         for (const cell of row) {
@@ -459,6 +460,7 @@ export const createExportCommands = <T,>(
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
       getTreeCell: resolved.getTreeCell,
+      separator: getArgs()?.localeTexts?.multiSelectSeparator,
     });
     return groupRows ? { ...data, columnGroups: groupRows } : data;
   };

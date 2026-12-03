@@ -84,6 +84,16 @@ describe('describeUnsavedCell / formatUnsavedSummary', () => {
     expect(describeUnsavedCell(columns[1] as GridColumn<Row>, row, null, { ...texts, ...localeTextEn })).toBe(
       'Unsaved (was (empty))',
     );
+    // 複数選択は候補の名前を文言の区切りでつなぐ(1.11.0 の点検 ED2-02)。
+    const tags = {
+      key: 'b',
+      width: 80,
+      editor: { type: 'select', multiple: true, options: [{ value: 'u', label: 'Urgent' }, { value: 'c', label: 'Billable' }] },
+    } as GridColumn<Row>;
+    expect(describeUnsavedCell(tags, row, ['c', 'u'], { ...texts, ...localeTextEn })).toBe('Unsaved (was Urgent, Billable)');
+    expect(describeUnsavedCell(tags, row, ['c', 'u'], { ...texts, multiSelectSeparator: ' / ' })).toBe(
+      '未保存(変更前: Urgent / Billable)',
+    );
   });
 
   it('件数(0 なら出さない、英語は数で変わる)', () => {

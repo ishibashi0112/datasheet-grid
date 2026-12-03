@@ -117,6 +117,12 @@ import {
   peekEditRow,
   resolveFirstEditableColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import {
+  hasRowEditor,
+  mayHaveEditorType,
+  resolveColumnEditor,
+  resolveStaticColumnEditor,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 import { IME_INPUT_ATTRIBUTE, isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import {
   createKeyboardController,
@@ -152,6 +158,7 @@ import type {
   CellRenderContext,
   GridClassNames,
   GridColumn,
+  GridColumnEditor,
   SolidGridTypes,
   SpreadsheetGridProps,
   SpreadsheetGridSlotContext,
@@ -193,6 +200,11 @@ import { DefaultGridBottomBar } from './view/DefaultGridBottomBar';
 // 切り取り(Ctrl+X)の点線は本体で描く(motionExtras はコピーの点線を足す。1.10.0 の点検 E2-05)。
 import { CopyRangeOverlay as CutRangeOverlay } from './view/CopyRangeOverlay';
 import { createShellDevWarnings, warnHandleCallBeforeMount, warnMoveRowOnServerSide, withOpenToolPanelWarnings } from './devWarnings';
+import { formatCellText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellText';
+import {
+  describeMultiSelectColumnProblems,
+  mayBeMultiSelectColumn,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 
 const EMPTY_ROWS: never[] = [];
 const NEVER_EDITABLE = () => false;
@@ -1010,6 +1022,8 @@ function GridShellBody<T extends object>(
         .join(' / ');
       return missing === '' ? null : { missing };
     },
+    // 追加(1.11.0 / 複数選択): 複数選択の列でこの版では効かない書き方(allowFreeText / fillRow / rowGroup。React 版と同じ)。
+    multiSelectWarnings: () => describeMultiSelectColumnProblems(props.columns as unknown as UnboundGridColumn<T>[]),
     // 追加(1.9.0 / ツリーデータ): 一緒に使えないもの・効かない理由と、木の形の問題(親のキーが rows に無い行・循環・同じキーの行)。
     treeDataWarnings: () => {
       const parts = treeDataParts;
@@ -1084,6 +1098,8 @@ function GridShellBody<T extends object>(
   });
   // 条件付き書式の機能(機能セットは作ったときに決まる)と、列ごとの min / max(ビューの行から。中身が同じなら同じ参照)。
   const conditionalFormatFeature = features.conditionalFormat;
+  // 追加(1.11.0 / 複数選択): セルのチップとエディタの部品(機能が無ければセルは文字、エディタは文字の入力欄)。
+  const multiSelectParts = features.multiSelect;
   const conditionalFormatStats = createMemo(() => engine.resolveConditionalFormatStats(rowModel(), orderedColumns()));
   // 合計行のセルの値(フィルター後のデータ行 = order から集計)と見出しを出す列。中身が同じなら同じ参照(React 版と同じ)。
   const totalRowCells = createMemo(() =>
@@ -2230,6 +2246,8 @@ function GridShellBody<T extends object>(
       // 条件付き書式の機能が無ければチップもデータバーも描かれないので、値の文字を探す(React 版 1.0.2 / QB-1)。
       conditionalFormat: conditionalFormatFeature !== undefined,
       toViewRow: findToViewRow(),
+      // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置。React 版と同じ)。
+      multiSelectSeparator: localeTexts().multiSelectSeparator,
       // カレントのヒットへ: クリックと同じ 1 セルの選択 + 見える位置へのスクロール(命令的 API と同じ経路)。
       // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す(React 版と同じ)。
       onNavigate: (rowIndex: number, colIndex: number, cause: 'query' | 'step') => {
@@ -2629,7 +2647,7 @@ function GridShellBody<T extends object>(
         startEdit: edit.startEditWithValue,
         // number の列は確定した文字を半角の数値の表記へ直して編集を始めます(読めない変換は捨てる)。
         resolveEditText: (cell: CellCoord, text: string) =>
-          imeFeature ? imeFeature.resolveImeEditText(untrack(orderedColumns), cell, text) : text,
+          imeFeature ? imeFeature.resolveImeEditText(untrack(orderedColumns), cell, text, untrack(rowModel)) : text,
       };
     },
     'effect',
@@ -3450,6 +3468,19 @@ function GridShellBody<T extends object>(
       value: getCellValue(row, column),
     };
   });
+  // 追加(1.11.0 / 行ごとのエディタ): 編集しているセルのエディタ(editorForRow のある列はその行で決める)。編集中の位置が一瞬行の無い所を
+  //   指す間(session が null)は、同じ編集の最後のエディタのまま(エディタの種類を変えない = 打ちかけを残す)。
+  const editingEditor = createMemo((previous: GridColumnEditor<T> | undefined): GridColumnEditor<T> | undefined => {
+    const column = editingColumn();
+    if (column === undefined) {
+      return undefined;
+    }
+    if (!hasRowEditor(column)) {
+      return resolveStaticColumnEditor(column);
+    }
+    const session = editingSessionInfo();
+    return session ? resolveColumnEditor(column, session.row) : previous;
+  });
   // ポップアップ(select の候補の一覧)へ付ける修飾子(テーマ + モーション。React 版の portalClassName)。
   const portalClassName = () =>
     [themeClassName(), resolvedMotion() === 'off' ? MOTION_OFF_CLASS_NAME : undefined].filter(Boolean).join(' ') || undefined;
@@ -3501,8 +3532,13 @@ function GridShellBody<T extends object>(
   };
   // 既定のセルの文字(valueFormatter があれば通す)。
   const cellTextOf = (row: T, column: GridColumn<T>): string => {
-    const value = getCellValue(row, column as unknown as UnboundGridColumn<T>);
-    return column.valueFormatter ? column.valueFormatter({ value, row, column }) : String(value ?? '');
+    // 変更(1.11.0): 無いときの datetime は 'YYYY-MM-DD HH:mm'(core logic/cellText)。
+    return formatCellText(
+      column,
+      getCellValue(row, column as unknown as UnboundGridColumn<T>),
+      row,
+      localeTexts().multiSelectSeparator,
+    );
   };
   // セル内検索のヒットを <mark> にします(既定のセルだけ。カレントは --current)。カレントの番号は読んだときに引くので、
   //   変わったときは印の class だけが変わります。
@@ -3529,10 +3565,13 @@ function GridShellBody<T extends object>(
   // 追加(Solid 版の速さ): 中身が既定の文字だけになる列か(下の renderCellContent の既定の分かれ道と同じ条件。行ドラッグの
   //   ハンドル列・checkbox 列・renderCell・状態チップ・showValue: false のデータバーでない)。GridBodyLayer は飾りの無い
   //   そういう列のセルを、中身の span と文字の式だけで作ります(cellText)。
+  // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は行ごとにチェックボックスになりうるので外します。
   const isTextCellColumn = (column: GridColumn<T>): boolean =>
     column.key !== ROW_DRAG_HANDLE_COLUMN_KEY &&
     !column.renderCell &&
-    column.editor?.type !== 'checkbox' &&
+    !mayHaveEditorType(column, 'checkbox') &&
+    // 追加(1.11.0 / 複数選択): 複数選択になりうる列はチップを描くので外します(機能があり valueFormatter の無い列)。
+    !(multiSelectParts && column.valueFormatter === undefined && mayBeMultiSelectColumn(column)) &&
     !(
       conditionalFormatFeature &&
       (column.conditionalFormat?.chips !== undefined || column.conditionalFormat?.dataBar?.showValue === false)
@@ -3550,6 +3589,8 @@ function GridShellBody<T extends object>(
     column: GridColumn<T>,
     cell: GridCellContentContext,
     treeAggregate?: TreeCellAggregate,
+    // 追加(1.11.0 / 行ごとのエディタ): editorForRow のある列で、チェックボックスでない行の中身を作るとき(下の分かれ道から)。
+    notCheckbox = false,
   ): JSX.Element => {
     // 行ドラッグのハンドル列(合成列)の中身(機能 rowDrag)。
     if (column.key === ROW_DRAG_HANDLE_COLUMN_KEY) {
@@ -3558,17 +3599,32 @@ function GridShellBody<T extends object>(
     const unbound = column as unknown as UnboundGridColumn<T>;
     // checkbox 列の既定のセルは、行が変わっても作り直さず印だけを追従させます(値は描いた後に読む)。押すたびに作り直すと
     //   ダブルクリックの 2 回目の的が外れた要素になり、onCellDoubleClick が届かなかった(React 版は同じ要素を使い回す)。
-    if (!column.renderCell && column.editor?.type === 'checkbox') {
-      const editor = column.editor;
+    const renderCheckbox = (editor: () => Parameters<typeof isCheckboxChecked>[1]) => (
+      <CheckboxCell
+        slot={slots().checkbox}
+        label={column.title || column.key}
+        checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor())}
+        readOnly={cell.readOnly}
+        onToggle={() => cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex })}
+      />
+    );
+    if (!column.renderCell && !notCheckbox && hasRowEditor(column)) {
+      // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、行ごとにチェックボックスかを決めます(使い回した行が替わったら
+      //   切り替える)。チェックボックスでない行の中身は下の分かれ道で作ります。
+      const checkboxEditor = createMemo(() => {
+        const editor = resolveColumnEditor(unbound, currentRow());
+        return editor?.type === 'checkbox' ? editor : undefined;
+      });
+      const otherwise = renderDefaultCellContent(currentRow, column, cell, treeAggregate, true);
       return (
-        <CheckboxCell
-          slot={slots().checkbox}
-          label={column.title || column.key}
-          checked={isCheckboxChecked(getCellValue(currentRow(), unbound), editor)}
-          readOnly={cell.readOnly}
-          onToggle={() => cells.toggleCheckbox({ row: cell.rowIndex, col: cell.colIndex })}
-        />
+        <Show when={checkboxEditor() !== undefined} fallback={otherwise}>
+          {renderCheckbox(() => checkboxEditor() ?? {})}
+        </Show>
       );
+    }
+    const staticEditor = resolveStaticColumnEditor(column);
+    if (!column.renderCell && staticEditor?.type === 'checkbox') {
+      return renderCheckbox(() => staticEditor);
     }
     if (column.renderCell) {
       // 変更(段 3-3 / R5-3): ctx.row / ctx.value は読んだときに引きます(位置や状態と同じ)。これまでは行が変わるたびに
@@ -3673,6 +3729,32 @@ function GridShellBody<T extends object>(
     if (formatRules?.dataBar?.showValue === false) {
       textOf(currentRow());
       return null;
+    }
+    // 追加(1.11.0 / 複数選択): 複数選択のセルは、選んだ値の名前のチップ(multiSelect の機能。valueFormatter の列は文字のまま。
+    //   React 版と同じ)。名前とセル内検索の印は読んだときに引くので、行や値が替わったら中身だけが追従します。
+    if (multiSelectParts && unbound.valueFormatter === undefined && mayBeMultiSelectColumn(unbound)) {
+      const { MultiSelectChips, resolveChipLabels, splitRangesByChips } = multiSelectParts;
+      const labels = createMemo(() => {
+        const row = currentRow();
+        return resolveChipLabels(resolveColumnEditor(unbound, row), getCellValue(row, unbound), row);
+      });
+      const separator = () => localeTexts().multiSelectSeparator;
+      const chipRanges = createMemo(() => {
+        const list = labels();
+        const ranges = cell.findRanges;
+        return list && ranges && ranges.length > 0 ? splitRangesByChips(list, separator().length, ranges) : undefined;
+      });
+      return (
+        <Show when={labels()} fallback={<span class="ssg-cell-value">{highlightCellFind(textOf(currentRow()))}</span>}>
+          {(list) => (
+            <MultiSelectChips
+              labels={list()}
+              separator={separator()}
+              renderLabel={(label, index) => highlightFind(label, chipRanges()?.[index], findCurrentIndex)}
+            />
+          )}
+        </Show>
+      );
     }
     // 状態チップ(値 → 色味 / 指定)。ラベルの省略時は表示の文字。チップの関数が位置や状態を読んだときは、その式だけが追従する。
     //   行が替わったら作り直す(本体で行を読む)。
@@ -3842,6 +3924,7 @@ function GridShellBody<T extends object>(
               showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
               conditionalFormat={conditionalFormatFeature}
               conditionalFormatStats={conditionalFormatStats()}
+              multiSelect={multiSelectParts}
               slots={slots()}
               onPointerEnter={clearHoveredRow}
             />
@@ -4043,7 +4126,7 @@ function GridShellBody<T extends object>(
             leadingWidth={leadingWidth()}
             baseOffset={vertical().overlayBaseOffset}
             initialValue={() => view().editorInitialValue ?? store.getViewState().editorInitialValue ?? ''}
-            editor={editingColumn()?.editor}
+            editor={editingEditor()}
             session={editingSessionInfo()}
             themeClassName={portalClassName()}
             slots={slots()}
@@ -4054,6 +4137,8 @@ function GridShellBody<T extends object>(
               forwardText?: string,
             ) => edit.commitEdit(value, direction, option, forwardText)}
             SearchSelectEditor={features.selectSearch?.SearchSelectCellEditor}
+            DateTimeEditor={features.dateTimeEditors?.DateTimeCellEditor}
+            MultiSelectEditor={features.multiSelect?.MultiSelectCellEditor}
             onCancel={edit.cancelEdit}
             onCommitToSelection={fillSelectionEnabled() ? engine.excelShortcuts.commitToSelection : undefined}
             onRegisterFlush={edit.registerDraftFlush}

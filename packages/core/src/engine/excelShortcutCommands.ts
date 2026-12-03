@@ -42,6 +42,8 @@ import {
 } from '../utils/permissions';
 import { readLiveUiState } from '../controllers/liveUiState';
 import { resolveEditRow } from '../logic/newRow';
+import { hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
+import { copyCellValue, isEditorKindChange, transferCellValue } from '../logic/cellValueTransfer';
 import type { GridKeyboardEventLike } from '../controllers/keyboardController';
 
 export type ExcelShortcutCommandsArgs<T> = {
@@ -78,7 +80,9 @@ export type ExcelShortcutCommands<T> = {
 
 type ShortcutCellWrite<T> = { viewIndex: number; colIndex: number; column: GridColumn<T>; value: unknown };
 
-const isEmptyCellValue = (value: unknown): boolean => value == null || value === '';
+// 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
+const isEmptyCellValue = (value: unknown): boolean =>
+  value == null || value === '' || (Array.isArray(value) && value.length === 0);
 
 // 端末の日付の 'YYYY-MM-DD'。
 const formatLocalDate = (date: Date): string => {
@@ -272,7 +276,14 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const source = sourceRow < 0 ? undefined : (rowModel.getRow(sourceRow) as T | undefined);
       if (column !== undefined && source != null && !isAggregateCell(rowModel, sourceRow, column)) {
-        writeEntryCell(current, liveActive, column, () => getCellValue(source, column));
+        writeEntryCell(current, liveActive, column, (draft) =>
+          transferCellValue(
+            getCellValue(source, column),
+            { column, row: source },
+            { column, row: draft },
+            current.localeTexts?.multiSelectSeparator,
+          ),
+        );
       }
       return;
     }
@@ -312,7 +323,14 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       }
       const value = getCellValue(source, column);
       for (const viewIndex of targetRows) {
-        writes.push({ viewIndex, colIndex, column, value });
+        // 変更(1.11.0 の実アプリの点検 ED4-01): editorForRow の列で、書く先の行のエディタの種類が違えば文字から読みます。
+        const target = { column, row: rowModel.getRow(viewIndex) as T | undefined };
+        writes.push({
+          viewIndex,
+          colIndex,
+          column,
+          value: transferCellValue(value, { column, row: source }, target, current.localeTexts?.multiSelectSeparator),
+        });
       }
     }
     writeCells(current, writes);
@@ -335,7 +353,10 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       if (column !== undefined && sourceColumn !== undefined) {
         const from = sourceColumn;
         writeEntryCell(current, liveActive, column, (draft) =>
-          resolveCellParser(column)(formatCellClipboardText(from, getCellValue(draft, from), draft), draft),
+          resolveCellParser(column, current.localeTexts?.multiSelectSeparator)(
+            formatCellClipboardText(from, getCellValue(draft, from), draft, current.localeTexts?.multiSelectSeparator),
+            draft,
+          ),
         );
       }
       return;
@@ -376,10 +397,11 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
         continue;
       }
       // 列の種類が違うことがあるので、貼り付けと同じく文字にしてから入れる列のパーサで読みます。
-      const text = formatCellClipboardText(sourceColumn, getCellValue(row, sourceColumn), row);
+      const separator = current.localeTexts?.multiSelectSeparator;
+      const text = formatCellClipboardText(sourceColumn, getCellValue(row, sourceColumn), row, separator);
       for (const colIndex of targetCols) {
         const column = orderedColumns[colIndex];
-        writes.push({ viewIndex, colIndex, column, value: resolveCellParser(column)(text, row) });
+        writes.push({ viewIndex, colIndex, column, value: resolveCellParser(column, separator)(text, row) });
       }
     }
     writeCells(current, writes);
@@ -394,8 +416,18 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       return;
     }
     const column = orderedColumns[activeCell.col];
-    const type = column?.editor?.type;
-    if (column === undefined || isSyntheticColumnKey(column.key) || type === 'number' || type === 'checkbox' || type === 'select') {
+    if (column === undefined || isSyntheticColumnKey(column.key)) {
+      return;
+    }
+    // 変更(1.11.0 / 行ごとのエディタ): エディタはその行で決めます(入力行で editorForRow のある列は、下書きの行を作ってから)。
+    const editorRow = onEntry
+      ? hasRowEditor(column)
+        ? resolveEditRow(rowModel, activeCell.row, isColumnEditable(current.readOnly, column))
+        : undefined
+      : rowModel.getRow(activeCell.row);
+    const type = resolveColumnEditor(column, editorRow)?.type;
+    // 変更(1.11.0): 時刻の列にも書きません(日付は時刻として読めない)。日時の列は今日の日付と defaultTime。
+    if (type === 'number' || type === 'checkbox' || type === 'select' || type === 'time') {
       return;
     }
     const text = formatLocalDate(current.now?.() ?? new Date());
@@ -535,26 +567,29 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     // 編集中のセルの値は今のエディタの確定と同じく読み、通らなければエディタに知らせて編集を続けます。何も変えていなければ
     //   今の値のまま(書かない。FC-09 と同じ)。
     const currentValue = getCellValue(editingRow, editingColumn);
-    const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue)
+    const editingValue = isUnchangedEditorCommit(editingColumn, currentValue, committedValue, editingRow)
       ? currentValue
-      : parseCommittedValue(editingColumn, committedValue, editingRow);
+      : parseCommittedValue(editingColumn, committedValue, editingRow, current.localeTexts?.multiSelectSeparator);
     const decision = decideCellWrite(editingColumn, editingRow, editingValue, current.localeTexts);
     if (decision.action === 'reject') {
       return { status: 'rejected', message: decision.message };
     }
     // ほかの列へは、編集中のセルの値を貼り付けと同じ文字にしてから入れる列のパーサで読みます(同じ列は打った値と同じ読み方)。
-    const text = formatCellClipboardText(editingColumn, editingValue, editingRow);
+    const separator = current.localeTexts?.multiSelectSeparator;
+    const text = formatCellClipboardText(editingColumn, editingValue, editingRow, separator);
     const writes: ShortcutCellWrite<T>[] = [];
     for (const viewIndex of dataRowsIn(rowModel, region.startRow, region.endRow)) {
       const row = rowModel.getRow(viewIndex);
       for (const colIndex of dataColumnsIn(orderedColumns, region.startCol, region.endCol)) {
         const column = orderedColumns[colIndex];
+        // 変更(1.11.0 の実アプリの点検 ED4-01): 同じ列でも editorForRow で行のエディタの種類が違えば、ほかの列と同じく文字から。
         const value =
           viewIndex === editing.row && colIndex === editing.col
             ? editingValue
-            : column.key === editingColumn.key
-              ? parseCommittedValue(column, committedValue, row)
-              : resolveCellParser(column)(text, row);
+            : column.key === editingColumn.key &&
+                !isEditorKindChange({ column: editingColumn, row: editingRow }, { column, row: row as T | undefined })
+              ? copyCellValue(parseCommittedValue(column, committedValue, row, separator))
+              : resolveCellParser(column, separator)(text, row);
         writes.push({ viewIndex, colIndex, column, value });
       }
     }

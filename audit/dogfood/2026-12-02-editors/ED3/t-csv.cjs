@@ -1,0 +1,21 @@
+const { open, shot, getRow, changes, cell, show } = require('./lib.cjs')
+const fs = require('fs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  const log = (...a) => console.log(...a)
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV' }).click()])
+  const p = __dirname + '/shots/issues.csv'
+  await dl.saveAs(p)
+  const buf = fs.readFileSync(p)
+  log('bom', buf.slice(0, 3).toString('hex'), 'size', buf.length)
+  const text = buf.toString('utf8')
+  log(text.split('\n').slice(0, 4).join('\n'))
+  log('line 998', text.split('\n')[998])
+  const ex = await page.evaluate(() => {
+    const d = window.__app.grid().getExportData()
+    return JSON.parse(JSON.stringify({ keys: Object.keys(d), header: d.header ?? d.columns, first: d.rows?.[0] ?? d.body?.[0] }))
+  })
+  log('exportData', JSON.stringify(ex).slice(0, 1500))
+  log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

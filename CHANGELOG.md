@@ -11,6 +11,30 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 行ごとのエディタ。列の `editorForRow: (row) => GridColumnEditor | undefined` で、同じ列でも行ごとにエディタを変えられます(項目の種類ごとに値の型が違う設定値の表など)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor` です。開くエディタ・既定パーサ(確定・貼り付け・`Delete`)・number の組み込みの検査・チェックボックスのセルの描画と `Space`・`imeDirectInput`・select の `clipboard: 'label'`・フィルハンドルの既定・検索の対象・`Ctrl+;` を行のエディタで決めます。フィルハンドル・`Ctrl+D` / `Ctrl+R`・一括入力(`Ctrl+Enter`)で、写す元と写す先の行のエディタの種類が違うとき(数値の行の値をチェックボックスの行へ など)は、貼り付けと同じく文字にしてから写す先の行のパーサで読みます。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使います。関数は描く途中で呼ばれるので純粋で軽くしてください。編集の間に外から行が変わってエディタの種類が替わったら、編集を取り消します。`editor` の型は今までと同じです(関数は入らないので、`column.editor?.type` を読むコードはそのまま通ります。行ごとのエディタも見たいときは `column.editorForRow?.(row) ?? column.editor`)。
+- 時刻・日時のエディタと、日付のカレンダー。`editor: { type: 'time' }`(値は `'HH:mm'`)/ `{ type: 'datetime' }`(値は `'YYYY-MM-DDTHH:mm'`。タイムゾーンなし・秒なし)/ `{ type: 'date', picker: 'calendar' }`。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日`・全角の数字も読みます(年が無ければ今年)。date と datetime は下にグリッドの見た目のカレンダー(日を押すと date は確定、datetime は日付だけ変えて編集を続ける)、time は `picker: 'list'` で下に `step` 分(既定 15 分)ごとの時刻の一覧、datetime は `timeInput: true` でカレンダーの下に時刻の入力欄。`↑` / `↓` で 1 日 / `step` 分ずつ動き(`↑` が後。時刻の一覧では一覧の向きで `↓` が後)、読めない文字は「時刻で入力してください(例: 9:30)」などを出して編集を続けます。datetime の日付だけの文字は `defaultTime`(既定 `'00:00'`)、時刻だけの文字はセルの日付のその時刻です。タッチが主の端末では、値から開いたときブラウザの入力欄で開きます。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/date-time-editors))。
+  - date の既定(`picker` 無し = `'native'`)は今までどおりブラウザの `<input type="date">` です。
+  - 貼り付けと既定のパーサ: time は `9:30`・`09:30:00`(秒は 0 だけ)・`9:30 PM`・`9時30分`、datetime は日付と時刻を `T` か空白でつないだ文字(日付だけなら `defaultTime`)を読み、読めない文字はそのまま入れます(`strict: true` で印。数字だけの「930」とタイムゾーン付きの文字は読まない)。datetime のセル・コピー・CSV の文字は `'YYYY-MM-DD HH:mm'`(`valueFormatter` が無いとき)。
+  - 列フィルターの `filterType: 'auto'` は、datetime の列が日付の値の一覧(`dateSet`)、time の列は値から決めます。`excelShortcuts` の `Ctrl+;` は datetime の列に今日の日付と `defaultTime` を書き、time の列には書きません。フィルハンドルで引くと、時刻は 1 時間ずつ(2 つ以上なら分の間隔で)、日時は 1 日ずつ続きます。グローバルフィルターは datetime の列の画面の文字(`2026-12-05 09:30`)でも当たります。
+  - 文言のキー `enterTime` / `enterDateTime` / `dateEditorCalendar` / `timeEditorList` / `dateTimeEditorTime`(英語の `localeTextEn` にも)。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読む)。
+  - `/lite` の機能の部品 `dateTimeEditorsFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では time / datetime は文字の入力欄、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に警告)。
+- 複数選択。select エディタの `multiple: true` で、1 つのセルに候補をいくつでも選べます(担当者・タグ・スキルなど)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、`null` / `undefined` は `[]` と同じ)で、並びは候補の並びにそろえます。セルは選んだ候補の名前のチップ(切れるときはポインタを乗せると全部の名前)、エディタは下に候補の一覧(チェックつき)で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し、候補を押すと印が切り替わるだけ(確定しない)、フォーカスが外れたら確定します。`search: true` / `loadOptions` の列は打って絞れます(打った直後の `Space` は文字、`↑` / `↓` の後は印。文字を打ってあるときの `Enter` はハイライトの候補を足して打った文字を消し、もう一度 `Enter` で確定)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/multi-select))。
+  - コピー・CSV・エクスポートの文字は値を「、」(英語の `localeTextEn` は「, 」。文言のキー `multiSelectSeparator`)でつなぎ、貼り付けた文字は区切りで分けて候補の名前か値に当てます。値の一覧の列フィルターは、選んだ値のどれかを含む行を残し、文字の条件(含む / 等しい など)は値ごとの名前と値で比べます。セル内検索は名前に(値どうしの区切りには当たりません)、グローバルフィルターは名前と値に当たります。並べ替えは候補の順に並べた名前をつないだ文字で比べ(何も選んでいない行は末尾)、`rowGroup` は値の集まりで分けます(並びの違う配列も同じグループ)。固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルもチップで描きます。フィルハンドル・`Ctrl+D`・一括入力では行ごとに別の配列を書きます。何も変えない確定は書かず、変更の追跡と変更のハイライトは中身で比べます。
+  - この版では `allowFreeText`・`fillRow`・選べる数の上限・値ごとの行のグループ化は使えません(書くと開発時に警告。`rowGroup` は値の組み合わせごとのグループ)。
+  - 公開の CSS `.ssg-multi-select-chips` / `.ssg-multi-select-chip`・トークン `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(テーマでは今のセルの色から決まります)、文言のキー `multiSelectSeparator` / `multiSelectHint` / `multiSelectSearchHint` / `multiSelectLoading` / `multiSelectFailed` / `multiSelectNoMatch`(英語にも)。
+  - `/lite` の機能の部品 `multiSelectFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成ではエディタは文字の入力欄、セルは名前をつないだ文字です(開発時に警告)。値の形・コピー・貼り付け・フィルターは本体にあります。
+
+### 修正
+
+- 表の右の余白(最後の列の右)を押した後に、セルを押して `Ctrl+V` を押しても貼り付けられませんでした。ブラウザが文書のキャレットを最後の列の見出しのボタン(列メニュー)に残すため、貼り付けをそのボタンからのものとして無視していました。貼り付けを無視するかはフォーカスのある要素で決めます(前の版から)。
+- `installJsdomLayoutStubs()` を使った jsdom のテストで、select エディタの候補の一覧が `visibility: hidden` のままになり、`getByRole('listbox')` で取れませんでした(1.7.0 から)。すべての要素が同じ矩形のときは、エディタが見えている範囲から外れたとみなさないようにしました。
+- ハイコントラスト(`forced-colors`)で、列フィルターの日付のカレンダーの選んだ日・今日・月の外の日が太字だけで見分けにくかったのを、システムの強調色・枠・薄い文字の色で描くようにしました。
+- ツリーデータの木の列で、メモや入力エラーのあるセルの名前の上にポインタを乗せても、その文言のツールチップが出ませんでした(名前が切れていないとき。名前の外の余白では出ていた。1.9.0 から)。
+
 ## 1.10.0 — 2026-12-02
 
 ### 追加

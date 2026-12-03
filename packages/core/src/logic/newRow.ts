@@ -6,6 +6,7 @@
 import type { CellCoord, GridColumn, GridRowKey, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { isColumnEditable } from '../utils/permissions';
 import { isSyntheticColumnKey } from './detailRow';
+import { resolveStaticColumnEditor } from './columnEditor';
 
 // 入力行の行キー(React の key・編集の同一性・確定の後の移動先・まだ行の無い入力行の getRowKey)。利用側のキーと重ならない
 //   文字にしてあります。入力行に行(createRow で作った行 / 下書き)があるときの getRowKey は、その行の rowKeyGetter の値です
@@ -114,4 +115,10 @@ export const resolveNewRowPlaceholder = <T,>(
 // 入力行の最初の編集できる列(合成列を飛ばし、グリッドの readOnly と列の editable / readOnly で決める。無ければ -1)。
 //   focusNewRow() と、下書きの行の最後の列の Tab で次の入力行へ移る先に使います。
 export const resolveFirstEditableColIndex = <T,>(columns: readonly GridColumn<T>[], readOnly: boolean | undefined): number =>
-  columns.findIndex((column) => !isSyntheticColumnKey(column.key) && column.editor?.type !== 'checkbox' && isColumnEditable(readOnly, column));
+    columns.findIndex(
+    (column) =>
+      !isSyntheticColumnKey(column.key) &&
+      // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で決めます(editorForRow は見ない)。
+      resolveStaticColumnEditor(column)?.type !== 'checkbox' &&
+      isColumnEditable(readOnly, column),
+  );

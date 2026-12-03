@@ -33,10 +33,39 @@ type Row = {
   price: number;
   registered: string;
   active: boolean;
+  // 追加(1.11.0): 時刻・日時のエディタ(dateTimeEditors のトグル)と複数選択(multiSelect のトグル)の列の値。
+  shipTime?: string | null;
+  checkedAt?: string | null;
+  tags?: string[];
 };
 
 const CATEGORIES = ['家電', '食品', '衣料', '書籍', '雑貨'];
 const STATUSES = ['受注', '出荷準備', '出荷済', 'キャンセル'];
+// 追加(1.11.0): 複数選択の列(タグ)の候補。
+const TAGS = [
+  { value: 'sale', label: 'セール' },
+  { value: 'new', label: '新商品' },
+  { value: 'gift', label: 'ギフト' },
+  { value: 'limited', label: '数量限定' },
+  { value: 'eco', label: 'エコ' },
+  { value: 'bulk', label: 'まとめ買い' },
+];
+// 追加(1.11.0): トグルで足す列(時刻・日時のエディタ = 出荷の時刻 / 確認日時、複数選択 = タグ)。列は state に持つので、
+//   トグルを外したら除き、入れたら末尾に足す(並べ替えた位置は state に残る)。
+const DATE_TIME_COLUMNS: GridColumn<Row>[] = [
+  { key: 'shipTime', title: '出荷時刻', width: 90, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
+  {
+    key: 'checkedAt',
+    title: '確認日時',
+    width: 160,
+    editable: true,
+    filterType: 'auto',
+    editor: { type: 'datetime', defaultTime: '09:00', timeInput: true },
+  },
+];
+const MULTI_SELECT_COLUMNS: GridColumn<Row>[] = [
+  { key: 'tags', title: 'タグ', width: 200, editable: true, filterType: 'set', editor: { type: 'select', multiple: true, options: TAGS } },
+];
 
 // 単価の表示整形。合計行 ON のときは平均の小数を 1 桁に丸める版へ差し替える(単価は整数なのでデータ行の見た目は同じ)。
 const priceFormatter = numberFormatter<Row>();
@@ -145,6 +174,9 @@ function buildRows(count: number, longNames = false): Row[] {
       price: (1 + Math.floor(rand() * 300)) * 10,
       registered: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       active: rand() > 0.3,
+      shipTime: i % 4 === 3 ? null : `${String(9 + (i % 9)).padStart(2, '0')}:${i % 2 === 0 ? '00' : '30'}`,
+      checkedAt: i % 3 === 2 ? null : `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(8 + (i % 10)).padStart(2, '0')}:00`,
+      tags: TAGS.filter((_, t) => (i + t) % 4 === 0 || (i * 7 + t) % 9 === 0).map((tag) => tag.value),
     };
   }
   return rows;
@@ -293,6 +325,11 @@ type Settings = {
   // 追加(1.10.0): Excel のキー(excelShortcuts)。ON で 7 つ(Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space /
   //   Ctrl+Space / Ctrl+X)、OFF は既定(切り取りだけ)。
   excelShortcuts: boolean;
+  // 追加(1.11.0): 時刻・日時・カレンダーの日付のエディタ。ON で登録日をカレンダー(picker: 'calendar')にし、出荷時刻
+  //   (30 分ごとの時刻の一覧)と確認日時(カレンダーの下に時刻の入力欄)の列を足す。
+  dateTimeEditors: boolean;
+  // 追加(1.11.0): 複数選択(select の multiple)。ON でタグの列を足す(値は配列、セルはチップ)。
+  multiSelect: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -362,6 +399,8 @@ const DEFAULTS: Settings = {
   newRow: false,
   trackRowChanges: false,
   excelShortcuts: false,
+  dateTimeEditors: false,
+  multiSelect: false,
 };
 
 function buildSnippet(s: Settings): string {
@@ -407,6 +446,14 @@ function buildSnippet(s: Settings): string {
       : []),
     ...(s.newRow ? ['  createRow={() => ({ id: nextId(), name: \'\', qty: 0, price: 0 /* … */ })}', '  newRow'] : []),
     ...(s.excelShortcuts ? ['  excelShortcuts'] : []),
+    ...(s.dateTimeEditors
+      ? [
+          "  // columns の登録日: editor: { type: 'date', picker: 'calendar' }",
+          "  // columns の出荷時刻: editor: { type: 'time', picker: 'list', step: 30 }",
+          "  // columns の確認日時: editor: { type: 'datetime', defaultTime: '09:00', timeInput: true }",
+        ]
+      : []),
+    ...(s.multiSelect ? ["  // columns のタグ: editor: { type: 'select', multiple: true, options: TAGS }(値は string[])"] : []),
     ...(s.trackChanges
       ? [
           s.trackRowChanges ? '  trackChanges={{ rows: true }}' : '  trackChanges',
@@ -637,7 +684,14 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           };
         }
         if (column.key === 'registered') {
-          return { ...column, editor: { type: 'date', strict: settings.strictEditors || undefined } };
+          return {
+            ...column,
+            editor: {
+              type: 'date',
+              strict: settings.strictEditors || undefined,
+              picker: settings.dateTimeEditors ? 'calendar' : undefined,
+            },
+          };
         }
         if (column.key === 'price') {
           return {
@@ -665,6 +719,17 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         }
         return column;
       })
+        // 追加(1.11.0): トグルで足す列を出し入れする。
+        .filter(
+          (column) =>
+            (settings.dateTimeEditors || !DATE_TIME_COLUMNS.some((extra) => extra.key === column.key)) &&
+            (settings.multiSelect || !MULTI_SELECT_COLUMNS.some((extra) => extra.key === column.key)),
+        )
+        .concat(
+          [...(settings.dateTimeEditors ? DATE_TIME_COLUMNS : []), ...(settings.multiSelect ? MULTI_SELECT_COLUMNS : [])].filter(
+            (extra) => !columns.some((column) => column.key === extra.key),
+          ),
+        )
         // 列見出しの寄せ。'follow' は undefined(列の align に合わせる)。onColumnsChange で state へ戻った値も毎回上書きする。
         .map((column) => ({ ...column, headerAlign: settings.headerAlign === 'follow' ? undefined : settings.headerAlign })),
     [
@@ -678,6 +743,8 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       settings.strictEditors,
       settings.selectSearch,
       settings.treeData,
+      settings.dateTimeEditors,
+      settings.multiSelect,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。
@@ -1289,6 +1356,16 @@ export function Playground() {
               onChange={(v) => set('trackRowChanges', v)}
             />
           </label>
+          <Toggle
+            label="時刻・日時・カレンダー(登録日をカレンダーに、出荷時刻・確認日時の列を足す)"
+            checked={settings.dateTimeEditors}
+            onChange={(v) => set('dateTimeEditors', v)}
+          />
+          <Toggle
+            label="multiple(タグの列 = 複数選択を足す)"
+            checked={settings.multiSelect}
+            onChange={(v) => set('multiSelect', v)}
+          />
           <Toggle label="newRow(入力行)" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
           <Toggle
             label="excelShortcuts(Excel のキー 7 つ)"
