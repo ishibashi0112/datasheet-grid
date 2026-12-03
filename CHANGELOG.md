@@ -11,6 +11,18 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 検索と置換。`find={{ replace: true }}` で、検索バーに置換の段が付きます(既定は今までどおり検索だけ)。検索バーの左端の ▸ で開閉し、`Ctrl+H`(Mac も `Ctrl+H`。グリッドにフォーカスがあるときだけ)で置換の段を開いた形で開きます(`Ctrl/Cmd+F` は閉じた形)。**置換**は今の当たりのセルを置換後の文字で置き換えて次の当たりへ(置換後の欄の `Enter` も同じ)、**すべて置換**は今の当たりをすべて置き換えます(検索の 10,000 件の上限に関係なく全部の行を時間で分けて調べ、1 回の `onRowsChange` = 元に戻すも 1 回)。1 つのセルの当たりはすべて置き換え、大文字と小文字は検索の `caseSensitive` のまま、正規表現は使いません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/find))。
+  - 置き換えるのは文字の列(値が文字で画面の文字が値と同じ列)と選択(`select`)の列(画面の名前を置き換え、結果が候補の名前か値になるときだけ書く。`allowFreeText` の列は文字を書く)。書く値は貼り付けと同じ規則(`parseClipboardValue`・`validationMode: 'reject'` の検査)です。変更できないセル・数値 / 日付 / 時刻 / 日時 / チェックボックス / 自作のエディタ / 複数選択の列・`valueFormatter` で表示を変えた列・計算の列・断られる値・候補に無い名前になる選択の列は飛ばし、「4 件を置換、1 件は変更できないため飛ばしました」のように数を出します(飛ばした当たりは同じ印のまま残ります)。
+  - 「選んだ範囲だけ」: チェックを入れた時点の選択(2 つ以上のセル)の中だけを探して置き換えます(件数・印・↑↓ も範囲の中だけ)。範囲は薄い色(公開の CSS `.ssg-find-scope-overlay`)で見え、並べ替え・絞り込み・列などが変わると外れます。
+  - 読み取り専用の表(`readOnly`・`onRowsChange` が無い)では置換の段を出さず、`serverSide` の表では使えません(開発時に警告)。
+  - ハンドル: `openFind` が `{ query?, replace? }`(型 `GridFindOpenOptions`)も受け、`replaceNext(text)` / `replaceAll(text)`(戻り値 `GridFindReplaceResult` = `{ replaced, skipped }`。`replaceAll` は Promise)を足しました。
+  - 文言のキー 15 個(`findReplaceShow` / `findReplaceHide` / `findReplaceToggleHint` / `findReplacePlaceholder` / `findReplaceInput` / `findReplace` / `findReplaceHint` / `findReplaceAll` / `findInSelection` / `findReplacing` / `findReplaced` / `findReplacedSkipped` / `findReplaceNothing` / `findReplaceCellSkipped` / `findInSelectionNeedsRange`。英語の `localeTextEn` にも)。
+  - `/lite` の機能の部品 `findReplaceFeature`(`findFeature` も要ります。Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では `find={{ replace: true }}` でも検索だけです(開発時に警告)。core の `GridCoreFeatures.findReplace`。
+
 ## 1.11.0 — 2026-12-03
 
 ### 追加

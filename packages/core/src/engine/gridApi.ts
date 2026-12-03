@@ -13,6 +13,7 @@ import type {
   CellCoord,
   DetailRowOptions,
   GridApplyRowsOptions,
+  GridFindReplaceResult,
   GridColumn,
   GridRowKey,
   GridTreeOpenState,
@@ -194,7 +195,21 @@ export type GridApiArgs<T> = {
   openToolPanel: (tab: ToolPanelTab) => void;
   closeToolPanel: () => void;
   // 追加(F-2): セル内検索(openFind / closeFind / findNext / findPrev の委譲先)。
-  find: { open: (query?: string) => void; close: () => void; next: () => void; prev: () => void };
+  find: {
+    open: (query?: string) => void;
+    close: () => void;
+    next: () => void;
+    prev: () => void;
+    // 追加(1.12.0 / 検索と置換): 置換が使えるときだけ(find={{ replace: true }}・機能あり・clientSide・読み取り専用でない)。
+    //   無ければ openFind({ replace: true }) は検索だけを開き、replaceNext / replaceAll は何もしない。
+    replace?:
+      | {
+          open: (withReplace: boolean, query?: string) => void;
+          replaceCurrent: (text?: string) => GridFindReplaceResult;
+          replaceAll: (text?: string) => Promise<GridFindReplaceResult>;
+        }
+      | undefined;
+  };
   // 追加(1.9.0 / ツリーデータ): ツリーデータのときだけ(無ければ木のメソッドは何もしない)。
   treeData?: GridApiTreeData<T> | undefined;
   // 追加(1.8.0 / 変更の追跡): 控え(エンジンの changeTracker)と、効いているか(trackChanges && clientSide && rowKeyGetter
@@ -1314,9 +1329,22 @@ export const createGridApi = <T,>(
     },
 
     // ── 追加(F-2): セル内検索 ──
-    openFind: (query) => {
-      args?.find.open(query);
+    // 変更(1.12.0 / 検索と置換): オプションの形 { query, replace } も受けます(文字列は 1.11 までと同じ = query)。
+    openFind: (queryOrOptions) => {
+      const find = args?.find;
+      if (!find) {
+        return;
+      }
+      const options = typeof queryOrOptions === 'object' && queryOrOptions !== null ? queryOrOptions : null;
+      const query = options ? options.query : queryOrOptions;
+      if (find.replace) {
+        find.replace.open(options?.replace === true, typeof query === 'string' ? query : undefined);
+        return;
+      }
+      find.open(typeof query === 'string' ? query : undefined);
     },
+    replaceNext: (text) => args?.find.replace?.replaceCurrent(text) ?? { replaced: 0, skipped: 0 },
+    replaceAll: (text) => args?.find.replace?.replaceAll(text) ?? Promise.resolve({ replaced: 0, skipped: 0 }),
     closeFind: () => {
       args?.find.close();
     },

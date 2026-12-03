@@ -159,6 +159,7 @@ import type {
   GridClassNames,
   GridColumn,
   GridColumnEditor,
+  GridSelection,
   SolidGridTypes,
   SpreadsheetGridProps,
   SpreadsheetGridSlotContext,
@@ -1002,6 +1003,14 @@ function GridShellBody<T extends object>(
             : props.onRowsChange == null
               ? 'onRowsChange'
               : null,
+    // 追加(1.12.0 / 検索と置換): 置換を serverSide で使った(機能があるときだけ。React 版と同じ条件と文言)。
+    findReplaceOnServerSide: () =>
+      typeof props.find === 'object' &&
+      props.find !== null &&
+      props.find.replace === true &&
+      features.find !== undefined &&
+      features.findReplace !== undefined &&
+      isServerSide(),
     // 追加(1.10.0 / 入力行): 入力行が出ない理由(機能があり newRow を指定したときだけ。React 版と同じ条件と文言)。
     newRowUnavailable: () => {
       if (!newRowGiven() || newRowParts === undefined) {
@@ -2220,6 +2229,9 @@ function GridShellBody<T extends object>(
   const findOptions = createMemo(() => (typeof props.find === 'object' ? props.find : null));
   const findShortcut = createMemo(() => findEnabled() && (findOptions()?.shortcut ?? true));
   const findSnapshot = createExternalStoreSignal(engine.find, 'findStore');
+  const findReplaceFeature = features.findReplace;
+  const findReplaceWanted = createMemo(() => findEnabled() && findOptions()?.replace === true && findReplaceFeature !== undefined);
+  const findReplaceSnapshot = createExternalStoreSignal(engine.findReplace, 'findReplaceStore');
   const FindBar = findFeature?.FindBar;
   // 本体の行が読むヒットの表とカレントの番号(どちらも値だけの memo。開閉や件数だけの変化では行へ伝えない)。
   const findIndex = createMemo(() => findSnapshot().index);
@@ -2248,6 +2260,8 @@ function GridShellBody<T extends object>(
       toViewRow: findToViewRow(),
       // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置。React 版と同じ)。
       multiSelectSeparator: localeTexts().multiSelectSeparator,
+      // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲(件数・印・↑↓ も範囲の中だけ。React 版と同じ)。
+      scope: findReplaceSnapshot().scope,
       // カレントのヒットへ: クリックと同じ 1 セルの選択 + 見える位置へのスクロール(命令的 API と同じ経路)。
       // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す(React 版と同じ)。
       onNavigate: (rowIndex: number, colIndex: number, cause: 'query' | 'step') => {
@@ -2263,10 +2277,74 @@ function GridShellBody<T extends object>(
       onChange: inOwnTick(props.onFindChange),
     };
   }, 'render', 'find');
-  const openFindFromShortcut = () => engine.find.open();
+  // 追加(1.12.0 / 検索と置換): find={{ replace: true }} の置換の段(engine.findReplace。機能 findReplace)。clientSide で書き込み先
+  //   (onRowsChange)があり、読み取り専用でないときだけ出します(serverSide は開発時に警告して検索だけ。React 版と同じ)。
+  const findReplaceEnabled = createMemo(
+    () => findReplaceWanted() && !isServerSide() && !editLocked() && props.onRowsChange != null,
+  );
+  connectController(engine.findReplace, () => {
+    const treeRowModel = findTreeRowModel();
+    const state = ui();
+    return {
+      enabled: findReplaceEnabled(),
+      find: engine.find,
+      rows: rows(),
+      rowModel: treeRowModel ?? rowModel(),
+      columns: orderedColumns(),
+      caseSensitive: findOptions()?.caseSensitive ?? false,
+      conditionalFormat: conditionalFormatFeature !== undefined,
+      multiSelectSeparator: localeTexts().multiSelectSeparator,
+      validationTexts: localeTexts(),
+      toViewRow: findToViewRow(),
+      readOnly: editLocked(),
+      canEditCell: canEditCell(),
+      // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
+      commitRows: (nextRows: T[]) => handleRowsChange()?.(nextRows),
+      getSelection: () => store.getState().selection,
+      viewRowCount: viewRowCount(),
+      viewSignature: [state.sort, state.filters, state.collapsedGroupKeys, viewRowCount(), orderedColumnKeys()],
+    };
+  }, 'render', 'findReplace');
+  const openFindFromShortcut = () => {
+    // 置換が使える表は閉じていた検索バーを置換の段を閉じた形で開きます(開いていればそのまま。React 版と同じ)。
+    if (findReplaceEnabled()) {
+      engine.findReplace.open(false);
+      return;
+    }
+    engine.find.open();
+  };
+  const openFindReplaceFromShortcut = () => engine.findReplace.open(true);
   const closeFindAndRefocus = () => {
     engine.find.close();
     gridRootRef.current?.focus({ preventScroll: true });
+  };
+  // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択と同じ計算。検索バーを開いている間だけ。React 版と同じ)。
+  const findScopeSelection = createMemo((): GridSelection => {
+    const scope = findReplaceSnapshot().scope;
+    return scope === null || !findSnapshot().open
+      ? null
+      : { type: 'cell', range: { start: { row: scope.startRow, col: scope.startCol }, end: { row: scope.endRow, col: scope.endCol } } };
+  });
+  const findScopeExtents = createMemo(() => resolveSelectionExtents(findScopeSelection(), paneLayout(), viewRowCount()));
+  const findScopeBand = createMemo(() =>
+    resolveSelectionBand(findScopeExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
+  );
+  const findScopeBandSegments = createMemo(() =>
+    resolveSelectionBandSegments(
+      vertical().detailActive,
+      findScopeExtents(),
+      vertical().windowFirstRow,
+      vertical().windowLastRow,
+      vertical().rowMetrics,
+      vertical().detailExtras,
+    ),
+  );
+  const findScopeRectsForPane = (pane: ColumnPane): OverlayRect[] => {
+    if (findScopeBandSegments()) {
+      return resolvePaneSegmentRects(findScopeExtents(), findScopeBandSegments(), pane) ?? [];
+    }
+    const rect = resolvePaneBandRect(findScopeExtents(), findScopeBand(), pane);
+    return rect ? [rect] : [];
   };
 
   // ── 列フィルターのポップオーバー(機能 features/filtering) ──
@@ -2542,6 +2620,8 @@ function GridShellBody<T extends object>(
     onTabPastNewRowDraft: newRowActive() ? engine.newRow.commitFromLastColumn : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled() ? engine.excelShortcuts.handleKeyDown : undefined,
     openFind: findShortcut() ? openFindFromShortcut : undefined,
+    // 追加(1.12.0 / 検索と置換): Ctrl+H で置換の段も開く(置換が使えて shortcut が true のときだけ横取り)。
+    openFindReplace: findShortcut() && findReplaceEnabled() ? openFindReplaceFromShortcut : undefined,
     handleCellDoubleClick: tryStartEditCell,
     isWholeGridSelected: isWholeGridSelected(),
     selectEntireGrid,
@@ -3106,7 +3186,20 @@ function GridShellBody<T extends object>(
     activeToolPanelTab: toolPanel?.activeTab() ?? null,
     openToolPanel,
     closeToolPanel: toolPanel?.close ?? noop,
-    find: { open: engine.find.open, close: engine.find.close, next: engine.find.next, prev: engine.find.prev },
+    find: {
+      open: engine.find.open,
+      close: engine.find.close,
+      next: engine.find.next,
+      prev: engine.find.prev,
+      // 追加(1.12.0 / 検索と置換): openFind({ replace: true }) / replaceNext / replaceAll の委譲先(置換が使えるときだけ)。
+      replace: findReplaceEnabled()
+        ? {
+            open: engine.findReplace.open,
+            replaceCurrent: engine.findReplace.replaceCurrent,
+            replaceAll: engine.findReplace.replaceAll,
+          }
+        : undefined,
+    },
     undoRows: history.undo,
     redoRows: history.redo,
     canUndoRows: history.canUndo,
@@ -4063,6 +4156,24 @@ function GridShellBody<T extends object>(
             transform: vertical().bodyLayerTransform,
           }}
         >
+          {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下。React 版と同じ)。 */}
+          {findReplaceFeature
+            ? (() => {
+                const { FindScopeOverlay } = findReplaceFeature;
+                return (
+                  <For each={findScopeRectsForPane(pane)} keyed={false}>
+                    {(rect) => (
+                      <FindScopeOverlay
+                        rect={rect()}
+                        headerHeight={headerHeight()}
+                        leadingWidth={leadingWidth()}
+                        baseOffset={vertical().overlayBaseOffset}
+                      />
+                    )}
+                  </For>
+                );
+              })()
+            : null}
           <For each={selectionRectsForPane(pane)} keyed={false}>
             {(rect) => (
               <Overlay
@@ -4504,6 +4615,18 @@ function GridShellBody<T extends object>(
                 onPrev={engine.find.prev}
                 onClose={closeFindAndRefocus}
                 slot={slots().findBar}
+                replaceParts={findReplaceEnabled() ? findReplaceFeature : undefined}
+                replaceSnapshot={findReplaceSnapshot()}
+                onReplaceToggle={() => engine.findReplace.setExpanded(!engine.findReplace.getSnapshot().expanded)}
+                onReplacementChange={engine.findReplace.setReplacement}
+                onReplace={() => {
+                  engine.findReplace.replaceCurrent();
+                }}
+                onReplaceAll={() => {
+                  void engine.findReplace.replaceAll();
+                }}
+                onScopeChange={engine.findReplace.setScopeEnabled}
+                onReplaceShortcut={() => engine.findReplace.setExpanded(true)}
               />
             )}
           </Show>

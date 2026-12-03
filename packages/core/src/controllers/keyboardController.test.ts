@@ -204,6 +204,31 @@ describe('keyboardController', () => {
     expect(plain.preventDefault).not.toHaveBeenCalled();
   });
 
+  it('Ctrl+H: openFindReplace が渡されたときだけ横取りして開く(1.12.0)。⌘+H は macOS に譲る', async () => {
+    const rowModel: RowModel<Row> = {
+      getRow: (i) => rows[i],
+      getRowCount: () => rows.length,
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => rows[i]?.id ?? i,
+    };
+    const c = createKeyboardController<Row>();
+    const t = makeArgs(rowModel);
+    const openFindReplace = vi.fn();
+    c.update({ ...t.args, openFindReplace });
+    const ctrlH = { ...ev('h'), ctrlKey: true };
+    await c.handleKeyDown(ctrlH);
+    expect(ctrlH.preventDefault).toHaveBeenCalled();
+    expect(openFindReplace).toHaveBeenCalledTimes(1);
+    const metaH = { ...ev('h'), metaKey: true };
+    await c.handleKeyDown(metaH);
+    expect(metaH.preventDefault).not.toHaveBeenCalled();
+    expect(openFindReplace).toHaveBeenCalledTimes(1);
+    c.update({ ...t.args, openFindReplace: undefined });
+    const off = { ...ev('h'), ctrlKey: true };
+    await c.handleKeyDown(off);
+    expect(off.preventDefault).not.toHaveBeenCalled();
+  });
+
   it('Shift+F10 / メニューキー: openContextMenu がアクティブセルで開けたときだけ横取りする(AP-33)', async () => {
     const rowModel: RowModel<Row> = {
       getRow: (i) => rows[i],

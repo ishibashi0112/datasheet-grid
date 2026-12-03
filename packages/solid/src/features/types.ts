@@ -55,6 +55,7 @@ import type { ColumnHoverOverlay, CopyRangeOverlay } from '../view/CopyRangeOver
 import type { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { GridFindBar } from '../view/GridFindBar';
+import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { createColumnAutosize } from '../primitives/columnAutosize';
 import type { createColumnReorder } from '../primitives/columnReorder';
 import type { createRowDrag } from '../primitives/rowDrag';
@@ -272,6 +273,15 @@ export type SolidGridFeatures = {
         FeatureLocaleDefaults & {
           FindBar: typeof GridFindBar;
           splitTextByFindRanges: typeof splitTextByFindRanges;
+        })
+    | undefined;
+  // 追加(1.12.0 / 検索と置換 find={{ replace: true }}): 置換の段の状態と書き込み(core)+ ▸・置換の段・範囲の色。find も要る。
+  findReplace?:
+    | (NonNullable<GridCoreFeatures['findReplace']> &
+        FeatureLocaleDefaults & {
+          FindReplaceToggle: typeof GridFindReplaceToggle;
+          FindReplaceSection: typeof GridFindReplaceSection;
+          FindScopeOverlay: typeof GridFindScopeOverlay;
         })
     | undefined;
 };

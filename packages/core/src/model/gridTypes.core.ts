@@ -2698,6 +2698,36 @@ export type GridLocaleText = {
   findClose: string;
   /** 検索の × のツールチップ。既定 `閉じる(Esc)`、英語 `Close (Esc)`。 */
   findCloseHint: string;
+  /** 置換の段を開く ▸ の読み上げの名前。既定 `置換の欄を開く`、英語 `Show replace`。 */
+  findReplaceShow: string;
+  /** 置換の段を閉じる ▸ の読み上げの名前。既定 `置換の欄を閉じる`、英語 `Hide replace`。 */
+  findReplaceHide: string;
+  /** 置換の段を開く ▸ のツールチップ。既定 `置換(Ctrl+H)`、英語 `Replace (Ctrl+H)`。 */
+  findReplaceToggleHint: string;
+  /** 置換後の入力欄の placeholder。既定 `置換後`、英語 `Replace`。 */
+  findReplacePlaceholder: string;
+  /** 置換後の入力欄の読み上げの名前。既定 `置換後の文字`、英語 `Replacement text`。 */
+  findReplaceInput: string;
+  /** 置換のボタン。既定 `置換`、英語 `Replace`。 */
+  findReplace: string;
+  /** 置換のボタンのツールチップ。既定 `今の当たりを置換して次へ(Enter)`、英語 `Replace this match and go to the next (Enter)`。 */
+  findReplaceHint: string;
+  /** すべて置換のボタン。既定 `すべて置換`、英語 `Replace all`。 */
+  findReplaceAll: string;
+  /** 「選んだ範囲だけ」のチェックボックス。既定 `選んだ範囲だけ`、英語 `In selection`。 */
+  findInSelection: string;
+  /** すべて置換の途中。既定 `置換中…`、英語 `Replacing…`。 */
+  findReplacing: string;
+  /** 置換の結果(飛ばしたセルが無いとき。`{replaced}` = 置換した数)。既定 `{replaced} 件を置換しました`、英語 `Replaced {replaced}`。 */
+  findReplaced: GridLocaleTextTemplate<{ replaced: number }>;
+  /** 置換の結果(飛ばしたセルがあるとき)。既定 `{replaced} 件を置換、{skipped} 件は変更できないため飛ばしました`、英語 `Replaced {replaced}, skipped {skipped} that cannot be changed`。 */
+  findReplacedSkipped: GridLocaleTextTemplate<{ replaced: number; skipped: number }>;
+  /** すべて置換で当たりが無かったとき。既定 `置換するものがありません`、英語 `Nothing to replace`。 */
+  findReplaceNothing: string;
+  /** 今の当たりのセルを飛ばしたとき。既定 `このセルは変更できないため飛ばしました`、英語 `Skipped: this cell cannot be changed`。 */
+  findReplaceCellSkipped: string;
+  /** 「選んだ範囲だけ」を入れるのに範囲が無いとき。既定 `先に表で 2 つ以上のセルを選んでください`、英語 `Select two or more cells first`。 */
+  findInSelectionNeedsRange: string;
   /** フィルのボタンのツールチップとメニューの名前。既定 `オートフィル オプション`、英語 `Auto Fill Options`。 */
   fillOptions: string;
   /** フィルのボタンの読み上げの名前(`{kind}` = `fillSeries` / `fillCopy`)。既定 `オートフィル オプション({kind})`、英語 `Auto Fill Options ({kind})`。 */
@@ -3934,14 +3964,28 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * 検索バーを開く(`find` が無効なら何もしない)。`query` を渡すとその文字列で検索し、
    * 先頭のヒットへ移動する。省略時は前回のクエリのまま開く。
+   * `{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、`replace: true`
+   * で置換の段も開く(置換が使える表だけ。1.12.0 から)。
    */
-  openFind: (query?: string) => void;
+  openFind: (query?: string | GridFindOpenOptions) => void;
   /** 検索バーを閉じる(クエリとヒットの強調が消える。開いていなければ何もしない)。 */
   closeFind: () => void;
   /** 次のヒットへ(循環)。カレントのヒットへアクティブセルとスクロールが追従する。 */
   findNext: () => void;
   /** 前のヒットへ(循環)。 */
   findPrev: () => void;
+  /**
+   * 今のヒットのセルを `text` で置換して、そのセルより後ろのヒットへ移る(`find={{ replace: true }}`
+   * で置換が使えるときだけ。1.12.0 から)。戻り値は置換した数と飛ばした数(`GridFindReplaceResult` =
+   * `{ replaced, skipped }`。変更できないセルは飛ばす)。
+   */
+  replaceNext: (text: string) => GridFindReplaceResult;
+  /**
+   * 今の検索の文字をすべて `text` で置換する(1 回の変更 = 元に戻すも 1 回。1.12.0 から)。
+   * すべての行を時間で分けて調べ、終わったら置換した数と飛ばした数で解決する
+   * `Promise<GridFindReplaceResult>` を返す。
+   */
+  replaceAll: (text: string) => Promise<GridFindReplaceResult>;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループを開く / 閉じる。
   /**
    * 指定したグループを開く(`true`)/ 閉じる(`false`。1.6.0 から)。開閉できない(`collapsible` の無い)
@@ -4066,7 +4110,19 @@ export type FindOptions = {
   shortcut?: boolean | undefined;
   // 大文字小文字を区別する(既定 false)。
   caseSensitive?: boolean | undefined;
+  // 追加(1.12.0): 置換(検索バーの置換の段・Ctrl+H・ハンドルの replaceNext / replaceAll)。既定 false。serverSide の表と
+  //   読み取り専用の表では出さない。
+  replace?: boolean | undefined;
 };
+// 追加(1.12.0): ハンドルの openFind のオプションです(文字列を渡す形は 1.11 までと同じ = query)。
+export type GridFindOpenOptions = {
+  // その文字で探す(省略は前の文字のまま)。
+  query?: string | undefined;
+  // 置換の段も開く(`find={{ replace: true }}` の表だけ)。
+  replace?: boolean | undefined;
+};
+// 追加(1.12.0): 置換の結果(置換した数 / 変更できないため飛ばした数。どちらも当たりの数)。
+export type GridFindReplaceResult = { replaced: number; skipped: number };
 // 追加(F-2): onFindChange の引数です。
 export type FindChangeParams = {
   query: string;
@@ -4699,7 +4755,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 適用後)への部分一致で、ヒットをすべて `<mark class="ssg-find-mark">` で強調し、`Enter` / `↓`
    * で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる。
    * 行は消さない(絞り込みのフィルターとは別)。`FindOptions` =
-   * `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false) }`。
+   * `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false), replace?: boolean(既定 false。true で置換の段と `Ctrl+H`。1.12.0 から。「検索と置換」節) }`。
    * 走査は時間分割(1 チャンク 10ms)で入力を止めない。SSRM はロード済み範囲だけが対象。ヒットは 10,
    * 000 件で打ち切り(件数に `+`)。詳細は「セル内検索」節。
    *

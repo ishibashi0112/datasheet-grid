@@ -48,6 +48,13 @@ type FeaturePropCheck = {
 // 機能ごとの「その機能の prop が使われているか」(React 版の FEATURE_PROPS と同じ。機能を足すと型がここへの追加を求めます)。
 const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } = {
   find: [{ prop: 'find', isUsed: (props) => props.find !== undefined && props.find !== false }],
+  // 追加(1.12.0 / 検索と置換): find={{ replace: true }}(機能が無いと検索だけ。React 版と同じ)。
+  findReplace: [
+    {
+      prop: 'find.replace',
+      isUsed: (props) => typeof props.find === 'object' && props.find !== null && props.find.replace === true,
+    },
+  ],
   fillHandle: [{ prop: 'fillHandle', isUsed: (props) => Boolean(props.fillHandle) }],
   // 列の並べ替えは onColumnsChange で有効になる(リサイズ等と共通の prop なので、それでは警告しない)。
   columnReorder: [{ prop: 'columnDragMotion', isUsed: (props) => props.columnDragMotion !== undefined }],
@@ -289,6 +296,8 @@ export type ShellDevWarningArgs = {
   trackChangesUnavailable: () => 'serverSide' | 'rowKeyGetter' | 'onRowsChange' | null;
   // 追加(1.10.0 / 入力行): 入力行が出ない理由(機能があり newRow を指定したときだけ。出るなら null)。
   newRowUnavailable: () => 'serverSide' | 'rowGroup' | { missing: string } | null;
+  // 追加(1.12.0 / 検索と置換): find={{ replace: true }} を serverSide で使った(機能があるときだけ)。
+  findReplaceOnServerSide: () => boolean;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
   treeDataWarnings: () => readonly { id: string; message: string }[];
   // 追加(1.11.0 / 複数選択): 複数選択の列の警告(allowFreeText / fillRow / rowGroup)。id ごとに 1 回。
@@ -387,6 +396,18 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       console.warn(
         '[SpreadsheetGrid] trackChanges には onRowsChange が要ります(グリッドで直した行を受け取るため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
+      );
+    }
+  });
+  // 追加(1.12.0): 置換を serverSide で使ったとき(React 版の GridShell.tsx と同じ id・文言で、グリッド 1 つにつき 1 回)。
+  const findReplaceWarned = new Set<string>();
+  createChangeEffect(args.findReplaceOnServerSide, (onServerSide) => {
+    if (onServerSide) {
+      warnOncePerGrid(
+        findReplaceWarned,
+        'findReplaceServerSide',
+        '[SpreadsheetGrid] find の replace は serverSide(dataSource)では使えません(検索だけを出します)。\n' +
+          '[SpreadsheetGrid] find.replace does not work with serverSide (dataSource). Only find is shown.',
       );
     }
   });

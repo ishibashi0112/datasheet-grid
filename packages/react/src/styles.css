@@ -1286,6 +1286,119 @@
     outline: 2px solid var(--ssg-panel-accent);
     outline-offset: 1px;
   }
+  /* 追加(1.12.0 / 検索と置換): 置換の段のある検索バー(find={{ replace: true }})。1 段目 = ▸・検索の欄・件数・↑↓×、
+     開くと 2 段目 = 置換後の欄・置換・すべて置換、その下に「選んだ範囲だけ」と知らせの行。置換の無い検索バーは今までどおり。 */
+  .ssg-find-bar--replace {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 5px 6px 6px;
+  }
+  .ssg-find-bar-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+  }
+  .ssg-find-bar--replace .ssg-find-bar-input {
+    flex: 1 1 auto;
+    width: 170px;
+    border-radius: 5px;
+    padding: 3px 6px;
+    background-color: var(--ssg-panel-hover-bg-subtle);
+  }
+  .ssg-find-bar--replace .ssg-find-bar-input:focus {
+    box-shadow: 0 0 0 1.5px var(--ssg-panel-accent);
+  }
+  .ssg-find-bar-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .ssg-find-bar-toggle svg {
+    transition: transform var(--ssg-motion-fast) var(--ssg-motion-ease);
+  }
+  .ssg-find-bar-toggle[aria-expanded='true'] svg {
+    transform: rotate(90deg);
+  }
+  .ssg-find-bar-indent {
+    flex: 0 0 39px;
+  }
+  .ssg-find-bar-text-btn {
+    flex: 0 0 auto;
+    height: 24px;
+    padding: 0 9px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 6px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text-strong);
+    font: inherit;
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ssg-find-bar-text-btn:hover:not(:disabled) {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-find-bar-text-btn:disabled {
+    color: var(--ssg-panel-text-disabled);
+    cursor: default;
+  }
+  .ssg-find-bar-text-btn:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: 1px;
+  }
+  .ssg-find-bar-options {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 43px;
+    font-size: 12px;
+    color: var(--ssg-panel-text);
+  }
+  .ssg-find-bar-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .ssg-find-bar-check input {
+    margin: 0;
+    accent-color: var(--ssg-panel-accent);
+  }
+  /* 知らせの行(置換の結果など)。幅は上の段に合わせ(width: 0 + min-width: 100% で長い文は折り返す)、空のときは高さを持たない
+     (aria-live の領域は空でも置いておく = 文が入ったときに読み上げられるように)。 */
+  .ssg-find-bar-message {
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
+    padding: 4px 4px 0 43px;
+    border-top: 1px solid var(--ssg-panel-separator);
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--ssg-panel-text-sub);
+  }
+  .ssg-find-bar-message--empty {
+    margin-top: -4px;
+    padding: 0;
+    border-top: 0;
+  }
+  /* 「選んだ範囲だけ」の範囲の色(選択の塗りと同じ座標系。選択の枠より下)。 */
+  .ssg-find-scope-overlay {
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 2;
+    background-color: color-mix(in srgb, var(--ssg-accent) 10%, transparent);
+  }
+  /* ハイコントラスト(forced-colors)では背景の色が消えるので、範囲に点線の枠を引きます。 */
+  @media (forced-colors: active) {
+    .ssg-find-scope-overlay {
+      outline: 2px dashed Highlight;
+      outline-offset: -2px;
+    }
+  }
   /* ヒットの強調(既定セルの表示文字列内)。カレントは accent のリング。 */
   .ssg-find-mark {
     background-color: var(--ssg-find-mark-bg);

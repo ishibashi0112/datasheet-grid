@@ -19,6 +19,7 @@ export { selectionAggregatesFeature } from './features/selectionAggregates';
 export { scrollHintFeature } from './features/scrollHint';
 export { motionExtrasFeature } from './features/motionExtras';
 export { findFeature } from './features/find';
+export { findReplaceFeature } from './features/findReplace';
 export { imeDirectInputFeature } from './features/imeDirectInput';
 export { selectSearchFeature } from './features/selectSearch';
 export { dateTimeEditorsFeature } from './features/dateTimeEditors';
@@ -275,6 +276,9 @@ export type {
   // 追加(F-2): セル内検索のオプションと通知引数。
   FindOptions,
   FindChangeParams,
+  // 追加(1.12.0 / 検索と置換): ハンドルの openFind のオプションと置換の結果。
+  GridFindOpenOptions,
+  GridFindReplaceResult,
   // 追加(F-3): 条件付き書式ヘルパーの型(GridConditionalFormat<T> は Solid 束縛の model/gridTypes から)。
   GridDataBarFormat,
   GridColorScaleFormat,

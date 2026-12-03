@@ -8,8 +8,8 @@
 
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
-| 0 | 見た目のプレビュー(選ぶ所 A〜E)をユーザーに見せる | 返事待ち(プレビューを 2026-12-03 に出した) |
-| 1 | 置換(core `logic/findReplace`・`findController`・`Ctrl+H`・React 版と Solid 版のバー・ハンドル `openFind({ replace: true })` / `replaceNext` / `replaceAll`・`/lite` の `findReplaceFeature`・文言) | まだ |
+| 0 | 見た目のプレビュー(選ぶ所 A〜E)をユーザーに見せる | 済み(2026-12-03 にカードで「おすすめの 5 つで作る」) |
+| 1 | 置換(core `logic/findReplace`・`findController`・`Ctrl+H`・React 版と Solid 版のバー・ハンドル `openFind({ replace: true })` / `replaceNext` / `replaceAll`・`/lite` の `findReplaceFeature`・文言) | 済み(core `logic/findReplace`(1 つのセルの決まり)・`controllers/findReplaceController`(置換の段の状態・置換・すべて置換・範囲)・`findController` の `scope` / `continueAfter`・`keyboardController` の `Ctrl+H`・`gridApi`。React 版 `view/GridFindReplace`・Solid 版の同じ部品、両版を比べるテスト `parity/findReplace`。API リファレンスと CHANGELOG。ガイドとデモは段 3) |
 | 2 | 書式つきコピー(core `logic/clipboardHtml`・text/plain と text/html の両方を書く・`execCommand('copy')` の道・`copyHeaders`・切り取り・`/lite` の `richCopyFeature`) | まだ |
 | 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド | まだ |
 | 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
@@ -33,4 +33,5 @@
 | 書き方の道 | `navigator.clipboard.write` + `ClipboardItem`。無いブラウザ(Firefox 121 など)のために copy イベントの `clipboardData.setData` と `execCommand('copy')` の道も |
 | 多いとき | 20,000 セルを超えると文字だけ(実装しながら決める点の決まり)。セルの文字は HTML のエスケープ |
 | `/lite` | `findReplaceFeature`(キー `findReplace`。`find` も要る)・`richCopyFeature`(キー `richCopy`)。`copyHeaders` の文字の部分は本体 |
+| 見た目(プレビューの 5 つ) | おすすめの 5 つ(2026-12-03 カードでユーザー): A 置換の欄は今の検索バー(右上に浮く)に段を足す(▸ で開け閉め。`Ctrl+F` は閉じた形、`Ctrl+H` は開いた形)/ B「選んだ範囲だけ」は入れたときの選択の範囲を薄く塗り、件数・印・↑↓・置換をその中だけに / C 変えられないセルの当たりも同じ印(すべて置換の後に残った当たりが飛ばしたセル)/ D 書式つきはグリッドに近く(すべてのセルに罫線・見出しに地の色)/ E ダークの表からコピーしてもライトのときの色で書く |
 | 確かめ | ハーネスは Chromium で `navigator.clipboard.read()`、Firefox と WebKit は contenteditable へ貼る。本物の Excel・Google スプレッドシート・Outlook・Gmail はユーザーにサイトのプレビューで |

@@ -55,7 +55,16 @@ export type FindArgs<T> = {
   // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(文言の `multiSelectSeparator`。既定「、」)。画面のチップの印と
   //   同じ位置にするため、シェルは同じ値を渡します。
   multiSelectSeparator?: string | undefined;
+  // 追加(1.12.0 / 検索と置換の「選んだ範囲だけ」): 探す範囲(表のビューの行 × colIndex。両端を含む)。null / 省略 = 表全体。
+  //   行は toViewRow で写した表のビューの行で比べます(ツリーデータで閉じた中の行は範囲の外)。
+  scope?: FindScope | null | undefined;
 };
+
+export type FindScope = { startRow: number; endRow: number; startCol: number; endCol: number };
+
+// 追加(1.12.0): 範囲の中か(行は表のビューの行)。
+export const isInFindScope = (scope: FindScope, viewRow: number, colIndex: number): boolean =>
+  viewRow >= scope.startRow && viewRow <= scope.endRow && colIndex >= scope.startCol && colIndex <= scope.endCol;
 
 export type FindSnapshot = {
   open: boolean;
@@ -74,9 +83,23 @@ export type FindController<T> = {
   setQuery: (query: string) => void;
   next: () => void;
   prev: () => void;
+  // 追加(1.12.0 / 検索と置換): (rowIndex, colIndex) のセルより後ろの最初のヒットへ移ります(無ければ最初のヒット)。
+  //   afterRescan = true は、置換で行が変わった後の探し直しが終わってから移ります(探し直しまで待つ)。
+  continueAfter: (rowIndex: number, colIndex: number, afterRescan: boolean) => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FindSnapshot;
   dispose: () => void;
+};
+
+// 追加(1.12.0): (rowIndex, colIndex) のセルより後ろの最初のヒット(無ければ 0。ヒットが無ければ null)。
+export const firstFindMatchAfter = (matches: readonly FindMatch[], rowIndex: number, colIndex: number): number | null => {
+  if (matches.length === 0) {
+    return null;
+  }
+  const found = matches.findIndex(
+    (match) => match.rowIndex > rowIndex || (match.rowIndex === rowIndex && match.colIndex > colIndex),
+  );
+  return found < 0 ? 0 : found;
 };
 
 export const MAX_FIND_MATCHES = 10000;
@@ -118,6 +141,8 @@ export const createFindController = <T,>(): FindController<T> => {
   } | null = null;
   // 追加(1.0.1 / AP-19): 打った直後の走査(最初のヒットへ移る)が、行の変化によるやり直しで取り消されても移動を忘れない。
   let pendingNavigate = false;
+  // 追加(1.12.0 / 検索と置換): 置換の後の探し直しで移る先(このセルより後ろの最初のヒット)。
+  let resumeAfter: { rowIndex: number; colIndex: number } | null = null;
   // 追加(1.9.0): 印の索引を作ったときの写し(ツリーデータの開閉で変わったら索引だけ作り直す)。
   let indexedToViewRow: ((rowIndex: number) => number) | undefined;
   let scanned: {
@@ -127,6 +152,7 @@ export const createFindController = <T,>(): FindController<T> => {
     caseSensitive: boolean;
     conditionalFormatShown: boolean;
     separator: string | undefined;
+    scope: FindScope | null;
   } | null = null;
   const store = createValueStore<FindSnapshot>({
     open: false,
@@ -185,6 +211,7 @@ export const createFindController = <T,>(): FindController<T> => {
     scanned = null;
     hitCache = null;
     pendingNavigate = false;
+    resumeAfter = null;
     patch({ matches: [], index: EMPTY_INDEX, currentIndex: null, scanning: false, truncated: false });
   };
 
@@ -205,11 +232,13 @@ export const createFindController = <T,>(): FindController<T> => {
     const { rowModel, columns, caseSensitive } = current;
     const conditionalFormatShown = current.conditionalFormat !== false;
     const separator = current.multiSelectSeparator;
+    const scope = current.scope ?? null;
+    const toViewRow = current.toViewRow;
     const query = s.query;
     // 変更(1.0.1 / AP-19): 同じクエリのやり直し(行・列の変化)では、走査の間も前の結果と件数を出したままにします
     //   (「検索中…」へ戻さない)。
     const sameQueryAsShown = scanned !== null && scanned.query === query && scanned.caseSensitive === caseSensitive;
-    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator };
+    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope };
     if (
       fresh ||
       hitCache === null ||
@@ -284,8 +313,13 @@ export const createFindController = <T,>(): FindController<T> => {
         } else {
           hits = hitsOf(row, rowIndex);
         }
+        // 追加(1.12.0): 「選んだ範囲だけ」の範囲の外の行は数えません(控えは範囲に関係なく行ごと)。
+        const viewRow = scope === null ? rowIndex : toViewRow ? toViewRow(rowIndex) : rowIndex;
         for (const hit of hits) {
           if (treeAggregates !== undefined && hit.columnKey in treeAggregates) {
+            continue;
+          }
+          if (scope !== null && !isInFindScope(scope, viewRow, hit.colIndex)) {
             continue;
           }
           if (matches.length >= MAX_FIND_MATCHES) {
@@ -305,12 +339,19 @@ export const createFindController = <T,>(): FindController<T> => {
       if (fresh && truncated === store.getSnapshot().truncated && isSameMatches(store.getSnapshot().matches, matches)) {
         return;
       }
-      const currentIndex = resolveCurrentAfterRescan(matches, previousCurrent);
+      const resume = resumeAfter;
+      resumeAfter = null;
+      const currentIndex =
+        resume !== null
+          ? firstFindMatchAfter(matches, resume.rowIndex, resume.colIndex)
+          : resolveCurrentAfterRescan(matches, previousCurrent);
       patch({ matches, index: buildFindIndex(matches, args?.toViewRow), currentIndex, scanning: false, truncated });
       indexedToViewRow = args?.toViewRow;
       notify();
       if (shouldNavigate) {
         navigateToCurrent('query');
+      } else if (resume !== null) {
+        navigateToCurrent('step');
       }
       if (!fresh && cacheHits > 0) {
         rescan(false, true);
@@ -330,7 +371,8 @@ export const createFindController = <T,>(): FindController<T> => {
       scanned.query !== s.query ||
       scanned.caseSensitive !== args.caseSensitive ||
       scanned.conditionalFormatShown !== (args.conditionalFormat !== false) ||
-      scanned.separator !== args.multiSelectSeparator
+      scanned.separator !== args.multiSelectSeparator ||
+      scanned.scope !== (args.scope ?? null)
     );
   };
 
@@ -387,6 +429,7 @@ export const createFindController = <T,>(): FindController<T> => {
       if (!s.open || query === s.query) {
         return;
       }
+      resumeAfter = null;
       patch({ query });
       rescan(true);
     },
@@ -401,6 +444,16 @@ export const createFindController = <T,>(): FindController<T> => {
       const s = store.getSnapshot();
       const currentIndex = stepFindIndex(s.currentIndex, s.matches.length, -1);
       patch({ currentIndex });
+      notify();
+      navigateToCurrent('step');
+    },
+    continueAfter: (rowIndex, colIndex, afterRescan) => {
+      if (afterRescan) {
+        resumeAfter = { rowIndex, colIndex };
+        return;
+      }
+      const s = store.getSnapshot();
+      patch({ currentIndex: firstFindMatchAfter(s.matches, rowIndex, colIndex) });
       notify();
       navigateToCurrent('step');
     },

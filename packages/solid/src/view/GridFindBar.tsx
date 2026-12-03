@@ -4,8 +4,10 @@
 //   - 入力欄の値は検索の文字(命令的 API の openFind(query) でも変わる)。今の値と違うときだけ書きます(式で渡すと、同じ要素の
 //     別の属性が変わるたびに Solid が value を書き直し、変換中の文字が消える)。
 //   - 開いたときに入力欄へフォーカス(描き終わった後に 1 回。autofocus は後から足した要素には効かない)。
-import { createRenderEffect, createSignal, onSettled, untrack } from 'solid-js';
+import { Show, createRenderEffect, createSignal, onSettled, untrack } from 'solid-js';
 import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import type { FindReplaceSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
+import type { GridFindReplaceSection, GridFindReplaceToggle } from './GridFindReplace';
 import { isImeComposingKeyEvent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 import type { DEFAULT_FIND_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { GridResolvedSlot } from '../model/gridTypes';
@@ -20,6 +22,17 @@ type GridFindBarProps = {
   onPrev: () => void;
   onClose: () => void;
   slot?: GridResolvedSlot | undefined;
+  // 追加(1.12.0 / 検索と置換): 置換が使えるときだけ(機能 findReplace の部品。React 版の replace と同じ見た目)。無いときの DOM は
+  //   1.11 までと同じ。部品は機能セットの値なので、置換が使える間は同じもの(▸ と置換の段を作り直さない)。
+  replaceParts?: { FindReplaceToggle: typeof GridFindReplaceToggle; FindReplaceSection: typeof GridFindReplaceSection } | undefined;
+  replaceSnapshot?: FindReplaceSnapshot | undefined;
+  onReplaceToggle?: (() => void) | undefined;
+  onReplacementChange?: ((text: string) => void) | undefined;
+  onReplace?: (() => void) | undefined;
+  onReplaceAll?: (() => void) | undefined;
+  onScopeChange?: ((enabled: boolean) => void) | undefined;
+  // 入力欄の Ctrl+H(置換の段を開く)。
+  onReplaceShortcut?: (() => void) | undefined;
 };
 
 export function GridFindBar(props: GridFindBarProps) {
@@ -77,21 +90,23 @@ export function GridFindBar(props: GridFindBarProps) {
     } else if (event.key === 'Escape') {
       event.preventDefault();
       props.onClose();
+    } else if (props.replaceParts && event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h') {
+      event.preventDefault();
+      props.onReplaceShortcut?.();
     }
     // グリッドの本体のショートカット(矢印でのセルの移動など)へ伝えない。
     event.stopPropagation();
   };
 
-  return (
-    <div
-      class={['ssg-find-bar', props.slot?.className]}
-      style={{ ...props.slot?.style, top: px(props.headerHeight + 6) }}
-      role="search"
-      aria-label={texts().findLabel}
-      // バーの中のポインタの操作をグリッドの本体(選択の始まり / 外側のクリックの判定)へ伝えない。
-      onPointerDown={(event) => event.stopPropagation()}
-      data-ssg-find-bar=""
-    >
+  // 1 段目の中身(置換が使えるときは左端に ▸)。置換の有無で入れ物が変わるので、枝ごとに作ります。
+  const main = (parts?: NonNullable<GridFindBarProps['replaceParts']>) => (
+    <>
+      {parts
+        ? (() => {
+            const Toggle = parts.FindReplaceToggle;
+            return <Toggle expanded={props.replaceSnapshot?.expanded ?? false} onToggle={() => props.onReplaceToggle?.()} />;
+          })()
+        : null}
       <span class="ssg-find-bar-icon" aria-hidden="true">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
           <circle cx="11" cy="11" r="7" />
@@ -146,6 +161,42 @@ export function GridFindBar(props: GridFindBarProps) {
       >
         ×
       </button>
+    </>
+  );
+
+  return (
+    <div
+      class={['ssg-find-bar', { 'ssg-find-bar--replace': props.replaceParts !== undefined }, props.slot?.className]}
+      style={{ ...props.slot?.style, top: px(props.headerHeight + 6) }}
+      role="search"
+      aria-label={texts().findLabel}
+      // バーの中のポインタの操作をグリッドの本体(選択の始まり / 外側のクリックの判定)へ伝えない。
+      onPointerDown={(event) => event.stopPropagation()}
+      data-ssg-find-bar=""
+    >
+      <Show when={props.replaceParts} fallback={main()}>
+        {(parts) => (
+          <>
+            <div class="ssg-find-bar-row">{main(parts())}</div>
+            <Show when={props.replaceSnapshot?.expanded === true && props.replaceSnapshot}>
+              {(snapshot) => {
+                const Section = parts().FindReplaceSection;
+                return (
+                  <Section
+                    snapshot={snapshot()}
+                    matchCount={count()}
+                    onReplacementChange={(text) => props.onReplacementChange?.(text)}
+                    onReplace={() => props.onReplace?.()}
+                    onReplaceAll={() => props.onReplaceAll?.()}
+                    onScopeChange={(enabled) => props.onScopeChange?.(enabled)}
+                    onClose={() => props.onClose()}
+                  />
+                );
+              }}
+            </Show>
+          </>
+        )}
+      </Show>
     </div>
   );
 }

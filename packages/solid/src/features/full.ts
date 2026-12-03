@@ -10,6 +10,7 @@ import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
 import { findFeature } from './find';
+import { findReplaceFeature } from './findReplace';
 import { groupingFeature } from './grouping';
 import { imeDirectInputFeature } from './imeDirectInput';
 import { labelRowFeature } from './labelRow';
@@ -41,6 +42,7 @@ export const fullGridFeatures = {
   scrollHint: scrollHintFeature,
   motionExtras: motionExtrasFeature,
   find: findFeature,
+  findReplace: findReplaceFeature,
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
   dateTimeEditors: dateTimeEditorsFeature,

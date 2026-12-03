@@ -26,6 +26,7 @@ import { createActiveRowFollowController, type ActiveRowFollowController } from 
 import type { ChangeHighlightController } from '../controllers/changeHighlightController';
 import type { SaveStatusController } from '../controllers/saveStatusController';
 import type { FindController } from '../controllers/findController';
+import type { FindReplaceController } from '../controllers/findReplaceController';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
@@ -39,6 +40,7 @@ import {
   createInertDateRolloverStore,
   createInertSaveStatusController,
   createInertFindController,
+  createInertFindReplaceController,
   createInertImeInputController,
   createInertTotalRowCellsResolver,
   type GridCoreFeatures,
@@ -140,6 +142,8 @@ export type GridEngine<T> = {
   saveStatus: SaveStatusController;
   // 追加(F-2): セル内検索(開閉 / クエリ / ヒット / カレント。走査は時間分割)。
   find: FindController<T>;
+  // 追加(1.12.0 / 検索と置換): 検索バーの置換の段(機能 findReplace。無ければ代役 = 置換しない)。
+  findReplace: FindReplaceController<T>;
   // 追加(1.8.0 / 変更の追跡 trackChanges): 保存済みの値の控え(履歴のコントローラがグリッドの変更を知らせる)。
   changeTracker: ChangeTracker<T>;
   // 追加(1.10.0 / Excel のキー): 切り取り以外の 6 つのキーのコマンド(機能 excelShortcuts。無ければ代役 = キーを使わない)。
@@ -358,6 +362,8 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 変更(差し込み式 段階 5): 機能セットに serverSide が無ければ代役(保存状態を表示しない)。
   const saveStatus = (init.features.serverSide?.createSaveStatusController ?? createInertSaveStatusController)();
   const find = init.features.find?.createFindController<T>() ?? createInertFindController<T>();
+  const findReplace =
+    init.features.findReplace?.createFindReplaceController<T>() ?? createInertFindReplaceController<T>();
   // 追加(1.8.0): 機能セットに changeTracking が無ければ代役(何も控えない)。
   const changeTracker = init.features.changeTracking?.createChangeTracker<T>() ?? createInertChangeTracker<T>();
   const autoSizeOnData = createAutoSizeOnDataTrigger<T>();
@@ -387,6 +393,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     changeHighlight,
     saveStatus,
     find,
+    findReplace,
     changeTracker,
     excelShortcuts:
       init.features.excelShortcuts?.createExcelShortcutCommands<T>() ?? createInertExcelShortcutCommands<T>(),
@@ -411,6 +418,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     changeHighlight.dispose();
     saveStatus.dispose();
     find.dispose();
+    findReplace.dispose();
     changeTracker.dispose();
       serverSideQueryStore.dispose();
       dateRollover.dispose();

@@ -66,6 +66,7 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes';
 import type { GridFindBar } from '../view/GridFindBar';
+import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
@@ -354,6 +355,13 @@ export type ReactGridFeatures = {
   find?: NonNullable<GridCoreFeatures['find']> & FeatureLocaleDefaults & {
     FindBar: typeof GridFindBar;
     splitTextByFindRanges: typeof splitTextByFindRanges;
+  } | undefined;
+  // 検索と置換(1.12.0 / find={{ replace: true }}): 置換の段の状態と書き込み(core)+ 検索バーの ▸・置換の段・「選んだ範囲だけ」の
+  //   範囲の色。find の機能も要る。
+  findReplace?: NonNullable<GridCoreFeatures['findReplace']> & FeatureLocaleDefaults & {
+    FindReplaceToggle: typeof GridFindReplaceToggle;
+    FindReplaceSection: typeof GridFindReplaceSection;
+    FindScopeOverlay: typeof GridFindScopeOverlay;
   } | undefined;
   // フィルハンドル(フィルハンドル 1A): コントローラの接続から描画までを 1 つの hook で。
   fillHandle?: FeatureLocaleDefaults & {

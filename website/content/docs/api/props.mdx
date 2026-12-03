@@ -44,7 +44,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `showSaveStatus` | `boolean` | `true` | serverSide の書き戻し(`dataSource.updateRows`)で、確定したセルに保存状態の印を出す。保存中は斜線 + 小さなスピナー(`[data-ssg-save="pending"]`)、成功は ✓ バッジを 1.3 秒(`"ok"`)、失敗は揺れ + 赤いフラッシュ + ✕ バッジ(`"failed"`)とセル下のチップ(文言は `localeText` の `saveFailedCell`。既定「保存に失敗しました。値を戻しました」。4 秒 / スクロールで消える)。既存の保存失敗バー(`onServerSideWriteError`)とは独立に出る。描画中のセルだけが対象(保存中の印は、スクロールで外れて戻ったセルにも付き直す)。clientSide では何も出ない。 |
 | `rowDragMotion` | `'ghost' \| 'live'` | `'ghost'` | 行ドラッグ並べ替え(`enableRowDrag`)の表示方式。`'ghost'` は従来(ゴースト + ガイド線、ドロップ後に新しい位置へスライド)。`'live'` は掴んだ行がポインタに追従し、通る先の行がその場で上下へ退避する(ドロップ先が「隙間」として見える。枠外で離しても直前の位置へ確定、`Esc` で元へ戻る。ウィンドウからフォーカスが外れたときも元へ戻る)。`motion` が `'off'` のときは `'ghost'` と同じ。 |
 | `columnDragMotion` | `'ghost' \| 'live'` | `'ghost'` | 列ヘッダーのドラッグ並べ替え(`onColumnsChange` 指定時)の表示方式。`'ghost'` は従来(ゴースト + 縦線、ドロップ後に新しい位置へスライド)。`'live'` は同じペイン内では掴んだ列(ヘッダー + 描画中のセル)がポインタに追従し、通る先の列がその場で左右へ退避する(ドロップ先が「隙間」として見える。枠外で離しても直前の位置へ確定、`Esc` で元へ戻る。ウィンドウからフォーカスが外れたときも元へ戻る)。固定列のペインをまたいで移す(固定の変更)ときは、掴んだ列の複製(浮かぶ列)がポインタに付いてきて元のペインは列が抜けた分だけ詰まり、移動先は縦線で示す(浮かぶ列の見出しに、固定ペインへはピン / 中央へは移動の矢印のアイコン。浮かぶ列は表の枠の内側に収まり、離すと新しい位置へ滑り込む)。`motion` が `'off'` のときは `'ghost'` と同じ。 |
-| `find` | `boolean \| FindOptions` | `false` | **セル内検索**。`true` でグリッド右上の検索バー(`.ssg-find-bar`)と `Ctrl/Cmd+F`(グリッドにフォーカスがあるときだけ横取り)が有効になる。表示文字列(`valueFormatter` 適用後)への部分一致で、ヒットをすべて `<mark class="ssg-find-mark">` で強調し、`Enter` / `↓` で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる。行は消さない(絞り込みのフィルターとは別)。`FindOptions` = `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false) }`。走査は時間分割(1 チャンク 10ms)で入力を止めない。SSRM はロード済み範囲だけが対象。ヒットは 10,000 件で打ち切り(件数に `+`)。詳細は「セル内検索」節。 |
+| `find` | `boolean \| FindOptions` | `false` | **セル内検索**。`true` でグリッド右上の検索バー(`.ssg-find-bar`)と `Ctrl/Cmd+F`(グリッドにフォーカスがあるときだけ横取り)が有効になる。表示文字列(`valueFormatter` 適用後)への部分一致で、ヒットをすべて `<mark class="ssg-find-mark">` で強調し、`Enter` / `↓` で次、`Shift+Enter` / `↑` で前へ(アクティブセルとスクロールが追従)、`Esc` で閉じる。行は消さない(絞り込みのフィルターとは別)。`FindOptions` = `{ shortcut?: boolean(既定 true。false でブラウザ標準の検索に譲る), caseSensitive?: boolean(既定 false), replace?: boolean(既定 false。true で置換の段と `Ctrl+H`。1.12.0 から。「検索と置換」節) }`。走査は時間分割(1 チャンク 10ms)で入力を止めない。SSRM はロード済み範囲だけが対象。ヒットは 10,000 件で打ち切り(件数に `+`)。詳細は「セル内検索」節。 |
 | `onFindChange` | `(params: FindChangeParams) => void` | — | セル内検索の状態(`{ query, matchCount, currentIndex, open, truncated }`)が変わったときの通知。`currentIndex` は 0 始まり(ヒットなしは `null`)。ヒットは 10,000 件で打ち切り、打ち切ったときは `truncated` が `true`(`matchCount` は 10000。組み込みのバーは「10000+」と出す。1.2.0 から)。ツールバーに「3 / 12」を出す等に使う。 |
 | `rowHeaderWidth` | `number` | `56` | 行番号列の幅(px)。行番号列は左固定列が無くても左に固定され、横にスクロールしても流れない(Excel の行見出しと同じ。0.63.0 から)。 |
 | `height` | `number \| string` | `—` | グリッドの明示高さ。**値の種類で何の高さかが変わる**。① `%` を含む文字列(`'100%'` / `'50%'` / `'calc(100% - 40px)'`): トップバー・フィルターチップバー・ボトムバーを含む**グリッド全体**の高さ。`'100%'` でグリッドが親要素に収まり、バーを除いた残りがスクロール領域になる(ルートに `ssg-root--fill-height` が付く)。親要素が確定高さを持つ前提で、親が高さ `auto` だと全行分まで伸びて仮想化が効かない。② `number`(px)/ `%` を含まない文字列(`'400px'` / `'50vh'` / `'calc(100vh - 120px)'`): **スクロール領域だけ**の高さ(グリッド全体はバーの分だけ高くなる)。③ 未指定: スクロール領域は内容の高さで `maxHeight` によりクリップ。ルートへの `style={{ height }}` だけではスクロール領域は決まらないため、高さはこの prop で指定する。 |
@@ -471,6 +471,21 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `findNextHint` | `次へ(Enter)` | `Next (Enter)` | 検索の ↓ のツールチップ。 |
 | `findClose` | `検索を閉じる` | `Close find` | 検索の × の読み上げの名前。 |
 | `findCloseHint` | `閉じる(Esc)` | `Close (Esc)` | 検索の × のツールチップ。 |
+| `findReplaceShow` | `置換の欄を開く` | `Show replace` | 置換の段を開く ▸ の読み上げの名前。 |
+| `findReplaceHide` | `置換の欄を閉じる` | `Hide replace` | 置換の段を閉じる ▸ の読み上げの名前。 |
+| `findReplaceToggleHint` | `置換(Ctrl+H)` | `Replace (Ctrl+H)` | 置換の段を開く ▸ のツールチップ。 |
+| `findReplacePlaceholder` | `置換後` | `Replace` | 置換後の入力欄の placeholder。 |
+| `findReplaceInput` | `置換後の文字` | `Replacement text` | 置換後の入力欄の読み上げの名前。 |
+| `findReplace` | `置換` | `Replace` | 置換のボタン。 |
+| `findReplaceHint` | `今の当たりを置換して次へ(Enter)` | `Replace this match and go to the next (Enter)` | 置換のボタンのツールチップ。 |
+| `findReplaceAll` | `すべて置換` | `Replace all` | すべて置換のボタン。 |
+| `findInSelection` | `選んだ範囲だけ` | `In selection` | 「選んだ範囲だけ」のチェックボックス。 |
+| `findReplacing` | `置換中…` | `Replacing…` | すべて置換の途中。 |
+| `findReplaced` | `{replaced} 件を置換しました` | `Replaced {replaced}` | 置換の結果(飛ばしたセルが無いとき。`{replaced}` = 置換した数)。 |
+| `findReplacedSkipped` | `{replaced} 件を置換、{skipped} 件は変更できないため飛ばしました` | `Replaced {replaced}, skipped {skipped} that cannot be changed` | 置換の結果(飛ばしたセルがあるとき)。 |
+| `findReplaceNothing` | `置換するものがありません` | `Nothing to replace` | すべて置換で当たりが無かったとき。 |
+| `findReplaceCellSkipped` | `このセルは変更できないため飛ばしました` | `Skipped: this cell cannot be changed` | 今の当たりのセルを飛ばしたとき。 |
+| `findInSelectionNeedsRange` | `先に表で 2 つ以上のセルを選んでください` | `Select two or more cells first` | 「選んだ範囲だけ」を入れるのに範囲が無いとき。 |
 | `fillOptions` | `オートフィル オプション` | `Auto Fill Options` | フィルのボタンのツールチップとメニューの名前。 |
 | `fillOptionsCurrent` | `オートフィル オプション({kind})` | `Auto Fill Options ({kind})` | フィルのボタンの読み上げの名前(`{kind}` = `fillSeries` / `fillCopy`)。 |
 | `fillSeries` | `連続データ` | `Fill Series` | フィルのメニュー。 |
@@ -1226,6 +1241,24 @@ const [rows, setRows] = useState(initialRows);
 - **スタイル**: ヒットは `.ssg-find-mark`、カレントは `.ssg-find-mark--current`(トークン `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`)。バーは `classNames.findBar`。
 - **ショートカット**: `Ctrl/Cmd+F` の横取りはグリッド本体にフォーカスがあるときだけ(フィルター入力 / エディタ内では効かない)。`shortcut: false` でブラウザ標準の検索に譲り、`handle.openFind()` だけで開く運用もできる。スマートフォンなど `Ctrl/Cmd+F` を押せない環境では検索バーを開く手段が無いので、ツールバーなどに `handle.openFind()` を呼ぶボタンを置く。
 
+### 検索と置換(`find.replace`)
+
+`find={{ replace: true }}` で、検索バーに置換の段が付く(1.12.0 から。**既定は無効**)。検索バーの左端の ▸ で開閉し、`Ctrl+H`(グリッドにフォーカスがあるとき。検索の入力欄の中でも)で置換の段を開いた形で開く。`Ctrl/Cmd+F` は閉じていた検索バーを置換の段を閉じた形で開く。
+
+```tsx
+<SpreadsheetGrid find={{ replace: true }} rows={rows} onRowsChange={setRows} ... />
+// 置換の段を開いて「大阪」を探す
+gridRef.current?.openFind({ query: '大阪', replace: true });
+```
+
+- **置換**: 今の当たりのセルを置換後の文字で置き換え、そのセルより後ろの当たりへ移る(置換後の欄の `Enter` も同じ)。1 つのセルの当たりはすべて置き換える。**すべて置換**は今の当たりをすべて置き換える(検索の 10,000 件の上限に関係なく、すべての行を時間で分けて調べる。その間はボタンを止めて「置換中…」)。どちらも書き込みは 1 回の `onRowsChange` で、元に戻す(`Ctrl/Cmd+Z`)も 1 回(`trackChanges` の印も付く)。大文字と小文字は検索の `caseSensitive` のまま。正規表現は使わない。
+- **置き換えるセル**: 文字の列(値が文字で、画面の文字が値と同じ列)と選択(`select`)の列。選択の列は画面の名前(`label`)を置き換え、結果が候補の名前か値になるときだけその値を書く(`allowFreeText` の列は置き換えた文字を書く)。書く値は貼り付けと同じ規則(列の `parseClipboardValue`・`validationMode: 'reject'` の検査)。
+- **飛ばすセル**: 変更できないセル(`readOnly` の列 / `editable: false` / `canEditCell` が false)・数値・日付・時刻・日時・チェックボックス・自作のエディタ・複数選択の列・`valueFormatter` で表示を変えた文字の列・計算の列(`getValue` だけ)・`validationMode: 'reject'` で断られる値・候補に無い名前になる選択の列。飛ばした当たりにも同じ印が付いたまま残り(すべて置換の後に残った当たり = 飛ばしたセル)、知らせの行に「4 件を置換、1 件は変更できないため飛ばしました」のように数が出る。ラベル行・グループ行・合計行・固定行・入力行とツリーデータの集計のセルは検索と同じく対象外。
+- **選んだ範囲だけ**: チェックを入れた時点の選択(2 つ以上のセル。行の選択は全部の列、列の選択は全部の行)の中だけを探して置き換える(件数・印・↑↓ も範囲の中だけ = Excel と同じ)。範囲は薄い色(`.ssg-find-scope-overlay`)で見える。並べ替え・絞り込み・グループの開閉・行の数・列が変わると外れる。
+- **使えない表**: 読み取り専用の表(`readOnly`・`onRowsChange` が無い)では置換の段を出さない(検索だけ)。`serverSide`(`dataSource`)の表では使えない(開発時に警告して検索だけ)。
+- **命令的 API**: `openFind({ query, replace: true })` / `replaceNext(text)`(今の当たりを置換して次へ。`{ replaced, skipped }` を返す)/ `replaceAll(text)`(`Promise<{ replaced, skipped }>`)。置換が使えない表では `openFind` は検索だけを開き、`replaceNext` / `replaceAll` は何もしない(0 件)。タッチの端末など `Ctrl+H` を押せない環境では、ツールバーなどに `openFind({ replace: true })` を呼ぶボタンを置く。
+- **`/lite`**: `findReplaceFeature`(`findFeature` も要る)。
+
 ### 入力行(`newRow`)
 
 表の最後に空の入力行を出し、そこに打つと行が増えます(1.10.0 から。Excel のテーブル・Airtable の最後の行と同じ)。
@@ -1304,6 +1337,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `Ctrl/Cmd+X` | 切り取り(1.10.0 から。既定で効く)。選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ると元のセルを空にする(「Excel のキー(`excelShortcuts`)」節)。`excelShortcuts={false}` か `{ cut: false }` で何もしない(1.9 までと同じ)。 |
 | `Ctrl+D` / `Ctrl+R` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space` | 下へコピー / 右へコピー / 今日の日付 / 行を選ぶ / 列を選ぶ(`excelShortcuts` に書いた表だけ。1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。書いていない表では今までどおり(グリッドは受けない)。 |
 | `Ctrl/Cmd+F` | セル内検索バーを開く(`find` が有効なとき。無効ならブラウザ標準の検索)。 |
+| `Ctrl+H` | 置換の段を開いた検索バーを開く(`find={{ replace: true }}` で置換が使えるとき。1.12.0 から。`Cmd+H` は macOS のアプリを隠すキーなので使わない)。 |
 | `Ctrl/Cmd+A` | 全体選択(2 回目で解除)。 |
 | `Delete` / `Backspace` | 選択セル(なければアクティブセル)の値クリア。編集不可セルは対象外。クリア値は「空文字のペースト」と同じ規則(`parseClipboardValue('')` 経由、未定義なら `''`)。変更が無ければ no-op(undo 履歴にも積まれない)。 |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo(詳細は命令的 API の「undo / redo」節)。 |
@@ -1538,6 +1572,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-scroll-hint` | スクロール位置インジケーター(`scrollHint`)。 |
 | `.ssg-find-bar` | セル内検索(`find`)の検索バー。 |
 | `.ssg-find-mark` / `.ssg-find-mark--current` | セル内検索のヒット / 今のヒット(`<mark>`)。 |
+| `.ssg-find-scope-overlay` | 検索と置換の「選んだ範囲だけ」の範囲の薄い色(`find={{ replace: true }}`。1.12.0 から)。 |
 | `.ssg-icon-btn` | ヘッダーのアイコンボタン。 |
 | `.ssg-col-hover-overlay` | `hoverHighlight="cross"` の列の帯。 |
 | `.ssg-col-drop-indicator` | 列ドラッグの挿入位置の縦線。 |
@@ -1651,6 +1686,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridColumnPinned = 'left' | 'right'`
 - `GridSelectFilterOption = { label: string; value: string }`
 - `GridSelectEditorOption = GridSelectFilterOption & { description?: string; searchText?: string; data?: unknown }`(select エディタの候補。`description` は一覧で右に薄く出す補足(検索できる選択エディタの一覧だけ。`search` の無い select の一覧には出さない)、`searchText` は探すときだけ使う文字、`data` は `fillRow` で使う好きな値。どれも 1.7.0 から)
+- `GridFindOpenOptions = { query?: string; replace?: boolean }`(ハンドルの `openFind` のオプション)/ `GridFindReplaceResult = { replaced: number; skipped: number }`(`replaceNext` / `replaceAll` の結果。どちらも当たりの数)。どちらも 1.12.0 から(「検索と置換(`find.replace`)」節)
 - `GridNewRowOptions<T> = { placeholder?: string | ((column: GridColumn<T>) => string | null | undefined) }`(入力行 `newRow` のオプション。1.10.0 から。「入力行(`newRow`)」節)
 - `GridTrackChangesOptions = { rows?: boolean }`(`trackChanges` のオブジェクトの形。`rows: true` で行の追加と削除も追う。1.10.0 から)、`GridAddedRow<T> = { rowKey, row }` / `GridRemovedRow<T> = { rowKey, row }`(`getChanges()` の `added` / `removed` の 1 行。「行の追加と削除の追跡」節)
 - `GridSelectLoadOptionsParams<T> = { query, row, rowKey, column, signal }`(select エディタの `loadOptions` の引数)/ `GridSelectFillRowContext<T> = { row, rowKey }`(`fillRow` の第 2 引数)。どちらも 1.7.0 から。バレルから公開(「検索できる選択エディタ」節)

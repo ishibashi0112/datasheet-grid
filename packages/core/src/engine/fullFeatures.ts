@@ -3,6 +3,7 @@
 //   lite 構成のため)。core を直接使って従来どおり全機能を動かすとき(フレームワークのアダプタを自作するとき等)は
 //   これを渡します。React 版は features/full.ts で、これと同じ部品に描画の部品を足した表を使います。
 import { createFindController } from '../controllers/findController';
+import { createFindReplaceController } from '../controllers/findReplaceController';
 import { createImeInputController } from '../controllers/imeInputController';
 import { createChangeHighlightController } from '../controllers/changeHighlightController';
 import { createAutoHeightMeasurer } from '../controllers/autoHeightMeasurer';
@@ -39,6 +40,7 @@ import type { GridCoreFeatures } from './features';
 
 export const fullCoreFeatures: Required<GridCoreFeatures> = {
   find: { createFindController },
+  findReplace: { createFindReplaceController },
   totalRow: { createTotalRowCellsResolver },
   imeDirectInput: { createImeInputController, canStartImeEdit, resolveImeEditText },
   conditionalFormat: { createConditionalFormatStatsResolver },

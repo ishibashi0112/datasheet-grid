@@ -1,7 +1,7 @@
 // 追加(F-2 / セル内検索): グリッド右上に浮く検索バーです(find prop)。入力 → findController.setQuery、Enter / ↓ で次、
 //   Shift+Enter / ↑ で前、Esc / × で閉じる(閉じたらグリッド本体へフォーカスを戻す)。件数は aria-live で読み上げ。
 //   位置はヘッダー直下の右端(top はヘッダー高 + 6px をインライン)。
-import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ChangeEvent } from 'react';
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ChangeEvent, type ReactNode } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import type { GridResolvedSlot } from '../model/gridTypes';
@@ -17,9 +17,12 @@ type GridFindBarProps = {
   onPrev: () => void;
   onClose: () => void;
   slot?: GridResolvedSlot;
+  // 追加(1.12.0 / 検索と置換): 置換が使えるときだけ(機能 findReplace の部品)。toggle = 左端の ▸、section = 開いたときの
+  //   置換の段、onShortcut = 入力欄の Ctrl+H(置換の段を開く)。無いときの DOM は 1.11 までと同じ。
+  replace?: { toggle: ReactNode; section: ReactNode; onShortcut: () => void } | undefined;
 };
 
-export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onPrev, onClose, slot }: GridFindBarProps) {
+export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onPrev, onClose, slot, replace }: GridFindBarProps) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_FIND_LOCALE_TEXT>();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -59,6 +62,9 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
     } else if (event.key === 'Escape') {
       event.preventDefault();
       onClose();
+    } else if (replace && event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h') {
+      event.preventDefault();
+      replace.onShortcut();
     }
     // グリッド本体のショートカット(矢印でのセル移動等)へ伝播させない。
     event.stopPropagation();
@@ -66,16 +72,9 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
 
   const style: CSSProperties = { ...slot?.style, top: headerHeight + 6 };
 
-  return (
-    <div
-      className={cx('ssg-find-bar', slot?.className)}
-      style={style}
-      role="search"
-      aria-label={texts.findLabel}
-      // 検索バー内のポインタ操作をグリッド本体(選択開始 / 外側クリック判定)へ伝播させない。
-      onPointerDown={(event) => event.stopPropagation()}
-      data-ssg-find-bar=""
-    >
+  const main = (
+    <>
+      {replace?.toggle}
       <span className="ssg-find-bar-icon" aria-hidden="true">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
           <circle cx="11" cy="11" r="7" />
@@ -107,6 +106,27 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
       <button type="button" className="ssg-find-bar-btn" onClick={onClose} aria-label={texts.findClose} data-ssg-tooltip={texts.findCloseHint}>
         ×
       </button>
+    </>
+  );
+
+  return (
+    <div
+      className={cx('ssg-find-bar', replace && 'ssg-find-bar--replace', slot?.className)}
+      style={style}
+      role="search"
+      aria-label={texts.findLabel}
+      // 検索バー内のポインタ操作をグリッド本体(選択開始 / 外側クリック判定)へ伝播させない。
+      onPointerDown={(event) => event.stopPropagation()}
+      data-ssg-find-bar=""
+    >
+      {replace ? (
+        <>
+          <div className="ssg-find-bar-row">{main}</div>
+          {replace.section}
+        </>
+      ) : (
+        main
+      )}
     </div>
   );
 }
