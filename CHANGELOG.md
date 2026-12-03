@@ -11,6 +11,24 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 差分の表示。`trackChanges={{ baseline }}` に前の版の行(先月の表・サーバーの値・取り込む前のデータなど)を渡すと、今の `rows` と行のキーで比べ、変更のセルを黄、追加の行を緑で塗ります(既定の `trackChanges` は今までどおり)。保存済みの値が baseline の値になり、セルの左上の三角・行番号の点・ツールチップ(「変更(前: 120)」)・`getChanges()`(`added` / `removed` も入る)・右クリックメニューの `params.revertItems`・`revertChanges()`(baseline の値へ戻す)はそのまま使えます。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/diff-view))。
+  - `showRemoved: true` で、baseline にあって今は無い行を元の場所(baseline の並びですぐ前にあった今もある行の次)に赤の取り消し線で出します。表示だけで、アクティブセル・選択・編集・コピー・件数・集計・エクスポートは飛ばし、並べ替えと絞り込みは baseline の値で通します。行のグループ化・ラベル行・ツリーデータと一緒のときは出しません(開発時に警告)。
+  - `changedOnly: true` で変更のある行だけ、`showOriginal: true` で変更のセルに前の値も並べます。
+  - 下部バーに「追加 1 行・削除 2 行・変更 3 セル(2 行)」と、変更を順に回る ▲ ▼ のボタン。ハンドルの `goToNextChange()` / `goToPrevChange()` も同じ動きです(表示の順に変更のセル・追加の行・削除の行。端から反対の端へ)。
+  - `onRowsChange` が無い表でも比べます(見比べるだけの表)。`markChangesSaved()` と `applyRows` の `asSaved` は何もしません(開発時に警告。保存したら baseline を新しい行にする)。大きな表は時間分割で比べます。
+  - 公開の CSS: `.ssg-root--diff` / `.ssg-body-row--removed` / `.ssg-row-header-cell--removed` / `.ssg-body-row--change-target` / `.ssg-diff-original` / `.ssg-bar-chip--diff` / `.ssg-bar-diff-nav-btn`、トークン `--ssg-diff-changed` / `--ssg-diff-added` / `--ssg-diff-removed`(テーマの CSS では配分で決めます)。文言のキー 8 個(`diffChanges` / `diffComparing` / `diffPrevChange` / `diffNextChange` / `diffChangedCell` / `diffChangedRow` / `diffAddedRow` / `diffRemovedRow`。英語の `localeTextEn` にも)。
+  - `/lite` の機能の部品 `diffViewFeature`(`changeTrackingFeature` も要ります。Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では `baseline` は比べず(開発時に警告)、`trackChanges` は 1.8.0 の動きです。core の `GridCoreFeatures.diffView`。
+- 範囲の飾り。`rangeDecorations={[{ id, rowKeys, columnKeys, color?, label?, fill?, lineStyle? }]}` で、行のキー × 列のキーの範囲に色の枠と名札を描きます(型 `GridRangeDecoration`)。見せるだけで、ポインタを受けず、選択・編集・コピー・エクスポートには関わりません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/range-decorations))。
+  - 並べ替え・絞り込み・列の入れ替えに付いていき、隣り合う行と列は 1 つの枠、離れたら分けます。固定列のペインごとに分けて境目に線を引かず、展開行の帯は避けます。絞り込みで消えた行・閉じた中の行・隠した列・読み込んでいない行は描かず、ラベル行・グループ行・合計行・固定行・入力行は対象外です。
+  - 名札は上の線にまたがせ、上の行の文字を隠さない側へ寄せます(一番上の行では枠の内側)。同じ `id` の範囲が変わると枠が滑ります(`motion` の決まりに従う)。アクティブセルの読み上げの説明に名札を足します(エラー → メモ → 未保存 → 名札)。
+  - 1,000 個を超えると開発時に警告します。飾りを変えても行やセルは描き直さず、描くたびに作り直す配列は中身で比べます。
+  - 公開の CSS: `.ssg-range-decoration`(`[data-ssg-range-decoration]`)/ `.ssg-range-decoration--fill` / `.ssg-range-decoration--dashed` / `.ssg-range-decoration-label`、トークン `--ssg-range-decoration` / `--ssg-range-decoration-contrast`。
+  - `/lite` の機能の部品 `rangeDecorationsFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では何も描かず、開発時に警告します。core の `GridCoreFeatures.rangeDecorations`。
+
 ## 1.12.0 — 2026-12-03
 
 ### 追加

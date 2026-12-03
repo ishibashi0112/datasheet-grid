@@ -1,0 +1,97 @@
+---
+title: 範囲の飾り
+description: rangeDecorations で、行と列のキーで決めた範囲に枠と名札を描く。確認中の範囲・ほかの人が編集中の場所・AI が直した所の目印に
+---
+
+`rangeDecorations` に範囲を渡すと、その範囲に色の枠と名札を描きます(1.13.0 から)。範囲は行と列の**キー**で決めるので、並べ替え・絞り込み・列の入れ替えの後も同じセルに付いていきます。見せるだけで、選択・編集・コピー・エクスポートには関わりません。確認中の範囲・ほかの人が編集中の場所・AI や取り込みで直した所の目印などに使えます。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id} // 行のキーで範囲を決めるので必須
+  rangeDecorations={[
+    { id: 'review', rowKeys: [6, 7, 8], columnKeys: ['q2', 'q3'], label: '確認中', color: '#d97706', fill: true },
+    { id: 'sato', rowKeys: [cursorRow], columnKeys: ['q1'], label: '佐藤', color: '#2563eb' },
+  ]}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  columns={columns}
+  rowKeyGetter={(row) => row.id} // 行のキーで範囲を決めるので必須
+  rangeDecorations={[
+    { id: 'review', rowKeys: [6, 7, 8], columnKeys: ['q2', 'q3'], label: '確認中', color: '#d97706', fill: true },
+    { id: 'sato', rowKeys: [cursorRow()], columnKeys: ['q1'], label: '佐藤', color: '#2563eb' },
+  ]}
+/>
+```
+
+## デモ(予算表 > 確認中・要承認・ほかの人の場所)
+
+<RangeDecorationsDemo />
+
+## 書き方(`GridRangeDecoration`)
+
+| 項目 | 既定 | 中身 |
+| --- | --- | --- |
+| `id` | — | 飾りの目印。同じ `id` の範囲が変わると、枠が新しい場所へ滑って動きます |
+| `rowKeys` | — | 範囲の行のキー(`rowKeyGetter` の値) |
+| `columnKeys` | — | 範囲の列のキー |
+| `color` | `--ssg-range-decoration`(既定はアクセント色) | 枠と名札の色(CSS の色) |
+| `label` | 無し | 名札の文字。省くと枠だけ |
+| `fill` | `false` | `true` で範囲を薄く塗る |
+| `lineStyle` | `'solid'` | `'dashed'` で破線 |
+
+範囲は `rowKeys` と `columnKeys` の掛け合わせです。行と列は並びの順でなくてよく、離れた行や列を入れても構いません。
+
+## 描き方
+
+- **枠**: 表示の上で隣り合う行と列は 1 つの枠にまとめます。並べ替えで離れた行・間に別の列がある列は枠を分け、名札は最初の枠にだけ付けます。
+- **固定列**: 左右の固定列をまたぐ範囲はペインごとに分けて描き、境目に線を引きません(選択範囲と同じ)。展開行の帯も避けて分けます。
+- **名札**: 枠の上の線にまたがせて、上の行の文字を隠さない側に寄せます(範囲の左端の列が数値なら左、両端が文字なら右、文字から数値なら左)。一番上の行の範囲では枠の内側に置きます。長い名札は 220px で切って「…」にします。
+- **描かない所**: 絞り込みで消えた行・閉じたグループや木の中の行・隠した列・まだ読み込んでいない行(サーバーサイド)。ラベル行・グループ行・合計行・固定行・入力行は対象外です。キーが今の表に無い行と列は飛ばします。
+- **重なり**: 枠はセルの上、選択範囲とアクティブセルの枠の下です。ポインタを受けないので、枠の上からセルを押せます。飾りどうしは渡した順に重ねます。
+- **動き**: `id` が同じ飾りの範囲が変わると、枠が滑って動きます。`motion="off"` と OS の「視差効果を減らす」では滑らせません([動き](/docs/guides/motion))。
+
+## 読み上げ
+
+枠と名札は読み上げません(`aria-hidden`)。代わりに、範囲の中のセルがアクティブになったとき、そのセルの説明(`aria-description`)に名札を足します。エラー・メモ・未保存の説明と重なったときは「エラー → メモ → 未保存 → 名札」の順です。名札の無い飾りは読み上げに入りません。
+
+## 数と速さ
+
+- 200 個くらいまでは描く速さに影響しません。1,000 個を超えると開発時に 1 回警告します(隣り合う範囲を 1 つにまとめてください)。
+- 飾りを変えても、行やセルは描き直しません(枠の層だけを描き直します)。描くたびに新しい配列を作っても、中身が同じなら何もしません(`useMemo` で包まなくてよい)。
+
+## 見た目を変える
+
+| 対象 | 名前 |
+| --- | --- |
+| 枠 | `.ssg-range-decoration`(`data-ssg-range-decoration` に `id`)。塗りは `.ssg-range-decoration--fill`、破線は `.ssg-range-decoration--dashed` |
+| 名札 | `.ssg-range-decoration-label` |
+| 既定の色 | トークン `--ssg-range-decoration`(枠と名札の地)/ `--ssg-range-decoration-contrast`(名札の文字) |
+
+```css
+/* 名札を少し大きく */
+.ssg-range-decoration-label {
+  font-size: 12px;
+}
+```
+
+Windows のハイコントラスト(`forced-colors`)では、枠と名札をシステムの強調の色で描きます。
+
+## `/lite` で使う
+
+`/lite` では `rangeDecorationsFeature` を入れます(`standardFeatures` には入っていません)。入れずに `rangeDecorations` を渡すと何も描かず、開発時に 1 回警告します。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, rangeDecorationsFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { rangeDecorations: rangeDecorationsFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, rangeDecorationsFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { rangeDecorations: rangeDecorationsFeature } });
+```

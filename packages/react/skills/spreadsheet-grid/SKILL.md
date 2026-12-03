@@ -88,6 +88,8 @@ export function Inventory() {
 | 表の最後の入力行に打って行を足す(`newRow` / `focusNewRow`) | 「入力行(`newRow`)」 |
 | 直したセルに未保存の印を付け、保存に送る内容を取り出す・保存済みにする・取り消す・サーバーの値を取り込む(`trackChanges` / `getChanges` / `markChangesSaved` / `revertChanges` / `applyRows` の `asSaved`) | 「変更の追跡(`trackChanges`)」 |
 | 足した行と消した行も保存に送る内容に入れる(`trackChanges={{ rows: true }}` の `added` / `removed`) | 「変更の追跡(`trackChanges`)」の中の小見出し(行の追加と削除の追跡) |
+| 前の版の行と今の行を比べて変更・追加・削除を色で見せる・変更を順に回る(`trackChanges={{ baseline }}` / `goToNextChange`) | 「変更の追跡(`trackChanges`)」の中の小見出し(差分の表示) |
+| 行と列のキーで決めた範囲に枠と名札を描く(`rangeDecorations`) | 「範囲の飾り(`rangeDecorations`)」 |
 | 表示の整形(桁区切りなど) | 「値フォーマッタ(UI 表示)」 |
 | 値はコード、画面は表示名の列(グループの見出し・全体フィルター・貼り付け) | 「値と表示名が別の列」 |
 | 通貨記号や単位の付いた数を貼り付けで読む / 貼り付けで書かなかったセルを知らせる(`numberParser` / `onPasteSkipped`) | 「貼り付けで読めない値(`numberParser` / `onPasteSkipped`)」 |

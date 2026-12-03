@@ -278,6 +278,15 @@ type Settings = {
   findReplace: boolean;
   // 追加(1.12.0): 書式つきのコピー(copyFormat="rich")。ON で Ctrl+C が罫線・色の付いた表も書く(Excel やメールに貼る)。
   richCopy: boolean;
+  // 追加(1.13.0): 差分の表示(trackChanges={{ baseline }})。ON にした時点の行を比べる相手にし、削除の行も出す(showRemoved)。
+  //   上に ▲ ▼(goToPrevChange / goToNextChange)・「比べる相手を今の行にする」・「選んだ行を消す」のボタン。
+  diffView: boolean;
+  // 追加(1.13.0): 差分の表示の changedOnly(変更のある行だけ)と showOriginal(前の値も並べる)。
+  diffChangedOnly: boolean;
+  diffShowOriginal: boolean;
+  // 追加(1.13.0): 範囲の飾り(rangeDecorations)。ON で「確認中」(塗り)と「要承認」(破線)の枠と名札を出し、上のボタンで
+  //   「確認中」を 1 行ずつ下へ動かす(枠が滑る)。
+  rangeDecorations: boolean;
   // 追加(1.12.0): コピーの先頭に列の名前の行(copyHeaders。列のグループの段も)。
   copyHeaders: boolean;
   // 条件付き書式。ON で数量にデータバー、単価にカラースケール、状態に状態チップを付ける。
@@ -385,6 +394,10 @@ const DEFAULTS: Settings = {
   find: false,
   findReplace: false,
   richCopy: false,
+  diffView: false,
+  diffChangedOnly: false,
+  diffShowOriginal: false,
+  rangeDecorations: false,
   copyHeaders: false,
   conditionalFormat: false,
   totalRow: false,
@@ -463,7 +476,12 @@ function buildSnippet(s: Settings): string {
         ]
       : []),
     ...(s.multiSelect ? ["  // columns のタグ: editor: { type: 'select', multiple: true, options: TAGS }(値は string[])"] : []),
-    ...(s.trackChanges
+    ...(s.diffView
+      ? [
+          `  trackChanges={{ baseline: savedRows, showRemoved: true${s.diffChangedOnly ? ', changedOnly: true' : ''}${s.diffShowOriginal ? ', showOriginal: true' : ''} }}`,
+          '  // 前 / 次の変更へ: gridRef.current?.goToPrevChange() / goToNextChange()',
+        ]
+      : s.trackChanges
       ? [
           s.trackRowChanges ? '  trackChanges={{ rows: true }}' : '  trackChanges',
           '  onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}',
@@ -475,6 +493,14 @@ function buildSnippet(s: Settings): string {
       ? [
           "  treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}",
           "  // columns の数量列: aggFunc: 'sum'(子を持つ行に下の行の合計)",
+        ]
+      : []),
+    ...(s.rangeDecorations
+      ? [
+          '  rangeDecorations={[',
+          "    { id: 'review', rowKeys: [3, 4, 5], columnKeys: ['qty', 'price'], label: '確認中', color: '#d97706', fill: true },",
+          "    { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: '要承認', color: '#dc2626', lineStyle: 'dashed' },",
+          '  ]}',
         ]
       : []),
     ...(s.findReplace ? ['  find={{ replace: true }}'] : s.find ? ['  find'] : []),
@@ -645,6 +671,16 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
     [settings.rowCount, settings.labelRow, settings.autoHeight],
   );
   const [rows, setRows] = useState<Row[]>(initialRows);
+  // 追加(1.13.0): 差分の表示の比べる相手(トグルを ON にした時点の行。共有の URL から開いたときは最初の行)。
+  const [diffBaseline, setDiffBaseline] = useState<Row[] | null>(null);
+  // トグルを ON にした時点の行を比べる相手にする(描く途中で前の値と比べて state を直す = React の「前の props から state を直す」形)。
+  const [diffWasOn, setDiffWasOn] = useState(settings.diffView);
+  if (diffWasOn !== settings.diffView) {
+    setDiffWasOn(settings.diffView);
+    setDiffBaseline(settings.diffView ? rows : null);
+  }
+  // 追加(1.13.0): 範囲の飾りの「確認中」の先頭の行の ID(ボタンで 1 行ずつ下へ)。
+  const [reviewStart, setReviewStart] = useState(3);
   // 追加(1.8.0): 変更の追跡の未保存の件数(onChangesChange)。
   const [unsaved, setUnsaved] = useState<GridChangesSummary>({ rowCount: 0, cellCount: 0 });
   const [columns, setColumns] = useState<GridColumn<Row>[]>(initialColumns);
@@ -942,14 +978,42 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           : undefined
       }
       popupContainer={settings.popupContainer}
-      trackChanges={settings.trackChanges ? (settings.trackRowChanges ? { rows: true } : true) : false}
+      trackChanges={
+        settings.diffView
+          ? {
+              baseline: diffBaseline ?? initialRows,
+              showRemoved: true,
+              changedOnly: settings.diffChangedOnly,
+              showOriginal: settings.diffShowOriginal,
+            }
+          : settings.trackChanges
+            ? settings.trackRowChanges
+              ? { rows: true }
+              : true
+            : false
+      }
+      rangeDecorations={
+        settings.rangeDecorations
+          ? [
+              {
+                id: 'review',
+                rowKeys: [reviewStart, reviewStart + 1, reviewStart + 2],
+                columnKeys: ['qty', 'price'],
+                label: '確認中',
+                color: '#d97706',
+                fill: true,
+              },
+              { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: '要承認', color: '#dc2626', lineStyle: 'dashed' },
+            ]
+          : undefined
+      }
       treeData={settings.treeData ? PLAYGROUND_TREE_DATA : undefined}
       createRow={createRow}
       newRow={settings.newRow}
       excelShortcuts={settings.excelShortcuts ? true : undefined}
       onChangesChange={setUnsaved}
-      enableContextMenu={settings.trackChanges}
-      getContextMenuItems={settings.trackChanges ? (params) => params.revertItems ?? [] : undefined}
+      enableContextMenu={settings.trackChanges || settings.diffView}
+      getContextMenuItems={settings.trackChanges || settings.diffView ? (params) => params.revertItems ?? [] : undefined}
     />
   );
 
@@ -977,7 +1041,38 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           </span>
         </div>
       ) : null}
-      {settings.trackChanges ? (
+      {settings.diffView ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => gridRef.current?.goToPrevChange()}>
+            ▲ 前の変更へ
+          </button>
+          <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => gridRef.current?.goToNextChange()}>
+            ▼ 次の変更へ
+          </button>
+          <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={removeSelectedRows}>
+            選んだ行を消す(applyRows)
+          </button>
+          <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => setDiffBaseline(rows)}>
+            比べる相手を今の行にする(baseline)
+          </button>
+          <span className="text-fd-muted-foreground">
+            ON にした時点の行と比べます。セルを直す・行を足す / 消すと色が付き、下のバーにも件数と ▲ ▼ が出ます。
+          </span>
+        </div>
+      ) : null}
+      {settings.rangeDecorations ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <button
+            type="button"
+            className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
+            onClick={() => setReviewStart((value) => (value >= 20 ? 3 : value + 1))}
+          >
+            「確認中」を 1 行下へ(枠が滑る)
+          </button>
+          <span className="text-fd-muted-foreground">枠はポインタを受けないので、上からセルを選んだり直したりできます。並べ替えると離れた行の枠は分かれます。</span>
+        </div>
+      ) : null}
+      {settings.trackChanges && !settings.diffView ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">
             未保存 {unsaved.rowCount} 行・{unsaved.cellCount} セル
@@ -1369,6 +1464,30 @@ export function Playground() {
               onChange={(v) => set('trackRowChanges', v)}
             />
           </label>
+          <Toggle
+            label="trackChanges.baseline(差分の表示。ON にした時点の行と比べる)"
+            checked={settings.diffView}
+            onChange={(v) => set('diffView', v)}
+          />
+          <label className={settings.diffView ? '' : 'opacity-50'}>
+            <Toggle
+              label="changedOnly(変更のある行だけ)"
+              checked={settings.diffChangedOnly}
+              onChange={(v) => set('diffChangedOnly', v)}
+            />
+          </label>
+          <label className={settings.diffView ? '' : 'opacity-50'}>
+            <Toggle
+              label="showOriginal(前の値も並べる)"
+              checked={settings.diffShowOriginal}
+              onChange={(v) => set('diffShowOriginal', v)}
+            />
+          </label>
+          <Toggle
+            label="rangeDecorations(範囲の飾り・名札つきの枠)"
+            checked={settings.rangeDecorations}
+            onChange={(v) => set('rangeDecorations', v)}
+          />
           <Toggle
             label="時刻・日時・カレンダー(登録日をカレンダーに、出荷時刻・確認日時の列を足す)"
             checked={settings.dateTimeEditors}
