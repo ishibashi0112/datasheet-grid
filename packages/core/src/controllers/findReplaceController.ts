@@ -6,7 +6,10 @@
 //   - すべて置換は検索の上限(MAX_FIND_MATCHES)に関係なくすべての行を時間で分けて調べ、その間は running = true。調べている間に
 //     行が変わったら、新しい行で調べ直します。
 //   - 「選んだ範囲だけ」は入れたときの選択の範囲(表のビューの行 × colIndex)。シェルは snapshot.scope を検索の args.scope へ
-//     渡します(件数・印・↑↓ も範囲の中だけ = Excel と同じ)。表の見え方(並び・絞り込み・列)が変わったら外します。
+//     渡します(件数・印・↑↓ も範囲の中だけ = Excel と同じ)。表の見え方(並び・絞り込み・グループの開閉・列)が変わったら外します。
+//     変更(1.12.0 のレビュー): 範囲の行は入れたときの行のキーで覚え、行が変わるたびに今のビューの行へ決め直します(置換した行が
+//     絞り込みから外れて下の行が詰まっても、範囲の外の行を範囲に入れない)。
+import type { GridRowKey } from '../model/gridTypes.core';
 import type { GridColumn, GridSelection, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import { isCellEditable, resolveCanEditCellContext } from '../utils/permissions';
 import type { FindController, FindScope } from './findController';
@@ -30,7 +33,9 @@ export type FindReplaceResult = { replaced: number; skipped: number };
 export type FindReplaceNotice =
   | { kind: 'result'; replaced: number; skipped: number }
   | { kind: 'cellSkipped'; reason: FindReplaceSkipReason }
-  | { kind: 'scopeNeedsRange' };
+  | { kind: 'scopeNeedsRange' }
+  // 追加(1.12.0 のレビュー): すべて置換の間に表が変わり続けたのでやめた(書いていない)。
+  | { kind: 'interrupted' };
 
 export type FindReplaceSnapshot = {
   // 置換の段を開いているか(Ctrl+H / ▸ / openFind({ replace: true }))。
@@ -63,7 +68,8 @@ export type FindReplaceArgs<T> = {
   // 今の選択(イベントの時点の値。「選んだ範囲だけ」を入れたときに読む)と表のビューの行の数。
   getSelection: () => GridSelection;
   viewRowCount: number;
-  // 表の見え方(並び・絞り込み・グループの開閉・行の数・列)。どれかが変わったら範囲を外します(Object.is で比べる)。
+  // 表の見え方(並び・絞り込み・グループの開閉・列)。どれかが変わったら範囲を外します(Object.is で比べる)。行の数は入れない
+  //   (範囲の行は行のキーで追う)。
   viewSignature: readonly unknown[];
 };
 
@@ -144,6 +150,20 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   let subscribedFind: FindController<T> | null = null;
   let lastFindQuery = '';
   let lastFindOpen = false;
+  // 「選んだ範囲だけ」の行のキーと列(入れたときの選択)。範囲(snapshot.scope)はこれと今の行モデルから決めます。
+  let anchor: { rowKeys: ReadonlySet<GridRowKey>; startCol: number; endCol: number } | null = null;
+  let anchorRowModel: RowModel<unknown> | null = null;
+  let anchorToViewRow: ((rowIndex: number) => number) | undefined;
+  // 置換 1 件で最後に渡した行と、そのときの rows。親が描き直す前に次の置換が来たら(同じ処理の中で続けて呼ばれた)、渡した行の
+  //   上に書きます(前の置換を消さない。history の pendingRows / editController の keyedWrite と同じ考え方)。書いたセル(行の
+  //   キーと列)は探し直しが済むまで覚えておき、カレントがまだそのセルなら次へ進めてから置換します。
+  let lastWrite: {
+    from: readonly unknown[];
+    rows: readonly unknown[];
+    rowKey: GridRowKey;
+    columnKey: string;
+    matches: readonly unknown[];
+  } | null = null;
   const store = createValueStore<FindReplaceSnapshot>({
     expanded: false,
     replacement: '',
@@ -162,8 +182,13 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       return;
     }
     const s = find.getSnapshot();
+    if (lastWrite !== null && s.matches !== lastWrite.matches) {
+      lastWrite = null;
+    }
     if (lastFindOpen && !s.open) {
       generation += 1;
+      anchor = null;
+      lastWrite = null;
       patch({ scope: null, notice: null, running: false });
     } else if (s.query !== lastFindQuery && store.getSnapshot().notice !== null) {
       patch({ notice: null });
@@ -237,6 +262,77 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   const inScope = (current: FindReplaceArgs<T>, scope: FindScope | null, rowIndex: number, colIndex: number): boolean =>
     scope === null || isInFindScope(scope, current.toViewRow ? current.toViewRow(rowIndex) : rowIndex, colIndex);
 
+  // 覚えた行のキーが今いる表のビューの行(続いていなければ rows に集まり)。1 行も残っていなければ null。
+  const deriveScope = (current: FindReplaceArgs<T>): FindScope | null => {
+    if (anchor === null) {
+      return null;
+    }
+    const { rowModel, toViewRow } = current;
+    const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
+    const rows = new Set<number>();
+    let startRow = Number.POSITIVE_INFINITY;
+    let endRow = -1;
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+      if (!anchor.rowKeys.has(rowModel.getRowKey(rowIndex))) {
+        continue;
+      }
+      const viewRow = toViewRow ? toViewRow(rowIndex) : rowIndex;
+      if (viewRow < 0) {
+        continue;
+      }
+      rows.add(viewRow);
+      startRow = Math.min(startRow, viewRow);
+      endRow = Math.max(endRow, viewRow);
+    }
+    if (endRow < 0) {
+      return null;
+    }
+    return {
+      startRow,
+      endRow,
+      startCol: anchor.startCol,
+      endCol: anchor.endCol,
+      rows: rows.size === endRow - startRow + 1 ? undefined : rows,
+    };
+  };
+  // 範囲の行が前と同じ行のままか(続いた範囲で、外枠の行がすべて覚えた行のキー)。大きな表で編集のたびに全部の行を調べない。
+  const isScopeStillAt = (current: FindReplaceArgs<T>, scope: FindScope | null): boolean => {
+    if (anchor === null || scope === null || scope.rows !== undefined || current.toViewRow !== undefined) {
+      return false;
+    }
+    if (scope.endRow - scope.startRow + 1 !== anchor.rowKeys.size) {
+      return false;
+    }
+    const { rowModel } = current;
+    const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
+    if (scope.endRow >= rowCount) {
+      return false;
+    }
+    for (let rowIndex = scope.startRow; rowIndex <= scope.endRow; rowIndex += 1) {
+      if (!anchor.rowKeys.has(rowModel.getRowKey(rowIndex))) {
+        return false;
+      }
+    }
+    return true;
+  };
+  const isSameScope = (a: FindScope | null, b: FindScope | null): boolean => {
+    if (a === null || b === null) {
+      return a === b;
+    }
+    if (a.startRow !== b.startRow || a.endRow !== b.endRow || a.startCol !== b.startCol || a.endCol !== b.endCol) {
+      return false;
+    }
+    if (a.rows === undefined || b.rows === undefined) {
+      return a.rows === b.rows;
+    }
+    return a.rows.size === b.rows.size && [...a.rows].every((row) => b.rows?.has(row) === true);
+  };
+  const clearScope = () => {
+    anchor = null;
+    anchorRowModel = null;
+    anchorToViewRow = undefined;
+  };
+
   return {
     update: (next) => {
       const previous = args;
@@ -251,14 +347,36 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       }
       const s = store.getSnapshot();
       if (!next.enabled) {
+        clearScope();
+        lastWrite = null;
         if (s.expanded || s.scope !== null || s.running || s.notice !== null) {
           generation += 1;
           patch({ expanded: false, scope: null, running: false, notice: null });
         }
         return;
       }
-      if (s.scope !== null && previous !== null && !isSameSignature(previous.viewSignature, next.viewSignature)) {
+      if (anchor === null) {
+        return;
+      }
+      if (previous !== null && !isSameSignature(previous.viewSignature, next.viewSignature)) {
+        clearScope();
         patch({ scope: null });
+        return;
+      }
+      // 行が変わったら(置換・編集・外からの差し替え・ツリーの開閉)、覚えた行のキーから範囲を決め直します。
+      if (next.rowModel !== anchorRowModel || next.toViewRow !== anchorToViewRow) {
+        anchorRowModel = next.rowModel as RowModel<unknown>;
+        anchorToViewRow = next.toViewRow;
+        if (isScopeStillAt(next, s.scope)) {
+          return;
+        }
+        const scope = deriveScope(next);
+        if (scope === null) {
+          clearScope();
+        }
+        if (!isSameScope(scope, s.scope)) {
+          patch({ scope });
+        }
       }
     },
     open: (withReplace, query) => {
@@ -281,6 +399,9 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         return;
       }
       // 置換の段を閉じたら範囲も外します(範囲の印は置換の段の中にあるため)。
+      if (!expanded) {
+        clearScope();
+      }
       patch(expanded ? { expanded } : { expanded, scope: null, notice: null });
     },
     setReplacement: (text) => {
@@ -296,11 +417,37 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         return false;
       }
       if (!enabled) {
+        clearScope();
         patch({ scope: null, notice: null });
         return true;
       }
-      const scope = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
-      if (scope === null || (scope.endRow - scope.startRow + 1) * (scope.endCol - scope.startCol + 1) < 2) {
+      const rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
+      if (rect === null || (rect.endRow - rect.startRow + 1) * (rect.endCol - rect.startCol + 1) < 2) {
+        patch({ notice: { kind: 'scopeNeedsRange' } });
+        return false;
+      }
+      // 範囲の行のキーを覚えます(ツリーデータは検索の行モデル = 全部開いた木の行を、表のビューの行へ写して選ぶ)。
+      const { rowModel, toViewRow } = current;
+      const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
+      const rowKeys = new Set<GridRowKey>();
+      if (toViewRow) {
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const viewRow = toViewRow(rowIndex);
+          if (viewRow >= rect.startRow && viewRow <= rect.endRow) {
+            rowKeys.add(rowModel.getRowKey(rowIndex));
+          }
+        }
+      } else {
+        for (let rowIndex = rect.startRow; rowIndex <= Math.min(rect.endRow, rowCount - 1); rowIndex += 1) {
+          rowKeys.add(rowModel.getRowKey(rowIndex));
+        }
+      }
+      anchor = { rowKeys, startCol: rect.startCol, endCol: rect.endCol };
+      anchorRowModel = rowModel as RowModel<unknown>;
+      anchorToViewRow = toViewRow;
+      const scope = deriveScope(current);
+      if (scope === null) {
+        clearScope();
         patch({ notice: { kind: 'scopeNeedsRange' } });
         return false;
       }
@@ -314,8 +461,25 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       if (!current?.enabled || query === null || store.getSnapshot().running) {
         return NO_RESULT;
       }
-      const findSnapshot = current.find.getSnapshot();
-      const match = findSnapshot.currentIndex === null ? undefined : findSnapshot.matches[findSnapshot.currentIndex];
+      // 前の置換の書き込みを親がまだ描いていない(同じ処理の中で続けて呼ばれた)ときは、渡した行の上に書きます。
+      const pending = lastWrite !== null && current.rows === lastWrite.from ? lastWrite : null;
+      const baseRows = (pending?.rows ?? current.rows) as readonly T[];
+      let findSnapshot = current.find.getSnapshot();
+      let match = findSnapshot.currentIndex === null ? undefined : findSnapshot.matches[findSnapshot.currentIndex];
+      // 探し直しがまだ済まず、カレントが前に置換したセルのままなら、次へ進めてから置換します(同じセルを 2 回置換しない)。
+      if (
+        match &&
+        pending !== null &&
+        match.columnKey === pending.columnKey &&
+        current.rowModel.getRowKey(match.rowIndex) === pending.rowKey
+      ) {
+        current.find.continueAfter(match.rowIndex, match.colIndex, false);
+        findSnapshot = current.find.getSnapshot();
+        match = findSnapshot.currentIndex === null ? undefined : findSnapshot.matches[findSnapshot.currentIndex];
+        if (match && match.columnKey === pending.columnKey && current.rowModel.getRowKey(match.rowIndex) === pending.rowKey) {
+          return NO_RESULT;
+        }
+      }
       if (!match) {
         return NO_RESULT;
       }
@@ -335,12 +499,19 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         return NO_RESULT;
       }
       patch({ notice: { kind: 'result', replaced: result.count, skipped: 0 } });
-      const nextRows = applyFindReplaceWrites(current.rows, [{ sourceIndex, column: decided.column, value: result.value }]);
+      const nextRows = applyFindReplaceWrites(baseRows, [{ sourceIndex, column: decided.column, value: result.value }]);
       // 値が変わらない置換(大文字と小文字だけ違う文字を同じ文字へ など)は書かず、すぐ次へ移ります(行が変わらないので探し直さない)。
-      if (nextRows === current.rows) {
+      if (nextRows === baseRows) {
         current.find.continueAfter(match.rowIndex, match.colIndex, false);
       } else {
         current.find.continueAfter(match.rowIndex, match.colIndex, true);
+        lastWrite = {
+          from: current.rows,
+          rows: nextRows,
+          rowKey: current.rowModel.getRowKey(match.rowIndex),
+          columnKey: match.columnKey,
+          matches: findSnapshot.matches,
+        };
         current.commitRows(nextRows);
       }
       return { replaced: result.count, skipped: 0 };
@@ -353,11 +524,19 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       }
       generation += 1;
       const myGeneration = generation;
+      // 変更(1.12.0 のレビュー): 「選んだ範囲だけ」は始めたときの範囲で調べます。途中で範囲が外れたら(見え方が変わった)やめます
+      //   (調べ直しで範囲が null になると表全体を置換していた)。範囲の行は行のキーで追うので、行が変わっても同じ範囲のまま。
+      const anchorAtStart = anchor;
+      const scopeLost = () => anchorAtStart !== anchor;
       patch({ running: true, notice: null });
       // 調べている間に行が変わったら、新しい行で調べ直します(古い行へ書いた値で、その間の変更を消さないため)。
       for (let attempt = 0; attempt < 3; attempt += 1) {
         const current = args;
         if (!current?.enabled || generation !== myGeneration) {
+          return NO_RESULT;
+        }
+        if (scopeLost()) {
+          patch({ running: false });
           return NO_RESULT;
         }
         const startRows = current.rows;
@@ -390,9 +569,13 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
               writes.push({ sourceIndex, column: decided.column, value: result.value });
             }
           },
-          { isCancelled: () => generation !== myGeneration },
+          { isCancelled: () => generation !== myGeneration || scopeLost() },
         );
-        if (!completed || generation !== myGeneration) {
+        if (generation !== myGeneration) {
+          return NO_RESULT;
+        }
+        if (!completed || scopeLost()) {
+          patch({ running: false });
           return NO_RESULT;
         }
         if (args !== null && args.rows !== startRows) {
@@ -405,13 +588,15 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         }
         return { replaced, skipped };
       }
-      patch({ running: false });
+      patch({ running: false, notice: { kind: 'interrupted' } });
       return NO_RESULT;
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
     dispose: () => {
       generation += 1;
+      clearScope();
+      lastWrite = null;
       unsubscribeFind?.();
       unsubscribeFind = null;
       subscribedFind = null;

@@ -1,6 +1,6 @@
 // 追加(F-2 / セル内検索): findController のテストです(走査は時間分割なので await で流す)。
 import { describe, expect, it, vi } from 'vitest';
-import { createFindController, MAX_FIND_MATCHES } from './findController';
+import { createFindController, findScopeRowRuns, isInFindScope, MAX_FIND_MATCHES } from './findController';
 import type { GridColumn, RowModel } from '../model/gridTypes.unbound';
 
 type Row = { id: number; name: string; qty: number };
@@ -344,5 +344,20 @@ describe('findController', () => {
     controller.setQuery('0個');
     await flush();
     expect(controller.getSnapshot().matches.map((m) => [m.rowIndex, m.colIndex])).toEqual([[2, 1]]);
+  });
+});
+
+describe('findScopeRowRuns / isInFindScope(1.12.0)', () => {
+  it('rows の無い範囲は 1 つの塊、rows があれば続いた行ごとの塊', () => {
+    expect(findScopeRowRuns({ startRow: 2, endRow: 5, startCol: 0, endCol: 1 })).toEqual([{ startRow: 2, endRow: 5 }]);
+    expect(findScopeRowRuns({ startRow: 1, endRow: 7, startCol: 0, endCol: 1, rows: new Set([7, 1, 2, 5]) })).toEqual([
+      { startRow: 1, endRow: 2 },
+      { startRow: 5, endRow: 5 },
+      { startRow: 7, endRow: 7 },
+    ]);
+    const scope = { startRow: 1, endRow: 7, startCol: 0, endCol: 1, rows: new Set([1, 7]) };
+    expect(isInFindScope(scope, 1, 0)).toBe(true);
+    expect(isInFindScope(scope, 4, 0)).toBe(false);
+    expect(isInFindScope(scope, 7, 2)).toBe(false);
   });
 });

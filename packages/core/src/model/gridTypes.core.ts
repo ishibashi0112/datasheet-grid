@@ -2728,6 +2728,8 @@ export type GridLocaleText = {
   findReplaceCellSkipped: string;
   /** 「選んだ範囲だけ」を入れるのに範囲が無いとき。既定 `先に表で 2 つ以上のセルを選んでください`、英語 `Select two or more cells first`。 */
   findInSelectionNeedsRange: string;
+  /** すべて置換の間に表が変わり続けて、置換をやめたとき。既定 `表が変わり続けたため置換をやめました(何も置換していません)`、英語 `Stopped: the table kept changing (nothing was replaced)`。 */
+  findReplaceInterrupted: string;
   /** フィルのボタンのツールチップとメニューの名前。既定 `オートフィル オプション`、英語 `Auto Fill Options`。 */
   fillOptions: string;
   /** フィルのボタンの読み上げの名前(`{kind}` = `fillSeries` / `fillCopy`)。既定 `オートフィル オプション({kind})`、英語 `Auto Fill Options ({kind})`。 */

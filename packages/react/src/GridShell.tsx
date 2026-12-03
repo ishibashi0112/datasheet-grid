@@ -69,6 +69,7 @@ import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
 import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -116,6 +117,7 @@ import {
   resolveSelectionBand,
   resolveSelectionBandSegments,
   resolveSelectionExtents,
+  resolveRowRunsPaneRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionOverlayGeometry';
 // 変更(差し込み式 段階 2): ヘッダー D&D 列並べ替えは機能セット(features.columnReorder)から受け取ります(無ければ代役)。
 // 変更(差し込み式 段階 2): 行ドラッグ並び替えは機能セット(features.rowDrag)から受け取ります(無ければ代役)。
@@ -222,8 +224,6 @@ import type {
   // 追加(1.9.0 / ツリーデータ): 木の行の情報(rowModel.getTreeRow)。
   GridTreeRow,
   CellTreeContext,
-  // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色の幾何(選択と同じ計算)。
-  GridSelection,
 } from './model/gridTypes';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
@@ -3374,7 +3374,7 @@ export function useGridShell<T extends object>({
     commitRows: (nextRows: T[]) => handleRowsChange?.(nextRows),
     getSelection: () => gridStore.getState().selection,
     viewRowCount,
-    viewSignature: [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, viewRowCount, orderedColumnKeys],
+    viewSignature: [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys],
   });
   const findReplaceWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -3390,12 +3390,7 @@ export function useGridShell<T extends object>({
     );
   }, [findReplaceWanted, isServerSide]);
   // 「選んだ範囲だけ」の範囲(表のビューの行 × 列)。置換の段を開いているときだけ描きます。
-  const findScopeSelection = useMemo<GridSelection>(() => {
-    const scope = findReplaceSnapshot.scope;
-    return scope === null || !findSnapshot.open
-      ? null
-      : { type: 'cell', range: { start: { row: scope.startRow, col: scope.startCol }, end: { row: scope.endRow, col: scope.endCol } } };
-  }, [findReplaceSnapshot.scope, findSnapshot.open]);
+  const findScope = findSnapshot.open ? findReplaceSnapshot.scope : null;
 
   // 変更(Solid 版 段階 1-3): 展開トグル列のセルでの Enter / Space の開閉(dogfood DU-04。読み込み済みで開閉できる行だけ)と、
   //   展開行のカードと Tab の順(段階 2 C-N2。最終列の Tab はその行のカードが開いていればカードの最初の要素へ、カードの最後の
@@ -3797,38 +3792,25 @@ export function useGridShell<T extends object>({
     [copiedExtents, copiedBand, copiedBandSegments],
   );
 
-  // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の塗りと同じ座標系)。
-  const findScopeExtents = useMemo(
-    () => resolveSelectionExtents(findScopeSelection, paneLayout, viewRowCount),
-    [findScopeSelection, paneLayout, viewRowCount],
-  );
-  const findScopeBand = useMemo(
-    () => resolveSelectionBand(findScopeExtents, windowFirstRow, windowLastRow, rowMetrics),
-    [findScopeExtents, rowMetrics, windowFirstRow, windowLastRow],
-  );
-  const findScopeBandSegments = useMemo(
+  // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の塗りと同じ座標系)。置換で範囲の行が絞り込みから外れると
+  //   続かない行の集まりになるので、続いた行の塊ごとに塗ります。
+  const findScopeRects = useMemo(
     () =>
-      resolveSelectionBandSegments(
-        detailActive,
-        findScopeExtents,
-        windowFirstRow,
-        windowLastRow,
-        rowMetrics,
-        detailExtras,
-      ),
-    [detailActive, findScopeExtents, rowMetrics, detailExtras, windowFirstRow, windowLastRow],
+      findScope === null
+        ? null
+        : resolveRowRunsPaneRects(findScopeRowRuns(findScope), findScope.startCol, findScope.endCol, {
+            paneLayout,
+            viewRowCount,
+            windowFirstRow,
+            windowLastRow,
+            rowMetrics,
+            detailActive,
+            detailExtras,
+          }),
+    [findScope, paneLayout, viewRowCount, windowFirstRow, windowLastRow, rowMetrics, detailActive, detailExtras],
   );
   const FindScopeOverlay = findReplaceParts?.FindScopeOverlay;
-  const findScopeRectsForPane = useCallback(
-    (pane: ColumnPane): SelectionOverlayRect[] => {
-      if (findScopeBandSegments) {
-        return resolvePaneSegmentRects(findScopeExtents, findScopeBandSegments, pane) ?? [];
-      }
-      const rect = resolvePaneBandRect(findScopeExtents, findScopeBand, pane);
-      return rect ? [rect] : [];
-    },
-    [findScopeExtents, findScopeBand, findScopeBandSegments],
-  );
+  const findScopeRectsForPane = (pane: ColumnPane): SelectionOverlayRect[] => findScopeRects?.[pane] ?? [];
 
   // 追加(10-D): 指定ペインの選択矩形（ペインローカル）を返します。該当列が無い / 窓外なら null です。
   const selectionRectForPane = useCallback(

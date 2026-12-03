@@ -15,6 +15,8 @@ import {
 } from './geometry';
 import { clipRowRangeToWindow, type DetailRowExtra, type RowMetrics } from './verticalGeometry';
 import { splitRowBandByDetail } from './detailRow';
+import { resolvePaneBandRect, resolvePaneSegmentRects, type PaneRect } from './cellPlacement';
+import type { ColumnPane } from './geometry';
 
 export type SelectionExtents = {
   extents: PaneColumnExtentMap;
@@ -103,4 +105,51 @@ export const resolveSelectionBandSegments = (
     return null;
   }
   return splitRowBandByDetail(clipped.start, clipped.end, rowMetrics, detailExtras);
+};
+
+
+// 追加(1.12.0 / 検索と置換): 行の塊(続いた行の範囲)× 同じ列の範囲の、ペインの矩形の並び(「選んだ範囲だけ」の色。置換で
+//   範囲の行が絞り込みから外れると、範囲が続かない行の集まりになる)。窓の外の塊は入れません。
+export const resolveRowRunsPaneRects = <T,>(
+  runs: ReadonlyArray<{ startRow: number; endRow: number }>,
+  startCol: number,
+  endCol: number,
+  frame: {
+    paneLayout: GridPaneLayout<T>;
+    viewRowCount: number;
+    windowFirstRow: number;
+    windowLastRow: number;
+    rowMetrics: RowMetrics;
+    detailActive: boolean;
+    detailExtras: readonly DetailRowExtra[];
+  },
+): Record<ColumnPane, PaneRect[]> => {
+  const rects: Record<ColumnPane, PaneRect[]> = { left: [], center: [], right: [] };
+  for (const run of runs) {
+    const extents = resolveSelectionExtents(
+      { type: 'cell', range: { start: { row: run.startRow, col: startCol }, end: { row: run.endRow, col: endCol } } },
+      frame.paneLayout,
+      frame.viewRowCount,
+    );
+    const segments = resolveSelectionBandSegments(
+      frame.detailActive,
+      extents,
+      frame.windowFirstRow,
+      frame.windowLastRow,
+      frame.rowMetrics,
+      frame.detailExtras,
+    );
+    const band = segments ? null : resolveSelectionBand(extents, frame.windowFirstRow, frame.windowLastRow, frame.rowMetrics);
+    for (const pane of ['left', 'center', 'right'] as const) {
+      if (segments) {
+        rects[pane].push(...(resolvePaneSegmentRects(extents, segments, pane) ?? []));
+      } else {
+        const rect = resolvePaneBandRect(extents, band, pane);
+        if (rect) {
+          rects[pane].push(rect);
+        }
+      }
+    }
+  }
+  return rects;
 };

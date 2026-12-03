@@ -160,4 +160,45 @@ describe('React 版と同じ検索と置換', () => {
       },
     });
   }, 20_000);
+
+  it('範囲は行で覚え、置換した行が絞り込みから外れても下の行を範囲に入れない(1.12.0 のレビュー)', async () => {
+    await expectParity({
+      features: ['find', 'findReplace', 'filtering'],
+      props: props({
+        rows: [
+          { id: 1, name: '大阪 A', origin: 'osaka', client: '', price: 1 },
+          { id: 2, name: '大阪 B', origin: 'osaka', client: '', price: 2 },
+          { id: 3, name: '大阪 C', origin: 'osaka', client: '', price: 3 },
+        ],
+        enableColumnFilter: true,
+      }),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { columnFilters: { name: { kind: 'text', value: '大阪' } } } });
+        });
+        await ctx.act(() => {
+          call(ctx, 'openFind', { query: '大阪', replace: true });
+        }, 120);
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+        });
+        await ctx.act(() => {
+          (ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).click();
+        }, 120);
+        ctx.snapshot('範囲は 2 行');
+        await ctx.act(() => {
+          ctx.log('replaceNext', call(ctx, 'replaceNext', '神戸'));
+        }, 200);
+        ctx.snapshot('置換した行が絞り込みから外れた後(範囲は 1 行)');
+        await ctx.act(async () => {
+          ctx.log('replaceAll', await (call(ctx, 'replaceAll', '神戸') as Promise<unknown>));
+        }, 200);
+        ctx.snapshot('範囲の中だけ置換');
+        if ((ctx.rows() as Row[]).map((row) => row.name).join() !== '神戸 A,神戸 B,大阪 C') {
+          throw new Error(`[${ctx.framework}] 範囲の外の行を置換しました`);
+        }
+      },
+    });
+  }, 20_000);
 });

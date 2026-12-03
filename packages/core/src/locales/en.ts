@@ -298,6 +298,7 @@ const GRID_LOCALE_TEXT_EN = {
   findReplaceNothing: 'Nothing to replace',
   findReplaceCellSkipped: 'Skipped: this cell cannot be changed',
   findInSelectionNeedsRange: 'Select two or more cells first',
+  findReplaceInterrupted: 'Stopped: the table kept changing (nothing was replaced)',
   fillOptions: 'Auto Fill Options',
   fillOptionsCurrent: 'Auto Fill Options ({kind})',
   fillSeries: 'Fill Series',

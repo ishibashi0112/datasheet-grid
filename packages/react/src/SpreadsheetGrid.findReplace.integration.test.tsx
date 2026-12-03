@@ -236,6 +236,62 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
     expect(container.querySelector('.ssg-find-scope-overlay')).toBeNull();
   });
 
+  it('範囲は行で覚え、置換した行が絞り込みから外れても下の行を範囲に入れない(1.12.0 のレビュー)', async () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const latest: { rows: Row[] } = { rows: [] };
+    const start: Row[] = [
+      { id: 1, name: '大阪 A', origin: 'osaka', client: '', price: 1 },
+      { id: 2, name: '大阪 B', origin: 'osaka', client: '', price: 2 },
+      { id: 3, name: '大阪 C', origin: 'osaka', client: '', price: 3 },
+    ];
+    function Harness() {
+      const [rows, setRows] = useState(start);
+      latest.rows = rows;
+      return (
+        <SpreadsheetGrid<Row>
+          ref={ref}
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          find={{ replace: true }}
+          enableColumnFilter
+          onRowsChange={setRows}
+        />
+      );
+    }
+    const { container } = render(<Harness />);
+    act(() => {
+      ref.current?.applyState({ filters: { columnFilters: { name: { kind: 'text', value: '大阪' } } } });
+    });
+    act(() => {
+      ref.current?.openFind({ query: '大阪', replace: true });
+    });
+    await flush();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+    });
+    const scope = container.querySelector<HTMLInputElement>('.ssg-find-bar-check input') as HTMLInputElement;
+    act(() => {
+      scope.click();
+    });
+    await flush();
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('1 / 2');
+    act(() => {
+      ref.current?.replaceNext('神戸');
+    });
+    await flush();
+    // id 1 は絞り込みから外れ、範囲は id 2 の 1 行(id 3 は範囲の外のまま)。範囲は外れない。
+    expect(scope.checked).toBe(true);
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('1 / 1');
+    let all: Promise<{ replaced: number; skipped: number }> | undefined;
+    act(() => {
+      all = ref.current?.replaceAll('神戸');
+    });
+    await flush();
+    await expect(all).resolves.toEqual({ replaced: 1, skipped: 0 });
+    expect(latest.rows.map((row) => row.name)).toEqual(['神戸 A', '神戸 B', '大阪 C']);
+  });
+
   it('読み取り専用・serverSide・機能が無い構成では置換の段を出さず、replaceAll は何もしない', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { container, ref } = renderGrid({ readOnly: true });

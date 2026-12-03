@@ -53,7 +53,9 @@ import {
   resolveSelectionBand,
   resolveSelectionBandSegments,
   resolveSelectionExtents,
+  resolveRowRunsPaneRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionOverlayGeometry';
+import { findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import {
   isActiveCellRendered,
   placementRectInPane,
@@ -159,7 +161,6 @@ import type {
   GridClassNames,
   GridColumn,
   GridColumnEditor,
-  GridSelection,
   SolidGridTypes,
   SpreadsheetGridProps,
   SpreadsheetGridSlotContext,
@@ -2309,7 +2310,7 @@ function GridShellBody<T extends object>(
       commitRows: (nextRows: T[]) => handleRowsChange()?.(nextRows),
       getSelection: () => store.getState().selection,
       viewRowCount: viewRowCount(),
-      viewSignature: [state.sort, state.filters, state.collapsedGroupKeys, viewRowCount(), orderedColumnKeys()],
+      viewSignature: [state.sort, state.filters, state.collapsedGroupKeys, orderedColumnKeys()],
     };
   }, 'render', 'findReplace');
   const openFindFromShortcut = () => {
@@ -2326,33 +2327,24 @@ function GridShellBody<T extends object>(
     gridRootRef.current?.focus({ preventScroll: true });
   };
   // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択と同じ計算。検索バーを開いている間だけ。React 版と同じ)。
-  const findScopeSelection = createMemo((): GridSelection => {
-    const scope = findReplaceSnapshot().scope;
-    return scope === null || !findSnapshot().open
-      ? null
-      : { type: 'cell', range: { start: { row: scope.startRow, col: scope.startCol }, end: { row: scope.endRow, col: scope.endCol } } };
-  });
-  const findScopeExtents = createMemo(() => resolveSelectionExtents(findScopeSelection(), paneLayout(), viewRowCount()));
-  const findScopeBand = createMemo(() =>
-    resolveSelectionBand(findScopeExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
-  );
-  const findScopeBandSegments = createMemo(() =>
-    resolveSelectionBandSegments(
-      vertical().detailActive,
-      findScopeExtents(),
-      vertical().windowFirstRow,
-      vertical().windowLastRow,
-      vertical().rowMetrics,
-      vertical().detailExtras,
-    ),
-  );
-  const findScopeRectsForPane = (pane: ColumnPane): OverlayRect[] => {
-    if (findScopeBandSegments()) {
-      return resolvePaneSegmentRects(findScopeExtents(), findScopeBandSegments(), pane) ?? [];
+  //   置換で範囲の行が絞り込みから外れると続かない行の集まりになるので、続いた行の塊ごとに塗ります。
+  const findScopeRects = createMemo(() => {
+    const scope = findSnapshot().open ? findReplaceSnapshot().scope : null;
+    if (scope === null) {
+      return null;
     }
-    const rect = resolvePaneBandRect(findScopeExtents(), findScopeBand(), pane);
-    return rect ? [rect] : [];
-  };
+    const v = vertical();
+    return resolveRowRunsPaneRects(findScopeRowRuns(scope), scope.startCol, scope.endCol, {
+      paneLayout: paneLayout(),
+      viewRowCount: viewRowCount(),
+      windowFirstRow: v.windowFirstRow,
+      windowLastRow: v.windowLastRow,
+      rowMetrics: v.rowMetrics,
+      detailActive: v.detailActive,
+      detailExtras: v.detailExtras,
+    });
+  });
+  const findScopeRectsForPane = (pane: ColumnPane): OverlayRect[] => findScopeRects()?.[pane] ?? [];
 
   // ── 列フィルターのポップオーバー(機能 features/filtering) ──
   //   列メニューの「フィルター…」/ ツールパネルの ✎ とフィルターを追加 / チップのバーから開き、見出しの下に出します。中身(候補の

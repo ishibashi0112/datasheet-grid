@@ -27,6 +27,9 @@ const describeFindReplaceNotice = (notice: FindReplaceNotice, texts: FindReplace
   if (notice.kind === 'scopeNeedsRange') {
     return texts.findInSelectionNeedsRange;
   }
+  if (notice.kind === 'interrupted') {
+    return texts.findReplaceInterrupted;
+  }
   if (notice.replaced === 0 && notice.skipped === 0) {
     return texts.findReplaceNothing;
   }
@@ -89,6 +92,9 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
     } else if (event.key === 'Escape') {
       event.preventDefault();
       props.onClose();
+    } else if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h') {
+      // 置換の入力欄の Ctrl+H はブラウザの履歴を開かせない(検索の入力欄の Ctrl+H と同じく置換の段のまま。React 版と同じ)。
+      event.preventDefault();
     }
     event.stopPropagation();
   };

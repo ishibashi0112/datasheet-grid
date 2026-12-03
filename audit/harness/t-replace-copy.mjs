@@ -9,8 +9,8 @@
 //     すぐ後の replaceAll(サイトのデモのボタンと同じ)・replaceNext。英語(?lang=en)の文言。
 //   書式つきのコピー:
 //   - Ctrl+C で text/plain(今までの TSV と同じ)と text/html(表)を書く(書いた道 = clipboard.write / copy イベント / writeText を記録)。
-//     Chromium は本物のクリップボードを navigator.clipboard.read() で読み、contenteditable へ実際に Ctrl+V で貼る
-//     (Firefox / WebKitGTK は貼れたときだけ見る)。
+//     contenteditable へ実際に Ctrl+V で貼る(Chromium は本物のクリップボードも navigator.clipboard.read() で読む)。
+//     ClipboardItem を消して、無いブラウザ(Firefox 126 まで)の copy イベントの道も見る。
 //   - 見出しの行と列のグループの段(rowspan / colspan)・罫線と寄せ・文字の列の mso-number-format・チップとカラースケールの色
 //     (ライトの既定値の #hex)・ダークの表でもライトの色・切り取りは見出し無し・同じ表へすぐ貼り直すと見出しを飛ばす・
 //     見え方が変わった後は見出しも値・20,000 セルを超えると TSV だけ・既定(text)は今までどおり writeText だけ。
@@ -606,6 +606,52 @@ let lightTable = null;
     check('ダークの表: 見出しとチップの色はライトの表からのコピーと同じ', same && darkStatus === lightStatus, { cellBg, darkStatus, lightStatus });
   }
   await page.evaluate(() => window.__setProps({ theme: undefined }));
+  await waitIdle(page, 200);
+
+  // ClipboardItem の無いブラウザ(Firefox 126 まで)の道: copy イベント(execCommand('copy'))で両方を書き、実際に貼れる。
+  await page.evaluate(() => {
+    window.__savedClipboardItem = window.ClipboardItem;
+    Object.defineProperty(window, 'ClipboardItem', { value: undefined, configurable: true, writable: true });
+  });
+  await selectRange(page, 0, 'name', 2, 'status');
+  const viaEvent = await copyRange(page);
+  check(`ClipboardItem が無いとき: copy イベントで text/plain と text/html を書く(道: ${viaEvent?.via ?? 'なし'})`, viaEvent?.via === 'copy-event' && /<table/.test(viaEvent.types['text/html'] ?? '') && viaEvent.types['text/plain'] === rich?.types['text/plain'], viaEvent && { via: viaEvent.via, types: Object.keys(viaEvent.types) });
+  {
+    await page.evaluate(() => {
+      const box = document.createElement('div');
+      box.id = 'paste-box';
+      box.contentEditable = 'true';
+      box.style.cssText = 'position:fixed;left:8px;bottom:8px;width:600px;height:160px;overflow:auto;background:#fff;border:1px dashed #999;z-index:9999';
+      document.body.appendChild(box);
+    });
+    await page.locator('#paste-box').click();
+    await page.keyboard.press('Control+v');
+    await waitIdle(page, 400);
+    const pasted = await page.evaluate(() => ({ tables: document.getElementById('paste-box').querySelectorAll('table').length }));
+    check('ClipboardItem が無いとき: contenteditable へ Ctrl+V で表が貼れる', pasted.tables === 1, pasted);
+    await page.evaluate(() => document.getElementById('paste-box')?.remove());
+  }
+  {
+    // copy イベントの受け口が残っていない: 入力欄のふつうのコピーはその文字のまま。
+    await page.evaluate(() => {
+      const input = document.createElement('input');
+      input.id = 'copy-input';
+      input.value = 'ふつうの文字';
+      input.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999';
+      document.body.appendChild(input);
+    });
+    await page.locator('#copy-input').click();
+    await page.evaluate(() => document.getElementById('copy-input').select());
+    await clearClip(page);
+    await page.keyboard.press('Control+c');
+    await waitIdle(page, 200);
+    const records = await page.evaluate(() => window.__clip.map((r) => ({ via: r.via, types: Object.keys(r.types) })));
+    check('コピーの後に copy イベントの受け口が残らない(入力欄のコピーに表を書かない)', records.every((r) => !r.types.includes('text/html')), records);
+    await page.evaluate(() => document.getElementById('copy-input')?.remove());
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'ClipboardItem', { value: window.__savedClipboardItem, configurable: true, writable: true });
+  });
   check('ページの例外なし(書式つきのコピー)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
   await close();
 }

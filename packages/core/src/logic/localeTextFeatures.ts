@@ -178,6 +178,7 @@ export const DEFAULT_FIND_REPLACE_LOCALE_TEXT = {
   findReplaceNothing: '置換するものがありません',
   findReplaceCellSkipped: 'このセルは変更できないため飛ばしました',
   findInSelectionNeedsRange: '先に表で 2 つ以上のセルを選んでください',
+  findReplaceInterrupted: '表が変わり続けたため置換をやめました(何も置換していません)',
 } satisfies Partial<GridLocaleText>;
 
 // フィルハンドル(fillHandle の機能)

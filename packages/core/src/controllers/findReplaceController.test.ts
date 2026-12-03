@@ -220,4 +220,186 @@ describe('findReplaceController', () => {
     t.replace.update({ ...base, viewSignature: ['sort-a'] });
     expect(t.replace.getSnapshot().scope).toBeNull();
   });
+
+  // 追加(1.12.0 のレビュー): 表のビュー(絞り込み・並べ替え)を通した行モデル。commitRows で受けた行は deferFeed のときは
+  //   すぐには渡し直さない(親がまだ描いていない = 同じ処理の中で続けて呼ばれた)。
+  const setupView = (options: {
+    rows?: Row[];
+    keep?: (row: Row) => boolean;
+    order?: (a: Row, b: Row) => number;
+    selection?: FindScope | null;
+    deferFeed?: boolean;
+  }) => {
+    let rows = options.rows ?? seed;
+    let selection: GridSelection = toSelection(options.selection ?? null);
+    const find = createFindController<Row>();
+    const replace = createFindReplaceController<Row>();
+    const commits: Row[][] = [];
+    const onNavigate = vi.fn();
+    const feed = () => {
+      const order = rows.map((_, i) => i).filter((i) => options.keep?.(rows[i]!) ?? true);
+      if (options.order) {
+        order.sort((a, b) => options.order!(rows[a]!, rows[b]!));
+      }
+      const viewRows = rows;
+      const rowModel: RowModel<Row> = {
+        getRow: (i) => viewRows[order[i]!],
+        getRowCount: () => order.length,
+        getSourceIndex: (i) => order[i],
+        getRowKey: (i) => viewRows[order[i]!]?.id ?? -1,
+      };
+      find.update({ enabled: true, rowModel, columns, caseSensitive: false, onNavigate, scope: replace.getSnapshot().scope });
+      replace.update({
+        enabled: true,
+        find,
+        rows,
+        rowModel,
+        columns,
+        caseSensitive: false,
+        readOnly: false,
+        canEditCell: undefined,
+        commitRows: (next) => {
+          commits.push(next);
+          rows = next;
+          if (!options.deferFeed) {
+            feed();
+          }
+        },
+        getSelection: () => selection,
+        viewRowCount: order.length,
+        viewSignature: [],
+      });
+    };
+    feed();
+    replace.subscribe(feed);
+    return {
+      find,
+      replace,
+      commits,
+      feed,
+      rows: () => rows,
+      select: (next: FindScope | null) => {
+        selection = toSelection(next);
+      },
+    };
+  };
+
+  it('範囲は入れたときの行のキーで覚え、置換した行が絞り込みから外れても下の行を範囲に入れない', async () => {
+    // 品名に「済」が入った行は絞り込みで隠れる。範囲は 1〜2 行目(id 1, 2)の品名。
+    const t = setupView({ keep: (row) => !row.name.includes('済'), selection: { startRow: 0, endRow: 1, startCol: 0, endCol: 0 } });
+    t.replace.open(true, '大阪');
+    await flush();
+    expect(t.replace.setScopeEnabled(true)).toBe(true);
+    await flush();
+    expect(t.find.getSnapshot().matches.map((m) => m.rowIndex)).toEqual([0]);
+    expect(t.replace.replaceCurrent('済')).toEqual({ replaced: 1, skipped: 0 });
+    await flush();
+    // id 1 は隠れ、id 2 が 0 行目へ詰まる。範囲は id 2 の行だけ(id 3 の「大阪産」は範囲の外)。
+    expect(t.replace.getSnapshot().scope).toMatchObject({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
+    expect(t.find.getSnapshot().matches).toHaveLength(0);
+    expect(await t.replace.replaceAll('済')).toEqual({ replaced: 0, skipped: 0 });
+    expect(t.rows()[2]?.name).toBe('大阪産 玉ねぎ');
+  });
+
+  it('範囲の行が続かなくなったら行の集まりで覚え、範囲の行が 1 つも残らなければ外す', async () => {
+    const t = setupView({ keep: (row) => !row.name.includes('済'), selection: { startRow: 0, endRow: 2, startCol: 0, endCol: 0 } });
+    t.replace.open(true, '北海道');
+    await flush();
+    t.replace.setScopeEnabled(true);
+    await flush();
+    // 2 行目(id 2)だけ隠すと、範囲は 0 行目と 1 行目(id 1, id 3)。続いたまま。
+    expect(t.replace.replaceCurrent('済')).toEqual({ replaced: 1, skipped: 0 });
+    await flush();
+    expect(t.replace.getSnapshot().scope).toMatchObject({ startRow: 0, endRow: 1 });
+    expect(t.replace.getSnapshot().scope?.rows).toBeUndefined();
+  });
+
+  it('並べ替えた表で、置換で行が動いても次の当たりを飛ばさない', async () => {
+    // 品名の符号の順 = [id 2 北海道, id 1 大阪 た, id 4 大阪 豚, id 3 大阪産]。id 1 の品名を「ん たこ焼き」にすると先頭へ動く。
+    const t = setupView({ order: (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) });
+    t.replace.open(true, '大阪');
+    await flush();
+    const before = t.find.getSnapshot();
+    expect(before.matches[before.currentIndex ?? -1]).toMatchObject({ rowIndex: 1, columnKey: 'name' });
+    t.replace.setReplacement('ん');
+    expect(t.replace.replaceCurrent()).toEqual({ replaced: 1, skipped: 0 });
+    await flush();
+    // 次は同じ行(id 1。今は 0 行目)の出荷元(前は 2 行目の id 4 へ飛んでいた)。
+    const after = t.find.getSnapshot();
+    expect(after.matches[after.currentIndex ?? -1]).toMatchObject({ rowIndex: 0, columnKey: 'origin' });
+  });
+
+  it('親がまだ描いていない間に続けて置換すると、前の置換の上に書く(前の置換を消さない)', async () => {
+    const t = setupView({ deferFeed: true });
+    t.replace.open(true, '大阪');
+    await flush();
+    t.replace.setReplacement('関西');
+    expect(t.replace.replaceCurrent()).toEqual({ replaced: 1, skipped: 0 });
+    // まだ描いていない(rows を渡し直していない)。カレントは置換したセルのまま → 次へ進めてから置換。
+    expect(t.replace.replaceCurrent()).toEqual({ replaced: 1, skipped: 0 });
+    expect(t.commits).toHaveLength(2);
+    const last = t.commits[1]!;
+    expect(last[0]).toMatchObject({ name: '関西 たこ焼き', origin: 'kansai' });
+    t.feed();
+    await flush();
+    expect(t.rows()[0]).toMatchObject({ name: '関西 たこ焼き', origin: 'kansai' });
+  });
+
+  it('すべて置換の途中で範囲が外れたら(見え方が変わった)何も書かずにやめる', async () => {
+    const t = setup({ selection: { startRow: 0, endRow: 1, startCol: 0, endCol: 1 } });
+    t.replace.open(true, '大阪');
+    await flush();
+    t.replace.setScopeEnabled(true);
+    const pending = t.replace.replaceAll('関西');
+    t.replace.update({
+      enabled: true,
+      find: t.find,
+      rows: t.rows(),
+      rowModel: makeRowModel(t.rows()),
+      columns,
+      caseSensitive: false,
+      readOnly: false,
+      canEditCell: undefined,
+      commitRows: (next) => {
+        t.commits.push(next);
+      },
+      getSelection: () => null,
+      viewRowCount: t.rows().length,
+      viewSignature: ['sort-a'],
+    });
+    expect(await pending).toEqual({ replaced: 0, skipped: 0 });
+    expect(t.commits).toHaveLength(0);
+    expect(t.replace.getSnapshot()).toMatchObject({ scope: null, running: false });
+  });
+
+  it('すべて置換の間に行が変わり続けたら 3 回でやめて知らせる', async () => {
+    const big: Row[] = Array.from({ length: 20000 }, (_, i) => ({ id: i, name: `大阪 ${i}`, origin: 'osaka', client: '', price: 0 }));
+    const t = setupView({ rows: big });
+    t.replace.open(true, '大阪');
+    await flush();
+    const timer = setInterval(() => {
+      // 外から rows を差し替え続ける(中身は同じ)。
+      t.replace.update({
+        enabled: true,
+        find: t.find,
+        rows: [...big],
+        rowModel: makeRowModel(big),
+        columns,
+        caseSensitive: false,
+        readOnly: false,
+        canEditCell: undefined,
+        commitRows: () => {},
+        getSelection: () => null,
+        viewRowCount: big.length,
+        viewSignature: [],
+      });
+    }, 0);
+    try {
+      expect(await t.replace.replaceAll('関西')).toEqual({ replaced: 0, skipped: 0 });
+      expect(t.replace.getSnapshot().notice).toEqual({ kind: 'interrupted' });
+      expect(t.commits).toHaveLength(0);
+    } finally {
+      clearInterval(timer);
+    }
+  });
 });
