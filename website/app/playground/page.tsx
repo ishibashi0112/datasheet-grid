@@ -4,9 +4,10 @@ import { baseOptions } from '@/lib/layout.shared';
 import { Playground } from '@/components/playground/playground';
 
 export const metadata: Metadata = {
-  title: 'プレイグラウンド | SpreadsheetGrid',
+  title: 'プレイグラウンド',
   description:
     'SpreadsheetGrid の主要 props をその場で切り替えて挙動を試せるプレイグラウンド。設定を再現する JSX スニペット付き。',
+  alternates: { canonical: '/playground' },
 };
 
 export default function PlaygroundPage() {

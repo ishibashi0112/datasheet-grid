@@ -2,11 +2,15 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { HeroGridDemo } from '@/components/demo/hero-grid-demo';
 import { HeroActions } from '@/components/hero-actions';
+import { homeJsonLd, homeShareTitle, homeTitle, siteDescription, siteOpenGraph } from '@/lib/seo';
 
+// 変更(SEO): 検索結果の名前は「React / Solid」「データグリッド」の語を入れたもの、共有のカードは打ち出しの言葉。
+//   共有の画像は同じフォルダの opengraph-image.tsx。
 export const metadata: Metadata = {
-  title: 'SpreadsheetGrid — 有料グリッドの機能を、MIT で。',
-  description:
-    'サーバーサイド行モデル・行グルーピングと集計・Master/Detail・範囲選択とクリップボードを MIT で。IME に強い Excel ライクな編集、100 万行の仮想化、Tailwind / Mantine / HeroUI と共存する React 18.3 / 19 と Solid 2.0 向けデータグリッド。',
+  title: { absolute: homeTitle },
+  description: siteDescription,
+  alternates: { canonical: '/' },
+  openGraph: { ...siteOpenGraph, title: homeShareTitle, description: siteDescription, url: '/' },
 };
 
 // 変更(F-1 / 打ち出し): ヒーローは「有料級の機能を MIT で」を言い切り、直下に根拠(他にない 5 つ → 他社比較表)を置く。
@@ -52,7 +56,7 @@ const UNIQUE = [
   },
 ];
 
-// 他社比較(各社の区分は 2026-10-10 時点の公式ドキュメントの把握。価格は記載しない)。
+// 他社比較(各社の区分は 2026-12-03 時点の公式ドキュメントの把握 = AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0。価格は記載しない)。
 type Tier = 'mit' | 'free' | 'paid' | 'ent' | 'none';
 // notes はセルの下に小さく添える注記(列 index は cells と同じ)。
 type CompareRow = {
@@ -68,11 +72,26 @@ const COMPARE: CompareRow[] = [
   { feature: '範囲選択 + コピー & ペースト', cells: ['MIT', 'Enterprise', '商用有料', 'Premium'], tiers: ['mit', 'ent', 'paid', 'ent'], notes: { 3: 'コピー単体は Community' } },
   { feature: '行グルーピング + 集計', cells: ['MIT', 'Enterprise', '—', 'Premium'], tiers: ['mit', 'ent', 'none', 'ent'] },
   { feature: 'Master/Detail(展開行)', cells: ['MIT', 'Enterprise', '—', 'Pro'], tiers: ['mit', 'ent', 'none', 'ent'] },
-  { feature: 'サーバーサイド行モデル(+ 書き戻し)', cells: ['MIT', 'Enterprise', '—', 'Pro'], tiers: ['mit', 'ent', 'none', 'ent'] },
-  { feature: 'set フィルター(値の一覧で絞り込み)', cells: ['MIT', 'Enterprise', '商用有料', '—'], tiers: ['mit', 'ent', 'paid', 'none'], notes: { 2: 'Filter by value 相当' } },
+  // 追加(2026-12-03): ツリーデータ(1.9.0)。Handsontable は nestedRows。
+  { feature: 'ツリーデータ', cells: ['MIT', 'Enterprise', '商用有料', 'Pro'], tiers: ['mit', 'ent', 'paid', 'ent'] },
+  // 変更(2026-12-03): Handsontable は 17.1 から dataProvider(楽観更新と失敗時の戻し付き)、MUI X はページ単位の取得なら Community。
+  {
+    feature: 'サーバーサイド行モデル(+ 書き戻し)',
+    cells: ['MIT', 'Enterprise', '商用有料', 'Pro'],
+    tiers: ['mit', 'ent', 'paid', 'ent'],
+    notes: { 2: 'dataProvider(17.1〜)', 3: 'ページ単位の取得は Community' },
+  },
+  // 変更(2026-12-03): MUI X は値をいくつか選ぶ isAnyOf 演算子が Community にある(近い機能)。
+  {
+    feature: 'set フィルター(値の一覧で絞り込み)',
+    cells: ['MIT', 'Enterprise', '商用有料', '近い機能'],
+    tiers: ['mit', 'ent', 'paid', 'free'],
+    notes: { 2: 'Filter by value 相当', 3: 'isAnyOf 演算子は Community' },
+  },
   { feature: 'フィルター管理パネル', cells: ['MIT', 'Enterprise', '—', 'Pro'], tiers: ['mit', 'ent', 'none', 'ent'] },
   { feature: 'コンテキストメニュー', cells: ['MIT', 'Enterprise', '商用有料', '—'], tiers: ['mit', 'ent', 'paid', 'none'] },
-  { feature: 'undo / redo', cells: ['MIT', 'Community', '商用有料', '—'], tiers: ['mit', 'free', 'paid', 'none'] },
+  // 変更(2026-12-03): MUI X の元に戻す / やり直すは Premium。
+  { feature: 'undo / redo', cells: ['MIT', 'Community', '商用有料', 'Premium'], tiers: ['mit', 'free', 'paid', 'ent'] },
   { feature: '行ドラッグ並び替え', cells: ['MIT', 'Community', '商用有料', 'Pro'], tiers: ['mit', 'free', 'paid', 'ent'] },
   { feature: 'Excel エクスポート', cells: ['MIT(任意ライター)', 'Enterprise', '—', 'Premium'], tiers: ['mit', 'ent', 'none', 'ent'] },
   { feature: 'IME 対応の編集(変換中 Enter を確定しない)', cells: ['MIT(明示)', '明示なし', '明示なし', '明示なし'], tiers: ['mit', 'none', 'none', 'none'] },
@@ -95,7 +114,7 @@ const FEATURES = [
   },
   {
     title: '編集',
-    body: 'エディタ 6 種 + バリデーション',
+    body: 'エディタ 8 種 + バリデーション',
     href: '/docs/guides/editing',
   },
   {
@@ -113,6 +132,11 @@ const FEATURES = [
 export default function HomePage() {
   return (
     <main className="flex flex-1 flex-col">
+      {/* 追加(SEO): サイト名(検索結果の「Vercel」の代わり)とライブラリの情報を Google に伝える構造化データ */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd).replace(/</g, '\\u003c') }}
+      />
       <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-6 py-12 lg:grid-cols-[5fr_7fr] lg:py-16">
         <div>
           <p className="text-xs font-bold tracking-widest text-emerald-600 dark:text-emerald-400">
@@ -192,7 +216,7 @@ export default function HomePage() {
             他社なら有料の機能が、MIT で使えます
           </h2>
           <p className="mt-1 text-sm text-fd-muted-foreground">
-            各社の区分は 2026-10-10 時点の公式ドキュメントによるものです。価格は記載していません。相違があればお知らせください。
+            各社の区分は 2026-12-03 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。
           </p>
           <div className="mt-5 overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-sm">

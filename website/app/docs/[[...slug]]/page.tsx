@@ -12,6 +12,7 @@ import { getMDXComponents } from '@/components/mdx';
 import type { Metadata } from 'next';
 import { createRelativeLink } from 'fumadocs-ui/mdx';
 import { gitConfig } from '@/lib/shared';
+import { docsPageTitle, siteOpenGraph } from '@/lib/seo';
 
 export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const params = await props.params;
@@ -53,10 +54,19 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   const page = source.getPage(params.slug);
   if (!page) notFound();
 
+  // 変更(SEO): React / Solid の同じ名前のページを見分ける名前・正規の URL(`.md` の URL やプレビューと重ならないように)・
+  //   共有のカードのサイト名(ページで openGraph を書くとレイアウトの openGraph が消えるので広げてから足す)。
+  const title = docsPageTitle(page.slugs, page.data.title);
   return {
-    title: page.data.title,
+    title,
     description: page.data.description,
+    alternates: { canonical: page.url },
     openGraph: {
+      ...siteOpenGraph,
+      type: 'article',
+      title,
+      description: page.data.description,
+      url: page.url,
       images: getPageImage(page).url,
     },
   };
