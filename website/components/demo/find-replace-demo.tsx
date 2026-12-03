@@ -96,7 +96,7 @@ export function FindReplaceDemo() {
       />
       <p className="text-sm text-fd-muted-foreground min-h-5">
         {result
-          ? `replaceAll: ${result.replaced} 件を置換、${result.skipped} 件は変更できないため飛ばしました(取引先は読み取り専用、出荷元の「神戸倉庫」は候補にあるので置き換わる)`
+          ? `replaceAll: ${result.replaced} 件を置換、${result.skipped} 件は置換できないため飛ばしました(取引先は読み取り専用、出荷元の「神戸倉庫」は候補にあるので置き換わる)`
           : 'セルをクリックしてから Ctrl+H でも開けます。▸ で置換の段を開け閉めし、「選んだ範囲だけ」は先に 2 つ以上のセルを選んでから'}
       </p>
     </div>

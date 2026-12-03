@@ -2720,12 +2720,20 @@ export type GridLocaleText = {
   findReplacing: string;
   /** 置換の結果(飛ばしたセルが無いとき。`{replaced}` = 置換した数)。既定 `{replaced} 件を置換しました`、英語 `Replaced {replaced}`。 */
   findReplaced: GridLocaleTextTemplate<{ replaced: number }>;
-  /** 置換の結果(飛ばしたセルがあるとき)。既定 `{replaced} 件を置換、{skipped} 件は変更できないため飛ばしました`、英語 `Replaced {replaced}, skipped {skipped} that cannot be changed`。 */
+  /** 置換の結果(飛ばしたセルがあるとき)。既定 `{replaced} 件を置換、{skipped} 件は置換できないため飛ばしました`、英語 `Replaced {replaced}, skipped {skipped} that cannot be replaced`。 */
   findReplacedSkipped: GridLocaleTextTemplate<{ replaced: number; skipped: number }>;
   /** すべて置換で当たりが無かったとき。既定 `置換するものがありません`、英語 `Nothing to replace`。 */
   findReplaceNothing: string;
-  /** 今の当たりのセルを飛ばしたとき。既定 `このセルは変更できないため飛ばしました`、英語 `Skipped: this cell cannot be changed`。 */
+  /** 今の当たりのセルを飛ばしたとき(変更できないセル)。既定 `このセルは変更できないため飛ばしました`、英語 `Skipped: this cell cannot be changed`。 */
   findReplaceCellSkipped: string;
+  /** 今の当たりのセルを飛ばしたとき(置換できない種類の列。数値・日付・表示を書き換えた列など)。既定 `この列は置換できないため飛ばしました`、英語 `Skipped: this column cannot be replaced`。 */
+  findReplaceCellUnsupported: string;
+  /** 今の当たりのセルを飛ばしたとき(選択の列で、候補に無い名前になる)。既定 `候補に無い名前になるため飛ばしました`、英語 `Skipped: the result is not one of the options`。 */
+  findReplaceCellNotOption: string;
+  /** 今の当たりのセルを飛ばしたとき(入力の検査で断られた。`{message}` = 検査のメッセージ)。既定 `入力の検査で断られたため飛ばしました({message})`、英語 `Skipped: {message}`。 */
+  findReplaceCellInvalid: GridLocaleTextTemplate<{ message: string }>;
+  /** 今の当たりのセルを飛ばしたとき(置き換えても値が変わらない)。既定 `置き換えても値が変わらないため飛ばしました`、英語 `Skipped: the value would not change`。 */
+  findReplaceCellUnchanged: string;
   /** 「選んだ範囲だけ」を入れるのに範囲が無いとき。既定 `先に表で 2 つ以上のセルを選んでください`、英語 `Select two or more cells first`。 */
   findInSelectionNeedsRange: string;
   /** すべて置換の間に表が変わり続けて、置換をやめたとき。既定 `表が変わり続けたため置換をやめました(何も置換していません)`、英語 `Stopped: the table kept changing (nothing was replaced)`。 */
@@ -3968,6 +3976,7 @@ export type SpreadsheetGridHandle<T> = {
    * 先頭のヒットへ移動する。省略時は前回のクエリのまま開く。
    * `{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、`replace: true`
    * で置換の段も開く(置換が使える表だけ。1.12.0 から)。
+   * 開いているときに呼ぶと検索の欄へフォーカスを移す(1.12.0 から)。
    */
   openFind: (query?: string | GridFindOpenOptions) => void;
   /** 検索バーを閉じる(クエリとヒットの強調が消える。開いていなければ何もしない)。 */
@@ -3979,7 +3988,8 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * 今のヒットのセルを `text` で置換して、そのセルより後ろのヒットへ移る(`find={{ replace: true }}`
    * で置換が使えるときだけ。1.12.0 から)。戻り値は置換した数と飛ばした数(`GridFindReplaceResult` =
-   * `{ replaced, skipped }`。変更できないセルは飛ばす)。
+   * `{ replaced, skipped }`。変更できないセルは飛ばす)。`openFind({ query })`
+   * の直後は検索が終わるまで当たりが無く 0 件(`onFindChange` で件数が出てから呼ぶ)。
    */
   replaceNext: (text: string) => GridFindReplaceResult;
   /**
@@ -4531,7 +4541,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   // 追加(1.12.0 / copyHeaders): コピーの先頭に列の名前の行(列のグループの段も)。本体の機能('text' でも効く)。
   /**
    * コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。
-   * `copyFormat` が `'text'` でも効く)。切り取りには入れない。このグリッドへ、
+   * `copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドへ、
    * コピーした範囲の点線が出ている間(見え方を変える・`Esc` の前)
    * にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす。
    *

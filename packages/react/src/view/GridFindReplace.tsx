@@ -21,7 +21,19 @@ type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEX
 // 知らせの行の文字(置換の結果 / 今のセルを飛ばした / 範囲が要る)。
 const describeFindReplaceNotice = (notice: FindReplaceNotice, texts: FindReplaceTexts): string => {
   if (notice.kind === 'cellSkipped') {
-    return texts.findReplaceCellSkipped;
+    // 変更(1.12.0 の実アプリの点検 RC1-06): 理由ごとの文(どれも「変更できない」だと列がロックされていると取り違えやすい)。
+    switch (notice.reason) {
+      case 'unsupported':
+        return texts.findReplaceCellUnsupported;
+      case 'notOption':
+        return texts.findReplaceCellNotOption;
+      case 'invalid':
+        return formatLocaleText(texts.findReplaceCellInvalid, { message: notice.message ?? '' });
+      case 'unchanged':
+        return texts.findReplaceCellUnchanged;
+      default:
+        return texts.findReplaceCellSkipped;
+    }
   }
   if (notice.kind === 'scopeNeedsRange') {
     return texts.findInSelectionNeedsRange;
@@ -118,10 +130,32 @@ export function GridFindReplaceSection({
           onChange={(event: ChangeEvent<HTMLInputElement>) => onReplacementChange(event.target.value)}
           onKeyDown={handleKeyDown}
         />
-        <button type="button" className="ssg-find-bar-text-btn" onClick={onReplace} disabled={disabled} data-ssg-tooltip={texts.findReplaceHint}>
+        {/* 変更(1.12.0 の実アプリの点検 RC4-01): 使えないときは disabled ではなく aria-disabled(押したボタンが disabled に
+            なるとフォーカスが body へ落ち、Esc で閉じる・Ctrl+Z で戻すができなかった。ダイアログの中では次の Esc でダイアログが
+            閉じた)。押しても何もしません。 */}
+        <button
+          type="button"
+          className="ssg-find-bar-text-btn"
+          onClick={() => {
+            if (!disabled) {
+              onReplace();
+            }
+          }}
+          aria-disabled={disabled ? 'true' : undefined}
+          data-ssg-tooltip={texts.findReplaceHint}
+        >
           {texts.findReplace}
         </button>
-        <button type="button" className="ssg-find-bar-text-btn" onClick={onReplaceAll} disabled={disabled}>
+        <button
+          type="button"
+          className="ssg-find-bar-text-btn"
+          onClick={() => {
+            if (!disabled) {
+              onReplaceAll();
+            }
+          }}
+          aria-disabled={disabled ? 'true' : undefined}
+        >
           {texts.findReplaceAll}
         </button>
       </div>
@@ -131,8 +165,9 @@ export function GridFindReplaceSection({
           {texts.findInSelection}
         </label>
       </div>
+      {/* 知らせのたびに文の要素を作り直します(同じ文が続いても読み上げに届く。RC4-07)。 */}
       <div className={cx('ssg-find-bar-message', message.length === 0 && 'ssg-find-bar-message--empty')} aria-live="polite">
-        {message}
+        <span key={snapshot.noticeId}>{message}</span>
       </div>
     </>
   );

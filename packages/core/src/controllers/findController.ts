@@ -104,6 +104,9 @@ export type FindSnapshot = {
   currentIndex: number | null;
   scanning: boolean;
   truncated: boolean;
+  // 追加(1.12.0 の実アプリの点検 RC4-02): 開く操作(Ctrl+F / Ctrl+H / openFind)のたびに増える番号。検索バーはこれが変わったら
+  //   入力欄へフォーカスを移します(開いたままグリッドへ戻った後にもう一度開くと、検索の欄へ戻れる)。
+  focusRequest: number;
 };
 
 export type FindController<T> = {
@@ -217,6 +220,7 @@ export const createFindController = <T,>(): FindController<T> => {
     currentIndex: null,
     scanning: false,
     truncated: false,
+    focusRequest: 0,
   });
 
   const patch = (next: Partial<FindSnapshot>) => {
@@ -463,7 +467,7 @@ export const createFindController = <T,>(): FindController<T> => {
       }
       const s = store.getSnapshot();
       const nextQuery = query ?? s.query;
-      patch({ open: true, query: nextQuery });
+      patch({ open: true, query: nextQuery, focusRequest: s.focusRequest + 1 });
       if (nextQuery !== s.query || !s.open) {
         rescan(true);
       } else {

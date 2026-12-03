@@ -165,6 +165,7 @@ const CLOSED_FIND_SNAPSHOT: FindSnapshot = {
   currentIndex: null,
   scanning: false,
   truncated: false,
+  focusRequest: 0,
 };
 const noop = () => {};
 const unsubscribeNoop = () => noop;
@@ -190,6 +191,7 @@ const INERT_FIND_REPLACE_SNAPSHOT: FindReplaceSnapshot = {
   scope: null,
   running: false,
   notice: null,
+  noticeId: 0,
 };
 const NO_REPLACE_RESULT = { replaced: 0, skipped: 0 };
 export const createInertFindReplaceController = <T,>(): FindReplaceController<T> => ({

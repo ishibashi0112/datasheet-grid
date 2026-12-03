@@ -11,7 +11,7 @@
 //     絞り込みから外れて下の行が詰まっても、範囲の外の行を範囲に入れない)。
 import type { GridRowKey } from '../model/gridTypes.core';
 import type { GridColumn, GridSelection, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
-import { isCellEditable, resolveCanEditCellContext } from '../utils/permissions';
+import { getCellValue, isCellEditable, resolveCanEditCellContext } from '../utils/permissions';
 import type { FindController, FindScope } from './findController';
 import { isInFindScope } from './findController';
 import { runChunked } from '../logic/chunkedLoop';
@@ -32,7 +32,8 @@ export type FindReplaceResult = { replaced: number; skipped: number };
 // バーに出す知らせ: 置換の結果 / 今のセルを飛ばした(理由)/ 「選んだ範囲だけ」に範囲が要る。
 export type FindReplaceNotice =
   | { kind: 'result'; replaced: number; skipped: number }
-  | { kind: 'cellSkipped'; reason: FindReplaceSkipReason }
+  // message は入力の検査で断られたときの検査のメッセージ(1.12.0 の実アプリの点検 RC1-06)。
+  | { kind: 'cellSkipped'; reason: FindReplaceSkipReason; message?: string | undefined }
   | { kind: 'scopeNeedsRange' }
   // 追加(1.12.0 のレビュー): すべて置換の間に表が変わり続けたのでやめた(書いていない)。
   | { kind: 'interrupted' };
@@ -45,6 +46,9 @@ export type FindReplaceSnapshot = {
   // すべて置換の途中か(ボタンを止める)。
   running: boolean;
   notice: FindReplaceNotice | null;
+  // 知らせを出すたびに増える番号(同じ文の知らせを続けて出しても読み上げに届くよう、バーは番号ごとに文の要素を作り直す。
+  //   1.12.0 の実アプリの点検 RC4-07)。
+  noticeId: number;
 };
 
 export type FindReplaceArgs<T> = {
@@ -157,6 +161,10 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   // 置換 1 件で最後に渡した行と、そのときの rows。親が描き直す前に次の置換が来たら(同じ処理の中で続けて呼ばれた)、渡した行の
   //   上に書きます(前の置換を消さない。history の pendingRows / editController の keyedWrite と同じ考え方)。書いたセル(行の
   //   キーと列)は探し直しが済むまで覚えておき、カレントがまだそのセルなら次へ進めてから置換します。
+  // 追加(1.12.0 の実アプリの点検 RC4-03 / RC1-03): 検索バーを開いた・探す文字を変えた時点で 2 つ以上のセルを選んでいたら、その
+  //   範囲(表のビューの行 × 列)と見え方。範囲を選んで Ctrl+H → 打つ、の順だと、打った時点で最初の当たりへ移って選択が 1 セルに
+  //   なるので、「選んだ範囲だけ」を入れるときに今の選択がその当たりのセルならこの範囲を使います(Excel と同じ順で使える)。
+  let rangeBeforeFind: { rect: FindScope; signature: readonly unknown[] } | null = null;
   let lastWrite: {
     from: readonly unknown[];
     rows: readonly unknown[];
@@ -170,12 +178,43 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
     scope: null,
     running: false,
     notice: null,
+    noticeId: 0,
   });
   const patch = (next: Partial<FindReplaceSnapshot>) => {
-    store.setSnapshot({ ...store.getSnapshot(), ...next });
+    const s = store.getSnapshot();
+    store.setSnapshot({ ...s, ...next, noticeId: next.notice ? s.noticeId + 1 : s.noticeId });
   };
 
   // 検索を閉じたら範囲と知らせを外し、探す文字を変えたら知らせを外します。
+  const rememberRange = () => {
+    const current = args;
+    if (!current?.enabled) {
+      return;
+    }
+    const rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
+    if (rect !== null && (rect.endRow - rect.startRow + 1) * (rect.endCol - rect.startCol + 1) >= 2) {
+      rangeBeforeFind = { rect, signature: current.viewSignature };
+    }
+  };
+  // 今の選択が検索のカレントのセル(当たりへ移って選択が 1 セルになった)か。
+  const isSelectionAtCurrentMatch = (current: FindReplaceArgs<T>): boolean => {
+    const selection = current.getSelection();
+    const findSnapshot = current.find.getSnapshot();
+    const match = findSnapshot.currentIndex === null ? undefined : findSnapshot.matches[findSnapshot.currentIndex];
+    if (!match) {
+      return false;
+    }
+    const viewRow = current.toViewRow ? current.toViewRow(match.rowIndex) : match.rowIndex;
+    if (selection === null) {
+      return true;
+    }
+    if (selection.type !== 'cell') {
+      return false;
+    }
+    const { start, end } = selection.range;
+    return start.row === end.row && start.col === end.col && start.row === viewRow && start.col === match.colIndex;
+  };
+
   const onFindChange = () => {
     const find = args?.find;
     if (!find) {
@@ -189,9 +228,15 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       generation += 1;
       anchor = null;
       lastWrite = null;
+      rangeBeforeFind = null;
       patch({ scope: null, notice: null, running: false });
-    } else if (s.query !== lastFindQuery && store.getSnapshot().notice !== null) {
-      patch({ notice: null });
+    } else {
+      if ((s.open && !lastFindOpen) || s.query !== lastFindQuery) {
+        rememberRange();
+      }
+      if (s.query !== lastFindQuery && store.getSnapshot().notice !== null) {
+        patch({ notice: null });
+      }
     }
     lastFindOpen = s.open;
     lastFindQuery = s.query;
@@ -244,7 +289,15 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       separator,
       validationTexts: current.validationTexts,
     });
-    return decided === null ? null : { replacement: decided, row, column };
+    if (decided === null) {
+      return null;
+    }
+    // 変更(1.12.0 の実アプリの点検 RC4-06): 置き換えても値が変わらない(選択の列で同じ候補になる・大文字と小文字だけ違う文字を
+    //   同じ文字にする など)ときは書かずに飛ばします(「n 件を置換しました」と出して何も書かなかった)。当たりは残ります。
+    if (decided.action === 'write' && Object.is(getCellValue(row, column), decided.value)) {
+      return { replacement: { action: 'skip', reason: 'unchanged', count: decided.count }, row, column };
+    }
+    return { replacement: decided, row, column };
   };
 
   const activeQuery = (): string | null => {
@@ -385,6 +438,9 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         return;
       }
       const wasOpen = current.find.getSnapshot().open;
+      if (wasOpen) {
+        rememberRange();
+      }
       if (current.enabled) {
         if (withReplace) {
           patch({ expanded: true });
@@ -421,8 +477,18 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         patch({ scope: null, notice: null });
         return true;
       }
-      const rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
-      if (rect === null || (rect.endRow - rect.startRow + 1) * (rect.endCol - rect.startCol + 1) < 2) {
+      let rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
+      const cellCount = (scope: FindScope | null) =>
+        scope === null ? 0 : (scope.endRow - scope.startRow + 1) * (scope.endCol - scope.startCol + 1);
+      if (
+        cellCount(rect) < 2 &&
+        rangeBeforeFind !== null &&
+        isSameSignature(rangeBeforeFind.signature, current.viewSignature) &&
+        isSelectionAtCurrentMatch(current)
+      ) {
+        rect = rangeBeforeFind.rect;
+      }
+      if (rect === null || cellCount(rect) < 2) {
         patch({ notice: { kind: 'scopeNeedsRange' } });
         return false;
       }
@@ -490,7 +556,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       }
       const result = decided.replacement;
       if (result.action === 'skip') {
-        patch({ notice: { kind: 'cellSkipped', reason: result.reason } });
+        patch({ notice: { kind: 'cellSkipped', reason: result.reason, message: result.message } });
         current.find.continueAfter(match.rowIndex, match.colIndex, false);
         return { replaced: 0, skipped: result.count };
       }
@@ -597,6 +663,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       generation += 1;
       clearScope();
       lastWrite = null;
+      rangeBeforeFind = null;
       unsubscribeFind?.();
       unsubscribeFind = null;
       subscribedFind = null;

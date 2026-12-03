@@ -29,7 +29,7 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `pasteFillsSelection` | `boolean` | `true` | セルの範囲を選んで貼り付けたとき、コピーした文字が範囲を割り切れれば(1 セルのコピー、範囲の行数と列数がコピーの倍数)範囲いっぱいに繰り返して書く(Excel / Google スプレッドシートと同じ。1.2.0 から)。数えるのはデータ行(ラベル行・グループ行は飛ばす)と合成列でない列。列 / 行の選択と、割り切れないとき・アクティブセルが範囲の外のときは 1 回だけ貼る。書き込みの規則(編集できないセル・`'reject'` の列は飛ばす)と元に戻す 1 回は貼り付けと同じ。serverSide で範囲にまだ読み込んでいない行があるときは 1 回だけ貼る(読み込んだ行にだけ書くと、全選択して貼っても大半の行が書かれないため)。`false` で 1.1 までと同じく範囲の左上から 1 回だけ貼る。 |
 | `excelShortcuts` | `boolean \| GridExcelShortcutsOptions` | `undefined`(切り取りだけ) | Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X` の切り取りだけが効く(今までは何も起きなかったキー)。`true` で 7 つ(切り取り・`Ctrl+D` 下へコピー・`Ctrl+R` 右へコピー・エディタの `Ctrl+Enter` 一括入力・`Ctrl+;` 今日の日付・`Shift+Space` 行を選ぶ・`Ctrl+Space` 列を選ぶ)すべて、`false` で切り取りも止める。オブジェクトは書かなかったキーが効き、`false` を書いたキーだけ外す(`{ fillDown: false }`)。中身は「Excel のキー(`excelShortcuts`)」節。 |
 | `copyFormat` | `'text' \| 'rich'` | `'text'` | コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)でクリップボードへ書く形(1.12.0 から)。`'text'` は今までどおりの TSV だけ。`'rich'` は TSV と一緒に罫線・寄せ・色の付いた表(text/html)も書き、Excel・Google スプレッドシート・Word・メールに貼ると表の形になる(このグリッドへの貼り付けは TSV を読む)。20,000 セルを超える範囲は TSV だけ。中身は「書式つきのコピー(`copyFormat` / `copyHeaders`)」節。 |
-| `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りには入れない。このグリッドへ、コピーした範囲の点線が出ている間(見え方を変える・`Esc` の前)にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす。 |
+| `copyHeaders` | `boolean` | `false` | コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。`copyFormat` が `'text'` でも効く)。切り取りと 1 セルだけのコピーには入れない。このグリッドへ、コピーした範囲の点線が出ている間(見え方を変える・`Esc` の前)にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす。 |
 | `rowHeight` | `number` | density 依存(standard: `36`) | uniform 行の行高(px)。未指定時は density プリセット(compact: `28` / comfortable: `44`)から解決。明示指定が常に優先。 |
 | `autoHeight` | `boolean` | `false` | auto-height 行(可変行高)を有効化する**大本のスイッチ**。これに加えて**少なくとも1列に `column.autoHeight: true`** が必要(その列が折り返して行高を駆動)。両方 true かつ**行数 ≤ 50,000**のとき有効(超過時は uniform `rowHeight` へフォールバック)。詳細は「auto-height 行」節。 |
 | `verticalAlign` | `'top' \| 'center'` | — | auto-height で伸びた行(基準の `rowHeight` より高い行)での、セルの中身の縦の揃え。書かなければ `autoHeight` の列は上(折り返した文章の 1 行目)、ほかの列は真ん中。`'top'` で全部の列を上に、`'center'` で全部の列を真ん中にそろえる(列ごとの指定は `GridColumn.verticalAlign` が優先)。1 行の行と、auto-height を使わないグリッドではどれも真ん中。詳細は「auto-height 行」節。 |
@@ -484,9 +484,13 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `findInSelection` | `選んだ範囲だけ` | `In selection` | 「選んだ範囲だけ」のチェックボックス。 |
 | `findReplacing` | `置換中…` | `Replacing…` | すべて置換の途中。 |
 | `findReplaced` | `{replaced} 件を置換しました` | `Replaced {replaced}` | 置換の結果(飛ばしたセルが無いとき。`{replaced}` = 置換した数)。 |
-| `findReplacedSkipped` | `{replaced} 件を置換、{skipped} 件は変更できないため飛ばしました` | `Replaced {replaced}, skipped {skipped} that cannot be changed` | 置換の結果(飛ばしたセルがあるとき)。 |
+| `findReplacedSkipped` | `{replaced} 件を置換、{skipped} 件は置換できないため飛ばしました` | `Replaced {replaced}, skipped {skipped} that cannot be replaced` | 置換の結果(飛ばしたセルがあるとき)。 |
 | `findReplaceNothing` | `置換するものがありません` | `Nothing to replace` | すべて置換で当たりが無かったとき。 |
-| `findReplaceCellSkipped` | `このセルは変更できないため飛ばしました` | `Skipped: this cell cannot be changed` | 今の当たりのセルを飛ばしたとき。 |
+| `findReplaceCellSkipped` | `このセルは変更できないため飛ばしました` | `Skipped: this cell cannot be changed` | 今の当たりのセルを飛ばしたとき(変更できないセル)。 |
+| `findReplaceCellUnsupported` | `この列は置換できないため飛ばしました` | `Skipped: this column cannot be replaced` | 今の当たりのセルを飛ばしたとき(置換できない種類の列。数値・日付・表示を書き換えた列など)。 |
+| `findReplaceCellNotOption` | `候補に無い名前になるため飛ばしました` | `Skipped: the result is not one of the options` | 今の当たりのセルを飛ばしたとき(選択の列で、候補に無い名前になる)。 |
+| `findReplaceCellInvalid` | `入力の検査で断られたため飛ばしました({message})` | `Skipped: {message}` | 今の当たりのセルを飛ばしたとき(入力の検査で断られた。`{message}` = 検査のメッセージ)。 |
+| `findReplaceCellUnchanged` | `置き換えても値が変わらないため飛ばしました` | `Skipped: the value would not change` | 今の当たりのセルを飛ばしたとき(置き換えても値が変わらない)。 |
 | `findInSelectionNeedsRange` | `先に表で 2 つ以上のセルを選んでください` | `Select two or more cells first` | 「選んだ範囲だけ」を入れるのに範囲が無いとき。 |
 | `findReplaceInterrupted` | `表が変わり続けたため置換をやめました(何も置換していません)` | `Stopped: the table kept changing (nothing was replaced)` | すべて置換の間に表が変わり続けて、置換をやめたとき。 |
 | `fillOptions` | `オートフィル オプション` | `Auto Fill Options` | フィルのボタンのツールチップとメニューの名前。 |
@@ -1256,10 +1260,10 @@ gridRef.current?.openFind({ query: '大阪', replace: true });
 
 - **置換**: 今の当たりのセルを置換後の文字で置き換え、そのセルより後ろの当たりへ移る(置換後の欄の `Enter` も同じ)。1 つのセルの当たりはすべて置き換える。**すべて置換**は今の当たりをすべて置き換える(検索の 10,000 件の上限に関係なく、すべての行を時間で分けて調べる。その間はボタンを止めて「置換中…」)。どちらも書き込みは 1 回の `onRowsChange` で、元に戻す(`Ctrl/Cmd+Z`)も 1 回(`trackChanges` の印も付く)。大文字と小文字は検索の `caseSensitive` のまま。正規表現は使わない。
 - **置き換えるセル**: 文字の列(値が文字で、画面の文字が値と同じ列)と選択(`select`)の列。選択の列は画面の名前(`label`)を置き換え、結果が候補の名前か値になるときだけその値を書く(`allowFreeText` の列は置き換えた文字を書く)。書く値は貼り付けと同じ規則(列の `parseClipboardValue`・`validationMode: 'reject'` の検査)。
-- **飛ばすセル**: 変更できないセル(`readOnly` の列 / `editable: false` / `canEditCell` が false)・数値・日付・時刻・日時・チェックボックス・自作のエディタ・複数選択の列・`valueFormatter` で表示を変えた文字の列・計算の列(`getValue` だけ)・`validationMode: 'reject'` で断られる値・候補に無い名前になる選択の列。飛ばした当たりにも同じ印が付いたまま残り(すべて置換の後に残った当たり = 飛ばしたセル)、知らせの行に「4 件を置換、1 件は変更できないため飛ばしました」のように数が出る。ラベル行・グループ行・合計行・固定行・入力行とツリーデータの集計のセルは検索と同じく対象外。
-- **選んだ範囲だけ**: チェックを入れた時点の選択(2 つ以上のセル。行の選択は全部の列、列の選択は全部の行)の中だけを探して置き換える(件数・印・↑↓ も範囲の中だけ = Excel と同じ)。範囲は薄い色(`.ssg-find-scope-overlay`)で見える。並べ替え・絞り込み・グループの開閉・行の数・列が変わると外れる。
+- **飛ばすセル**: 変更できないセル(`readOnly` の列 / `editable: false` / `canEditCell` が false)・数値・日付・時刻・日時・チェックボックス・自作のエディタ・複数選択の列・`valueFormatter` で表示を変えた文字の列・計算の列(`getValue` だけ)・`validationMode: 'reject'` で断られる値・候補に無い名前になる選択の列・置き換えても値が変わらないセル(選択の列で同じ候補になるなど)。飛ばした当たりにも同じ印が付いたまま残り(すべて置換の後に残った当たり = 飛ばしたセル)、知らせの行に「4 件を置換、1 件は置換できないため飛ばしました」のように数が出る。1 件ずつの置換で飛ばしたときは理由ごとの文(変更できないセル・置換できない列・候補に無い名前・入力の検査のメッセージ・値が変わらない)。ラベル行・グループ行・合計行・固定行・入力行とツリーデータの集計のセルは検索と同じく対象外。
+- **選んだ範囲だけ**: チェックを入れた時点の選択(2 つ以上のセル。行の選択は全部の列、列の選択は全部の行)の中だけを探して置き換える(件数・印・↑↓ も範囲の中だけ = Excel と同じ)。範囲を選んでから探す文字を打った後(最初の当たりへ移って選択が 1 セルになった後)にチェックを入れても、打つ前に選んでいた範囲を使う。範囲は入れたときの行で覚える(置き換えた行が絞り込みから外れても、範囲の外の行は入らない)。範囲は薄い色(`.ssg-find-scope-overlay`)で見える。並べ替え・絞り込み・グループの開閉・列の入れ替えで見え方が変わると外れる(すべて置換の途中で外れたらそこでやめる)。絞り込みで隠れた行と折りたたんだグループの中の行は置き換えない(検索と同じ。ツリーデータは閉じた親の中の行も置き換える)。
 - **使えない表**: 読み取り専用の表(`readOnly`・`onRowsChange` が無い)では置換の段を出さない(検索だけ)。`serverSide`(`dataSource`)の表では使えない(開発時に警告して検索だけ)。
-- **命令的 API**: `openFind({ query, replace: true })` / `replaceNext(text)`(今の当たりを置換して次へ。`{ replaced, skipped }` を返す)/ `replaceAll(text)`(`Promise<{ replaced, skipped }>`)。置換が使えない表では `openFind` は検索だけを開き、`replaceNext` / `replaceAll` は何もしない(0 件)。タッチの端末など `Ctrl+H` を押せない環境では、ツールバーなどに `openFind({ replace: true })` を呼ぶボタンを置く。
+- **命令的 API**: `openFind({ query, replace: true })` / `replaceNext(text)`(今の当たりを置換して次へ。`{ replaced, skipped }` を返す)/ `replaceAll(text)`(`Promise<{ replaced, skipped }>`)。置換が使えない表では `openFind` は検索だけを開き、`replaceNext` / `replaceAll` は何もしない(0 件)。`openFind({ query })` の直後は検索が終わるまで当たりが無いので、`replaceNext` は検索が終わってから(`onFindChange` で件数が出てから)呼ぶ(`replaceAll` は直後でもよい)。タッチの端末など `Ctrl+H` を押せない環境では、ツールバーなどに `openFind({ replace: true })` を呼ぶボタンを置く。
 - **`/lite`**: `findReplaceFeature`(`findFeature` も要る)。
 
 ### 入力行(`newRow`)
@@ -1331,7 +1335,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 - **セルの文字**: 書式つきの表は画面と同じ文字(`valueFormatter` があればその文字、無ければエディタの種類で決まる文字。複数選択は名前を区切りでつないだ文字)。TSV は今までどおり値(`formatClipboardValue` / `clipboard: 'label'` の列はその文字)。`renderCell` の列は文字だけ、データバーも文字だけ(帯は書かない)。ツリーデータの子を持つ行の集計のセルは画面と同じ集計の文字。状態チップ(`conditionalFormat.chips`)はチップの名前と色(画面でチップを描くセルだけ = `renderCell` の列・チェックボックス・複数選択のセルには付けない)、カラースケール(`colorScale`)はセルの背景の色。文字の先頭の空白と続いた空白は、貼り付け先によっては 1 つにまとまる(HTML の決まり。TSV はそのまま)。
 - **見た目**: すべてのセルに罫線、見出しは太字で地の色、寄せは列の `align`(見出しは `headerAlign`)。色はコピーした時点で計算した色(`#rrggbb`)を背景と文字の両方に書き、表の地と文字の色は書かない(貼り付け先の既定の色のまま)。表がダークのときもライトのときの色で書く(貼り付け先の多くは白い地)。テーマ(`--ssg-*` のトークン)で変えた色は、ライトの表ならその色。
 - **文字の列**: 数値・日付・時刻・日時・チェックボックス以外の列の文字と見出しの名前は、Excel が「00123」「1-2」を数や日付に読み替えないよう「文字列」の書式(`mso-number-format`)で書く。表を作る途中で例外になったとき(`valueFormatter` やチップの関数が投げたなど)は TSV だけ書く(開発時はコンソールにエラー)。
-- **見出し(`copyHeaders`)**: 列の名前(空の `title` は `key`)の行を先頭に入れる。列のグループ(`columnGroups`)があれば、コピーする列に掛かるグループの段も上に入れる(TSV はグループの名前を最初の列に書き残りは空 = CSV のエクスポートと同じ形、書式つきの表はセルをつなげる)。`copyFormat="text"` でも効く。切り取りには入れない。このグリッドへ、コピーした範囲の点線が出ている間(並べ替え・絞り込みなどで見え方を変える・`Esc` や編集で点線が消える前。`showCopyRange={false}` の表も同じ間)にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす(ほかのアプリでコピーし直した文字は飛ばさない)。
+- **見出し(`copyHeaders`)**: 列の名前(空の `title` は `key`)の行を先頭に入れる。列のグループ(`columnGroups`)があれば、コピーする列に掛かるグループの段も上に入れる(TSV はグループの名前を最初の列に書き残りは空 = CSV のエクスポートと同じ形、書式つきの表はセルをつなげる)。`copyFormat="text"` でも効く。切り取りと 1 セルだけのコピー(1 つの値をチャットや入力欄へ写す操作)には入れない。このグリッドへ、コピーした範囲の点線が出ている間(並べ替え・絞り込みなどで見え方を変える・`Esc` や編集で点線が消える前。`showCopyRange={false}` の表も同じ間)にコピーした文字をそのまま貼り直したときは見出しの行を飛ばす(ほかのアプリでコピーし直した文字は飛ばさない)。
 - **大きさ**: 20,000 セルを超える範囲は TSV だけ書く(大きな HTML はクリップボードと貼り付け先を重くするため)。
 - **ブラウザ**: `navigator.clipboard.write`(`ClipboardItem`)で書き、無いブラウザ(Firefox 126 まで)や断られたときは `copy` イベントで書く。どちらもだめなら TSV だけ(今までどおり)。
 - **`/lite`**: `richCopyFeature`。入れずに `copyFormat="rich"` を書くと TSV だけ(開発時に 1 回警告)。`copyHeaders` の TSV は本体にある。
@@ -1409,6 +1413,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 合計行(`totalRow`) | `role="row"`(表の最後の行。`aria-rowindex` = 表示行数 + 2 + 固定行の数)。見出し(「合計」)の欄は `role="rowheader"`、セルは `role="gridcell"`。見出しを先頭のデータ列に出すときはそのセルが行見出しで、行番号の欄は見た目だけ(`aria-hidden`。1.2.0 から。文字の無い行見出しを作らない)。 |
 | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | `role="row"`。上の固定行は見出し行の次(`aria-rowindex` は 2 から)、下の固定行はデータ行の後(合計行の前。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の後)。行見出しは `role="rowheader"` で、ピンの印(`role="img"`)に `aria-label`(「上に固定 1」「下に固定 2」。`localeText` の `pinnedTopRow` / `pinnedBottomRow`)。行見出しの名前はこの印から決まる(1.2.0 から。1.1.0 は行見出しに `aria-label` で、文字の無い行見出しとして axe の `empty-table-header` になっていた)。セルは `role="gridcell"` + `aria-readonly`。 |
 | フィルハンドル(`fillHandle`) | ハンドルは `aria-hidden`(ポインタ操作。キーボードではコピー / 貼り付け)。埋めたあとのボタンは `aria-haspopup="menu"` / `aria-expanded` / `aria-label`(「オートフィル オプション(連続データ)」等)、メニューは `role="menu"`、項目は `role="menuitemradio"` + `aria-checked`。 |
+| 検索バー(`find`) | `role="search"`、`aria-label` は `localeText.findLabel`(既定 `セル内検索`)。入力欄にも `aria-label`。件数と置換の知らせは `aria-live="polite"`(同じ文の知らせが続いても届くよう、知らせのたびに文の要素を作り直す)。置換の段(`find={{ replace: true }}`)の ▸ は `aria-expanded`、置換 / すべて置換のボタンは使えないとき `aria-disabled="true"`(押したボタンのフォーカスは残る)。開くと検索の欄へフォーカスが移り(開いたまま `Ctrl/Cmd+F` / `Ctrl+H` / `openFind()` でも)、`Esc`(バーのどこからでも)で閉じてグリッドへ戻る。`Tab` の順は 検索の欄 → ↑ ↓ × → 置換後の欄 → 置換 → すべて置換 → 「選んだ範囲だけ」。1.12.0 から(バーは 1.0 から)。 |
 
 - 仮想化で描画していない行・列は DOM に無いため、表全体の中の位置は `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount` で伝える。
 - 制約: 固定列(`pinned`)があると、1 つの行が左 / 中央 / 右のペインごとの `role="row"` に分かれる(どれも同じ `aria-rowindex`。読み上げの順は DOM 順でペインごと)。展開行(`detailRow`)の帯は `aria-rowindex` を持たない(データ行の番号をずらさないため)。表の直後の空の要素(`Tab` で展開行のカードから表の外へ出るための目印)は、カードがあって `Tab` の順番に入っている間だけ `aria-hidden` を外す(1.3.0 から。フォーカスが来たらすぐ表の外の次の要素へ移す)。縦固定で複製したラベル行(`labelRow.sticky`)は `aria-hidden` で、中のボタン等は `tabindex="-1"`(Tab で止まらない。マウスでは押せる。本物のラベル行はそのまま)。

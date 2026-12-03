@@ -26,11 +26,13 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_FIND_LOCALE_TEXT>();
   const inputRef = useRef<HTMLInputElement | null>(null);
-  // 開いたときに入力へフォーカス(マウント時のみ。再描画では奪わない)。
+  // 開いたときに入力へフォーカス(再描画では奪わない)。変更(1.12.0 の実アプリの点検 RC4-02): 開いたままもう一度開いたとき
+  //   (Ctrl+F / Ctrl+H / openFind。focusRequest が増える)も入力へ戻します(グリッドへ戻った後に検索の欄へ戻れなかった)。
+  const focusRequest = snapshot.focusRequest;
   useEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
-  }, []);
+  }, [focusRequest]);
 
   const count = snapshot.matches.length;
   const countLabel =
@@ -124,6 +126,11 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
           event.preventDefault();
           event.stopPropagation();
           onClose();
+        } else if (replace && event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h') {
+          // 追加(1.12.0 の実アプリの点検 RC1-11): ボタンやチェックボックスの Ctrl+H もブラウザの履歴を開かせず、置換の段を開く。
+          event.preventDefault();
+          event.stopPropagation();
+          replace.onShortcut();
         }
       }}
       data-ssg-find-bar=""

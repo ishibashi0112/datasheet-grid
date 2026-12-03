@@ -159,7 +159,7 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
       ['北海道 じゃがいも', 'kansai', '東京物産'],
       ['関西産 玉ねぎ', 'kansai', '関西食品'],
     ]);
-    expect(container.querySelector('.ssg-find-bar-message')?.textContent).toBe('4 件を置換、1 件は変更できないため飛ばしました');
+    expect(container.querySelector('.ssg-find-bar-message')?.textContent).toBe('4 件を置換、1 件は置換できないため飛ばしました');
     // 残った当たりは飛ばしたセル(取引先)だけ。
     expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('1 / 1');
     act(() => {
@@ -190,7 +190,7 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
       result = ref.current?.replaceNext('神戸');
     });
     expect(result).toEqual({ replaced: 0, skipped: 1 });
-    expect(container.querySelector('.ssg-find-bar-message')?.textContent).toBe('このセルは変更できないため飛ばしました');
+    expect(container.querySelector('.ssg-find-bar-message')?.textContent).toBe('候補に無い名前になるため飛ばしました');
     let all: Promise<{ replaced: number; skipped: number }> | undefined;
     act(() => {
       all = ref.current?.replaceAll('関西');
@@ -290,6 +290,93 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
     await flush();
     await expect(all).resolves.toEqual({ replaced: 1, skipped: 0 });
     expect(latest.rows.map((row) => row.name)).toEqual(['神戸 A', '神戸 B', '大阪 C']);
+  });
+
+  it('打つ前に選んだ範囲を「選んだ範囲だけ」に使う・値の変わらない置換は飛ばす・同じ知らせも読み上げ直す(1.12.0 の実アプリの点検)', async () => {
+    const { container, ref, latest } = renderGrid();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 1, col: 0 }, end: { row: 2, col: 0 } });
+    });
+    act(() => {
+      fireEvent.keyDown(root(container), { key: 'h', ctrlKey: true });
+    });
+    await flush();
+    const [query, replacement] = Array.from(container.querySelectorAll<HTMLInputElement>('.ssg-find-bar-input'));
+    act(() => {
+      fireEvent.change(query as HTMLInputElement, { target: { value: '大阪' } });
+    });
+    await flush();
+    // 打つと最初の当たりへ移って選択は 1 セルになるが、打つ前の 2 行の範囲を使う。
+    const scope = container.querySelector<HTMLInputElement>('.ssg-find-bar-check input') as HTMLInputElement;
+    act(() => {
+      scope.click();
+    });
+    await flush();
+    expect(scope.checked).toBe(true);
+    expect(container.querySelector('.ssg-find-bar-count')?.textContent).toBe('1 / 1');
+    act(() => {
+      scope.click();
+    });
+    act(() => {
+      fireEvent.change(query as HTMLInputElement, { target: { value: '倉庫' } });
+      fireEvent.change(replacement as HTMLInputElement, { target: { value: '倉庫' } });
+    });
+    await flush();
+    let result: { replaced: number; skipped: number } | undefined;
+    act(() => {
+      result = ref.current?.replaceNext('倉庫');
+    });
+    expect(result).toEqual({ replaced: 0, skipped: 1 });
+    const message = () => container.querySelector('.ssg-find-bar-message');
+    expect(message()?.textContent).toBe('置き換えても値が変わらないため飛ばしました');
+    const first = message()?.firstElementChild;
+    act(() => {
+      ref.current?.replaceNext('倉庫');
+    });
+    // 同じ文でも読み上げに届くよう、知らせの中の要素を作り直す。
+    expect(message()?.textContent).toBe('置き換えても値が変わらないため飛ばしました');
+    expect(message()?.firstElementChild).not.toBe(first);
+    expect(latest.rows).toEqual(seed);
+  });
+
+  it('最後の当たりを置換してもボタンはフォーカスを持ったまま止まる。開いたまま Ctrl+F で検索の欄へ戻る(1.12.0 の実アプリの点検)', async () => {
+    const { container, ref, latest } = renderGrid();
+    act(() => {
+      ref.current?.openFind({ query: 'じゃがいも', replace: true });
+    });
+    await flush();
+    const replacement = container.querySelectorAll<HTMLInputElement>('.ssg-find-bar-input')[1] as HTMLInputElement;
+    act(() => {
+      fireEvent.change(replacement, { target: { value: 'さつまいも' } });
+    });
+    const replaceButton = Array.from(container.querySelectorAll<HTMLButtonElement>('.ssg-find-bar-text-btn')).find(
+      (button) => button.textContent === '置換',
+    ) as HTMLButtonElement;
+    replaceButton.focus();
+    await act(async () => {
+      replaceButton.click();
+    });
+    await flush();
+    expect(latest.rows[1]?.name).toBe('北海道 さつまいも');
+    expect(replaceButton.getAttribute('aria-disabled')).toBe('true');
+    expect(replaceButton.disabled).toBe(false);
+    expect(document.activeElement).toBe(replaceButton);
+    await act(async () => {
+      replaceButton.click();
+    });
+    await flush();
+    expect(latest.rows[1]?.name).toBe('北海道 さつまいも');
+    // 開いたままグリッドへ戻ってから Ctrl+F で検索の欄へ。
+    const query = container.querySelector<HTMLInputElement>('.ssg-find-bar-input') as HTMLInputElement;
+    act(() => {
+      ref.current?.focus();
+    });
+    expect(document.activeElement).not.toBe(query);
+    act(() => {
+      ref.current?.openFind();
+    });
+    await flush();
+    expect(document.activeElement).toBe(query);
   });
 
   it('読み取り専用・serverSide・機能が無い構成では置換の段を出さず、replaceAll は何もしない', async () => {

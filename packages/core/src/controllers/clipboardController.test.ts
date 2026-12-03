@@ -573,6 +573,16 @@ describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
     expect(writeText).toHaveBeenLastCalledWith('1\ta');
   });
 
+  it('copyHeaders でも 1 セルのコピーには見出しを付けない(1.12.0 の実アプリの点検 RC4-08)', async () => {
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(0, 0), copyHeaders: true }).args);
+    await c.handleCopy();
+    expect(writeText).toHaveBeenLastCalledWith('1');
+    c.update(makeArgs({ uiState: { ...createInitialGridUiState(), activeCell: { row: 1, col: 1 } }, copyHeaders: true }).args);
+    await c.handleCopy();
+    expect(writeText).toHaveBeenLastCalledWith('b');
+  });
+
   it('このグリッドへすぐ貼り直すときは見出しの行を飛ばす(見え方が変わった後・ほかの文字はそのまま)', async () => {
     const c = createClipboardController<Row>();
     const onRowsChange = vi.fn();

@@ -459,7 +459,14 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const selection: GridSelection =
       uiState.selection ??
       (uiState.activeCell ? { type: 'cell', range: { start: uiState.activeCell, end: uiState.activeCell } } : null);
-    const withHeaders = !cut && current.copyHeaders === true;
+    // 変更(1.12.0 の実アプリの点検 RC1-04 / RC4-08): 1 セルだけのコピーには見出しを付けません(1 つの値をチャットや入力欄へ
+    //   写すいつもの操作で、見出しの行が付いていた)。
+    const singleCell =
+      selection !== null &&
+      selection.type === 'cell' &&
+      selection.range.start.row === selection.range.end.row &&
+      selection.range.start.col === selection.range.end.col;
+    const withHeaders = !cut && current.copyHeaders === true && !singleCell;
     const { text, header } = serializeCopyText(current, selection, withHeaders);
     if (!text) {
       return;

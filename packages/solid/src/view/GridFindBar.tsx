@@ -4,7 +4,7 @@
 //   - 入力欄の値は検索の文字(命令的 API の openFind(query) でも変わる)。今の値と違うときだけ書きます(式で渡すと、同じ要素の
 //     別の属性が変わるたびに Solid が value を書き直し、変換中の文字が消える)。
 //   - 開いたときに入力欄へフォーカス(描き終わった後に 1 回。autofocus は後から足した要素には効かない)。
-import { Show, createRenderEffect, createSignal, onSettled, untrack } from 'solid-js';
+import { Show, createEffect, createRenderEffect, createSignal, onSettled, untrack } from 'solid-js';
 import type { FindSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import type { FindReplaceSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findReplaceController';
 import type { GridFindReplaceSection, GridFindReplaceToggle } from './GridFindReplace';
@@ -44,6 +44,22 @@ export function GridFindBar(props: GridFindBarProps) {
     element?.focus();
     element?.select();
   });
+  // 変更(1.12.0 の実アプリの点検 RC4-02): 開いたままもう一度開いたとき(Ctrl+F / Ctrl+H / openFind。focusRequest が増える)も
+  //   入力欄へ戻します(React 版と同じ)。開いたときの 1 回は上の onSettled。
+  let lastFocusRequest = untrack(() => props.snapshot.focusRequest);
+  createEffect(
+    () => props.snapshot.focusRequest,
+    (request) => {
+      if (request === lastFocusRequest) {
+        return;
+      }
+      lastFocusRequest = request;
+      const element = untrack(input);
+      element?.focus();
+      element?.select();
+    },
+    { name: 'findBarFocusRequest' },
+  );
   createRenderEffect(
     () => [input(), props.snapshot.query] as const,
     ([element, query]) => {
@@ -179,6 +195,11 @@ export function GridFindBar(props: GridFindBarProps) {
           event.preventDefault();
           event.stopPropagation();
           props.onClose();
+        } else if (props.replaceParts && event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h') {
+          // 追加(1.12.0 の実アプリの点検 RC1-11): ボタンやチェックボックスの Ctrl+H も置換の段を開く(React 版と同じ)。
+          event.preventDefault();
+          event.stopPropagation();
+          props.onReplaceShortcut?.();
         }
       }}
       data-ssg-find-bar=""

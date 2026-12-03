@@ -3,7 +3,7 @@
 //   置換:
 //   - Ctrl+F は置換の段を閉じた形・Ctrl+H は開いた形(検索バーの中の Ctrl+H も)・▸ で開け閉め・Esc で閉じてグリッドへ。
 //   - 置換後の欄の Enter で今の当たりを置換して次へ・すべて置換は onRowsChange 1 回・元に戻す 1 回・結果の知らせ。
-//   - 変更できないセル(自作のエディタ・数値の列・readOnly の列)は飛ばし、印はそのまま・知らせ「N 件は変更できないため飛ばしました」。
+//   - 変更できないセル(自作のエディタ・数値の列・readOnly の列)は飛ばし、印はそのまま・知らせ「N 件は置換できないため飛ばしました」。
 //   - 選択の列は候補の名前のときだけ書く(値へ)。「選んだ範囲だけ」の薄い色・その中だけを置換・1 セルでは知らせ。
 //   - 読み取り専用の表と serverSide の表は置換の欄を出さない(serverSide は開発時に警告)。ハンドルの openFind({ replace: true }) の
 //     すぐ後の replaceAll(サイトのデモのボタンと同じ)・replaceNext。英語(?lang=en)の文言。
@@ -48,7 +48,7 @@ const bar = (page) =>
       scope: root?.querySelector('.ssg-find-bar-check input')?.checked ?? null,
       overlay: document.querySelectorAll('.ssg-find-scope-overlay').length,
       marks: document.querySelectorAll('.ssg-center-pane .ssg-find-mark, .ssg-right-pane .ssg-find-mark').length,
-      buttonsDisabled: [...(root?.querySelectorAll('.ssg-find-bar-text-btn') ?? [])].map((button) => button.disabled),
+      buttonsDisabled: [...(root?.querySelectorAll('.ssg-find-bar-text-btn') ?? [])].map((button) => button.getAttribute('aria-disabled') === 'true'),
     };
   });
 const typeQuery = async (page, text) => {
@@ -275,10 +275,10 @@ const selectRange = async (page, startRow, startKey, endRow, endKey) => {
     await page.keyboard.press('Enter');
     await waitIdle(page, 300);
     const b1 = await bar(page);
-    check('自作のエディタの列の当たりで Enter: 書かずに知らせ「このセルは変更できないため飛ばしました」', (await rowsChanges(page)) === 0 && b1.message === 'このセルは変更できないため飛ばしました', b1);
+    check('自作のエディタの列の当たりで Enter: 書かずに知らせ「この列は置換できないため飛ばしました」', (await rowsChanges(page)) === 0 && b1.message === 'この列は置換できないため飛ばしました', b1);
     await clickText(page, 'すべて置換');
     const b2 = await until(() => bar(page), (b) => /飛ばしました/.test(b.message ?? '') && /件を置換/.test(b.message ?? ''));
-    check(`すべて置換: 0 件を置換、${customHits} 件は変更できないため飛ばした(行は変えない)`, b2.message === `0 件を置換、${customHits} 件は変更できないため飛ばしました` && (await rowsChanges(page)) === 0, b2);
+    check(`すべて置換: 0 件を置換、${customHits} 件は置換できないため飛ばした(行は変えない)`, b2.message === `0 件を置換、${customHits} 件は置換できないため飛ばしました` && (await rowsChanges(page)) === 0, b2);
     check('飛ばしたセルの当たりは同じ印のまま残る(件数も同じ)', b2.marks > 0 && (b2.count ?? '').endsWith(`/ ${customHits}`), b2);
   }
 
@@ -296,7 +296,7 @@ const selectRange = async (page, startRow, startKey, endRow, endKey) => {
     await typeReplacement(page, 'カテゴリ Z');
     await clickText(page, 'すべて置換');
     const b1 = await until(() => bar(page), (b) => /飛ばしました/.test(b.message ?? ''));
-    check(`選択の列: 候補に無い名前への置換は飛ばす(${aCount} 件)`, b1.message === `0 件を置換、${aCount} 件は変更できないため飛ばしました` && JSON.stringify(await column(page, 'category')) === JSON.stringify(categoryBefore), b1);
+    check(`選択の列: 候補に無い名前への置換は飛ばす(${aCount} 件)`, b1.message === `0 件を置換、${aCount} 件は置換できないため飛ばしました` && JSON.stringify(await column(page, 'category')) === JSON.stringify(categoryBefore), b1);
     await typeReplacement(page, 'カテゴリ B');
     await clickText(page, 'すべて置換');
     await until(() => bar(page), (b) => /^\d+ 件を置換しました$/.test(b.message ?? ''));

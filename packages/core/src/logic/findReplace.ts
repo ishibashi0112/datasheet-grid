@@ -14,8 +14,9 @@ import { isMultiSelectEditor } from './multiSelect';
 import { decideCellWrite, type ValidationLocaleText } from './validation';
 
 // 書かなかった理由: 変更できないセル / 置換できない種類の列(数値・日付・表示を書き換えた列など)/ 選択の列で候補に無い名前に
-//   なる / 入力の検査(`validationMode: 'reject'`)で断られる。
-export type FindReplaceSkipReason = 'readOnly' | 'unsupported' | 'notOption' | 'invalid';
+//   なる / 入力の検査(`validationMode: 'reject'`)で断られる / 置き換えても値が変わらない(1.12.0 の実アプリの点検 RC4-06。
+//   controllers/findReplaceController が決める)。
+export type FindReplaceSkipReason = 'readOnly' | 'unsupported' | 'notOption' | 'invalid' | 'unchanged';
 
 export type CellReplacement =
   | { action: 'write'; value: unknown; count: number }

@@ -1310,6 +1310,20 @@
   .ssg-find-bar--replace .ssg-find-bar-input:focus {
     box-shadow: 0 0 0 1.5px var(--ssg-panel-accent);
   }
+  /* ハイコントラスト(forced-colors)では影が消えるので、入力欄に枠とフォーカスの線を引き、今の当たりにも線を引きます
+     (1.12.0 の実アプリの点検 RC4-04 / RC4-05。ふつうの表示は変えない)。 */
+  @media (forced-colors: active) {
+    .ssg-find-bar-input {
+      outline: 1px solid CanvasText;
+      outline-offset: 0;
+    }
+    .ssg-find-bar-input:focus {
+      outline: 2px solid Highlight;
+    }
+    .ssg-find-mark--current {
+      outline: 2px solid Highlight;
+    }
+  }
   .ssg-find-bar-toggle {
     display: inline-flex;
     align-items: center;
@@ -1338,10 +1352,12 @@
     white-space: nowrap;
     cursor: pointer;
   }
-  .ssg-find-bar-text-btn:hover:not(:disabled) {
+  .ssg-find-bar-text-btn:hover:not(:disabled):not([aria-disabled='true']) {
     background-color: var(--ssg-panel-hover-bg);
   }
-  .ssg-find-bar-text-btn:disabled {
+  /* 使えないときは aria-disabled(押したボタンのフォーカスを落とさない。1.12.0 の実アプリの点検 RC4-01)。 */
+  .ssg-find-bar-text-btn:disabled,
+  .ssg-find-bar-text-btn[aria-disabled='true'] {
     color: var(--ssg-panel-text-disabled);
     cursor: default;
   }
@@ -1379,6 +1395,7 @@
     font-size: 12px;
     line-height: 1.45;
     color: var(--ssg-panel-text-sub);
+    text-wrap: pretty;
   }
   .ssg-find-bar-message--empty {
     margin-top: -4px;

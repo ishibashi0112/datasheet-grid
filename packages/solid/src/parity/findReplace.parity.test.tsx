@@ -161,6 +161,73 @@ describe('React 版と同じ検索と置換', () => {
     });
   }, 20_000);
 
+  it('打つ前に選んだ範囲・値の変わらない置換・最後の当たりの後もボタンにフォーカス(1.12.0 の実アプリの点検)', async () => {
+    await expectParity({
+      features: ['find', 'findReplace'],
+      props: props(),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } });
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'h', ctrlKey: true });
+        });
+        await ctx.act(() => {
+          fireEvent.input(inputs(ctx)[0] as HTMLInputElement, { target: { value: '大阪' } });
+        }, 120);
+        await ctx.act(() => {
+          (ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).click();
+        }, 120);
+        ctx.snapshot('打つ前に選んだ範囲で「選んだ範囲だけ」');
+        if (!(ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).checked) {
+          throw new Error(`[${ctx.framework}] 打つ前に選んだ範囲を使っていません`);
+        }
+        await ctx.act(() => {
+          (ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement).click();
+        }, 120);
+        await ctx.act(() => {
+          fireEvent.input(inputs(ctx)[0] as HTMLInputElement, { target: { value: '倉庫' } });
+        }, 120);
+        await ctx.act(() => {
+          fireEvent.input(inputs(ctx)[1] as HTMLInputElement, { target: { value: '倉庫' } });
+        });
+        await ctx.act(() => {
+          button(ctx, '置換').click();
+        }, 120);
+        ctx.snapshot('値の変わらない置換は飛ばす');
+        await ctx.act(() => {
+          fireEvent.input(inputs(ctx)[0] as HTMLInputElement, { target: { value: '九条' } });
+        }, 120);
+        await ctx.act(() => {
+          fireEvent.input(inputs(ctx)[1] as HTMLInputElement, { target: { value: '万願寺' } });
+        });
+        const replace = button(ctx, '置換');
+        replace.focus();
+        await ctx.act(() => {
+          replace.click();
+        }, 120);
+        ctx.snapshot('最後の当たりを置換した後');
+        if (replace.getAttribute('aria-disabled') !== 'true' || document.activeElement !== replace) {
+          throw new Error(`[${ctx.framework}] 最後の当たりの後にボタンからフォーカスが外れました`);
+        }
+        await ctx.act(() => {
+          replace.click();
+        }, 120);
+        ctx.snapshot('止まったボタンを押しても何もしない');
+        await ctx.act(() => {
+          call(ctx, 'focus');
+        });
+        await ctx.act(() => {
+          call(ctx, 'openFind');
+        }, 60);
+        if (document.activeElement !== inputs(ctx)[0]) {
+          throw new Error(`[${ctx.framework}] 開いたままの openFind で検索の欄へ戻りません`);
+        }
+      },
+    });
+  }, 20_000);
+
   it('範囲は行で覚え、置換した行が絞り込みから外れても下の行を範囲に入れない(1.12.0 のレビュー)', async () => {
     await expectParity({
       features: ['find', 'findReplace', 'filtering'],

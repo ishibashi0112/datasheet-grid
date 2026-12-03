@@ -329,8 +329,8 @@ const buffer = await writeXlsx({
 
 | メソッド | 説明 |
 | --- | --- |
-| `openFind(query?)` | 検索バーを開く(`find` が無効なら何もしない)。`query` を渡すとその文字列で検索し、先頭のヒットへ移動する。省略時は前回のクエリのまま開く。`{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、`replace: true` で置換の段も開く(置換が使える表だけ。1.12.0 から)。 |
-| `replaceNext(text)` | 今のヒットのセルを `text` で置換して、そのセルより後ろのヒットへ移る(`find={{ replace: true }}` で置換が使えるときだけ。1.12.0 から)。戻り値は置換した数と飛ばした数(`GridFindReplaceResult` = `{ replaced, skipped }`。変更できないセルは飛ばす)。 |
+| `openFind(query?)` | 検索バーを開く(`find` が無効なら何もしない)。`query` を渡すとその文字列で検索し、先頭のヒットへ移動する。省略時は前回のクエリのまま開く。`{ query?, replace? }`(`GridFindOpenOptions`)も渡せて、`replace: true` で置換の段も開く(置換が使える表だけ。1.12.0 から)。開いているときに呼ぶと検索の欄へフォーカスを移す(1.12.0 から)。 |
+| `replaceNext(text)` | 今のヒットのセルを `text` で置換して、そのセルより後ろのヒットへ移る(`find={{ replace: true }}` で置換が使えるときだけ。1.12.0 から)。戻り値は置換した数と飛ばした数(`GridFindReplaceResult` = `{ replaced, skipped }`。変更できないセルは飛ばす)。`openFind({ query })` の直後は検索が終わるまで当たりが無く 0 件(`onFindChange` で件数が出てから呼ぶ)。 |
 | `replaceAll(text)` | 今の検索の文字をすべて `text` で置換する(1 回の変更 = 元に戻すも 1 回。1.12.0 から)。すべての行を時間で分けて調べ、終わったら置換した数と飛ばした数で解決する `Promise<GridFindReplaceResult>` を返す。 |
 | `closeFind()` | 検索バーを閉じる(クエリとヒットの強調が消える。開いていなければ何もしない)。 |
 | `findNext()` | 次のヒットへ(循環)。カレントのヒットへアクティブセルとスクロールが追従する。 |

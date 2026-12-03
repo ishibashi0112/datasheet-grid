@@ -22,7 +22,19 @@ type FindReplaceTexts = FeatureLocaleText<typeof DEFAULT_FIND_REPLACE_LOCALE_TEX
 // 知らせの行の文字(React 版と同じ)。
 const describeFindReplaceNotice = (notice: FindReplaceNotice, texts: FindReplaceTexts): string => {
   if (notice.kind === 'cellSkipped') {
-    return texts.findReplaceCellSkipped;
+    // 変更(1.12.0 の実アプリの点検 RC1-06): 理由ごとの文(どれも「変更できない」だと列がロックされていると取り違えやすい)。
+    switch (notice.reason) {
+      case 'unsupported':
+        return texts.findReplaceCellUnsupported;
+      case 'notOption':
+        return texts.findReplaceCellNotOption;
+      case 'invalid':
+        return formatLocaleText(texts.findReplaceCellInvalid, { message: notice.message ?? '' });
+      case 'unchanged':
+        return texts.findReplaceCellUnchanged;
+      default:
+        return texts.findReplaceCellSkipped;
+    }
   }
   if (notice.kind === 'scopeNeedsRange') {
     return texts.findInSelectionNeedsRange;
@@ -120,16 +132,30 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
           onInput={(event) => props.onReplacementChange(event.currentTarget.value)}
           onKeyDown={handleKeyDown}
         />
+        {/* 使えないときは disabled ではなく aria-disabled(押したボタンのフォーカスを body へ落とさない。React 版と同じ)。 */}
         <button
           type="button"
           class="ssg-find-bar-text-btn"
-          onClick={() => props.onReplace()}
-          disabled={disabled()}
+          onClick={() => {
+            if (!disabled()) {
+              props.onReplace();
+            }
+          }}
+          aria-disabled={disabled() ? 'true' : undefined}
           data-ssg-tooltip={texts().findReplaceHint}
         >
           {texts().findReplace}
         </button>
-        <button type="button" class="ssg-find-bar-text-btn" onClick={() => props.onReplaceAll()} disabled={disabled()}>
+        <button
+          type="button"
+          class="ssg-find-bar-text-btn"
+          onClick={() => {
+            if (!disabled()) {
+              props.onReplaceAll();
+            }
+          }}
+          aria-disabled={disabled() ? 'true' : undefined}
+        >
           {texts().findReplaceAll}
         </button>
       </div>
@@ -149,8 +175,15 @@ export function GridFindReplaceSection(props: GridFindReplaceSectionProps) {
           {texts().findInSelection}
         </label>
       </div>
+      {/* 知らせのたびに文の要素を作り直します(同じ文が続いても読み上げに届く。React 版と同じ)。 */}
       <div class={['ssg-find-bar-message', { 'ssg-find-bar-message--empty': message().length === 0 }]} aria-live="polite">
-        {message()}
+        <Show when={props.snapshot.noticeId + 1} keyed>
+          {(noticeKey) => {
+            // 番号は要素を作り直す合図だけに使います。
+            void noticeKey;
+            return <span>{message()}</span>;
+          }}
+        </Show>
       </div>
     </>
   );
