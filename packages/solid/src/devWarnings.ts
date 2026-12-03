@@ -55,6 +55,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
       isUsed: (props) => typeof props.find === 'object' && props.find !== null && props.find.replace === true,
     },
   ],
+  // 追加(1.12.0 / 書式つきのコピー): copyFormat="rich"(機能が無いと TSV だけ)。
+  richCopy: [{ prop: 'copyFormat', isUsed: (props) => props.copyFormat === 'rich' }],
   fillHandle: [{ prop: 'fillHandle', isUsed: (props) => Boolean(props.fillHandle) }],
   // 列の並べ替えは onColumnsChange で有効になる(リサイズ等と共通の prop なので、それでは警告しない)。
   columnReorder: [{ prop: 'columnDragMotion', isUsed: (props) => props.columnDragMotion !== undefined }],

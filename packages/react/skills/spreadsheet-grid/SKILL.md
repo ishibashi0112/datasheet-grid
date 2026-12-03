@@ -100,6 +100,8 @@ export function Inventory() {
 | 展開行、見出し行、行のドラッグ | 「展開行(Master/Detail)」「ラベル行」「行ドラッグ並び替え」 |
 | CSV / Excel への出力 | 「CSV エクスポート」「Excel / スプレッドシート エクスポート」 |
 | スクロール・選択・undo をコードから | 「命令的 API」 |
+| 検索バーで置換する・すべて置換する(`find={{ replace: true }}` / `replaceAll`) | 「検索と置換(`find.replace`)」 |
+| Excel やメールに罫線・色の付いた表で貼れるコピーにする・列の名前の行も入れる(`copyFormat` / `copyHeaders`) | 「書式つきのコピー(`copyFormat` / `copyHeaders`)」 |
 | Excel と同じキー(`Ctrl+X` の切り取り・`Ctrl+D` / `Ctrl+R` / `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`)を効かせる・止める(`excelShortcuts`) | 「Excel のキー(`excelShortcuts`)」 |
 | 右クリックメニュー、セルのクリックの通知 | 「コンテキストメニュー」「セル操作の通知」 |
 | 見た目(クラス・色・デザインシステム) | 「パーツ別スロット」「デザインシステムのテーマ」「スタイリング用の状態クラス」 |

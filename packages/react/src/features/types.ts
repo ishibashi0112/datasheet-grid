@@ -4,6 +4,7 @@
 //   - ReactGridFeatures は利用側が渡す形(どの機能も省略できる)、GridShellFeatures はシェルが受け取る形です。
 //     hook の部品はシェルが機能を移す前と同じ位置で必ず呼ぶため、無い機能には代役を入れて渡します(features/resolve.ts)。
 //     機能セットはモジュールの読み込み時に決まって描画中は変わらないため、本物と代役が入れ替わることはありません。
+import type { RichCopyParts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/clipboardHtml';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import type { GridCoreFeatures } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
@@ -363,6 +364,8 @@ export type ReactGridFeatures = {
     FindReplaceSection: typeof GridFindReplaceSection;
     FindScopeOverlay: typeof GridFindScopeOverlay;
   } | undefined;
+  // 書式つきのコピー(1.12.0 / copyFormat="rich"): text/html の表を組む・色を読む・両方の形で書く(core logic/clipboardHtml)。
+  richCopy?: RichCopyParts | undefined;
   // フィルハンドル(フィルハンドル 1A): コントローラの接続から描画までを 1 つの hook で。
   fillHandle?: FeatureLocaleDefaults & {
     useFillHandle: <T>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;

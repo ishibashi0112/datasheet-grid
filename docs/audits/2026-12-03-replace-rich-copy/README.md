@@ -10,8 +10,8 @@
 | --- | --- | --- |
 | 0 | 見た目のプレビュー(選ぶ所 A〜E)をユーザーに見せる | 済み(2026-12-03 にカードで「おすすめの 5 つで作る」) |
 | 1 | 置換(core `logic/findReplace`・`findController`・`Ctrl+H`・React 版と Solid 版のバー・ハンドル `openFind({ replace: true })` / `replaceNext` / `replaceAll`・`/lite` の `findReplaceFeature`・文言) | 済み(core `logic/findReplace`(1 つのセルの決まり)・`controllers/findReplaceController`(置換の段の状態・置換・すべて置換・範囲)・`findController` の `scope` / `continueAfter`・`keyboardController` の `Ctrl+H`・`gridApi`。React 版 `view/GridFindReplace`・Solid 版の同じ部品、両版を比べるテスト `parity/findReplace`。API リファレンスと CHANGELOG。ガイドとデモは段 3) |
-| 2 | 書式つきコピー(core `logic/clipboardHtml`・text/plain と text/html の両方を書く・`execCommand('copy')` の道・`copyHeaders`・切り取り・`/lite` の `richCopyFeature`) | まだ |
-| 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド | まだ |
+| 2 | 書式つきコピー(core `logic/clipboardHtml`・text/plain と text/html の両方を書く・`execCommand('copy')` の道・`copyHeaders`・切り取り・`/lite` の `richCopyFeature`) | 済み(core `logic/clipboardHtml`(表を組む・色を読む・両方の形で書く)・`utils/clipboard` の見出しの形と `copyTextViaExecCommand(text, html)`・`clipboardController` の `copyHeaders` / `richCopy`。React 版・Solid 版の `features/richCopy`、両版を比べるテスト `parity/richCopy`) |
+| 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG)・サイトのデモとプレイグラウンド | 済み(ガイド `guides/find` の置換の節と新しい `guides/rich-copy`、デモ `FindReplaceDemo` / `RichCopyDemo`、プレイグラウンドの 3 つのトグル。サイトのビルドは段 6) |
 | 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
 | 5 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-03-replace-rich-copy/`) | まだ |
 | 6 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
@@ -35,3 +35,16 @@
 | `/lite` | `findReplaceFeature`(キー `findReplace`。`find` も要る)・`richCopyFeature`(キー `richCopy`)。`copyHeaders` の文字の部分は本体 |
 | 見た目(プレビューの 5 つ) | おすすめの 5 つ(2026-12-03 カードでユーザー): A 置換の欄は今の検索バー(右上に浮く)に段を足す(▸ で開け閉め。`Ctrl+F` は閉じた形、`Ctrl+H` は開いた形)/ B「選んだ範囲だけ」は入れたときの選択の範囲を薄く塗り、件数・印・↑↓・置換をその中だけに / C 変えられないセルの当たりも同じ印(すべて置換の後に残った当たりが飛ばしたセル)/ D 書式つきはグリッドに近く(すべてのセルに罫線・見出しに地の色)/ E ダークの表からコピーしてもライトのときの色で書く |
 | 確かめ | ハーネスは Chromium で `navigator.clipboard.read()`、Firefox と WebKit は contenteditable へ貼る。本物の Excel・Google スプレッドシート・Outlook・Gmail はユーザーにサイトのプレビューで |
+
+## 実装しながら決めたこと(書式つきのコピー)
+
+| 場面 | 決まり |
+| --- | --- |
+| 切り取りと見出し | `copyHeaders` でも切り取りには見出しを入れない(貼ると見出しが値になり、元は空になるため)。書式つきの表は切り取りでも書く |
+| 同じ表へ貼り直す | `copyHeaders` のコピーを、コピーした時点の見え方のまま(点線が生きている間)このグリッドへ貼るときは、先頭の見出しの行を飛ばす(コピーと貼り付けで表の中の値を写すときに見出しが入らない)。ほかの表・見え方が変わった後は見出しも値 |
+| 見出しの段 | コピーする列に掛かるグループが無い段は入れない(入れ子のグループは上から詰まるので、空になるのは下の段だけ)。グループに入らない列の名前は上の段から伸ばす(画面と同じ。書式つきの表は `rowspan`) |
+| セルの文字 | 書式つきの表は画面と同じ文字(`logic/cellText` の `formatCellText`。チップの `label` があればそれ)。TSV は今までどおりの値 |
+| 色 | チップがあればチップの色、無ければカラースケールの背景(1 つのセルに地は 1 つ)。色は `color-mix(in srgb, X, X)` を通して sRGB で読み(oklch のデザインシステムの色も `#rrggbb` に)、透ける色は白い地に重ねる |
+| ダークの表 | 表のセルの地(`--ssg-cell-bg`)が暗いときは、style.css のライトの既定値(`LIGHT_COPY_TOKENS`。テストが style.css と比べる)で読む。デザインシステムのテーマのダークでも組み込みのライトの色になる |
+| 文字の列 | 値が数・真偽・Date でなく、エディタが数値・日付・時刻・日時・チェックボックスでないセルに `mso-number-format:"\@"` |
+| 条件付き書式の機能が無い | `/lite` で `conditionalFormatFeature` が無いときは色もチップの名前も書かない(画面と同じ素の表示) |

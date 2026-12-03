@@ -4,6 +4,7 @@
     "---基本---",
     "keyboard",
     "selection-clipboard",
+    "rich-copy",
     "state",
     "accessibility",
     "dialogs",

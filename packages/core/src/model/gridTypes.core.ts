@@ -4515,6 +4515,27 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `true`
    */
   pasteFillsSelection?: boolean | undefined;
+  // 追加(1.12.0 / 書式つきコピー): コピーと切り取りで書く形('rich' = TSV と一緒に text/html の表も。機能 richCopy)。
+  /**
+   * コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)でクリップボードへ書く形(1.12.0 から)。`'text'`
+   * は今までどおりの TSV だけ。`'rich'` は TSV と一緒に罫線・寄せ・色の付いた表(text/html)も書き、
+   * Excel・Google スプレッドシート・Word・メールに貼ると表の形になる(このグリッドへの貼り付けは TSV
+   * を読む)。20,000 セルを超える範囲は TSV だけ。中身は「書式つきのコピー(`copyFormat` /
+   * `copyHeaders`)」節。
+   *
+   * @defaultValue `'text'`
+   */
+  copyFormat?: 'text' | 'rich' | undefined;
+  // 追加(1.12.0 / copyHeaders): コピーの先頭に列の名前の行(列のグループの段も)。本体の機能('text' でも効く)。
+  /**
+   * コピーの先頭に列の名前の行(列のグループ(`columnGroups`)の段も)を入れる(1.12.0 から。
+   * `copyFormat` が `'text'` でも効く)。切り取りには入れない。
+   * このグリッドへすぐ(並べ替え・絞り込みなどで見え方が変わる前に)
+   * 貼り直したときは見出しの行を飛ばす。
+   *
+   * @defaultValue `false`
+   */
+  copyHeaders?: boolean | undefined;
   // 追加(1.10.0 / Excel のキー): Excel のキー 7 つ。何も書かないときは切り取り(Ctrl / ⌘ + X)だけが効きます。
   /**
    * Excel と同じキーの操作(1.10.0 から)。何も渡さないときは `Ctrl` / `⌘+X`

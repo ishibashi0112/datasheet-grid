@@ -2172,6 +2172,13 @@ function GridShellBody<T extends object>(
     onPasteSkipped: inOwnTick(props.onPasteSkipped),
     localeTexts: localeTexts(),
     pasteFillsSelection: props.pasteFillsSelection,
+    // 追加(1.12.0 / copyHeaders・書式つきコピー): 見出しの行・列のグループの段・text/html の表(機能 richCopy)・色を読む要素・
+    //   カラースケールの min / max(条件付き書式の機能があるときだけ。React 版と同じ)。
+    copyHeaders: props.copyHeaders,
+    columnGroupTree: columnGroupTree(),
+    richCopy: props.copyFormat === 'rich' ? features.richCopy : undefined,
+    getCopyColorHost: () => gridRootRef.current,
+    getConditionalFormatStats: features.conditionalFormat ? () => untrack(conditionalFormatStats) : undefined,
     onRowsChange: handleRowsChange(),
     onColumnsChange: inOwnTick(props.onColumnsChange),
     applyServerSideCellEdits: applyServerSideCellEdits(),

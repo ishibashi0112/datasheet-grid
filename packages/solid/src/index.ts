@@ -20,6 +20,7 @@ export { scrollHintFeature } from './features/scrollHint';
 export { motionExtrasFeature } from './features/motionExtras';
 export { findFeature } from './features/find';
 export { findReplaceFeature } from './features/findReplace';
+export { richCopyFeature } from './features/richCopy';
 export { imeDirectInputFeature } from './features/imeDirectInput';
 export { selectSearchFeature } from './features/selectSearch';
 export { dateTimeEditorsFeature } from './features/dateTimeEditors';

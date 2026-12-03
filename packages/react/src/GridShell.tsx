@@ -345,6 +345,9 @@ export function useGridShell<T extends object>({
   onPasteSkipped,
   // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true は clipboardController が持つ)。
   pasteFillsSelection,
+  // 追加(1.12.0 / 書式つきコピー): 'rich' = TSV と一緒に text/html の表も(機能 richCopy)。copyHeaders = 見出しの行(本体)。
+  copyFormat,
+  copyHeaders,
   // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
   excelShortcuts,
   // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出す(既定 false = opt-in)。
@@ -3196,6 +3199,15 @@ export function useGridShell<T extends object>({
       localeTexts,
       // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true)。
       pasteFillsSelection,
+      // 追加(1.12.0 / copyHeaders・書式つきコピー): 見出しの行・列のグループの段・text/html の表(機能 richCopy)・色を読む要素・
+      //   カラースケールの min / max(条件付き書式の機能があるときだけ。エンジンの memo なので描いた時と同じ値)。
+      copyHeaders,
+      columnGroupTree,
+      richCopy: copyFormat === 'rich' ? features.richCopy : undefined,
+      getCopyColorHost: () => gridRootRef.current,
+      getConditionalFormatStats: features.conditionalFormat
+        ? () => engine.resolveConditionalFormatStats(rowModel, orderedColumns)
+        : undefined,
       // 変更(undo/redo): paste の変更前 rows を履歴へ積むため、生の onRowsChange ではなく
       //   history controller のラッパを渡します(未指定時は undefined 素通しで挙動不変)。
       onRowsChange: handleRowsChange,

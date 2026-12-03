@@ -17,7 +17,7 @@ import type {
   RowModel,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
-import { normalizeCellRange } from '../model/gridSelectors';
+import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../model/gridSelectors';
 import type { GridCopiedRange, GridCutSource } from '../model/gridStore';
 import { formatCellClipboardText } from '../logic/selectLabels';
 import { isMultiSelectCell, isSameMultiSelectValue } from '../logic/multiSelect';
@@ -38,7 +38,13 @@ import {
   resolvePasteColumnIndexes,
   serializeSelectionToTsv,
   writeTextToClipboard,
+  buildClipboardHeaderText,
+  resolveClipboardHeaderLayout,
+  RICH_COPY_MAX_CELLS,
 } from '../utils/clipboard';
+import type { ColumnGroupTree } from '../logic/columnGroupCells';
+import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
+import type { ClipboardHtmlRow, RichCopyParts } from '../logic/clipboardHtml';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ValidationLocaleText } from '../logic/validation';
 import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRows';
@@ -94,6 +100,17 @@ export type ClipboardControllerArgs<T extends object> = {
   getLiveCopiedRange?: (() => GridCopiedRange | null) | undefined;
   // 追加(1.10.0 / Excel のキー): 切り取りを貼り終えたとき(シェルが copiedRange を消す = 点線が消える)。
   onCutPasted?: (() => void) | undefined;
+  // 追加(1.12.0 / copyHeaders): コピーの先頭に列の名前の行(列のグループの段も)を入れるか。切り取りには入れません(貼ると
+  //   見出しが値になるため)。このグリッドへすぐ貼り直したとき(コピーした時点の見え方のまま)は見出しの行を飛ばします。
+  copyHeaders?: boolean | undefined;
+  // 追加(1.12.0 / copyHeaders): 列のグループの木(グループの段の見出し。無ければ段なし)。
+  columnGroupTree?: ColumnGroupTree | null | undefined;
+  // 追加(1.12.0 / 書式つきコピー): copyFormat="rich" で機能 richCopy があるときだけ、その部品(無ければ文字だけ)。
+  richCopy?: RichCopyParts | undefined;
+  // 追加(1.12.0 / 書式つきコピー): 色を読む要素(表の中。トークンを継ぐ所)。
+  getCopyColorHost?: (() => Element | null) | undefined;
+  // 追加(1.12.0 / 書式つきコピー): 条件付き書式の機能があるときだけ、列ごとの min / max(カラースケールの色)。
+  getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
 };
 
 export type ClipboardController<T extends object> = {
@@ -260,8 +277,62 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     return joinTsvLines(lines);
   };
 
+  // 追加(1.12.0 / copyHeaders・書式つきコピー): コピーする列と行の範囲(文字のコピーと同じ決め方。行は両端を含むビューの行)。
+  const resolveCopyRegion = (
+    current: ClipboardControllerArgs<T>,
+    selection: GridSelection,
+  ): { columns: GridColumn<T>[]; startRow: number; endRow: number } | null => {
+    if (!selection) {
+      return null;
+    }
+    const { rowModel, visibleColumns } = current;
+    const lastRow = rowModel.getRowCount() - 1;
+    if (computeIsWholeGridSelected(selection, getSelectableRowCount(rowModel), visibleColumns.length)) {
+      return { columns: filterClipboardColumns(visibleColumns), startRow: 0, endRow: lastRow };
+    }
+    if (selection.type === 'cell') {
+      const range = normalizeCellRange(selection.range);
+      return {
+        columns: filterClipboardColumns(visibleColumns.slice(range.start.col, range.end.col + 1)),
+        startRow: range.start.row,
+        endRow: Math.min(range.end.row, lastRow),
+      };
+    }
+    if (selection.type === 'row') {
+      const range = normalizeRowRange(selection.startRow, selection.endRow);
+      return { columns: filterClipboardColumns(visibleColumns), startRow: range.startRow, endRow: Math.min(range.endRow, lastRow) };
+    }
+    const range = normalizeColumnRange(selection.startCol, selection.endCol);
+    return {
+      columns: filterClipboardColumns(visibleColumns.slice(range.startCol, range.endCol + 1)),
+      startRow: 0,
+      endRow: lastRow,
+    };
+  };
+
   // 選択のコピーの文字(全体を選んでいれば表の全体)。
-  const serializeCopyText = (current: ClipboardControllerArgs<T>, selection: GridSelection): string => {
+  //   変更(1.12.0 / copyHeaders): withHeaders で先頭に見出しの行を入れます(header にその文字を返す)。
+  const serializeCopyText = (
+    current: ClipboardControllerArgs<T>,
+    selection: GridSelection,
+    withHeaders = false,
+  ): { text: string; header: string | null } => {
+    const body = serializeCopyBody(current, selection);
+    if (!withHeaders || body === '') {
+      return { text: body, header: null };
+    }
+    const region = resolveCopyRegion(current, selection);
+    if (region === null || region.columns.length === 0) {
+      return { text: body, header: null };
+    }
+    const header = buildClipboardHeaderText(
+      resolveClipboardHeaderLayout(current.columnGroupTree, region.columns),
+      region.columns,
+    );
+    return { text: `${header}\n${body}`, header };
+  };
+
+  const serializeCopyBody = (current: ClipboardControllerArgs<T>, selection: GridSelection): string => {
     const { rowModel, visibleColumns } = current;
     // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで。
     const wholeGrid = computeIsWholeGridSelected(
@@ -308,6 +379,71 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     return { text, ...region, rowKeys, columnKeys };
   };
 
+  // 追加(1.12.0 / 書式つきコピー): 書式つきの表の HTML(機能 richCopy があり、セルが RICH_COPY_MAX_CELLS 以下のとき)。
+  const buildRichHtml = (
+    current: ClipboardControllerArgs<T>,
+    richCopy: RichCopyParts,
+    selection: GridSelection,
+    withHeaders: boolean,
+  ): string | null => {
+    const region = resolveCopyRegion(current, selection);
+    if (region === null || region.columns.length === 0 || region.endRow < region.startRow) {
+      return null;
+    }
+    if ((region.endRow - region.startRow + 1) * region.columns.length > RICH_COPY_MAX_CELLS) {
+      return null;
+    }
+    const { rowModel, visibleColumns } = current;
+    const isRowIncluded = rowIncludedFilter(current);
+    const rows: ClipboardHtmlRow<T>[] = [];
+    for (let viewIndex = region.startRow; viewIndex <= region.endRow; viewIndex += 1) {
+      const row = rowModel.getRow(viewIndex);
+      if (!row || (isRowIncluded && !isRowIncluded(row, viewIndex))) {
+        continue;
+      }
+      rows.push({ row, viewIndex, aggregates: rowModel.getTreeRow?.(viewIndex)?.aggregates });
+    }
+    if (rows.length === 0) {
+      return null;
+    }
+    const tree = current.columnGroupTree ?? null;
+    const stats = current.getConditionalFormatStats?.();
+    const colors = richCopy.createClipboardColorResolver(current.getCopyColorHost?.() ?? null);
+    try {
+      return richCopy.buildClipboardHtml<T>({
+        columns: region.columns,
+        rows,
+        header: withHeaders ? resolveClipboardHeaderLayout(tree, region.columns) : null,
+        groupAlign: (key) => tree?.groups.get(key)?.definition.headerAlign,
+        conditionalFormat: stats
+          ? {
+              stats,
+              chipContext: (entry, column, value) => ({
+                row: entry.row,
+                rowIndex: entry.viewIndex,
+                sourceRowIndex: rowModel.getSourceIndex(entry.viewIndex) ?? entry.viewIndex,
+                rowKey: rowModel.getRowKey(entry.viewIndex) ?? entry.viewIndex,
+                colIndex: visibleColumns.indexOf(column),
+                value,
+                column,
+                isActive: false,
+                isSelected: true,
+                isEditing: false,
+                readOnly: current.readOnly,
+              }),
+            }
+          : undefined,
+        separator: current.localeTexts?.multiSelectSeparator,
+        colors,
+      });
+    } finally {
+      colors.dispose();
+    }
+  };
+
+  // 追加(1.12.0 / copyHeaders): 最後のコピーの見出し(このグリッドへすぐ貼り直したときに飛ばす)。
+  let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string } | null = null;
+
   const copySelection = async (cut: boolean) => {
     if (args === null) {
       return;
@@ -320,12 +456,18 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const selection: GridSelection =
       uiState.selection ??
       (uiState.activeCell ? { type: 'cell', range: { start: uiState.activeCell, end: uiState.activeCell } } : null);
-    const text = serializeCopyText(current, selection);
+    const withHeaders = !cut && current.copyHeaders === true;
+    const { text, header } = serializeCopyText(current, selection, withHeaders);
     if (!text) {
       return;
     }
-    const written = await writeTextToClipboard(text);
+    // 変更(1.12.0 / 書式つきコピー): copyFormat="rich" なら text/html も一緒に書きます(書けない大きさ・行の無い範囲は文字だけ)。
+    const html = current.richCopy ? buildRichHtml(current, current.richCopy, selection, withHeaders) : null;
+    const written = current.richCopy && html !== null
+      ? await current.richCopy.writeRichToClipboard(text, html)
+      : await writeTextToClipboard(text);
     if (written && selection) {
+      ownCopyHeader = header === null ? null : { selection, header };
       const cutSource = cut ? buildCutSource(current, selection, text) : undefined;
       if (cutSource === undefined) {
         current.onCopied?.(selection);
@@ -367,7 +509,20 @@ export const createClipboardController = <T extends object>(): ClipboardControll
         return null;
       }
     }
-    return normalizeClipboardTextForCompare(serializeCopyText(current, copied.selection)) === normalized ? cut : null;
+    return normalizeClipboardTextForCompare(serializeCopyText(current, copied.selection).text) === normalized ? cut : null;
+  };
+
+  // 追加(1.12.0 / copyHeaders): このグリッドでコピーした見出しつきの文字を、すぐ(コピーした時点の見え方のまま)このグリッドへ
+  //   貼るときは、先頭の見出しの行を飛ばします(見出しが値として入らない)。
+  const stripOwnCopyHeader = (current: ClipboardControllerArgs<T>, text: string): string => {
+    const own = ownCopyHeader;
+    const live = current.getLiveCopiedRange?.() ?? null;
+    if (own === null || live === null || live.selection !== own.selection) {
+      return text;
+    }
+    const normalized = text.replace(/\r\n?/g, '\n');
+    const prefix = `${own.header}\n`;
+    return normalized.startsWith(prefix) ? normalized.slice(prefix.length) : text;
   };
 
   // 追加(1.10.0 のレビュー RA-5): 切り取りは文字を通した移動なので、元のセルの値が文字から同じ値へ戻らないとき(配列・
@@ -458,12 +613,13 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       return;
     }
 
-    const text = event.clipboardData?.getData('text/plain') ?? '';
-    if (!text) {
+    const rawText = event.clipboardData?.getData('text/plain') ?? '';
+    if (!rawText) {
       return;
     }
 
     event.preventDefault();
+    const text = stripOwnCopyHeader(current, rawText);
 
     const parsedMatrix = parseClipboardText(text);
     if (parsedMatrix.length === 0) {
