@@ -1,0 +1,21 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page } = await L.open(process.argv[2] || '/');
+  await (await L.cellLocator(page, 'INQ-00001', 'subject')).click();
+  await page.keyboard.press('Control+f');
+  await page.waitForTimeout(200);
+  console.log('fresh Ctrl+F', await L.findState(page));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+h');
+  await page.waitForTimeout(200);
+  console.log('then Ctrl+H', (await L.findState(page)).replaceOpen);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+f');
+  await page.waitForTimeout(200);
+  console.log('Esc then Ctrl+F', (await L.findState(page)).replaceOpen);
+  await page.evaluate(() => window.__rc2.handle().closeFind());
+  await page.evaluate(() => window.__rc2.handle().openFind());
+  await page.waitForTimeout(200);
+  console.log('openFind()', (await L.findState(page)).replaceOpen);
+  await browser.close();
+})();

@@ -1,0 +1,30 @@
+// 置換の後の並べ替え・列フィルターの候補・全体フィルター(本番、10 万行)
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open('http://localhost:5663/');
+  await L.openReplace(page, '(株)', '株式会社');
+  console.log(await L.clickReplaceAll(page));
+  await page.keyboard.press('Escape');
+  await page.locator('[data-row-key="4"] [data-ssg-col-key="name"]').first().click();
+  await page.evaluate(() => { window.__s0 = performance.now(); });
+  await L.sortBy(page, 'メーカー', 'asc');
+  await page.waitForTimeout(300);
+  const top = await page.evaluate(() => [...document.querySelectorAll('[data-row-index]')].filter((r) => r.querySelector('[data-ssg-col-key=maker]')).sort((a, b) => a.dataset.rowIndex - b.dataset.rowIndex).slice(0, 3).map((r) => r.querySelector('[data-ssg-col-key=maker]').textContent));
+  const exp = await page.evaluate(() => { const ms = [...new Set(window.__rc3.rows().map((r) => r.maker))].sort((a, b) => a.localeCompare(b)); return ms.slice(0, 3); });
+  console.log('sorted top', top, 'expected-ish (localeCompare)', exp);
+  await L.openMenu(page, 'メーカー');
+  await page.getByRole('menuitem', { name: 'フィルター…' }).click();
+  await page.waitForTimeout(800);
+  const cands = await page.evaluate(() => [...document.querySelectorAll('label')].map((l) => l.textContent.trim()).filter((t) => /株|会社|ラボ/.test(t)));
+  console.log('candidates', cands.join(' | '));
+  await page.keyboard.press('Escape');
+  await page.locator('.ssg-bar--top input').click();
+  await page.keyboard.type('(株)');
+  await page.waitForTimeout(2500);
+  console.log('global filter (株):', await page.evaluate(() => document.querySelector('.ssg-bar--top')?.textContent.match(/行 \d+ \/ \d+/)?.[0]));
+  await page.locator('.ssg-bar--top input').fill('');
+  await page.keyboard.type('株式会社'); await page.waitForTimeout(2500);
+  console.log('global filter 株式会社:', await page.evaluate(() => document.querySelector('.ssg-bar--top')?.textContent.match(/行 \d+ \/ \d+/)?.[0]));
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+  await browser.close();
+})();

@@ -1,0 +1,16 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: #f6f7f9; color: #1f2329; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+.app header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: #fff; border-bottom: 1px solid #dde1e6; }
+.app header h1 { font-size: 16px; margin: 0 12px 0 0; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { padding: 6px 12px; border: 1px solid #c8ced6; background: #fff; border-radius: 6px; cursor: pointer; }
+.tabs button[aria-current='page'] { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+.page { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 12px 16px; gap: 8px; }
+.toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.toolbar button { padding: 6px 12px; border-radius: 6px; border: 1px solid #c8ced6; background: #fff; cursor: pointer; }
+.toolbar button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+.toolbar button:disabled { opacity: .5; cursor: default; }
+.status { font-size: 13px; color: #555; }
+.status.error { color: #c62828; }
+.grid-area { flex: 1; min-height: 0; }

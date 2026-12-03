@@ -110,19 +110,53 @@ export const findRangesInText = (
   if (query.length === 0 || text.length === 0) {
     return [];
   }
-  const haystack = caseSensitive ? text : text.toLowerCase();
-  const needle = caseSensitive ? query : query.toLowerCase();
+  let haystack = caseSensitive ? text : text.toLowerCase();
+  let needle = caseSensitive ? query : query.toLowerCase();
+  // 変更(1.12.0 のレビュー): 小文字にすると長さが変わる文字(İ など)があると、小文字の文字の位置が元の文字の位置と
+  //   ずれる(印と置換の位置がずれてセルが壊れる)。そのときは 1 文字ずつ小文字にして、元の文字の位置へ写します。
+  let startOf: number[] | null = null;
+  let endOf: number[] | null = null;
+  if (!caseSensitive && haystack.length !== text.length) {
+    const lowered = lowerByCharacter(text);
+    haystack = lowered.text;
+    startOf = lowered.startOf;
+    endOf = lowered.endOf;
+    needle = lowerByCharacter(query).text;
+  }
   const ranges: Array<{ start: number; length: number }> = [];
   let from = 0;
-  while (from <= haystack.length - needle.length) {
+  while (needle.length > 0 && from <= haystack.length - needle.length) {
     const index = haystack.indexOf(needle, from);
     if (index < 0) {
       break;
     }
-    ranges.push({ start: index, length: needle.length });
+    if (startOf !== null && endOf !== null) {
+      const start = startOf[index] ?? 0;
+      ranges.push({ start, length: (endOf[index + needle.length - 1] ?? start) - start });
+    } else {
+      ranges.push({ start: index, length: needle.length });
+    }
     from = index + needle.length;
   }
   return ranges;
+};
+
+// 1 文字ずつ小文字にした文字と、小文字の文字の各位置が元の文字のどこから(startOf)どこまで(endOf)か。
+const lowerByCharacter = (text: string): { text: string; startOf: number[]; endOf: number[] } => {
+  let out = '';
+  const startOf: number[] = [];
+  const endOf: number[] = [];
+  for (let index = 0; index < text.length; ) {
+    const char = String.fromCodePoint(text.codePointAt(index) ?? 0);
+    const lower = char.toLowerCase();
+    for (let k = 0; k < lower.length; k += 1) {
+      startOf.push(index);
+      endOf.push(index + char.length);
+    }
+    out += lower;
+    index += char.length;
+  }
+  return { text: out, startOf, endOf };
 };
 
 // 変更(1.9.0 / ツリーデータ): toViewRow があれば、ヒットの行(探した行モデルの番号)を描いている表のビューの行へ写します

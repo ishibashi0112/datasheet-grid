@@ -132,7 +132,7 @@ describe('createGridApi', () => {
     expect(handle.getVisibleRowRange()).toEqual({ startIndex: 0, endIndex: 3 });
   });
 
-  it('外したグリッドのハンドル(dispose の後)は状態を変えず、読むメソッドは外したときの値を返す(S4-22)', () => {
+  it('外したグリッドのハンドル(dispose の後)は状態を変えず、読むメソッドは外したときの値を返す(S4-22)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const api = createGridApi<Row>(withExport);
     const applyRowsChange = vi.fn();
@@ -144,6 +144,11 @@ describe('createGridApi', () => {
     api.handle.undo();
     api.handle.selectCell(1, 1);
     expect(api.handle.startEditing(0, 1)).toBe(false);
+    // 値を返すメソッドは何もしなかったときの値(1.12.0 の実アプリの点検 RC5-01)。
+    expect(api.handle.commitNewRow()).toBe(false);
+    expect(api.handle.replaceNext('x')).toEqual({ replaced: 0, skipped: 0 });
+    const all = api.handle.replaceAll('x');
+    expect(all).toBeInstanceOf(Promise);
     expect(applyRowsChange).not.toHaveBeenCalled();
     expect(args.undoRows).not.toHaveBeenCalled();
     expect(startEditCell).not.toHaveBeenCalled();
@@ -153,6 +158,7 @@ describe('createGridApi', () => {
     // 読むメソッドは外したときの値。
     expect(api.handle.canUndo()).toBe(true);
     expect(api.handle.exportCsv()).not.toBe('');
+    await expect(all).resolves.toEqual({ replaced: 0, skipped: 0 });
     // つなぎ直したら(React の StrictMode の二重マウント)効く。
     api.update(args);
     api.handle.applyRows((prev) => prev.slice(1));

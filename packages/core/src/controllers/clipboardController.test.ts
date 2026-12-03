@@ -556,3 +556,145 @@ describe('clipboardController', () => {
     }
   });
 });
+
+// 追加(1.12.0 / copyHeaders・書式つきのコピー)。
+describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
+  const cellSelection = (endRow: number, endCol: number) => ({
+    ...createInitialGridUiState(),
+    selection: { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: endRow, col: endCol } } },
+  });
+
+  it('copyHeaders は先頭に列の名前の行。切り取りには入れない', async () => {
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(0, 1), copyHeaders: true }).args);
+    await c.handleCopy();
+    expect(writeText).toHaveBeenLastCalledWith('ID\tName\n1\ta');
+    await c.handleCut();
+    expect(writeText).toHaveBeenLastCalledWith('1\ta');
+  });
+
+  it('copyHeaders でも 1 セルのコピーには見出しを付けない(1.12.0 の実アプリの点検 RC4-08)', async () => {
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(0, 0), copyHeaders: true }).args);
+    await c.handleCopy();
+    expect(writeText).toHaveBeenLastCalledWith('1');
+    c.update(makeArgs({ uiState: { ...createInitialGridUiState(), activeCell: { row: 1, col: 1 } }, copyHeaders: true }).args);
+    await c.handleCopy();
+    expect(writeText).toHaveBeenLastCalledWith('b');
+  });
+
+  it('このグリッドへコピーした文字そのものを貼るときは見出しの行を飛ばす(点線が消えた後も。ほかの文字はそのまま)', async () => {
+    const c = createClipboardController<Row>();
+    const onRowsChange = vi.fn();
+    let copied: unknown = null;
+    const base = makeArgs({
+      uiState: { ...cellSelection(0, 1), activeCell: { row: 1, col: 0 } },
+      copyHeaders: true,
+      onRowsChange,
+      onCopied: (selection) => {
+        copied = { selection, view: {} };
+      },
+      getLiveCopiedRange: () => copied as never,
+    }).args;
+    c.update(base);
+    await c.handleCopy();
+    const paste = (text: string) =>
+      c.handlePaste({ clipboardData: { getData: () => text }, preventDefault: () => {} });
+    // 1 行目 [1, a] を 2 行目へ(見出しは飛ばす)。
+    c.update({ ...base, uiState: { ...createInitialGridUiState(), activeCell: { row: 1, col: 0 } } });
+    paste('ID\tName\r\n1\ta');
+    expect(onRowsChange).toHaveBeenLastCalledWith([
+      { id: 1, name: 'a' },
+      { id: '1', name: 'a' },
+    ]);
+    // 変更(1.12.0 の実アプリの点検 RC2-02): 点線が消えた後(Esc・編集・並べ替え)も、コピーした文字そのものなら飛ばす。
+    copied = null;
+    paste('ID\tName\n1\ta');
+    expect(onRowsChange.mock.calls.at(-1)?.[0]?.[1]).toEqual({ id: '1', name: 'a' });
+    // コピーした文字と違う文字(見出しは同じ)は見出しも値。
+    paste('ID\tName\n2\tb');
+    expect(onRowsChange.mock.calls.at(-1)?.[0]?.[1]).toEqual({ id: 'ID', name: 'Name' });
+  });
+
+  it('点線が出ていても、コピーした文字と違う文字(ほかのアプリで同じ見出しから始まる文字をコピーし直した)は飛ばさない', async () => {
+    const c = createClipboardController<Row>();
+    const onRowsChange = vi.fn();
+    let copied: unknown = null;
+    const base = makeArgs({
+      uiState: { ...cellSelection(0, 1), activeCell: { row: 1, col: 0 } },
+      copyHeaders: true,
+      onRowsChange,
+      onCopied: (selection) => {
+        copied = { selection, view: {} };
+      },
+      getLiveCopiedRange: () => copied as never,
+    }).args;
+    c.update(base);
+    await c.handleCopy();
+    c.update({ ...base, uiState: { ...createInitialGridUiState(), activeCell: { row: 0, col: 0 } } });
+    c.handlePaste({ clipboardData: { getData: () => 'ID\tName\n7\tz' }, preventDefault: () => {} });
+    expect(onRowsChange.mock.calls.at(-1)?.[0]).toEqual([
+      { id: 'ID', name: 'Name' },
+      { id: '7', name: 'z' },
+    ]);
+  });
+
+  it('書式つきの表を作る途中で例外になったら文字だけを書く(コピーは止めない)', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const writeRich = vi.fn(() => Promise.resolve(true));
+    const richCopy = {
+      buildClipboardHtml: () => {
+        throw new Error('chips');
+      },
+      createClipboardColorResolver: () => ({ background: () => null, text: () => null, dispose: () => {} }),
+      writeRichToClipboard: writeRich,
+    };
+    const onCopied = vi.fn();
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(1, 1), richCopy, onCopied }).args);
+    await c.handleCopy();
+    expect(writeRich).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenLastCalledWith('1\ta\n2\tb');
+    expect(onCopied).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledTimes(1);
+    error.mockRestore();
+  });
+
+  it('copyFormat="rich" は text/html の表も書く。部品が無い・20,000 セルを超えると文字だけ', async () => {
+    const writeRich = vi.fn(() => Promise.resolve(true));
+    const buildHtml = vi.fn(() => '<table></table>');
+    const dispose = vi.fn();
+    const richCopy = {
+      buildClipboardHtml: buildHtml,
+      createClipboardColorResolver: () => ({ background: () => null, text: () => null, dispose }),
+      writeRichToClipboard: writeRich,
+    };
+    const c = createClipboardController<Row>();
+    c.update(makeArgs({ uiState: cellSelection(1, 1), copyHeaders: true, richCopy }).args);
+    await c.handleCopy();
+    expect(writeRich).toHaveBeenCalledWith('ID\tName\n1\ta\n2\tb', '<table></table>');
+    expect(writeText).not.toHaveBeenCalled();
+    const htmlInput = (buildHtml.mock.calls[0] as unknown as [{ rows: unknown[]; header: unknown; columns: unknown[] }])[0];
+    expect(htmlInput.rows).toHaveLength(2);
+    expect(htmlInput.columns).toHaveLength(2);
+    expect(htmlInput.header).toEqual({ groupRows: [], depths: [0, 0] });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    // 切り取りも書式つき(見出しは無し)。
+    await c.handleCut();
+    expect(writeRich).toHaveBeenLastCalledWith('1\ta\n2\tb', '<table></table>');
+    expect((buildHtml.mock.calls[1] as unknown as [{ header: unknown }])[0].header).toBeNull();
+    // 20,000 セルを超えると文字だけ。
+    const many = Array.from({ length: 10_001 }, (_, i) => ({ id: i, name: `n${i}` }));
+    c.update(
+      makeArgs({
+        rows: many,
+        rowModel: { getRowCount: () => many.length, getRow: (i) => many[i], getSourceIndex: (i) => i, getRowKey: (i) => i },
+        uiState: cellSelection(many.length - 1, 1),
+        richCopy,
+      }).args,
+    );
+    await c.handleCopy();
+    expect(writeRich).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenCalledTimes(1);
+  });
+});

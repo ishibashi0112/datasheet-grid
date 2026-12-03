@@ -161,6 +161,30 @@ export const DEFAULT_FIND_LOCALE_TEXT = {
   findCloseHint: '閉じる(Esc)',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.12.0): 検索バーの置換の段(findReplace の機能)
+export const DEFAULT_FIND_REPLACE_LOCALE_TEXT = {
+  findReplaceShow: '置換の欄を開く',
+  findReplaceHide: '置換の欄を閉じる',
+  findReplaceToggleHint: '置換(Ctrl+H)',
+  findReplacePlaceholder: '置換後',
+  findReplaceInput: '置換後の文字',
+  findReplace: '置換',
+  findReplaceHint: '今の当たりを置換して次へ(Enter)',
+  findReplaceAll: 'すべて置換',
+  findInSelection: '選んだ範囲だけ',
+  findReplacing: '置換中…',
+  findReplaced: '{replaced} 件を置換しました',
+  findReplacedSkipped: '{replaced} 件を置換、{skipped} 件は置換できないため飛ばしました',
+  findReplaceNothing: '置換するものがありません',
+  findReplaceCellSkipped: 'このセルは変更できないため飛ばしました',
+  findReplaceCellUnsupported: 'この列は置換できないため飛ばしました',
+  findReplaceCellNotOption: '候補に無い名前になるため飛ばしました',
+  findReplaceCellInvalid: '入力の検査で断られたため飛ばしました({message})',
+  findReplaceCellUnchanged: '置き換えても値が変わらないため飛ばしました',
+  findInSelectionNeedsRange: '先に表で 2 つ以上のセルを選んでください',
+  findReplaceInterrupted: '表が変わり続けたため置換をやめました(何も置換していません)',
+} satisfies Partial<GridLocaleText>;
+
 // フィルハンドル(fillHandle の機能)
 export const DEFAULT_FILL_HANDLE_LOCALE_TEXT = {
   fillOptions: 'オートフィル オプション',

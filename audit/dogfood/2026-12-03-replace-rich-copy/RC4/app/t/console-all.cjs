@@ -1,0 +1,36 @@
+// いろいろ操作してコンソールの警告をすべて集める(React 18 + StrictMode)
+const { open, activeInfo } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open({ query: '/?fail=0' });
+  await page.locator('main .ssg-body-cell').nth(3).click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(400);
+  console.log('列メニュー:', await page.evaluate(() => document.querySelector('[role=menu]')?.getAttribute('aria-label')));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+h');
+  await page.keyboard.type('申請');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'ダイアログで開く' }).click();
+  await page.waitForTimeout(400);
+  await page.locator('dialog .ssg-body-cell').nth(3).click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(400);
+  console.log('ダイアログの列メニュー:', await page.evaluate(() => { const m = document.querySelector('[role=menu]'); return m ? (m.closest('dialog') ? 'dialog の中' : 'dialog の外') : 'なし'; }));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+h');
+  await page.keyboard.type('申請');
+  await page.waitForTimeout(300);
+  await page.locator('dialog .ssg-find-bar-input').nth(1).fill('届');
+  await page.locator('dialog .ssg-find-bar-text-btn', { hasText: 'すべて置換' }).click();
+  await page.waitForTimeout(500);
+  console.log('すべて置換の後の Esc の前 dialog open:', await page.evaluate(() => document.querySelector('dialog').open));
+  await page.locator('dialog .ssg-body-cell').nth(3).click();
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  console.log('dialog open:', await page.evaluate(() => document.querySelector('dialog').open));
+  console.log('ALL console:\n' + logs.join('\n'));
+  await browser.close();
+})();

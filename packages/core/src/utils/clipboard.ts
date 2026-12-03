@@ -11,6 +11,11 @@ import { formatCellClipboardText } from '../logic/selectLabels';
 import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import { getDeepActiveElement } from './shadowDom';
+import {
+  buildColumnGroupExportRows,
+  type ColumnGroupExportCell,
+  type ColumnGroupTree,
+} from '../logic/columnGroupCells';
 
 // 追加: TSV の行列データ型です。
 export type ClipboardMatrix = string[][];
@@ -146,6 +151,47 @@ export const formatClipboardCell = <T,>(row: T, column: GridColumn<T>, separator
 // 追加(FC-03): 全体選択のコピー(と行選択)で出す列。合成列を除きます。
 export const filterClipboardColumns = <T,>(columns: GridColumn<T>[]): GridColumn<T>[] =>
   columns.filter(isClipboardColumn);
+
+// 追加(1.12.0 / copyHeaders): コピーの見出しの形です。groupRows = 列のグループの段(上の段から。コピーする列に掛かるグループが
+//   無い段は入れない = 入れ子のグループは上から詰まるので、空になるのは下の段だけ)、depths = 列ごとの祖先のグループの数
+//   (列の名前のセルが何段目から始まるか。書式つきのコピーの rowspan)。グループの無い表(columnGroups 無し / 機能が無い)は段なし。
+export type ClipboardHeaderLayout = { groupRows: ColumnGroupExportCell[][]; depths: number[] };
+
+export const resolveClipboardHeaderLayout = <T,>(
+  tree: ColumnGroupTree | null | undefined,
+  columns: readonly GridColumn<T>[],
+): ClipboardHeaderLayout => {
+  const groupRows = tree
+    ? buildColumnGroupExportRows(
+        tree,
+        columns.map((column) => column.key),
+      ).filter((row) => row.length > 0)
+    : [];
+  return {
+    groupRows,
+    depths: columns.map((column) => Math.min(tree?.pathByColumn.get(column.key)?.length ?? 0, groupRows.length)),
+  };
+};
+
+// 追加(1.12.0 / 書式つきコピー): 書式つきにするセルの数の上限(超えたら文字だけ。大きな HTML はクリップボードと貼り付け先を
+//   重くする)。本体の clipboardController が数えるのでここに置きます(logic/clipboardHtml は機能の部品)。
+export const RICH_COPY_MAX_CELLS = 20_000;
+
+// 列の名前(エクスポートと同じく、空の title は key)。
+export const clipboardHeaderTitle = <T,>(column: GridColumn<T>): string => column.title || column.key;
+
+// 見出しの行の TSV(グループの段 → 列の名前の段。グループの名前は最初の列に書き、残りは空。CSV のエクスポートと同じ形)。
+export const buildClipboardHeaderText = <T,>(layout: ClipboardHeaderLayout, columns: readonly GridColumn<T>[]): string =>
+  [
+    ...layout.groupRows.map((row) => {
+      const line = columns.map(() => '');
+      for (const cell of row) {
+        line[cell.start] = cell.title;
+      }
+      return joinTsvRow(line);
+    }),
+    joinTsvRow(columns.map(clipboardHeaderTitle)),
+  ].join('\n');
 
 // 追加: 選択範囲の rows/columns から TSV を生成します。
 export const serializeSelectionToTsv = <T,>(
@@ -461,7 +507,9 @@ export const buildClipboardCellEdits = <T extends object,>(
 //   全ブラウザで現役。採用は意図的)。keydown ハンドラ内の同期実行が前提です(ユーザー
 //   ジェスチャー要件)。textarea は readonly + position: fixed + 不可視の定石構成にします
 //   (モバイルのキーボード表示・スクロールジャンプ防止)。
-export const copyTextViaExecCommand = (text: string): boolean => {
+// 変更(1.12.0 / 書式つきコピー): html を渡すと、copy イベントで text/plain と text/html の両方を書きます(ClipboardItem の無い
+//   ブラウザ = Firefox 126 まで の書式つきコピーの道。logic/clipboardHtml の writeRichToClipboard)。
+export const copyTextViaExecCommand = (text: string, html?: string): boolean => {
   const { body } = document;
   // 変更(1.3.0 / S11-02): Shadow root の中のフォーカス(document.activeElement は host)へ戻します。
   const activeElement = getDeepActiveElement();
@@ -478,6 +526,21 @@ export const copyTextViaExecCommand = (text: string): boolean => {
   textarea.style.opacity = '0';
   body.appendChild(textarea);
 
+  // 追加(1.12.0 / 書式つきコピー): execCommand が起こす copy イベントで両方の形を書きます(既定の動き = 選んだ文字は止める)。
+  let wroteBoth = false;
+  const writeBoth = (event: ClipboardEvent) => {
+    if (html === undefined || !event.clipboardData) {
+      return;
+    }
+    event.clipboardData.setData('text/plain', text);
+    event.clipboardData.setData('text/html', html);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    wroteBoth = true;
+  };
+  if (html !== undefined) {
+    document.addEventListener('copy', writeBoth, true);
+  }
   let succeeded: boolean;
   try {
     textarea.select();
@@ -485,6 +548,9 @@ export const copyTextViaExecCommand = (text: string): boolean => {
   } catch {
     succeeded = false;
   } finally {
+    if (html !== undefined) {
+      document.removeEventListener('copy', writeBoth, true);
+    }
     body.removeChild(textarea);
     // select() が textarea へ奪ったフォーカスを元の要素に戻します(グリッドのキーボード操作を
     // 継続させるため)。
@@ -492,7 +558,8 @@ export const copyTextViaExecCommand = (text: string): boolean => {
       activeElement.focus();
     }
   }
-  return succeeded;
+  // 書式つきは copy イベントで書けたときだけ成功(書けなければ呼び出し側が文字だけで書き直す)。
+  return html === undefined ? succeeded : succeeded && wroteBoth;
 };
 
 // 追加(copy fallback): クリップボード書き込みの二段構えです。

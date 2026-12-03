@@ -8,6 +8,7 @@
 //     構成に機能の本体を持ち込みません。
 //   - 描画側(React / 将来の Solid)の機能セットは、この型を広げて描画の部品(検索バー等)を足します。
 import type { FindController, FindSnapshot } from '../controllers/findController';
+import type { FindReplaceController, FindReplaceSnapshot } from '../controllers/findReplaceController';
 import type { FindIndex } from '../logic/find';
 import type { TotalRowCells, TotalRowCellsResolver } from '../logic/totalRow';
 import type { ImeInputController } from '../controllers/imeInputController';
@@ -48,6 +49,11 @@ export type GridCoreFeatures = {
   // セル内検索(F-2)。
   find?: {
     createFindController: <T>() => FindController<T>;
+  };
+  // 追加(1.12.0 / 検索と置換 find.replace): 検索バーの置換の段(置換後の文字・選んだ範囲だけ・置換 / すべて置換)。find も要る。
+  //   無ければ置換は出さない(find={{ replace: true }} でも検索だけ。ハンドルの replaceNext / replaceAll は何もしない)。
+  findReplace?: {
+    createFindReplaceController: <T>() => FindReplaceController<T>;
   };
   // 合計行(合計行 3A): 列の aggFunc でフィルター後のデータ行を集計するリゾルバ。
   totalRow?: {
@@ -159,6 +165,7 @@ const CLOSED_FIND_SNAPSHOT: FindSnapshot = {
   currentIndex: null,
   scanning: false,
   truncated: false,
+  focusRequest: 0,
 };
 const noop = () => {};
 const unsubscribeNoop = () => noop;
@@ -171,8 +178,33 @@ export const createInertFindController = <T,>(): FindController<T> => ({
   setQuery: noop,
   next: noop,
   prev: noop,
+  continueAfter: noop,
+  navigateAfterRescan: noop,
   subscribe: unsubscribeNoop,
   getSnapshot: () => CLOSED_FIND_SNAPSHOT,
+  dispose: noop,
+});
+
+// 追加(1.12.0): findReplace が無いときの代役: 置換の段を出さず、置換は何もしない。
+const INERT_FIND_REPLACE_SNAPSHOT: FindReplaceSnapshot = {
+  expanded: false,
+  replacement: '',
+  scope: null,
+  running: false,
+  notice: null,
+  noticeId: 0,
+};
+const NO_REPLACE_RESULT = { replaced: 0, skipped: 0 };
+export const createInertFindReplaceController = <T,>(): FindReplaceController<T> => ({
+  update: noop,
+  open: noop,
+  setExpanded: noop,
+  setReplacement: noop,
+  setScopeEnabled: () => false,
+  replaceCurrent: () => NO_REPLACE_RESULT,
+  replaceAll: () => Promise.resolve(NO_REPLACE_RESULT),
+  subscribe: unsubscribeNoop,
+  getSnapshot: () => INERT_FIND_REPLACE_SNAPSHOT,
   dispose: noop,
 });
 

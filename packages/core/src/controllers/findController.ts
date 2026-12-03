@@ -55,6 +55,45 @@ export type FindArgs<T> = {
   // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(文言の `multiSelectSeparator`。既定「、」)。画面のチップの印と
   //   同じ位置にするため、シェルは同じ値を渡します。
   multiSelectSeparator?: string | undefined;
+  // 追加(1.12.0 / 検索と置換の「選んだ範囲だけ」): 探す範囲(表のビューの行 × colIndex。両端を含む)。null / 省略 = 表全体。
+  //   行は toViewRow で写した表のビューの行で比べます(ツリーデータで閉じた中の行は範囲の外)。
+  scope?: FindScope | null | undefined;
+};
+
+// startRow / endRow は範囲の行の外枠。rows があれば範囲の行はその集まり(入れたときの行が、置換で絞り込みから外れたり
+//   並びが動いたりして、続いていないとき。core controllers/findReplaceController が行のキーから決め直す)。
+export type FindScope = {
+  startRow: number;
+  endRow: number;
+  startCol: number;
+  endCol: number;
+  rows?: ReadonlySet<number> | undefined;
+};
+
+// 追加(1.12.0): 範囲の中か(行は表のビューの行)。
+export const isInFindScope = (scope: FindScope, viewRow: number, colIndex: number): boolean =>
+  viewRow >= scope.startRow &&
+  viewRow <= scope.endRow &&
+  colIndex >= scope.startCol &&
+  colIndex <= scope.endCol &&
+  (scope.rows === undefined || scope.rows.has(viewRow));
+
+// 追加(1.12.0): 範囲の行の続いている塊(範囲の色を塊ごとに塗る)。
+export const findScopeRowRuns = (scope: FindScope): Array<{ startRow: number; endRow: number }> => {
+  if (scope.rows === undefined) {
+    return [{ startRow: scope.startRow, endRow: scope.endRow }];
+  }
+  const sorted = [...scope.rows].sort((a, b) => a - b);
+  const runs: Array<{ startRow: number; endRow: number }> = [];
+  for (const row of sorted) {
+    const last = runs[runs.length - 1];
+    if (last && row === last.endRow + 1) {
+      last.endRow = row;
+    } else {
+      runs.push({ startRow: row, endRow: row });
+    }
+  }
+  return runs;
 };
 
 export type FindSnapshot = {
@@ -65,6 +104,9 @@ export type FindSnapshot = {
   currentIndex: number | null;
   scanning: boolean;
   truncated: boolean;
+  // 追加(1.12.0 の実アプリの点検 RC4-02): 開く操作(Ctrl+F / Ctrl+H / openFind)のたびに増える番号。検索バーはこれが変わったら
+  //   入力欄へフォーカスを移します(開いたままグリッドへ戻った後にもう一度開くと、検索の欄へ戻れる)。
+  focusRequest: number;
 };
 
 export type FindController<T> = {
@@ -74,9 +116,51 @@ export type FindController<T> = {
   setQuery: (query: string) => void;
   next: () => void;
   prev: () => void;
+  // 追加(1.12.0 / 検索と置換): (rowIndex, colIndex) のセルより後ろの最初のヒットへ移ります(無ければ最初のヒット)。
+  //   afterRescan = true は、置換で行が変わった後の探し直しが終わってから移ります(探し直しまで待つ)。移る先は今の結果で
+  //   そのセルの次のヒットを行のキーと列で覚えておき、探し直した結果の同じセルへ(置換した行が絞り込みから外れたり並びが
+  //   動いたりしても、次のヒットを飛ばさない)。そのセルが当たらなくなっていたら、その位置から後ろの最初のヒットへ。
+  continueAfter: (rowIndex: number, colIndex: number, afterRescan: boolean) => void;
+  // 追加(1.12.0 の実アプリの点検 RC6-03): 次の探し直しが終わったら、今のヒットへ移ります(「選んだ範囲だけ」を入れた / 外した
+  //   ときに、アクティブセルを範囲の中の当たりへ。↑↓ と同じ)。
+  navigateAfterRescan: () => void;
   subscribe: (listener: () => void) => () => void;
   getSnapshot: () => FindSnapshot;
   dispose: () => void;
+};
+
+// 追加(1.12.0): (rowIndex, colIndex) のセルより後ろの最初のヒット(無ければ 0。ヒットが無ければ null)。
+export const firstFindMatchAfter = (matches: readonly FindMatch[], rowIndex: number, colIndex: number): number | null => {
+  if (matches.length === 0) {
+    return null;
+  }
+  const found = matches.findIndex(
+    (match) => match.rowIndex > rowIndex || (match.rowIndex === rowIndex && match.colIndex > colIndex),
+  );
+  return found < 0 ? 0 : found;
+};
+
+// 追加(1.12.0): 置換の後の探し直しで移る先。覚えておいたヒット(行のキーと列)が新しい結果にあればそこ、無ければその位置から
+//   後ろ(その位置を含む)の最初のヒット。キーが無い(次のヒットが無かった)ときは位置の後ろ。
+const resolveResumeIndex = <T,>(
+  matches: readonly FindMatch[],
+  rowModel: RowModel<T>,
+  resume: { rowIndex: number; colIndex: number; rowKey: unknown; columnKey: string },
+): number | null => {
+  if (matches.length === 0) {
+    return null;
+  }
+  if (resume.rowKey === undefined) {
+    return firstFindMatchAfter(matches, resume.rowIndex, resume.colIndex);
+  }
+  const same = matches.findIndex((match) => match.columnKey === resume.columnKey && rowModel.getRowKey(match.rowIndex) === resume.rowKey);
+  if (same >= 0) {
+    return same;
+  }
+  const found = matches.findIndex(
+    (match) => match.rowIndex > resume.rowIndex || (match.rowIndex === resume.rowIndex && match.colIndex >= resume.colIndex),
+  );
+  return found < 0 ? 0 : found;
 };
 
 export const MAX_FIND_MATCHES = 10000;
@@ -118,6 +202,10 @@ export const createFindController = <T,>(): FindController<T> => {
   } | null = null;
   // 追加(1.0.1 / AP-19): 打った直後の走査(最初のヒットへ移る)が、行の変化によるやり直しで取り消されても移動を忘れない。
   let pendingNavigate = false;
+  // 追加(1.12.0 の実アプリの点検 RC6-03): 次の探し直しが終わったら、今のヒットへ ↑↓ と同じ移動('step')をします。
+  let pendingStepNavigate = false;
+  // 追加(1.12.0 / 検索と置換): 置換の後の探し直しで移る先(このセルより後ろの最初のヒット)。
+  let resumeAfter: { rowIndex: number; colIndex: number; rowKey: unknown; columnKey: string } | null = null;
   // 追加(1.9.0): 印の索引を作ったときの写し(ツリーデータの開閉で変わったら索引だけ作り直す)。
   let indexedToViewRow: ((rowIndex: number) => number) | undefined;
   let scanned: {
@@ -127,6 +215,7 @@ export const createFindController = <T,>(): FindController<T> => {
     caseSensitive: boolean;
     conditionalFormatShown: boolean;
     separator: string | undefined;
+    scope: FindScope | null;
   } | null = null;
   const store = createValueStore<FindSnapshot>({
     open: false,
@@ -136,6 +225,7 @@ export const createFindController = <T,>(): FindController<T> => {
     currentIndex: null,
     scanning: false,
     truncated: false,
+    focusRequest: 0,
   });
 
   const patch = (next: Partial<FindSnapshot>) => {
@@ -185,6 +275,8 @@ export const createFindController = <T,>(): FindController<T> => {
     scanned = null;
     hitCache = null;
     pendingNavigate = false;
+    pendingStepNavigate = false;
+    resumeAfter = null;
     patch({ matches: [], index: EMPTY_INDEX, currentIndex: null, scanning: false, truncated: false });
   };
 
@@ -205,11 +297,13 @@ export const createFindController = <T,>(): FindController<T> => {
     const { rowModel, columns, caseSensitive } = current;
     const conditionalFormatShown = current.conditionalFormat !== false;
     const separator = current.multiSelectSeparator;
+    const scope = current.scope ?? null;
+    const toViewRow = current.toViewRow;
     const query = s.query;
     // 変更(1.0.1 / AP-19): 同じクエリのやり直し(行・列の変化)では、走査の間も前の結果と件数を出したままにします
     //   (「検索中…」へ戻さない)。
     const sameQueryAsShown = scanned !== null && scanned.query === query && scanned.caseSensitive === caseSensitive;
-    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator };
+    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope };
     if (
       fresh ||
       hitCache === null ||
@@ -284,8 +378,13 @@ export const createFindController = <T,>(): FindController<T> => {
         } else {
           hits = hitsOf(row, rowIndex);
         }
+        // 追加(1.12.0): 「選んだ範囲だけ」の範囲の外の行は数えません(控えは範囲に関係なく行ごと)。
+        const viewRow = scope === null ? rowIndex : toViewRow ? toViewRow(rowIndex) : rowIndex;
         for (const hit of hits) {
           if (treeAggregates !== undefined && hit.columnKey in treeAggregates) {
+            continue;
+          }
+          if (scope !== null && !isInFindScope(scope, viewRow, hit.colIndex)) {
             continue;
           }
           if (matches.length >= MAX_FIND_MATCHES) {
@@ -301,16 +400,25 @@ export const createFindController = <T,>(): FindController<T> => {
         return;
       }
       pendingNavigate = false;
+      const stepAfterRescan = pendingStepNavigate;
+      pendingStepNavigate = false;
       // 確かめた結果が控えの結果と同じなら、そのままにします(印を描き直さない)。
       if (fresh && truncated === store.getSnapshot().truncated && isSameMatches(store.getSnapshot().matches, matches)) {
         return;
       }
-      const currentIndex = resolveCurrentAfterRescan(matches, previousCurrent);
+      const resume = resumeAfter;
+      resumeAfter = null;
+      const currentIndex =
+        resume !== null
+          ? resolveResumeIndex(matches, rowModel, resume)
+          : resolveCurrentAfterRescan(matches, previousCurrent);
       patch({ matches, index: buildFindIndex(matches, args?.toViewRow), currentIndex, scanning: false, truncated });
       indexedToViewRow = args?.toViewRow;
       notify();
       if (shouldNavigate) {
         navigateToCurrent('query');
+      } else if (resume !== null || stepAfterRescan) {
+        navigateToCurrent('step');
       }
       if (!fresh && cacheHits > 0) {
         rescan(false, true);
@@ -330,7 +438,8 @@ export const createFindController = <T,>(): FindController<T> => {
       scanned.query !== s.query ||
       scanned.caseSensitive !== args.caseSensitive ||
       scanned.conditionalFormatShown !== (args.conditionalFormat !== false) ||
-      scanned.separator !== args.multiSelectSeparator
+      scanned.separator !== args.multiSelectSeparator ||
+      scanned.scope !== (args.scope ?? null)
     );
   };
 
@@ -366,7 +475,7 @@ export const createFindController = <T,>(): FindController<T> => {
       }
       const s = store.getSnapshot();
       const nextQuery = query ?? s.query;
-      patch({ open: true, query: nextQuery });
+      patch({ open: true, query: nextQuery, focusRequest: s.focusRequest + 1 });
       if (nextQuery !== s.query || !s.open) {
         rescan(true);
       } else {
@@ -387,6 +496,7 @@ export const createFindController = <T,>(): FindController<T> => {
       if (!s.open || query === s.query) {
         return;
       }
+      resumeAfter = null;
       patch({ query });
       rescan(true);
     },
@@ -403,6 +513,26 @@ export const createFindController = <T,>(): FindController<T> => {
       patch({ currentIndex });
       notify();
       navigateToCurrent('step');
+    },
+    continueAfter: (rowIndex, colIndex, afterRescan) => {
+      if (afterRescan) {
+        // 今の結果でこのセルの次のヒット(探し直した後に行のキーと列で探す)。
+        const s = store.getSnapshot();
+        const nextIndex = firstFindMatchAfter(s.matches, rowIndex, colIndex);
+        const next = nextIndex === null ? undefined : s.matches[nextIndex];
+        resumeAfter =
+          next === undefined || !args
+            ? { rowIndex, colIndex, rowKey: undefined, columnKey: '' }
+            : { rowIndex: next.rowIndex, colIndex: next.colIndex, rowKey: args.rowModel.getRowKey(next.rowIndex), columnKey: next.columnKey };
+        return;
+      }
+      const s = store.getSnapshot();
+      patch({ currentIndex: firstFindMatchAfter(s.matches, rowIndex, colIndex) });
+      notify();
+      navigateToCurrent('step');
+    },
+    navigateAfterRescan: () => {
+      pendingStepNavigate = true;
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,

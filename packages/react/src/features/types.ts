@@ -4,6 +4,7 @@
 //   - ReactGridFeatures は利用側が渡す形(どの機能も省略できる)、GridShellFeatures はシェルが受け取る形です。
 //     hook の部品はシェルが機能を移す前と同じ位置で必ず呼ぶため、無い機能には代役を入れて渡します(features/resolve.ts)。
 //     機能セットはモジュールの読み込み時に決まって描画中は変わらないため、本物と代役が入れ替わることはありません。
+import type { RichCopyParts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/clipboardHtml';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import type { GridCoreFeatures } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
@@ -66,6 +67,7 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes';
 import type { GridFindBar } from '../view/GridFindBar';
+import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
@@ -355,6 +357,15 @@ export type ReactGridFeatures = {
     FindBar: typeof GridFindBar;
     splitTextByFindRanges: typeof splitTextByFindRanges;
   } | undefined;
+  // 検索と置換(1.12.0 / find={{ replace: true }}): 置換の段の状態と書き込み(core)+ 検索バーの ▸・置換の段・「選んだ範囲だけ」の
+  //   範囲の色。find の機能も要る。
+  findReplace?: NonNullable<GridCoreFeatures['findReplace']> & FeatureLocaleDefaults & {
+    FindReplaceToggle: typeof GridFindReplaceToggle;
+    FindReplaceSection: typeof GridFindReplaceSection;
+    FindScopeOverlay: typeof GridFindScopeOverlay;
+  } | undefined;
+  // 書式つきのコピー(1.12.0 / copyFormat="rich"): text/html の表を組む・色を読む・両方の形で書く(core logic/clipboardHtml)。
+  richCopy?: RichCopyParts | undefined;
   // フィルハンドル(フィルハンドル 1A): コントローラの接続から描画までを 1 つの hook で。
   fillHandle?: FeatureLocaleDefaults & {
     useFillHandle: <T>(args: FillHandleFeatureArgs<T>) => FillHandleFeatureResult;

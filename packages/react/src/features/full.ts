@@ -15,6 +15,8 @@ import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
 import { findFeature } from './find';
+import { findReplaceFeature } from './findReplace';
+import { richCopyFeature } from './richCopy';
 import { groupingFeature } from './grouping';
 import { imeDirectInputFeature } from './imeDirectInput';
 import { labelRowFeature } from './labelRow';
@@ -35,6 +37,8 @@ import type { GridFeatures, ReactGridFeatures } from './types';
 
 export const fullGridFeatures = {
   find: findFeature,
+  findReplace: findReplaceFeature,
+  richCopy: richCopyFeature,
   fillHandle: fillHandleFeature,
   columnReorder: columnReorderFeature,
   rowDrag: rowDragFeature,

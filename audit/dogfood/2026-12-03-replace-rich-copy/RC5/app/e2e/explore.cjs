@@ -1,0 +1,13 @@
+const { open, shot } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('http://localhost:5665/?mode=signal')
+  await page.click('[data-row-key="1"] [data-ssg-col-key="item"]')
+  await page.keyboard.press('Control+h')
+  await page.waitForTimeout(300)
+  const html = await page.evaluate(() => document.querySelector('.ssg-find-bar')?.outerHTML)
+  console.log(html)
+  await shot(page, 'explore-ctrlh')
+  console.log('active:', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)))
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

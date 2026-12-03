@@ -59,6 +59,9 @@ export type KeyboardControllerArgs<T> = {
   onTabPastNewRowDraft?: ((cell: CellCoord, firstCol: number) => boolean) | undefined;
   // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(未指定ならブラウザ標準の検索に譲る)。
   openFind?: () => void;
+  // 追加(1.12.0 / 検索と置換): Ctrl+H で置換の段も開いた検索バーを開く(置換が使えるときだけ。未指定ならブラウザに譲る)。
+  //   ⌘+H は macOS のアプリを隠すキーなので使わない(Ctrl だけ)。
+  openFindReplace?: (() => void) | undefined;
   handleCellDoubleClick: (cell: CellCoord) => void;
   isWholeGridSelected: boolean;
   selectEntireGrid: () => void;
@@ -337,6 +340,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && openFind) {
       event.preventDefault();
       openFind();
+      return;
+    }
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'h' && args.openFindReplace) {
+      event.preventDefault();
+      args.openFindReplace();
       return;
     }
 
