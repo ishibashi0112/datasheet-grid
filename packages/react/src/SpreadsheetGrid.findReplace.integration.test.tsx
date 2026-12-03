@@ -116,6 +116,25 @@ describe('1.12.0: 検索と置換(find.replace)', () => {
     expect(container.querySelector('.ssg-find-bar')).toBeNull();
   });
 
+  it('「選んだ範囲だけ」のチェックボックスやボタンにフォーカスがあるときの Esc も検索バーを閉じる', () => {
+    const { container } = renderGrid();
+    act(() => {
+      fireEvent.keyDown(root(container), { key: 'h', ctrlKey: true });
+    });
+    const checkbox = container.querySelector('.ssg-find-bar-check input') as HTMLInputElement;
+    act(() => {
+      fireEvent.keyDown(checkbox, { key: 'Escape' });
+    });
+    expect(container.querySelector('.ssg-find-bar')).toBeNull();
+    act(() => {
+      fireEvent.keyDown(root(container), { key: 'f', ctrlKey: true });
+    });
+    act(() => {
+      fireEvent.keyDown(container.querySelector('.ssg-find-bar-toggle') as HTMLElement, { key: 'Escape' });
+    });
+    expect(container.querySelector('.ssg-find-bar')).toBeNull();
+  });
+
   it('すべて置換は 1 回の onRowsChange で書き、変更できないセルは飛ばして数える。元に戻すは 1 回', async () => {
     const onRows = vi.fn();
     const { container, ref, latest } = renderGrid({ onRows });

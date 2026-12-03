@@ -172,6 +172,15 @@ export function GridFindBar(props: GridFindBarProps) {
       aria-label={texts().findLabel}
       // バーの中のポインタの操作をグリッドの本体(選択の始まり / 外側のクリックの判定)へ伝えない。
       onPointerDown={(event) => event.stopPropagation()}
+      // 追加(1.12.0): ボタンや「選んだ範囲だけ」のチェックボックスにフォーカスがあるときの Esc も検索バーを閉じます
+      //   (入力欄の Esc と同じ。入力欄のキーはそこで止まるので、ここへ来るのはそれ以外の要素から)。React 版と同じ。
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !isImeComposingKeyEvent(event)) {
+          event.preventDefault();
+          event.stopPropagation();
+          props.onClose();
+        }
+      }}
       data-ssg-find-bar=""
     >
       <Show when={props.replaceParts} fallback={main()}>
@@ -180,7 +189,8 @@ export function GridFindBar(props: GridFindBarProps) {
             <div class="ssg-find-bar-row">{main(parts())}</div>
             <Show when={props.replaceSnapshot?.expanded === true && props.replaceSnapshot}>
               {(snapshot) => {
-                const Section = parts().FindReplaceSection;
+                // 部品は変わらないので追跡せずに読みます(子の関数の本体での読み取りは開発時の STRICT_READ_UNTRACKED)。
+                const Section = untrack(parts).FindReplaceSection;
                 return (
                   <Section
                     snapshot={snapshot()}

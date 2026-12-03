@@ -107,6 +107,13 @@ describe('React 版と同じ検索と置換', () => {
           fireEvent.keyDown(ctx.shell(), { key: 'h', ctrlKey: true });
         });
         ctx.snapshot('Ctrl+H(置換の段も開く)');
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.container.querySelector('.ssg-find-bar-check input') as HTMLInputElement, { key: 'Escape' });
+        });
+        ctx.snapshot('「選んだ範囲だけ」のチェックボックスで Esc(検索バーを閉じる)');
+        if (ctx.container.querySelector('.ssg-find-bar') !== null) {
+          throw new Error(`[${ctx.framework}] チェックボックスの Esc で検索バーが閉じません`);
+        }
       },
     });
   }, 20_000);

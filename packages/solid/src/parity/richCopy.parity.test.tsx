@@ -7,6 +7,9 @@ import { expectParity, type ParityContext } from './harness';
 
 type Row = { id: number; name: string; price: number; status: string };
 
+const call = (ctx: ParityContext, name: string, ...args: unknown[]) =>
+  (ctx.handle()[name] as unknown as (...a: unknown[]) => unknown)(...args);
+
 beforeAll(() => {
   installJsdomLayoutStubs({ width: 900, height: 400 });
 });
@@ -16,7 +19,10 @@ beforeEach(() => {
   written = [];
   Object.defineProperty(globalThis, 'ClipboardItem', {
     value: class {
-      constructor(readonly data: Record<string, Blob>) {}
+      data: Record<string, Blob>;
+      constructor(data: Record<string, Blob>) {
+        this.data = data;
+      }
     },
     configurable: true,
   });
@@ -74,12 +80,12 @@ describe('React 版と同じ書式つきのコピー', () => {
       watch: ['onRowsChange'],
       steps: async (ctx) => {
         await ctx.act(() => {
-          ctx.handle().selectRange({ start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 1, col: 2 } });
         });
         await key(ctx, 'c', { ctrlKey: true });
         logLast(ctx, '書式つきのコピー');
         await ctx.act(() => {
-          ctx.handle().setActiveCell({ row: 2, col: 0 });
+          call(ctx, 'setActiveCell', { row: 2, col: 0 });
         });
         const pasted = written.at(-1)?.text ?? '';
         await ctx.act(() => {
@@ -87,7 +93,7 @@ describe('React 版と同じ書式つきのコピー', () => {
         }, 30);
         ctx.snapshot('すぐ貼り直す(見出しを飛ばす)');
         await ctx.act(() => {
-          ctx.handle().selectRange({ start: { row: 0, col: 1 }, end: { row: 0, col: 1 } });
+          call(ctx, 'selectRange', { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } });
         });
         await key(ctx, 'x', { ctrlKey: true });
         logLast(ctx, '切り取り(見出し無し)');
@@ -109,7 +115,7 @@ describe('React 版と同じ書式つきのコピー', () => {
       }),
       steps: async (ctx) => {
         await ctx.act(() => {
-          ctx.handle().selectRange({ start: { row: 0, col: 0 }, end: { row: 0, col: 1 } });
+          call(ctx, 'selectRange', { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } });
         });
         await key(ctx, 'c', { ctrlKey: true });
         logLast(ctx, '文字だけ');

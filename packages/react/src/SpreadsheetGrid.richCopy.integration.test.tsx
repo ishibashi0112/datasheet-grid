@@ -36,7 +36,9 @@ beforeEach(() => {
   writeText = vi.fn(() => Promise.resolve());
   Object.defineProperty(globalThis, 'ClipboardItem', {
     value: class {
-      constructor(readonly data: Record<string, Blob>) {
+      data: Record<string, Blob>;
+      constructor(data: Record<string, Blob>) {
+        this.data = data;
         items.push(data);
       }
     },

@@ -117,6 +117,15 @@ export function GridFindBar({ snapshot, headerHeight, onQueryChange, onNext, onP
       aria-label={texts.findLabel}
       // 検索バー内のポインタ操作をグリッド本体(選択開始 / 外側クリック判定)へ伝播させない。
       onPointerDown={(event) => event.stopPropagation()}
+      // 追加(1.12.0): ボタンや「選んだ範囲だけ」のチェックボックスにフォーカスがあるときの Esc も検索バーを閉じる
+      //   (入力欄の Esc と同じ。入力欄のキーはそこで止まるので、ここへ来るのはそれ以外の要素から)。
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && !isImeComposingKeyEvent(event.nativeEvent)) {
+          event.preventDefault();
+          event.stopPropagation();
+          onClose();
+        }
+      }}
       data-ssg-find-bar=""
     >
       {replace ? (
