@@ -155,6 +155,14 @@ describe('resolveRangeDecorationFrames', () => {
     expect(
       resolveRangeDecorationFrames([deco({ rowKeys: ['k0'] })], inputs({ rowModel: unloaded }), createRangeDecorationRowIndex()).center,
     ).toEqual([]);
+    // 入力行(行モデルの newRow の位置)も描かない。
+    const entry = makeModel(['k0', 'k1', '__new__'], { newRow: { index: 2 } as never });
+    const entryFrames = resolveRangeDecorationFrames(
+      [deco({ rowKeys: ['k1', '__new__'] })],
+      inputs({ rowModel: entry, windowLastRow: 2, rowMetrics: createUniformRowMetrics(3, 30) }),
+      createRangeDecorationRowIndex(),
+    ).center;
+    expect(entryFrames.map((frame) => frame.rect)).toEqual([{ left: 0, top: 30, width: 100, height: 30 }]);
   });
 
   it('描画窓の外は入れず、窓で切った端は線を引かない。名札は窓で上を切られていない最初の枠', () => {

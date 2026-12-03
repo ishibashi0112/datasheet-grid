@@ -141,6 +141,12 @@ const NO_SELECTED_COLUMNS: readonly [number, number] = [-1, -1];
 const EMPTY_SLOT = resolveSlotProps<JSX.CSSProperties>(undefined);
 // 飾りの無い列のセルで使わない値(セルごとに関数を作らない)。
 const NO_VALUE = (): null => null;
+// 追加(1.13.0): セルの末尾の印(前の値と未保存の三角)を 1 つの式にまとめます(無い印は null)。
+const joinMarks = (
+  first: (() => JSX.Element) | null,
+  second: (() => JSX.Element) | null,
+): (() => JSX.Element) | null =>
+  first === null ? second : second === null ? first : () => [first(), second()];
 const NO_SLOT = () => EMPTY_SLOT;
 const NO_FALSE = (): boolean => false;
 // 追加(1.10.0 / 入力行): 値を書いていない入力行の行(利用側の関数には渡さない。セルの中身は空の入力行の文字だけ)。
@@ -742,7 +748,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   const unsavedText = unsavedTextOf(untrack(unbound).key);
                   const unsavedMark = unsavedMarkOf(unsavedText);
                   const originalText = originalTextOf(untrack(unbound).key);
-                  const originalMark = originalMarkOf(originalText);
+                  // 前の値と未保存の三角は 1 つの式で入れる(式が 2 つ並ぶと、どちらも無いセルにも Solid の目印のコメントが入る)。
+                  const trailingMark = joinMarks(originalMarkOf(originalText), unsavedMark);
                   return (
                     <div
                       role="gridcell"
@@ -784,8 +791,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <span class="ssg-cell-value">
                         {props.cellText(currentRow(), column(), findRanges(), rowFindCurrent)}
                       </span>
-                      {originalMark}
-                      {unsavedMark}
+                      {trailingMark}
                     </div>
                   );
                 };
@@ -982,7 +988,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       const unsavedText = unsavedTextOf(untrack(unbound).key);
                       const unsavedMark = unsavedMarkOf(unsavedText);
                       const originalText = originalTextOf(untrack(unbound).key);
-                      const originalMark = originalMarkOf(originalText);
+                      const trailingMark = joinMarks(originalMarkOf(originalText), unsavedMark);
                       const tooltipText = () => resolveCellTooltipText(invalidMessage(), cellNote(), unsavedText());
                       // auto-height の列のセルは、箱はほかのセルと同じく行の高さで、中身を器(data-autoheight-content)に
                       //   入れて器の高さを測ります(React 版 DU-32)。背の高い行での揃えは、未指定なら auto-height の列が上、
@@ -1123,8 +1129,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           }}
                         >
                           {cellContent()}
-                          {originalMark}
-                          {unsavedMark}
+                          {trailingMark}
                         </div>
                       );
                     }}

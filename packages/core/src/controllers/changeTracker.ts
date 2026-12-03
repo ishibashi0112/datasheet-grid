@@ -123,13 +123,13 @@ const emptyChanges = <T,>(trackRows: boolean): GridChanges<T> =>
 // 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
 declare const process: { env: { NODE_ENV?: string } };
 
-// 追加(1.13.0): baseline と比べているときの保存済みにする呼び出し(何もしない)。開発時に 1 つの呼び方につき 1 回。
-const warnedBaselineSaves = new Set<string>();
-const warnBaselineSave = (call: string) => {
-  if (process.env.NODE_ENV === 'production' || warnedBaselineSaves.has(call)) {
+// 追加(1.13.0): baseline と比べているときの保存済みにする呼び出し(何もしない)。開発時にグリッドごと・1 つの呼び方につき 1 回
+//   (控えは changeTracker ごと)。
+const warnBaselineSave = (warned: Set<string>, call: string) => {
+  if (process.env.NODE_ENV === 'production' || warned.has(call)) {
     return;
   }
-  warnedBaselineSaves.add(call);
+  warned.add(call);
   console.warn(
     `[spreadsheet-grid] trackChanges の baseline を渡した表では ${call} は何もしません(保存済みの値は baseline の値です。保存したら baseline を新しい行にします)。\n` +
       `[spreadsheet-grid] ${call} does nothing while trackChanges.baseline is set (the saved values are the baseline's values; pass the saved rows as the new baseline instead).`,
@@ -143,6 +143,8 @@ const sameCounts = (a: SnapshotCounts, b: SnapshotCounts): boolean =>
 
 export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   let args: ChangeTrackerArgs<T> | null = null;
+  // 追加(1.13.0): baseline のときの保存済みにする呼び出しの警告を出した呼び方。
+  const warnedBaselineSaves = new Set<string>();
   // 採った控え(件数と onChangesChange はこれだけを数える)。
   let records: UnsavedRecords = new Map();
   // 追加(1.10.0): 採った行の控え(足した行と消した行)。
@@ -587,7 +589,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   const markChangesSaved = (target?: MarkChangesSavedTarget<T>) => {
     // 追加(1.13.0): baseline と比べているときは baseline が正なので何もしません(開発時に警告)。
     if (isBaselineMode()) {
-      warnBaselineSave('markChangesSaved()');
+      warnBaselineSave(warnedBaselineSaves, 'markChangesSaved()');
       return;
     }
     if (
@@ -765,7 +767,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   const absorbSavedRows = (currentRows: readonly T[], savedRows: T[]): T[] => {
     // 追加(1.13.0): baseline と比べているときは届いた行をそのまま使います(baseline が正。開発時に警告)。
     if (isBaselineMode()) {
-      warnBaselineSave('applyRows(next, { asSaved: true })');
+      warnBaselineSave(warnedBaselineSaves, 'applyRows(next, { asSaved: true })');
       return savedRows;
     }
     const view = current();
