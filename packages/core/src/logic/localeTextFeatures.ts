@@ -111,6 +111,20 @@ export const DEFAULT_CHANGE_TRACKING_LOCALE_TEXT = {
   revertSelectionChanges: '選択範囲の変更を取り消す',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.13.0): 差分の表示(diffView の機能。trackChanges の baseline)の下部バーの件数と変更を回るボタン・セルと行の説明。
+//   行の追加と削除の数は変更の追跡の文言(unsavedAddedRows / unsavedRemovedRows / unsavedSeparator)を使う(差分の表示は変更の
+//   追跡の機能も要る)。
+export const DEFAULT_DIFF_VIEW_LOCALE_TEXT = {
+  diffChanges: '変更 {cells} セル({rows} 行)',
+  diffComparing: '比べています…',
+  diffPrevChange: '前の変更へ',
+  diffNextChange: '次の変更へ',
+  diffChangedCell: '変更(前: {value})',
+  diffChangedRow: '変更あり',
+  diffAddedRow: '追加した行',
+  diffRemovedRow: '削除した行',
+} satisfies Partial<GridLocaleText>;
+
 // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-H2): 右クリックメニューの読み上げの名前(contextMenu の機能)
 export const DEFAULT_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuCell: 'セルのメニュー',

@@ -78,7 +78,18 @@ export type GridUnsavedTracking<T> = {
   // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行か(行を追っていなければ undefined)と、その行番号の説明。
   isAddedRow: ((rowKey: GridRowKey) => boolean) | undefined;
   addedRowDescription: string;
+  // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルに前の値(baseline の値)も並べるときの、前の値の文字(並べなければ undefined)。
+  describeOriginal?: ((column: GridColumn<T>, row: T, savedValue: unknown) => string) | undefined;
 };
+
+// 追加(1.13.0 / 差分の表示 showRemoved): 削除の行の描画設定(削除の行を差し込んでいるときだけ。React 版と同じ)。
+export type GridBodyRemovedRowLayer = {
+  // 削除の行の行番号の読み上げの名前(「削除した行」)。
+  description: string;
+};
+
+// 削除の行のセル・行番号のポインタの操作は何もしない(ラベル行と同じく選べない)。
+const IGNORE_POINTER = () => {};
 
 // 追加(1.9.0 / ツリーデータ): 行の木の情報が同じか(行モデルは開閉のたびに作り直され、getTreeRow は新しいオブジェクトを返す。
 //   親の集計は木の段が同じなら同じ参照)。
@@ -231,6 +242,11 @@ type GridBodyLayerProps<T> = {
   // 追加(1.10.0 / 入力行): 入力行の描き方(入力行が無ければ undefined)と下書き(core の newRowController が view スライスに書く)。
   newRowLayer?: GridBodyNewRowLayer<T> | undefined;
   newRowDraft?: GridNewRowDraft | null | undefined;
+  // 追加(1.13.0 / 差分の表示): 削除の行の描画設定(showRemoved のときだけ)と、変更を回って着いた削除の行のキー。
+  removedRowLayer?: GridBodyRemovedRowLayer | undefined;
+  changeNavRowKey?: GridRowKey | null | undefined;
+  // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
+  activeCellDecorationText?: string | undefined;
   // 読み込み中の行の部品(サーバーサイドのときだけ。機能 features/serverSide)。
   skeletonRow: NonNullable<SolidGridFeatures['serverSide']>['BodySkeletonRow'] | undefined;
   ariaRowOffset: number;
@@ -341,6 +357,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
   //   出さない)。印を描かないときは、セルに印の挿し込みを作らない(遠くへ飛ぶたびに見えているセルを作り直す手間を増やさない)。
   const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
+  // 追加(1.13.0 / showOriginal): 変更のセルに前の値を並べるか(切り替わったら行のセルを作り直す。印と同じ)。
+  const originalOn = createMemo(() => props.unsavedTracking?.describeOriginal !== undefined);
   // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
   //   作り直さない)。
   const treeKey = createMemo(() => props.treeColumnKey);
@@ -383,9 +401,17 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
           ? createMemo((): 'empty' | 'draft' => (props.newRowDraft?.draft !== undefined ? 'draft' : 'empty'))
           : undefined;
         const newRowBlank = newRowState ? () => newRowState() === 'empty' : NO_FALSE;
+        // 追加(1.13.0 / 差分の表示 showRemoved): 削除の行(baseline にあって今は無い行)。行モデルではラベル行と同じく getRow が
+        //   undefined で、getRemovedRow が baseline の行。キーの枠(keyed)なので、要素の間は削除の行のまま。baseline の値を読み取り
+        //   専用で描き、選べない(ポインタの操作は何もしない。React 版と同じ)。
+        const isRemoved = untrack(
+          () => !isEntry && props.removedRowLayer !== undefined && props.rowModel.getRemovedRow?.(item().index) !== undefined,
+        );
         const row = isEntry
           ? () => (props.newRowLayer ? ((props.newRowDraft?.draft ?? EMPTY_NEW_ROW) as T) : undefined)
-          : () => props.rowModel.getRow(rowIndex());
+          : isRemoved
+            ? () => props.rowModel.getRemovedRow?.(rowIndex())
+            : () => props.rowModel.getRow(rowIndex());
         // グループ行(グループ化している間だけ rowModel が getGroupRow を持つ。getRow は undefined なので下のデータ行は描かない)。
         //   行のキーの名前空間がデータ行と違う(core の groupRowKey)ので、同じ項目がグループ行とデータ行の間で入れ替わることはない。
         const groupRow = createMemo(() => (props.grouping ? props.rowModel.getGroupRow?.(rowIndex()) : undefined));
@@ -466,7 +492,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // 別の行に使い回した要素(行のキーが変わった)は、次の次のフレームまで transition を止めます(primitives/reusedRow)。
                 //   入力行は使い回さない(キーが変わるのは下書きの行のキーが決まったとき)。
                 let rowElement: HTMLDivElement | undefined;
-                if (!isEntry) {
+                if (!isEntry && !isRemoved) {
                   createRenderEffect(
                     rowKey,
                     (_next, previous) => {
@@ -480,19 +506,23 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // 元の rows の位置も値の memo(変更、1.5.0 の後)。セルが行モデルを直接読むと、行モデルが変わるたびに(編集・
                 //   絞り込み)見えているセルの 2〜3 倍の購読が一度に走る(canEditCell があると編集できるかの式が読む。Solid の
                 //   開発ビルドの HUGE_FAN_OUT は 2,000 から)。
-                const sourceRowIndex = isEntry
+                const sourceRowIndex = isEntry || isRemoved
                   ? () => -1
                   : createMemo(() => props.rowModel.getSourceIndex(rowIndex()) ?? rowIndex());
                 // 行の高さは値だけの memo(項目のオブジェクトはスクロールのたびに新しくなる)。
                 const rowSize = createMemo(() => item().size ?? props.rowHeight);
                 // 変更(1.10.0 / 入力行): 入力行は行の選択・行のチェックボックス・列の選択に入らない(選べるのはアクティブセルの
                 //   セルだけ。React 版と同じ)。
+                // 変更(1.13.0): 削除の行も選べない(行の選択・列の選択・範囲・アクティブセル・編集・ホバーの印を付けない)。
                 const isRowChecked = createMemo(() =>
-                  props.enableRowSelection && !isEntry ? resolveIsRowSelected(props.rowSelectionState, rowKey()) : false,
+                  props.enableRowSelection && !isEntry && !isRemoved
+                    ? resolveIsRowSelected(props.rowSelectionState, rowKey())
+                    : false,
                 );
                 const isRowSelected = createMemo(
                   () =>
                     !isEntry &&
+                    !isRemoved &&
                     props.selection.kind === 'row' &&
                     rowIndex() >= props.selection.startRow &&
                     rowIndex() <= props.selection.endRow,
@@ -500,6 +530,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // この行で選ばれている列の範囲(React 版の selectedColStart / selectedColEnd。無ければ -1)。
                 const selectedColRange = createMemo((): readonly [number, number] => {
                   const selection = props.selection;
+                  if (isRemoved) {
+                    return NO_SELECTED_COLUMNS;
+                  }
                   if (selection.kind === 'col' && !isEntry) {
                     return [selection.startCol, selection.endCol];
                   }
@@ -510,7 +543,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 });
                 const selectedColStart = () => selectedColRange()[0];
                 const selectedColEnd = () => selectedColRange()[1];
-                const activeCol = createMemo(() => (props.activeCell?.row === rowIndex() ? props.activeCell.col : -1));
+                const activeCol = createMemo(() =>
+                  !isRemoved && props.activeCell?.row === rowIndex() ? props.activeCell.col : -1,
+                );
                 // セル内検索: この行のヒットと、この行にカレントのヒットがあればその番号(無ければ null)。どちらも行ごとの memo に
                 //   して、セルは行の値だけを読みます(ヒットの表やカレントの番号をセルごとに読むと、1 回の検索に数千の購読が付く)。
                 const rowFindHits = createMemo(() => props.findIndex.get(rowIndex()));
@@ -527,15 +562,17 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   }
                   return null;
                 });
-                const editingCol = createMemo(() => (props.editingCell?.row === rowIndex() ? props.editingCell.col : -1));
+                const editingCol = createMemo(() =>
+                  !isRemoved && props.editingCell?.row === rowIndex() ? props.editingCell.col : -1,
+                );
                 // auto-height を使っているか(行ごとの memo)。セルは memo を作らないときに読むたびにこれを見るので、シェルの値を
                 //   直接読ませない(auto-height の切り替えで、シェルの値の購読がセルの数の 2 倍になる。Solid の開発ビルドの
                 //   HUGE_FAN_OUT は 2,000 から)。
                 const rowAutoHeight = createMemo(() => !!props.autoHeight);
-                const isHovered = createMemo(() => props.hoveredRowIndex === rowIndex());
+                const isHovered = createMemo(() => !isRemoved && props.hoveredRowIndex === rowIndex());
                 // 変更(1.10.0 / 入力行): 入力行の getRowClassName は下書きのときだけ(React 版と同じ)。
                 const rowSlot = createMemo(() =>
-                  newRowBlank()
+                  newRowBlank() || isRemoved
                     ? EMPTY_SLOT
                     : resolveSlotProps<JSX.CSSProperties>(
                         props.getRowClassName?.(currentRow(), rowIndex(), {
@@ -552,7 +589,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // 追加(1.8.0 / 変更の追跡): この行の未保存のセル(控えのある列で、今の値が保存済みの値と違う = 打ち直して元の値へ
                 //   戻したセルは入らない。React 版と同じく値で決める)と、その説明。印を描かない間は memo を作らない。
                 // 変更(1.10.0 / 入力行): 入力行には未保存の印を付けない(まだ行ではない。React 版と同じ)。
-                const rowTracking = isEntry ? NO_FALSE : trackingOn;
+                // 変更(1.13.0): 削除の行にも付けない(行そのものが変更)。
+                const rowTracking = isEntry || isRemoved ? NO_FALSE : trackingOn;
                 const rowUnsavedTexts = createMemoWhen(
                   rowTracking,
                   (): UnsavedTexts => {
@@ -578,6 +616,32 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   sameUnsavedTexts,
                 );
                 const rowUnsaved = () => rowUnsavedTexts() !== undefined;
+                // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルの前の値の文字(並べないときは memo を作らない)。
+                const rowOriginalTexts = createMemoWhen(
+                  () => rowTracking() && originalOn(),
+                  (): UnsavedTexts => {
+                    const marks = props.unsavedTracking;
+                    const describeOriginal = marks?.describeOriginal;
+                    const saved = marks?.getUnsavedCells(rowKey());
+                    if (!marks || !describeOriginal || !saved) {
+                      return undefined;
+                    }
+                    const current = currentRow();
+                    let texts: Map<string, string> | undefined;
+                    for (const [columnKey, savedValue] of saved) {
+                      const trackedColumn = marks.trackedColumns.get(columnKey);
+                      if (
+                        trackedColumn &&
+                        !Object.is(getCellValue(current, trackedColumn as unknown as PaneColumnEntry<T>['column']), savedValue)
+                      ) {
+                        (texts ??= new Map()).set(columnKey, describeOriginal(trackedColumn, current, savedValue));
+                      }
+                    }
+                    return texts;
+                  },
+                  undefined,
+                  sameUnsavedTexts,
+                );
                 const closedTreeUnsaved = () => props.closedTreeUnsaved?.has(rowKey()) === true;
                 // 追加(1.10.0): グリッドで足した行(trackChanges={{ rows: true }}。React 版と同じ)。
                 const rowAdded = () => props.unsavedTracking?.isAddedRow?.(rowKey()) === true;
@@ -592,7 +656,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // 追加(1.9.0 / ツリーデータ): この行の木の情報(深さ・子の有無・開閉・きょうだいの位置と数・当たったか・親の集計)。
                 //   ツリーデータでない間は memo を作らない。中身が同じなら知らせない(開閉のたびに行モデルが作り直される)。
                 const treeRow = createMemoWhen(
-                  () => !isEntry && props.treeColumnKey !== undefined,
+                  () => !isEntry && !isRemoved && props.treeColumnKey !== undefined,
                   (): GridTreeRow | undefined => props.rowModel.getTreeRow?.(rowIndex()),
                   undefined,
                   sameTreeRow,
@@ -605,6 +669,28 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   untrack(rowTracking)
                     ? () => (unsavedText() !== null ? <span class="ssg-unsaved-mark" aria-hidden="true" /> : null)
                     : null;
+                // 追加(1.13.0 / showOriginal): 変更のセルの前の値(CSS の order で文字の前に見せる。未保存の三角の前に置く)。
+                const originalTextOf = (columnKey: string): (() => string | null) =>
+                  untrack(rowTracking) && untrack(originalOn) ? () => rowOriginalTexts()?.get(columnKey) ?? null : NO_VALUE;
+                const originalMarkOf = (originalText: () => string | null) =>
+                  untrack(rowTracking) && untrack(originalOn)
+                    ? () => {
+                        const text = originalText();
+                        return text !== null ? (
+                          <s class="ssg-diff-original" aria-hidden="true">
+                            {text}
+                          </s>
+                        ) : null;
+                      }
+                    : null;
+                // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に名札を足します(エラー、メモ、未保存、名札の順)。
+                const describeCell = (text: string | null, active: boolean): string | undefined => {
+                  const decoration = active ? props.activeCellDecorationText : undefined;
+                  if (decoration === undefined) {
+                    return text ?? undefined;
+                  }
+                  return text === null ? decoration : `${text}\n${decoration}`;
+                };
                 // 追加(Solid 版の速さ): 飾りが無く中身が既定の文字だけの列のセル(下の cellShapeOf が 'text')。下の一般のセルと
                 //   同じ DOM を、少ない部品で作ります(位置の memo・中身を作り直す式・使わない機能の値を持たない。遠くへ横に
                 //   飛ぶと見えているセルをすべて作り直すので、セルごとの部品の数がそのまま手間になる)。
@@ -655,13 +741,15 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   const cell = () => ({ row: rowIndex(), col: colIndex() });
                   const unsavedText = unsavedTextOf(untrack(unbound).key);
                   const unsavedMark = unsavedMarkOf(unsavedText);
+                  const originalText = originalTextOf(untrack(unbound).key);
+                  const originalMark = originalMarkOf(originalText);
                   return (
                     <div
                       role="gridcell"
                       aria-colindex={colIndex() + 2}
                       aria-selected={isSelected() ? 'true' : 'false'}
                       aria-readonly={readOnlyCell() ? 'true' : undefined}
-                      aria-description={unsavedText() ?? undefined}
+                      aria-description={describeCell(unsavedText(), isActive())}
                       id={isActive() ? props.activeCellDomId : undefined}
                       aria-owns={editingCol() === colIndex() ? props.cellEditorDomId : undefined}
                       data-ssg-col-key={column().key}
@@ -674,6 +762,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         alignTop() && 'ssg-body-cell--valign-top',
                         readOnlyCell() && !isSelected() && 'ssg-body-cell--readonly',
                         unsavedText() !== null && 'ssg-body-cell--unsaved',
+                        originalText() !== null && 'ssg-body-cell--with-original',
                         isHovered() && 'ssg-body-cell--row-hovered',
                       )}
                       onPointerDown={(event) => props.onCellPointerDown(cell(), event)}
@@ -695,6 +784,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       <span class="ssg-cell-value">
                         {props.cellText(currentRow(), column(), findRanges(), rowFindCurrent)}
                       </span>
+                      {originalMark}
                       {unsavedMark}
                     </div>
                   );
@@ -709,14 +799,17 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   セルを作り直します。中身が既定の文字だけならさらに部品の少ないセル(上の renderTextCell)。
                       const shape = untrack(() => cellShapeOf(entry().column));
                       // 入力行は下の一般のセル(空の入力行の文字と、値を書いた後の中身を切り替える)。
-                      if (shape === 'text' && !isEntry) {
+                      if (shape === 'text' && !isEntry && !isRemoved) {
                         return renderTextCell(entry);
                       }
                       const plain = shape !== 'decorated';
                       // 追加(1.10.0 / 入力行): 入力行の合成列(行ドラッグの掴み手・展開トグル)は空のセル。値を書いていない入力行は
                       //   空の入力行の文字だけで、書式・メモ・検査の印・条件付き書式を付けない(利用側の関数を呼ばない。React 版と同じ)。
                       const newRowSynthetic = isEntry && untrack(() => isSyntheticColumnKey(entry().column.key));
-                      const decorOff = newRowSynthetic ? () => true : newRowBlank;
+                      // 追加(1.13.0): 削除の行は値だけ(書式の関数・メモ・検査の印・条件付き書式を付けない)。合成列は空(動かせない・
+                      //   開けない。React 版と同じ)。
+                      const removedSynthetic = isRemoved && untrack(() => isSyntheticColumnKey(entry().column.key));
+                      const decorOff = newRowSynthetic || isRemoved ? () => true : newRowBlank;
                       const unbound = createMemo(() => entry().column);
                       const column = () => unbound() as unknown as GridColumn<T>;
                       const colIndex = createMemo(() => entry().logicalIndex);
@@ -732,6 +825,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   属性を計算し直す)。
                       // 変更(1.10.0 / 入力行): 値を書いていない入力行は列とグリッドの読み取り専用だけで決める(canEditCell は行が要る)。
                       const readOnlyCell = (): boolean => {
+                        if (isRemoved) {
+                          return true;
+                        }
                         const env = editPermission();
                         return (
                           !isColumnEditable(env.readOnly, unbound()) ||
@@ -823,7 +919,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         }),
                         null,
                       );
-                      const conditionalCell = plain || newRowSynthetic ? NO_SLOT : createMemoWhen(
+                      const conditionalCell = plain || newRowSynthetic || removedSynthetic ? NO_SLOT : createMemoWhen(
                         () => column().cellClassName !== undefined,
                         () => {
                           const cellClassName = column().cellClassName;
@@ -885,6 +981,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       );
                       const unsavedText = unsavedTextOf(untrack(unbound).key);
                       const unsavedMark = unsavedMarkOf(unsavedText);
+                      const originalText = originalTextOf(untrack(unbound).key);
+                      const originalMark = originalMarkOf(originalText);
                       const tooltipText = () => resolveCellTooltipText(invalidMessage(), cellNote(), unsavedText());
                       // auto-height の列のセルは、箱はほかのセルと同じく行の高さで、中身を器(data-autoheight-content)に
                       //   入れて器の高さを測ります(React 版 DU-32)。背の高い行での揃えは、未指定なら auto-height の列が上、
@@ -950,7 +1048,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           }
                         : cellChildren;
                       // 追加(1.10.0 / 入力行): 合成列は空、値を書いていない入力行は空の入力行の文字だけ(編集中のセルは出さない)。
-                      const cellContent = !isEntry
+                      const cellContent = removedSynthetic
+                        ? NO_VALUE
+                        : !isEntry
                         ? dataContent
                         : newRowSynthetic
                           ? NO_VALUE
@@ -965,7 +1065,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           aria-selected={isSelected() ? 'true' : 'false'}
                           aria-readonly={readOnlyCell() ? 'true' : undefined}
                           aria-invalid={invalidMessage() !== null ? 'true' : undefined}
-                          aria-description={tooltipText() ?? undefined}
+                          aria-description={describeCell(tooltipText(), isActive())}
                           id={isActive() ? props.activeCellDomId : undefined}
                           aria-owns={isEditing() ? props.cellEditorDomId : undefined}
                           data-ssg-col-key={column().key}
@@ -991,18 +1091,22 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             invalidMessage() !== null && 'ssg-body-cell--invalid',
                             cellNote() !== null && 'ssg-body-cell--has-note',
                             unsavedText() !== null && 'ssg-body-cell--unsaved',
+                            originalText() !== null && 'ssg-body-cell--with-original',
                             isHovered() && 'ssg-body-cell--row-hovered',
                           )}
                           onPointerDown={(event) => {
+                            if (isRemoved) {
+                              return;
+                            }
                             // ツリーデータの開閉の印も展開行の印と同じく開閉だけ(セルの操作にしない。1.9.0)。
                             if (event.target instanceof Element && event.target.closest('.ssg-detail-toggle, .ssg-tree-toggle')) {
                               return;
                             }
                             props.onCellPointerDown(cell(), event);
                           }}
-                          onPointerEnter={(event) => props.onCellPointerEnter(cell(), event)}
-                          onClick={(event) => props.onCellClick(cell(), event)}
-                          onDblClick={(event) => props.onCellDoubleClick(cell(), event)}
+                          onPointerEnter={isRemoved ? IGNORE_POINTER : (event) => props.onCellPointerEnter(cell(), event)}
+                          onClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellClick(cell(), event)}
+                          onDblClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellDoubleClick(cell(), event)}
                           ref={markClickTarget}
                           style={{
                             ...cellEnv().bodyCellSlot?.style,
@@ -1019,6 +1123,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           }}
                         >
                           {cellContent()}
+                          {originalMark}
                           {unsavedMark}
                         </div>
                       );
@@ -1029,6 +1134,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。
                 const switchedCells = createMemo(() => {
                   trackingOn();
+                  originalOn();
                   treeKey();
                   return untrack(cells);
                 });
@@ -1041,7 +1147,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     data-row-index={rowIndex()}
                     role="row"
                     aria-rowindex={rowIndex() + 2 + props.ariaRowOffset}
-                    aria-selected={props.enableRowSelection && !isEntry ? (isRowChecked() ? 'true' : 'false') : undefined}
+                    aria-selected={
+                      props.enableRowSelection && !isEntry && !isRemoved ? (isRowChecked() ? 'true' : 'false') : undefined
+                    }
                     data-row-key={String(rowKey())}
                     data-ssg-new-row={newRowState?.()}
                     // 追加(1.9.0 / ツリーデータ): 深さ(一番上 = 1)・開閉(見えている子がある行)・きょうだいの中の位置と数。
@@ -1061,6 +1169,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       treeRow()?.matched === false && 'ssg-body-row--tree-unmatched',
                       // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
                       isEntry && 'ssg-body-row--new',
+                      // 追加(1.13.0 / 差分の表示): 削除の行と、変更を回って着いた削除の行。
+                      isRemoved && 'ssg-body-row--removed',
+                      isRemoved &&
+                        props.changeNavRowKey !== null &&
+                        props.changeNavRowKey !== undefined &&
+                        props.changeNavRowKey === rowKey() &&
+                        'ssg-body-row--change-target',
                     )}
                     style={{
                       ...props.slots.bodyRow?.style,
@@ -1074,20 +1189,22 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         role="rowheader"
                         aria-colindex={1}
                         aria-description={rowHeaderDescription()}
-                        onPointerDown={(event) => props.onRowHeaderPointerDown(rowIndex(), event)}
-                        onPointerEnter={(event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
-                        onPointerLeave={() => props.onRowHeaderPointerLeave(rowIndex())}
+                        onPointerDown={isRemoved ? IGNORE_POINTER : (event) => props.onRowHeaderPointerDown(rowIndex(), event)}
+                        onPointerEnter={isRemoved ? IGNORE_POINTER : (event) => props.onRowHeaderPointerEnter(rowIndex(), event)}
+                        onPointerLeave={isRemoved ? IGNORE_POINTER : () => props.onRowHeaderPointerLeave(rowIndex())}
                         class={joinClasses(
                           'ssg-header-cell ssg-row-header-cell',
                           rowSlot().className,
                           props.slots.rowHeaderCell?.className,
-                          props.enableRowSelection && !isEntry && 'ssg-row-header-cell--checkbox',
+                          props.enableRowSelection && !isEntry && !isRemoved && 'ssg-row-header-cell--checkbox',
                           // 追加(1.10.0): 入力行の行番号(＊ / 下書きは ✎)。
                           isEntry && 'ssg-row-header-cell--new',
                           (rowUnsaved() || closedTreeUnsaved()) && 'ssg-row-header-cell--unsaved',
                           // 追加(1.10.0): グリッドで足した行の行番号(左の縦の線)。
                           rowAdded() && 'ssg-row-header-cell--added',
-                          ((props.isWholeGridSelected && !isEntry) || isRowSelected()) && 'ssg-header-cell--selected',
+                          // 追加(1.13.0): 削除の行の行番号(「−」)。
+                          isRemoved && 'ssg-row-header-cell--removed',
+                          ((props.isWholeGridSelected && !isEntry && !isRemoved) || isRowSelected()) && 'ssg-header-cell--selected',
                           isHovered() && 'ssg-header-cell--hovered',
                         )}
                         style={{
@@ -1098,7 +1215,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           height: px(rowSize()),
                         }}
                       >
-                        {newRowState ? (
+                        {isRemoved ? (
+                          // 追加(1.13.0): 削除の行は行番号を取らないので「−」と、読み上げの名前を見えない文字で(入力行の印と同じ)。
+                          <>
+                            <span aria-hidden="true">{'\u2212'}</span>
+                            <span class="ssg-visually-hidden">{props.removedRowLayer?.description}</span>
+                          </>
+                        ) : newRowState ? (
                           // 追加(1.10.0): 入力行の行番号は印(＊ / ✎)なので、読み上げの名前を見えない文字で添える(E4-08)。
                           <>
                             <span aria-hidden="true">{newRowState() === 'draft' ? '\u270E' : '\uFF0A'}</span>

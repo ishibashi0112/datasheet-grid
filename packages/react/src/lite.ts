@@ -27,6 +27,8 @@ export { selectSearchFeature } from './features/selectSearch';
 export { dateTimeEditorsFeature } from './features/dateTimeEditors';
 export { multiSelectFeature } from './features/multiSelect';
 export { changeTrackingFeature } from './features/changeTracking';
+export { diffViewFeature } from './features/diffView';
+export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { contextMenuFeature } from './features/contextMenu';

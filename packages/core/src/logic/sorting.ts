@@ -42,6 +42,34 @@ const toSortValue = <T,>(column: GridColumn<T>, value: unknown, row: T | undefin
   return labels.length === 0 ? null : labels.join(DEFAULT_MULTI_SELECT_SEPARATOR);
 };
 
+// 追加(1.13.0 / 差分の表示): 2 つの行を今の並べ替えで比べる比較子(削除の行を並べ替えた表へ差し込む。decorate しない少ない行用)。
+//   並べ替えが無い / 有効な列が無ければ null。比べ方は sortOrder と同じ(列ごとに toSortValue → compareSortValues)。
+export const createRowSortComparator = <T,>(
+  columns: readonly GridColumn<T>[],
+  sort: GridSortState,
+): ((a: T, b: T) => number) | null => {
+  const resolved = sort.flatMap((entry) => {
+    const column = columns.find((item) => item.key === entry.columnKey);
+    return column ? [{ column, multiplier: entry.direction === 'asc' ? 1 : -1 }] : [];
+  });
+  if (resolved.length === 0) {
+    return null;
+  }
+  return (a, b) => {
+    for (const { column, multiplier } of resolved) {
+      const result = compareSortValues(
+        toSortValue(column, getCellValue(a, column), a),
+        toSortValue(column, getCellValue(b, column), b),
+        multiplier,
+      );
+      if (result !== 0) {
+        return result;
+      }
+    }
+    return 0;
+  };
+};
+
 // 追加: 値比較を行います(昇順の比較子)。
 // 変更(DS-1 / perf): 文字列フォールバックを共有 Intl.Collator 経由にしました。
 // 変更(監査 L-07 / L-08): 値を「数値 / 文字列 / 空値」に分類してから比較する全順序にしました。

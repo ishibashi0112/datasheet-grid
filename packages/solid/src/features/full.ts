@@ -24,6 +24,8 @@ import { selectSearchFeature } from './selectSearch';
 import { dateTimeEditorsFeature } from './dateTimeEditors';
 import { multiSelectFeature } from './multiSelect';
 import { changeTrackingFeature } from './changeTracking';
+import { diffViewFeature } from './diffView';
+import { rangeDecorationsFeature } from './rangeDecorations';
 import { excelShortcutsFeature } from './excelShortcuts';
 import { newRowFeature } from './newRow';
 import { treeDataFeature } from './treeData';
@@ -50,6 +52,8 @@ export const fullGridFeatures = {
   dateTimeEditors: dateTimeEditorsFeature,
   multiSelect: multiSelectFeature,
   changeTracking: changeTrackingFeature,
+  diffView: diffViewFeature,
+  rangeDecorations: rangeDecorationsFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

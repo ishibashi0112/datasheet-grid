@@ -41,6 +41,8 @@ import {
 } from '../logic/changeTracking';
 import { createCellWriteDraft, getCellValue, writeCellValue } from '../utils/permissions';
 import { isSameCellValue } from '../logic/multiSelect';
+import type { RowDiffer } from './rowDiffer';
+import type { BaselineIndex, RowDiffResult } from '../logic/rowDiff';
 
 export type ChangeTrackerArgs<T> = {
   // trackChanges && clientSide && rowKeyGetter あり(シェルが決める)。
@@ -53,6 +55,11 @@ export type ChangeTrackerArgs<T> = {
   applyRows: ((next: (prev: T[]) => T[]) => void) | undefined;
   // 追加(1.10.0): 行の追加と削除も追うか(trackChanges={{ rows: true }})。省略は false。
   trackRows?: boolean | undefined;
+  // 追加(1.13.0 / 差分の表示): 比べる相手の行(trackChanges の baseline)と、突き合わせのランナーを作る関数(機能の部品
+  //   diffView の createRowDiffer。無ければ baseline は効かない)。baseline があるときは控えの代わりに baseline と比べた結果を
+  //   見せ(保存済みの値 = baseline の値)、行の追加と削除もキーの比較で決まります(trackRows に関係なく追う)。
+  baseline?: readonly T[] | undefined;
+  createRowDiffer?: (() => RowDiffer<T>) | undefined;
 };
 
 export type ChangeTrackerSnapshot = {
@@ -101,6 +108,10 @@ export type ChangeTracker<T> = {
   getSnapshot: () => ChangeTrackerSnapshot;
   subscribe: (listener: () => void) => () => void;
   dispose: () => void;
+  // 追加(1.13.0 / 差分の表示): baseline と比べた結果と baseline のキーの索引(baseline でなければ null)。行パイプラインの差分の段
+  //   (changedOnly / showRemoved)が使います。結果は比べ終えた最後のもの(時間分割の途中は前の結果)。
+  //   running は続きを後で比べている間 true。
+  getDiff?: (() => { result: RowDiffResult<T> | null; baselineIndex: BaselineIndex<T> | null; running: boolean } | null) | undefined;
 };
 
 // 空の一覧(呼ぶたびに作る = 利用側が中身を書き換えても次に影響しない)。行を追っているときは added / removed も入れます。
@@ -108,6 +119,22 @@ const emptyChanges = <T,>(trackRows: boolean): GridChanges<T> =>
   trackRows
     ? { rows: [], rowCount: 0, cellCount: 0, added: [], removed: [], addedCount: 0, removedCount: 0 }
     : { rows: [], rowCount: 0, cellCount: 0 };
+
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
+// 追加(1.13.0): baseline と比べているときの保存済みにする呼び出し(何もしない)。開発時に 1 つの呼び方につき 1 回。
+const warnedBaselineSaves = new Set<string>();
+const warnBaselineSave = (call: string) => {
+  if (process.env.NODE_ENV === 'production' || warnedBaselineSaves.has(call)) {
+    return;
+  }
+  warnedBaselineSaves.add(call);
+  console.warn(
+    `[spreadsheet-grid] trackChanges の baseline を渡した表では ${call} は何もしません(保存済みの値は baseline の値です。保存したら baseline を新しい行にします)。\n` +
+      `[spreadsheet-grid] ${call} does nothing while trackChanges.baseline is set (the saved values are the baseline's values; pass the saved rows as the new baseline instead).`,
+  );
+};
 
 const ZERO_SNAPSHOT_COUNTS = { rowCount: 0, cellCount: 0, addedCount: 0, removedCount: 0 };
 type SnapshotCounts = typeof ZERO_SNAPSHOT_COUNTS;
@@ -137,10 +164,37 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   const listeners = new Set<() => void>();
 
   const isEnabled = (): boolean => args !== null && args.enabled && args.rowKeyGetter !== undefined;
-  const isTrackingRows = (): boolean => isEnabled() && args?.trackRows === true;
+  // 追加(1.13.0): baseline と比べているか(突き合わせのランナーがあるときだけ)。
+  let differ: RowDiffer<T> | null = null;
+  let unsubscribeDiffer: (() => void) | null = null;
+  const isBaselineMode = (): boolean =>
+    isEnabled() && args?.baseline !== undefined && args.createRowDiffer !== undefined;
+  const isTrackingRows = (): boolean => isEnabled() && (args?.trackRows === true || isBaselineMode());
+  // baseline と比べた結果(まだ無ければ空)。
+  const EMPTY_RECORDS: UnsavedRecords = new Map();
+  const emptyRowChanges = createRowChangeRecords<T>();
+  const diffView = (): { rows: readonly T[]; records: UnsavedRecords; rowChanges: RowChangeRecords<T> } => {
+    const result = differ?.current() ?? null;
+    return {
+      rows: args?.rows ?? [],
+      records: result?.records ?? EMPTY_RECORDS,
+      rowChanges: result?.rowChanges ?? emptyRowChanges,
+    };
+  };
+  // 読み出しの前に、続けている突き合わせを終えます。
+  const flushDiff = () => {
+    if (isBaselineMode()) {
+      differ?.flush();
+    }
+  };
 
   const publish = (bump: boolean) => {
-    const counts = { ...countUnsaved(records), addedCount: rowChanges.added.size, removedCount: rowChanges.removed.size };
+    const view = isBaselineMode() ? diffView() : { records, rowChanges };
+    const counts = {
+      ...countUnsaved(view.records),
+      addedCount: view.rowChanges.added.size,
+      removedCount: view.rowChanges.removed.size,
+    };
     if (!bump && sameCounts(counts, snapshot)) {
       return;
     }
@@ -197,7 +251,33 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
 
   // 見せる rows と控え(待ちを見せている間はそれ。onRowsChange の中で呼んでも新しい値)。
   const current = (): { rows: readonly T[]; records: UnsavedRecords; rowChanges: RowChangeRecords<T> } =>
-    pending !== null && !pending.settled ? pending : { rows: args?.rows ?? [], records, rowChanges };
+    isBaselineMode()
+      ? diffView()
+      : pending !== null && !pending.settled
+        ? pending
+        : { rows: args?.rows ?? [], records, rowChanges };
+
+  // 追加(1.13.0): baseline と比べるとき(update の続き)。控えと待ちは使わず、突き合わせのランナーへ渡します。
+  const updateBaseline = (next: ChangeTrackerArgs<T>, columnsDiffer: boolean) => {
+    pending = null;
+    clearSettleTimer();
+    records = new Map();
+    rowChanges = createRowChangeRecords<T>();
+    lastRows = next.rows;
+    if (differ === null) {
+      differ = (next.createRowDiffer as () => RowDiffer<T>)();
+      unsubscribeDiffer = differ.subscribe(() => publish(true));
+    }
+    const wasRunning = differ.isRunning();
+    const changed = differ.update({
+      rows: next.rows,
+      baseline: next.baseline as readonly T[],
+      rowKeyGetter: next.rowKeyGetter as (row: T, index: number) => GridRowKey,
+      trackedColumns,
+    });
+    // 続きを後で比べ始めた / やめたときも知らせます(下部バーの「比べています…」)。
+    publish(changed || columnsDiffer || differ.isRunning() !== wasRunning);
+  };
 
   const update = (next: ChangeTrackerArgs<T>) => {
     args = next;
@@ -232,6 +312,20 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       }
       columnsDiffer = !isSameTrackedColumns(trackedColumns, resolved);
       trackedColumns = resolved;
+    }
+    if (isBaselineMode()) {
+      updateBaseline(next, columnsDiffer);
+      return;
+    }
+    // 追加(1.13.0): baseline をやめたら、比べた結果を見せなくなります(前の rows から控え直す)。
+    if (differ !== null) {
+      unsubscribeDiffer?.();
+      unsubscribeDiffer = null;
+      differ.dispose();
+      differ = null;
+      lastRows = next.rows;
+      publish(true);
+      return;
     }
     const rowsChanged = next.rows !== lastRows;
     let fromGrid = !rowsChanged;
@@ -276,7 +370,8 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   };
 
   const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
-    if (!isEnabled() || args === null) {
+    // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。
+    if (!isEnabled() || args === null || isBaselineMode()) {
       return;
     }
     // 前の待ちに重ねます(履歴は採られていない前の rows に重ねて出すので、それと合わせる)。
@@ -335,6 +430,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   };
 
   const getChanges = (): GridChanges<T> => {
+    flushDiff();
     const view = current();
     const trackRows = isTrackingRows();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
@@ -489,6 +585,11 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   };
 
   const markChangesSaved = (target?: MarkChangesSavedTarget<T>) => {
+    // 追加(1.13.0): baseline と比べているときは baseline が正なので何もしません(開発時に警告)。
+    if (isBaselineMode()) {
+      warnBaselineSave('markChangesSaved()');
+      return;
+    }
     if (
       records.size === 0 &&
       isRowChangeRecordsEmpty(rowChanges) &&
@@ -536,6 +637,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     addedKeys: readonly GridRowKey[],
     removedKeys: readonly GridRowKey[],
   ) => {
+    flushDiff();
     const view = current();
     if (
       !isEnabled() ||
@@ -661,6 +763,11 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   //   今の値を重ねる)、無ければまだ保存していない行として今の行を残します(すぐ前にあった行の後ろへ)。消した行は、届いた行に
   //   無ければ保存できた(控えを捨てる)、あればまだ消したまま(届いた行から外し、控えの値を届いた値にする)。
   const absorbSavedRows = (currentRows: readonly T[], savedRows: T[]): T[] => {
+    // 追加(1.13.0): baseline と比べているときは届いた行をそのまま使います(baseline が正。開発時に警告)。
+    if (isBaselineMode()) {
+      warnBaselineSave('applyRows(next, { asSaved: true })');
+      return savedRows;
+    }
     const view = current();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
       return savedRows;
@@ -803,6 +910,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   };
 
   const revertChanges = (rowKeys?: readonly GridRowKey[]) => {
+    flushDiff();
     const view = current();
     const keys = rowKeys ?? [...view.records.keys()];
     const trackRows = isTrackingRows();
@@ -835,6 +943,10 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     absorbSavedRows,
     notifyChanges,
     getTrackedColumns: () => trackedColumns,
+    getDiff: () =>
+      isBaselineMode() && differ !== null
+        ? { result: differ.current(), baselineIndex: differ.getBaselineIndex(), running: differ.isRunning() }
+        : null,
     getSnapshot: () => snapshot,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -849,6 +961,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     //   なので、親が持つ件数を 0 に戻す。StrictMode の付け直しでは、続く描いた後の notifyChanges が今の件数を知らせ直す)。
     dispose: () => {
       clearSettleTimer();
+      differ?.dispose();
       if (!sameCounts(lastNotified, ZERO_SNAPSHOT_COUNTS)) {
         lastNotified = { ...ZERO_SNAPSHOT_COUNTS };
         lastNotifyCallback?.(toSummary(ZERO_SNAPSHOT_COUNTS, lastNotifiedTrackRows));

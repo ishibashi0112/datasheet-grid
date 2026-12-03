@@ -23,6 +23,14 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
+import type {
+  describeDiffCell,
+  formatDiffOriginalText,
+  formatDiffSummaryParts,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
+import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
+import type { GridDiffBarChip } from '../view/GridDiffBar';
 import type { GridLocaleText } from '@ishibashi0112/spreadsheet-grid-core';
 import type { GridChip } from '../view/GridChip';
 import type { GridTotalRow } from '../view/GridTotalRow';
@@ -136,6 +144,24 @@ export type SolidGridFeatures = {
           formatUnsavedSummary: typeof formatUnsavedSummary;
           buildRevertMenuItems: typeof buildRevertMenuItems;
         })
+    | undefined;
+  // 差分の表示(1.13.0 / trackChanges の baseline): baseline との突き合わせ・削除の行の段・変更を回る所(core)+ 差分の言い方の
+  //   文字と下部バーの件数と ▲ ▼ の部品。印とツールチップは changeTracking の仕組み(その機能も要る。React 版と同じ)。
+  diffView?:
+    | (NonNullable<GridCoreFeatures['diffView']> &
+        FeatureLocaleDefaults & {
+          describeDiffCell: typeof describeDiffCell;
+          formatDiffOriginalText: typeof formatDiffOriginalText;
+          formatDiffSummaryParts: typeof formatDiffSummaryParts;
+          DiffBarChip: typeof GridDiffBarChip;
+        })
+    | undefined;
+  // 範囲の飾り(1.13.0 / rangeDecorations): 範囲を今の表示の位置の枠へ直す計算(core)+ 枠と名札の部品(React 版と同じ)。
+  rangeDecorations?:
+    | {
+        createRangeDecorationResolver: typeof createRangeDecorationResolver;
+        RangeDecorationFrames: typeof GridRangeDecorationFrames;
+      }
     | undefined;
   // 入力行(1.10.0 / newRow): 入力行の下書きと行にする時(core。行モデルに入力行を足すコントローラ)+ 空の入力行の文字の決まりと
   //   文言の既定(入力行の行と行番号はシェルの本体の行が描く。React 版と同じ)。

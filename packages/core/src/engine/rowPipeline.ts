@@ -45,6 +45,7 @@ import type { TotalRowCaptionLocaleText } from '../logic/totalRow';
 import { createMemo } from './memo';
 import type { GridCoreFeatures } from './features';
 import type { TreeStageInputs, TreeStageResolution } from './treeStage';
+import type { DiffStageInputs } from './diffStage';
 
 // 追加(1.9.0 / ツリーデータ): 段の入力と結果の型は engine/treeStage(機能の部品が作る段)に置き、ここからも公開します。
 export type { TreeStageInputs, TreeStageResolution } from './treeStage';
@@ -86,6 +87,9 @@ export type RowOrderInputs<T> = {
   // 追加(1.9.0 / ツリーデータ): ツリーデータのとき true。全体のソートをせず、絞り込んだ行を rows の順で返します(きょうだいの中の
   //   並べ替えは resolveClientSideRowModel のツリーの段)。
   treeActive?: boolean;
+  // 追加(1.13.0 / 差分の表示): changedOnly で変更のある行だけに絞る(engine/diffStage)。rowKeyGetter は行のキーを読むため。
+  diff?: DiffStageInputs<T> | null;
+  rowKeyGetter?: ((row: T, index: number) => GridRowKey) | undefined;
 };
 
 export type RowOrderResolution = {
@@ -117,6 +121,9 @@ export type ClientSideRowModelInputs<T> = {
   // 追加(1.9.0 / ツリーデータ): ツリーデータの段の入力(無効なら null / 未指定)。order は絞り込んだ行(rows の順。resolveOrder に
   //   treeActive を渡した結果)。行グルーピング・ラベル行とは併用しません(rowGroupingActive / labelLayout があっても木を優先)。
   tree?: TreeStageInputs<T> | null;
+  // 追加(1.13.0 / 差分の表示): showRemoved で削除の行を差し込む(engine/diffStage)。行グルーピング・ラベル行・ツリーデータの
+  //   ときは差し込まない(シェルが null を渡す)。
+  diff?: DiffStageInputs<T> | null;
 };
 
 export type ClientSideRowModelResolution<T> = {
@@ -127,6 +134,8 @@ export type ClientSideRowModelResolution<T> = {
   // 追加(1.9.0 / ツリーデータ): ツリーデータの段の結果(無効なら null)。
   tree: TreeStageResolution<T> | null;
   rowModel: RowModel<T>;
+  // 追加(1.13.0 / 差分の表示): 削除の行のビューの行の位置(昇順。行番号から外す)。差し込んでいなければ null。
+  removedViewIndexes: Int32Array | null;
 };
 
 export type ServerSideQueryInputs = {
@@ -222,7 +231,7 @@ export const createSortedOrderResolver = <T,>() => {
 };
 
 // 機能セットのうち行パイプラインが使う部品です(createGridEngine が渡す)。
-export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow' | 'grouping' | 'treeData'>;
+export type RowPipelineFeatures = Pick<GridCoreFeatures, 'filtering' | 'labelRow' | 'grouping' | 'treeData' | 'diffView'>;
 
 // 変更(差し込み式 段階 5): 列フィルターの段(engine/columnFilterStage)は機能セットの filtering から受けます。
 //   無ければ列フィルターは評価しません(グローバルフィルター済み order をそのままソートへ)。ラベル行の配置 / 表示順 /
@@ -234,6 +243,12 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
   const groupingFeature = features.grouping;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの段(機能セットに treeData があるときだけ。engine/treeStage)。
   const treeStage = features.treeData?.createTreeStage<T>() ?? null;
+  // 追加(1.13.0 / 差分の表示): 差分の段(機能セットに diffView があるときだけ。engine/diffStage)。削除の行の列フィルターは
+  //   データの行とは別の段を作る(控えが行き来しない)。
+  const diffStage =
+    features.diffView?.createDiffStage<T>(
+      features.filtering ? () => (features.filtering as NonNullable<RowPipelineFeatures['filtering']>).createColumnFilterStage<T>() : undefined,
+    ) ?? null;
   const memoBaseOrder = createMemo((rowCount: number) => createSourceOrder(rowCount));
   // 追加(label-row ①): ラベル行の配置(rows / 述語が変わったときだけ 1 パス)と、ラベル行を除いた恒等 order。
   //   (ラベル行を除いた恒等 order は配置があるとき = 機能セットに labelRow があるときだけ作る。)
@@ -428,7 +443,12 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       const columnFilteredOrder = filterColumns
         ? filterColumns(rows, globalFilteredOrder, filterSortColumns, columnFilters, inputs.relativeDateKey ?? '')
         : globalFilteredOrder;
-      const order = resolveSorted(rows, columnFilteredOrder, filterSortColumns, sort);
+      const sortedOrder = resolveSorted(rows, columnFilteredOrder, filterSortColumns, sort);
+      // 追加(1.13.0): changedOnly で変更のある行だけに絞る(並べた後に絞る = 並びは同じ)。
+      const order =
+        diffStage && inputs.diff && inputs.rowKeyGetter
+          ? diffStage.filterChangedOnly(rows, sortedOrder, inputs.rowKeyGetter, inputs.diff)
+          : sortedOrder;
       const orderIsIdentity = labelLayout
         ? memoIdentityWithLabels(rowDragAvailable, order, memoLabelFreeOrder(labelLayout, rows.length))
         : memoIdentity(rowDragAvailable, order, rows.length);
@@ -461,7 +481,14 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       if (tree === null) {
         treeStage?.reset();
       } else {
-        return { groupTree: null, groupedDisplay: null, labelDisplay: null, tree: tree.resolution, rowModel: tree.rowModel };
+        return {
+          groupTree: null,
+          groupedDisplay: null,
+          labelDisplay: null,
+          tree: tree.resolution,
+          rowModel: tree.rowModel,
+          removedViewIndexes: null,
+        };
       }
       const groupTree = memoGroupTree(rowGroupingActive, rows, order, groupColumns, aggColumns, groupSort);
       const groupedDisplay = memoGroupedDisplay(groupTree, collapsedGroupKeys);
@@ -475,8 +502,16 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
         sortActive,
         getLabel,
       );
+      // 追加(1.13.0 / 差分の表示): 削除の行を差し込む(行グルーピングとラベル行のときは差し込まない)。
+      const removed =
+        diffStage && groupedDisplay === null && labelDisplay === null
+          ? diffStage.resolveRemoved(rows, order, rowKeyGetter, inputs.diff ?? null)
+          : null;
+      if (removed !== null) {
+        return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel: removed.rowModel, removedViewIndexes: removed.removedViewIndexes };
+      }
       const rowModel = memoRowModel(groupedDisplay, labelDisplay, order, rows, rowKeyGetter);
-      return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel };
+      return { groupTree, groupedDisplay, labelDisplay, tree: null, rowModel, removedViewIndexes: null };
     },
     resolveServerSideQuery: (inputs: ServerSideQueryInputs): ServerSideQueryResolution => {
       const { isServerSide, globalFilterEnabled, globalText, columnFilterEnabled, columnFilters, sortingEnabled, sort } =

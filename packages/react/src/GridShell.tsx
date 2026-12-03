@@ -224,7 +224,10 @@ import type {
   // 追加(1.9.0 / ツリーデータ): 木の行の情報(rowModel.getTreeRow)。
   GridTreeRow,
   CellTreeContext,
+  // 追加(1.13.0 / 範囲の飾り)
+  GridRangeDecoration,
 } from './model/gridTypes';
+import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import { getCellValue, resolveCanEditCellContext } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { peekEditRow, resolveFirstEditableColIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import { resolveColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
@@ -306,6 +309,10 @@ const EMPTY_GROUP_COLUMNS: never[] = [];
 const renderDetailToggleCell = () => null;
 
 // 追加(1.0.2 / G-14): 開発時の警告を、グリッド 1 つにつき種類(id)ごとに 1 回だけ出します。
+// 追加(1.13.0 / 範囲の飾り): 飾りが無いときの空の並び(参照を変えない)。
+const EMPTY_RANGE_DECORATIONS: readonly GridRangeDecoration[] = [];
+const EMPTY_DECORATION_FRAMES: readonly RangeDecorationFrame[] = [];
+
 const warnOncePerGrid = (warned: Set<string>, id: string, message: string) => {
   if (warned.has(id)) {
     return;
@@ -406,6 +413,8 @@ export function useGridShell<T extends object>({
   onUndoRedoStateChange,
   // 追加(1.8.0): 変更の追跡(既定 false = opt-in)。
   trackChanges = false,
+  // 追加(1.13.0 / 範囲の飾り)
+  rangeDecorations,
   onChangesChange,
   enableRangeSelection = true,
   // ── 追加(行選択): チェックボックス行選択(既定 false=完全無効) ──
@@ -671,10 +680,25 @@ export function useGridShell<T extends object>({
   const changeTrackingParts = features.changeTracking;
   // 変更(1.10.0): trackChanges はオブジェクトでも書ける({ rows: true } で行の追加と削除も追う。{} は true と同じ)。
   const trackChangesOn = trackChanges === true || (typeof trackChanges === 'object' && trackChanges !== null);
+  const trackChangesOptions = typeof trackChanges === 'object' && trackChanges !== null ? trackChanges : null;
+  // 追加(1.13.0 / 差分の表示): baseline を渡すと、比べる相手が baseline になります(機能 diffView が要る)。baseline と比べる
+  //   ときは onRowsChange が無くても効きます(見比べるだけの表)。
+  const diffViewParts = features.diffView;
+  const diffBaseline = trackChangesOptions?.baseline;
+  const diffRequested = diffBaseline !== undefined && diffViewParts !== undefined;
   const changeTrackingActive =
-    trackChangesOn && changeTrackingParts !== undefined && !isServerSide && rowKeyGetter !== undefined && onRowsChange != null;
-  const trackRowChanges = changeTrackingActive && typeof trackChanges === 'object' && trackChanges.rows === true;
+    trackChangesOn &&
+    changeTrackingParts !== undefined &&
+    !isServerSide &&
+    rowKeyGetter !== undefined &&
+    (onRowsChange != null || diffRequested);
+  const diffActive = changeTrackingActive && diffRequested;
+  // 変更(1.13.0): baseline と比べるときは行の追加と削除もいつも追います(キーの比較で決まる)。
+  const trackRowChanges = changeTrackingActive && (trackChangesOptions?.rows === true || diffActive);
+  const diffShowOriginal = diffActive && trackChangesOptions?.showOriginal === true;
   const changeTracker = engine.changeTracker;
+  // 追加(1.13.0): 変更の追跡の件数と版(差分の表示では行の並びの段が比べた結果を読むので、行の並びより前で購読します)。
+  const changeSnapshot = useSyncExternalStore(changeTracker.subscribe, changeTracker.getSnapshot, changeTracker.getSnapshot);
   const hasRowKeyGetter = rowKeyGetter !== undefined;
   const hasOnRowsChange = onRowsChange != null;
   // 変更(1.8.0 の実アプリでの点検 C1-06): onRowsChange が無いときも警告し、グリッド 1 つにつき種類ごとに 1 回だけ出します
@@ -699,7 +723,7 @@ export function useGridShell<T extends object>({
         '[SpreadsheetGrid] trackChanges には rowKeyGetter が要ります(行のキーで変更を追うため。指定するまで何もしません)。\n' +
           '[SpreadsheetGrid] trackChanges needs rowKeyGetter (changes are tracked by row key). It does nothing until you set it.',
       );
-    } else if (!hasOnRowsChange) {
+    } else if (!hasOnRowsChange && !diffRequested) {
       warnOncePerGrid(
         trackChangesWarnedRef.current,
         'trackChangesOnRowsChange',
@@ -707,7 +731,7 @@ export function useGridShell<T extends object>({
           '[SpreadsheetGrid] trackChanges needs onRowsChange (to receive the rows edited in the grid). It does nothing until you set it.',
       );
     }
-  }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange]);
+  }, [trackChangesOn, changeTrackingParts, isServerSide, hasRowKeyGetter, hasOnRowsChange, diffRequested]);
   // ── 追加(1.9.0): ツリーデータ(treeData)──
   //   rows は平らなまま、treeData.getParentKey が返す親の行のキーで木にします(行の並びの段 = core engine/rowPipeline のツリーの段)。
   //   clientSide + rowKeyGetter のときだけ効き(親を行のキーで探すため)、行グルーピング・ラベル行・行ドラッグより優先します
@@ -904,6 +928,8 @@ export function useGridShell<T extends object>({
       editorInitialValue = '',
       // 追加(1.5.0 の後): 縮めたスクロールの上限(Firefox だけ下げる。core の scrollSyncController が書く)。
       maxBodyPx,
+      // 追加(1.13.0 / 差分の表示): 変更を回って着いた削除の行のキー(行に目印)。
+      changeNavRowKey = null,
     },
     {
       // 注記: viewportWidth / viewportHeight は scroll / resize effect が gridStore.setViewState で
@@ -915,6 +941,19 @@ export function useGridShell<T extends object>({
       setEditorInitialValue,
     },
   ] = useGridViewState(gridStore);
+  // 追加(1.13.0 / 差分の表示): 削除の行の目印を書く / 消す(アクティブセルが動いたら消す)。
+  const setChangeNavRow = useCallback(
+    (rowKey: GridRowKey | null) => {
+      if ((gridStore.getViewState().changeNavRowKey ?? null) !== rowKey) {
+        gridStore.setViewState({ changeNavRowKey: rowKey });
+      }
+    },
+    [gridStore],
+  );
+  const activeCellForChangeNav = uiState.activeCell;
+  useEffect(() => {
+    setChangeNavRow(null);
+  }, [activeCellForChangeNav, setChangeNavRow]);
 
   // 追加(proposals ⑩): 行ホバーの optionally controlled 化です。pointer 由来の現在値は
   //   pointerHoveredRowRef を正本にして同値抑止し(pointerenter は同一行内のセル跨ぎでも来る)、
@@ -1356,6 +1395,69 @@ export function useGridShell<T extends object>({
       dateRollover: engine.dateRollover,
     });
 
+  // 追加(1.13.0 / 差分の表示): baseline と比べた結果(変更の追跡が持つ。比べ終えるたびに版が変わる)と、行の並びの差分の段の
+  //   入力(changedOnly = 変更のある行だけ・showRemoved = 削除の行を差し込む)。削除の行はデータの行と同じ条件で絞って並べます
+  //   (全体の検索の文字はツリーデータと同じく遅れた値)。削除の行は行グルーピング・ラベル行・ツリーデータのときは差し込みません。
+  const laggingTreeGlobalText = useDeferredValue(globalFilterText);
+  const treeGlobalText = filtersUrgent ? globalFilterText : laggingTreeGlobalText;
+  const diffChangedOnly = diffActive && trackChangesOptions?.changedOnly === true;
+  const diffShowRemoved =
+    diffActive && trackChangesOptions?.showRemoved === true && !rowGroupingActive && !labelRowEnabled && !treeDataActive;
+  const diffShowRemovedBlocked =
+    diffActive && trackChangesOptions?.showRemoved === true && (rowGroupingActive || labelRowEnabled || treeDataActive);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !diffShowRemovedBlocked) {
+      return;
+    }
+    trackChangesWarnedRef.current ??= new Set();
+    warnOncePerGrid(
+      trackChangesWarnedRef.current,
+      'diffShowRemovedBlocked',
+      '[SpreadsheetGrid] trackChanges の showRemoved は行のグループ化(rowGroup)・ラベル行(labelRow)・ツリーデータ(treeData)と一緒のときは削除の行を表に出しません(件数と getChanges() には入ります)。\n' +
+        '[SpreadsheetGrid] trackChanges showRemoved does not show removed rows in the grid together with row grouping (rowGroup), label rows (labelRow) or tree data (treeData). They are still counted and returned by getChanges().',
+    );
+  }, [diffShowRemovedBlocked]);
+  const changeVersion = changeSnapshot.version;
+  const diffInfo = useMemo(
+    // changeVersion: 比べ終えるたびに読み直す(getDiff は変わる値を返す)。
+    () => (diffActive && changeVersion >= 0 ? (changeTracker.getDiff?.() ?? null) : null),
+    [diffActive, changeTracker, changeVersion],
+  );
+  const diffStageInputs = useMemo(
+    () =>
+      diffInfo && (diffChangedOnly || diffShowRemoved)
+        ? {
+            diff: diffInfo.result,
+            baselineIndex: diffInfo.baselineIndex,
+            changedOnly: diffChangedOnly,
+            showRemoved: diffShowRemoved,
+            filterSortColumns,
+            columnFilters: manualFiltering || !filteringAvailable ? {} : deferredColumnFilters,
+            relativeDateKey,
+            globalFilterColumns,
+            globalFilterMatch,
+            globalText: globalFilterEnabled && !manualFiltering && filteringAvailable ? treeGlobalText : '',
+            sort: manualSorting ? [] : uiState.sort,
+          }
+        : null,
+    [
+      diffInfo,
+      diffChangedOnly,
+      diffShowRemoved,
+      filterSortColumns,
+      manualFiltering,
+      filteringAvailable,
+      deferredColumnFilters,
+      relativeDateKey,
+      globalFilterColumns,
+      globalFilterMatch,
+      globalFilterEnabled,
+      treeGlobalText,
+      manualSorting,
+      uiState.sort,
+    ],
+  );
+
   const { order, rowDragOperable } = useMemo(
     () =>
       rowPipeline.resolveOrder({
@@ -1374,6 +1476,9 @@ export function useGridShell<T extends object>({
         relativeDateKey,
         // 追加(1.9.0 / ツリーデータ): 全体を並べず、絞り込んだ行を rows の順で返します(きょうだいの中で並べるのは木の段)。
         treeActive: treeDataActive,
+        // 追加(1.13.0 / 差分の表示): changedOnly で変更のある行だけに絞ります。
+        diff: diffStageInputs,
+        rowKeyGetter: resolvedRowKeyGetter,
       }),
     [
       rowPipeline,
@@ -1388,6 +1493,8 @@ export function useGridShell<T extends object>({
       manualSorting,
       relativeDateKey,
       treeDataActive,
+      diffStageInputs,
+      resolvedRowKeyGetter,
     ],
   );
 
@@ -1436,8 +1543,6 @@ export function useGridShell<T extends object>({
   // 追加(1.9.0 / ツリーデータ): 木の段の入力。絞り込みの条件の文字列は、行の並びと同じく遅れた値から作ります(全体フィルターの
   //   文字は useDeferredValue で遅れ、大きな表では時間分割で当たる。条件だけ先に変わると、前の並びの行が全部「当たった行」に
   //   なって木が一瞬全部開いていた)。時間分割で当てている途中は前の文字列のままです(rowPipeline の pending)。
-  const laggingTreeGlobalText = useDeferredValue(globalFilterText);
-  const treeGlobalText = filtersUrgent ? globalFilterText : laggingTreeGlobalText;
   const treeFilterSignature = useMemo(
     () =>
       treeDataActive
@@ -1489,6 +1594,7 @@ export function useGridShell<T extends object>({
     labelDisplay,
     tree: treeStage,
     rowModel: clientSideRowModel,
+    removedViewIndexes,
   } = useMemo(
     () =>
       rowPipeline.resolveClientSideRowModel({
@@ -1508,6 +1614,8 @@ export function useGridShell<T extends object>({
         manualSorting,
         // 追加(1.9.0 / ツリーデータ)
         tree: treeInputs,
+        // 追加(1.13.0 / 差分の表示): showRemoved で削除の行を差し込みます。
+        diff: diffStageInputs,
       }),
     [
       rowPipeline,
@@ -1526,8 +1634,11 @@ export function useGridShell<T extends object>({
       uiState.sort,
       manualSorting,
       treeInputs,
+      diffStageInputs,
     ],
   );
+  // 追加(1.13.0 / 差分の表示): 行番号を飛ばすビューの行(ラベル行 = labelViewIndexes と同じ形。削除の行は行番号を取らない)。
+  const numberSkipViewIndexes = labelDisplay?.labelViewIndexes ?? removedViewIndexes ?? undefined;
   // 追加(1.9.0 / ツリーデータ): 木の形の問題(親のキーが rows に無い行・循環・同じキーの行)を開発時に 1 回ずつ知らせます。
   const treeStructure = treeStage?.structure;
   useEffect(() => {
@@ -2100,7 +2211,7 @@ export function useGridShell<T extends object>({
   // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数)。
   const leafRowCount = treeStage
     ? treeStage.visibility.matchedCount
-    : groupedDisplay || labelDisplay
+    : groupedDisplay || labelDisplay || removedViewIndexes
       ? order.length
       : newRowActive
         ? viewRowCount - 1
@@ -3042,8 +3153,10 @@ export function useGridShell<T extends object>({
     rowKeyGetter,
     applyRows: applyRowsWithHistory,
     trackRows: trackRowChanges,
+    // 追加(1.13.0 / 差分の表示): baseline と比べる(機能 diffView の突き合わせのランナー)。
+    baseline: diffActive ? diffBaseline : undefined,
+    createRowDiffer: diffViewParts?.createRowDiffer<T>,
   });
-  const changeSnapshot = useSyncExternalStore(changeTracker.subscribe, changeTracker.getSnapshot, changeTracker.getSnapshot);
   useEffect(() => {
     changeTracker.notifyChanges(onChangesChange);
   });
@@ -3073,10 +3186,27 @@ export function useGridShell<T extends object>({
   const describeUnsaved = changeTrackingParts?.describeUnsavedCell;
   type ChangeTrackingTexts = Parameters<NonNullable<typeof describeUnsaved>>[3];
   // 説明の文字を作る関数は文言が変わったときだけ作り直します(行の memo を控えの変化ごとに外さないため)。
+  // 変更(1.13.0 / 差分の表示): baseline と比べているときは「変更(前: …)」(差分の言い方)。
+  const describeDiff = diffActive ? diffViewParts?.describeDiffCell : undefined;
+  type DiffViewTexts = Parameters<NonNullable<typeof describeDiff>>[3];
   const describeUnsavedCell = useCallback(
     (column: GridColumn<T>, row: T, savedValue: unknown) =>
-      describeUnsaved ? describeUnsaved(column, row, savedValue, localeTexts as ChangeTrackingTexts) : '',
-    [describeUnsaved, localeTexts],
+      describeDiff
+        ? describeDiff(column, row, savedValue, localeTexts as DiffViewTexts)
+        : describeUnsaved
+          ? describeUnsaved(column, row, savedValue, localeTexts as ChangeTrackingTexts)
+          : '',
+    [describeDiff, describeUnsaved, localeTexts],
+  );
+  // 追加(1.13.0 / showOriginal): 変更のセルに並べる前の値の文字。
+  const formatOriginal = diffShowOriginal ? diffViewParts?.formatDiffOriginalText : undefined;
+  const describeOriginalValue = useMemo(
+    () =>
+      formatOriginal
+        ? (column: GridColumn<T>, row: T, savedValue: unknown) =>
+            formatOriginal(column, row, savedValue, localeTexts as DiffViewTexts)
+        : undefined,
+    [formatOriginal, localeTexts],
   );
   // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行が
   //   あるもの(控えか開閉が変わったときだけ求め直す)。
@@ -3097,15 +3227,21 @@ export function useGridShell<T extends object>({
             getUnsavedCells: changeTracker.getUnsavedCells,
             trackedColumns: changeTracker.getTrackedColumns(),
             describeCell: describeUnsavedCell,
-            rowDescription: (localeTexts as ChangeTrackingTexts).unsavedRow,
+            rowDescription: diffActive ? (localeTexts as DiffViewTexts).diffChangedRow : (localeTexts as ChangeTrackingTexts).unsavedRow,
             closedTreeUnsaved,
             closedTreeDescription: (localeTexts as ChangeTrackingTexts).unsavedInClosedTreeRow,
             // 追加(1.10.0): グリッドで足した行(行を追っているときだけ)。
             isAddedRow: trackRowChanges ? changeTracker.isAddedRow : undefined,
-            addedRowDescription: (localeTexts as ChangeTrackingTexts).unsavedAddedRow,
+            addedRowDescription: diffActive
+              ? (localeTexts as DiffViewTexts).diffAddedRow
+              : (localeTexts as ChangeTrackingTexts).unsavedAddedRow,
+            // 追加(1.13.0 / showOriginal): 変更のセルの前の値。
+            describeOriginal: describeOriginalValue,
           }
         : undefined,
     [
+      diffActive,
+      describeOriginalValue,
       changeTrackingActive,
       trackRowChanges,
       describeUnsaved,
@@ -3812,6 +3948,68 @@ export function useGridShell<T extends object>({
   const FindScopeOverlay = findReplaceParts?.FindScopeOverlay;
   const findScopeRectsForPane = (pane: ColumnPane): SelectionOverlayRect[] => findScopeRects?.[pane] ?? [];
 
+  // 追加(1.13.0 / 範囲の飾り rangeDecorations): 行と列のキーの範囲の枠と名札(機能 rangeDecorations。選択の枠より下)。描くたびに
+  //   作り直された配列でも中身が同じなら枠を求め直しません(normalize)。行やセルは描き直さず、この層だけが変わります。
+  const rangeDecorationParts = features.rangeDecorations;
+  const [rangeDecorationResolver] = useState(() => rangeDecorationParts?.createRangeDecorationResolver() ?? null);
+  const normalizedRangeDecorations = rangeDecorationResolver
+    ? rangeDecorationResolver.normalize(rangeDecorations)
+    : EMPTY_RANGE_DECORATIONS;
+  const rangeDecorationFrames = useMemo(
+    () =>
+      rangeDecorationResolver && normalizedRangeDecorations.length > 0
+        ? rangeDecorationResolver.resolveFrames(normalizedRangeDecorations, {
+            paneLayout,
+            rowModel,
+            windowFirstRow,
+            windowLastRow,
+            rowMetrics,
+            detailActive,
+            detailExtras,
+          })
+        : null,
+    [
+      rangeDecorationResolver,
+      normalizedRangeDecorations,
+      paneLayout,
+      rowModel,
+      windowFirstRow,
+      windowLastRow,
+      rowMetrics,
+      detailActive,
+      detailExtras,
+    ],
+  );
+  const RangeDecorationFrames = rangeDecorationParts?.RangeDecorationFrames;
+  // アクティブセルの読み上げの説明に足す名札(範囲の中のセルにいるとき)。
+  const activeCellForDecorations = uiState.activeCell;
+  const activeCellDecorationText = useMemo(() => {
+    if (!rangeDecorationResolver || normalizedRangeDecorations.length === 0 || !activeCellForDecorations) {
+      return undefined;
+    }
+    const { row, col } = activeCellForDecorations;
+    const rowKey = rowModel.getRow(row) != null ? rowModel.getRowKey(row) : undefined;
+    return rangeDecorationResolver.describeCell(normalizedRangeDecorations, rowKey, orderedColumns[col]?.key);
+  }, [rangeDecorationResolver, normalizedRangeDecorations, activeCellForDecorations, rowModel, orderedColumns]);
+  // 開発時: 飾りが多すぎる(1,000 を超える)ときに 1 回知らせます。
+  const rangeDecorationsWarnedRef = useRef<Set<string> | null>(null);
+  const rangeDecorationCount = normalizedRangeDecorations.length;
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !rangeDecorationResolver) {
+      return;
+    }
+    if (rangeDecorationCount > rangeDecorationResolver.warnCount) {
+      rangeDecorationsWarnedRef.current ??= new Set();
+      warnOncePerGrid(
+        rangeDecorationsWarnedRef.current,
+        'rangeDecorationsCount',
+        `[SpreadsheetGrid] rangeDecorations が ${rangeDecorationCount} 個あります(${rangeDecorationResolver.warnCount} 個を超えると描くのが遅くなります。範囲をまとめてください)。\n` +
+          `[SpreadsheetGrid] rangeDecorations has ${rangeDecorationCount} entries (more than ${rangeDecorationResolver.warnCount} slows down drawing; merge the ranges).`,
+      );
+    }
+  }, [rangeDecorationResolver, rangeDecorationCount]);
+  const rangeDecorationFramesForPane = (pane: ColumnPane) => rangeDecorationFrames?.[pane] ?? EMPTY_DECORATION_FRAMES;
+
   // 追加(10-D): 指定ペインの選択矩形（ペインローカル）を返します。該当列が無い / 窓外なら null です。
   const selectionRectForPane = useCallback(
     (pane: ColumnPane): SelectionOverlayRect | null => resolvePaneBandRect(selectionExtents, selectionBand, pane),
@@ -4313,6 +4511,13 @@ export function useGridShell<T extends object>({
         treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, column.key);
       const value = isTreeAggregateCell ? treeAggregates[column.key] : getCellValue(row, column);
 
+      // 追加(1.13.0 / 差分の表示): 削除の行の合成列(行ドラッグの掴み手・展開トグル)は空です(動かせない・開けない)。
+      if (
+        (column.key === ROW_DRAG_HANDLE_COLUMN_KEY || column.key === DETAIL_TOGGLE_COLUMN_KEY) &&
+        rowModel.getRemovedRow?.(rowIndex) !== undefined
+      ) {
+        return null;
+      }
       // 追加(row-drag ③): 行ドラッグハンドル列(合成列)の本体です(変更(差し込み式 段階 2): 描画は features.rowDrag)。
       if (column.key === ROW_DRAG_HANDLE_COLUMN_KEY) {
         return renderRowDragHandleCell(row, rowIndex);
@@ -4338,7 +4543,7 @@ export function useGridShell<T extends object>({
           : undefined;
         // 追加(1.3.0 / 要望): 展開トグル列(合成列)。読み上げの名前は「行 7 の詳細を開く」(行見出しと同じ番号)。
         if (column.key === DETAIL_TOGGLE_COLUMN_KEY) {
-          const labelViewIndexes = labelDisplay?.labelViewIndexes;
+          const labelViewIndexes = numberSkipViewIndexes;
           return detail?.expandable ? (
             <DetailToggleButton
               detail={detail}
@@ -4496,7 +4701,7 @@ export function useGridShell<T extends object>({
       detailDrawable,
       detailRows,
       renderRowDragHandleCell,
-      labelDisplay,
+      numberSkipViewIndexes,
       editController,
       treeDataParts,
       gridApi,
@@ -4594,7 +4799,7 @@ export function useGridShell<T extends object>({
     // 追加(audit V-12): A1 ラベルの列名から合成列を除くための画面の並び。
     orderedColumns,
     // 追加(dogfood DF-10): 番地と行数をラベル行を飛ばして数えます(行ヘッダーの番号と揃える)。
-    labelViewIndexes: labelDisplay?.labelViewIndexes,
+    labelViewIndexes: numberSkipViewIndexes,
     uiState,
     setGlobalFilterText,
     // 追加(F-async): グローバルフィルタの適用状態/進捗を slotContext へ渡します(ローディング表示用)。
@@ -5099,6 +5304,31 @@ export function useGridShell<T extends object>({
     ? null
     : resolveGridSlot(renderTopBar, slotContext, defaultTopBar);
 
+  // 追加(1.13.0 / 差分の表示 showRemoved): 削除の行の描画設定(行番号の読み上げの名前)。
+  const removedRowDescription = (localeTexts as DiffViewTexts).diffRemovedRow;
+  const removedRowLayer = useMemo(
+    () => (diffShowRemoved && removedViewIndexes ? { description: removedRowDescription } : undefined),
+    [diffShowRemoved, removedViewIndexes, removedRowDescription],
+  );
+  // 追加(1.13.0 / 差分の表示): 下部バーの差分の件数(追加・削除・変更)と変更を回る ▲ ▼(ユーザー判断 D)。
+  const DiffBarChip = diffViewParts?.DiffBarChip;
+  const diffTexts = localeTexts as DiffViewTexts;
+  const diffCanNavigate =
+    changeSnapshot.cellCount > 0 || changeSnapshot.addedCount > 0 || (diffShowRemoved && changeSnapshot.removedCount > 0);
+  const diffBarChip =
+    diffActive && DiffBarChip && diffViewParts ? (
+      <DiffBarChip
+        parts={diffViewParts.formatDiffSummaryParts(changeSnapshot, diffInfo?.result != null, diffTexts)}
+        comparingText={diffTexts.diffComparing}
+        separator={diffTexts.unsavedSeparator}
+        prevLabel={diffTexts.diffPrevChange}
+        nextLabel={diffTexts.diffNextChange}
+        canNavigate={diffCanNavigate}
+        onPrev={gridApi.handle.goToPrevChange}
+        onNext={gridApi.handle.goToNextChange}
+      />
+    ) : null;
+
   // 追加: bottom は未指定時に既定ステータスバーを表示します。
   const resolvedBottomBar = !showBottomBar
     ? null
@@ -5113,8 +5343,11 @@ export function useGridShell<T extends object>({
           localeTexts={localeTexts}
           SelectionAggregates={features.selectionAggregates.SelectionAggregates}
           unsavedText={
-            changeTrackingParts ? changeTrackingParts.formatUnsavedSummary(unsavedChanges, localeTexts as ChangeTrackingTexts) : null
+            changeTrackingParts && !diffActive
+              ? changeTrackingParts.formatUnsavedSummary(unsavedChanges, localeTexts as ChangeTrackingTexts)
+              : null
           }
+          diffChip={diffBarChip}
         />,
       );
 
@@ -5196,7 +5429,7 @@ export function useGridShell<T extends object>({
     // 追加(英語対応): getInvalidCells のメッセージ・エクスポートの小計の文言。
     localeTexts,
     // 追加(段階 2 N-4): getRowNumber が行番号の列と同じ番号を返すため(ラベル行を数えない)。
-    labelViewIndexes: labelDisplay?.labelViewIndexes,
+    labelViewIndexes: numberSkipViewIndexes,
     // 追加(合計行 3A): 合計行のエクスポート(includeTotalRow)と、末尾 / 行を見せる位置の計算に使う高さ。
     totalRowExport,
     pinnedRowsExport,
@@ -5225,6 +5458,9 @@ export function useGridShell<T extends object>({
     // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
     changeTracker,
     changeTrackingActive,
+    // 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange(削除の行に動いたら行に目印)。
+    diffActive,
+    setChangeNavRow,
     // 追加(1.9.0 / ツリーデータ): 木の開閉のハンドル・getState の closedTreeRows・エクスポートの深さ・検索の移動。
     treeData: treeApi,
     redoRows,
@@ -5324,6 +5560,8 @@ export function useGridShell<T extends object>({
         dimReadOnlyCells && 'ssg-root--dim-readonly',
         // 追加(1.5.0 / serverSideRefetch="keep"): 取り直しの間に前の行を見せている(行を薄くする)。
         refetchingRows && 'ssg-root--refetching',
+        // 追加(1.13.0 / 差分の表示): baseline と比べている(変更のセル・追加の行・削除の行を色で塗る。ユーザー判断 C)。
+        diffActive && 'ssg-root--diff',
         // 追加(fill-height): '%' を含む height のときだけ flex column 化します(styles.css)。
         heightLayout.fillParent && 'ssg-root--fill-height',
         className,
@@ -5549,6 +5787,15 @@ export function useGridShell<T extends object>({
                     transform: bodyLayerTransform,
                   }}
                 >
+                {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
+                {RangeDecorationFrames && (
+                  <RangeDecorationFrames
+                    frames={rangeDecorationFramesForPane('left')}
+                    headerHeight={headerHeight}
+                    baseOffset={overlayBaseOffset}
+                    leadingWidth={leftLeadingWidth}
+                  />
+                )}
                 {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
                 {FindScopeOverlay &&
                   findScopeRectsForPane('left').map((rect, segmentIndex) => (
@@ -5647,6 +5894,9 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  removedRowLayer={removedRowLayer}
+                  changeNavRowKey={changeNavRowKey}
+                  activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -5674,7 +5924,7 @@ export function useGridShell<T extends object>({
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
                   newRowLayer={newRowLayer}
-                  labelViewIndexes={labelDisplay?.labelViewIndexes}
+                  labelViewIndexes={numberSkipViewIndexes}
                   slots={slots}
                 />
 
@@ -5799,6 +6049,15 @@ export function useGridShell<T extends object>({
                   transform: bodyLayerTransform,
                 }}
               >
+                {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
+                {RangeDecorationFrames && (
+                  <RangeDecorationFrames
+                    frames={rangeDecorationFramesForPane('center')}
+                    headerHeight={headerHeight}
+                    baseOffset={overlayBaseOffset}
+                    leadingWidth={centerLeadingWidth}
+                  />
+                )}
                 {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
                 {FindScopeOverlay &&
                   findScopeRectsForPane('center').map((rect, segmentIndex) => (
@@ -5897,6 +6156,9 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  removedRowLayer={removedRowLayer}
+                  changeNavRowKey={changeNavRowKey}
+                  activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -5924,7 +6186,7 @@ export function useGridShell<T extends object>({
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerCenter}
                   newRowLayer={newRowLayer}
-                  labelViewIndexes={labelDisplay?.labelViewIndexes}
+                  labelViewIndexes={numberSkipViewIndexes}
                   slots={slots}
                 />
 
@@ -6051,6 +6313,15 @@ export function useGridShell<T extends object>({
                     transform: bodyLayerTransform,
                   }}
                 >
+                {/* 追加(1.13.0 / 範囲の飾り): 行と列のキーの範囲の枠と名札(選択の枠より下)。 */}
+                {RangeDecorationFrames && (
+                  <RangeDecorationFrames
+                    frames={rangeDecorationFramesForPane('right')}
+                    headerHeight={headerHeight}
+                    baseOffset={overlayBaseOffset}
+                    leadingWidth={rightLeadingWidth}
+                  />
+                )}
                 {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
                 {FindScopeOverlay &&
                   findScopeRectsForPane('right').map((rect, segmentIndex) => (
@@ -6149,6 +6420,9 @@ export function useGridShell<T extends object>({
                   conditionalFormatStats={conditionalFormatStats}
                   conditionalFormatResolvers={conditionalFormatFeature}
                   unsavedMarks={unsavedMarks}
+                  removedRowLayer={removedRowLayer}
+                  changeNavRowKey={changeNavRowKey}
+                  activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
                   isServerSide={isServerSide}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -6176,7 +6450,7 @@ export function useGridShell<T extends object>({
                   getRowClassName={getRowClassName}
                   labelRowLayer={labelRowLayerBand}
                   newRowLayer={newRowLayer}
-                  labelViewIndexes={labelDisplay?.labelViewIndexes}
+                  labelViewIndexes={numberSkipViewIndexes}
                   slots={slots}
                 />
 
@@ -6252,7 +6526,7 @@ export function useGridShell<T extends object>({
             verticalScaleFactor={verticalScaleFactor}
             rowMetrics={rowMetrics}
             rowModel={rowModel}
-            labelViewIndexes={labelDisplay?.labelViewIndexes}
+            labelViewIndexes={numberSkipViewIndexes}
           />
         )}
 

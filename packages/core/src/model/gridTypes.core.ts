@@ -53,6 +53,10 @@ export type RowModel<T> = {
   //   経路(エディタ・印字キー・チェックボックス・Delete・貼り付け)だけがここから下書きの行を読み書きします(core logic/newRow)。
   //   グリッドの内部の口で、利用側が作る行モデルには要りません。
   newRow?: NewRowAccess<T> | undefined;
+  // 追加(1.13.0 / 差分の表示 showRemoved): 削除の行(baseline にあって今は無い行)を表示に差し込んでいるときだけ定義されます。
+  //   削除の行は getRow / getSourceIndex が undefined、getLabelRow が記述子(ラベル行と同じく読み飛ばす)、ここが baseline の行
+  //   (描画が取り消し線で出す)。グリッドの内部の口で、利用側が作る行モデルには要りません。
+  getRemovedRow?: ((viewIndex: number) => T | undefined) | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
@@ -1484,9 +1488,43 @@ export type GridRemovedRow<T> = {
 };
 
 /** 変更の追跡の設定(`trackChanges` のオブジェクトの形。1.10.0 から)。 */
-export type GridTrackChangesOptions = {
+export type GridTrackChangesOptions<T = unknown> = {
   /** `true` で行の追加と削除も追う(`getChanges()` の `added` / `removed`、件数の `addedCount` / `removedCount`、足した行の印)。 */
   rows?: boolean | undefined;
+  // 追加(1.13.0 / 差分の表示): 比べる相手の行。渡すと保存済みの値が baseline の値になり、行の追加と削除もキーの比較で決まる。
+  /**
+   * 比べる相手の行の配列(1.13.0 から)。行は `rowKeyGetter` のキーで対応させ、今の `rows` にだけある行が「追加」、
+   * baseline にだけある行が「削除」、両方にある行は列ごとに値を比べて違うセルが「変更」。保存済みの値が baseline の値になる。
+   */
+  baseline?: readonly T[] | undefined;
+  /** `true` で baseline にあって今は無い行を、表の中の元の場所に取り消し線で出す(表示だけ。1.13.0 から)。 */
+  showRemoved?: boolean | undefined;
+  /** `true` で変更のある行(変更のセル・追加・削除)だけを出す(1.13.0 から)。 */
+  changedOnly?: boolean | undefined;
+  /** `true` で変更のセルに前の値も並べて出す(1.13.0 から)。 */
+  showOriginal?: boolean | undefined;
+};
+
+// 追加(1.13.0 / 範囲の飾り): rangeDecorations の 1 つ。
+/**
+ * 範囲の飾り(`rangeDecorations` の 1 つ。1.13.0 から)。`rowKeys` と `columnKeys` の掛け合わせの範囲に枠と名札を描く。
+ * 見せるだけで、選択・編集・コピー・エクスポートには関わらない。
+ */
+export type GridRangeDecoration = {
+  /** 飾りの目印。同じ `id` の範囲が変わると枠が滑って動く。 */
+  id: string;
+  /** 範囲の行のキー(`rowKeyGetter` の値)。今の表示の位置に直して描く。 */
+  rowKeys: readonly GridRowKey[];
+  /** 範囲の列のキー。 */
+  columnKeys: readonly string[];
+  /** 枠と名札の色(CSS の色)。省けば `--ssg-range-decoration`(既定はアクセント色)。 */
+  color?: string | undefined;
+  /** 名札の文字。省けば枠だけ。 */
+  label?: string | undefined;
+  /** `true` で範囲を薄く塗る。 */
+  fill?: boolean | undefined;
+  /** 枠の線。既定 `'solid'`。 */
+  lineStyle?: 'solid' | 'dashed' | undefined;
 };
 
 /**
@@ -2853,6 +2891,22 @@ export type GridLocaleText = {
   revertRowChanges: string;
   /** 同上。既定 `選択範囲の変更を取り消す`、英語 `Revert the selection`。 */
   revertSelectionChanges: string;
+  /** 差分の表示(`trackChanges` の `baseline`)の下部バーの件数(変更のセル)。既定 `変更 {cells} セル({rows} 行)`、英語は数で変わる(関数)。追加と削除の行の数は `unsavedAddedRows` / `unsavedRemovedRows`、間は `unsavedSeparator`。1.13.0 から。 */
+  diffChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
+  /** 同上で、大きな表を比べている途中の下部バーの文字。既定 `比べています…`、英語 `Comparing…`。1.13.0 から。 */
+  diffComparing: string;
+  /** 同上の下部バーの前の変更へ動くボタンの名前(▲)。既定 `前の変更へ`、英語 `Previous change`。1.13.0 から。 */
+  diffPrevChange: string;
+  /** 同上の次の変更へ動くボタンの名前(▼)。既定 `次の変更へ`、英語 `Next change`。1.13.0 から。 */
+  diffNextChange: string;
+  /** 同上の変更のセルのツールチップと読み上げの説明。`{value}` は baseline の値の文字。既定 `変更(前: {value})`、英語 `Changed (was {value})`。1.13.0 から。 */
+  diffChangedCell: GridLocaleTextTemplate<{ value: string }>;
+  /** 同上の変更のセルがある行の行番号の読み上げの説明。既定 `変更あり`、英語 `Has changes`。1.13.0 から。 */
+  diffChangedRow: string;
+  /** 同上の追加の行(baseline に無い行)の行番号の読み上げの説明。既定 `追加した行`、英語 `Added row`。1.13.0 から。 */
+  diffAddedRow: string;
+  /** 同上の削除の行(`showRemoved`)の読み上げの説明。既定 `削除した行`、英語 `Removed row`。1.13.0 から。 */
+  diffRemovedRow: string;
   /** 合計行の左端の文字(`totalRow.label` を渡せばそちら)。既定 `合計`、英語 `Total`。 */
   totalRowLabel: string;
   /** 合計行 / グループ行の集計の種類。既定 `平均`、英語 `Avg`。 */
@@ -3926,6 +3980,17 @@ export type SpreadsheetGridHandle<T> = {
    * 戻すセルが無ければ何もしない。
    */
   revertChanges: (rowKeys?: readonly GridRowKey[] | undefined) => void;
+  // 追加(1.13.0 / 差分の表示)
+  /**
+   * 差分の表示(`trackChanges` の `baseline`)で次の変更へ動く(1.13.0 から)。
+   * 表示の順に変更のセル・追加の行・削除の行(`showRemoved`)を回り、端まで行ったら最初へ。
+   * 変更のセルと追加の行ではアクティブセルを置き、削除の行は見える所へ動かして目印を付ける。
+   * 動けたら `true`(変更が無い・差分の表示でないときは `false`。差分の表示でなければ開発時に 1
+   * 回警告)。
+   */
+  goToNextChange: () => boolean;
+  /** 同上で前の変更へ動く(端まで行ったら最後へ。1.13.0 から)。 */
+  goToPrevChange: () => boolean;
 
   // ── serverSide(SSRM)──
   // 追加(batch 8): serverSide(dataSource)のソフトリフレッシュです。クエリ(フィルター/
@@ -4994,12 +5059,14 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter`
    * があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。
    * `true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、
-   * グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。計算列(`getValue`
-   * だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
+   * グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。`{ baseline }` で、
+   * 渡した行の配列と今の `rows` を比べた差分を色で見せる(差分の表示。1.13.0 から。`showRemoved` /
+   * `changedOnly` / `showOriginal` も。「差分の表示」節)。計算列(`getValue` だけで `setValue`
+   * の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。
    *
    * @defaultValue `false`
    */
-  trackChanges?: boolean | GridTrackChangesOptions | undefined;
+  trackChanges?: boolean | GridTrackChangesOptions<T> | undefined;
   /**
    * 未保存の行とセルの数(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}`
    * のときは足した行と消した行の数 `addedCount` / `removedCount` も)
@@ -5008,6 +5075,15 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 件から始まるので、親が持つ件数を戻す)。`trackChanges` が効いているときだけ。
    */
   onChangesChange?: ((summary: GridChangesSummary) => void) | undefined;
+  // 追加(1.13.0 / 範囲の飾り): 行のキーと列のキーで決めた範囲に枠と名札を描く(見せるだけ)。
+  /**
+   * **範囲の飾り**(1.13.0 から)。行のキーと列のキーで決めた範囲に枠と名札を描く(見せるだけ。
+   * 選択・編集・コピー・エクスポートには関わらない)。`GridRangeDecoration` =
+   * `{ id, rowKeys, columnKeys, color?, label?, fill?, lineStyle?: 'solid' | 'dashed' }`。
+   * 並べ替えや絞り込みの後も今の表示の位置に描き、同じ `id` の範囲が変わると枠が滑る。
+   * 詳細は「範囲の飾り(`rangeDecorations`)」節。
+   */
+  rangeDecorations?: readonly GridRangeDecoration[] | undefined;
   /**
    * 複数セル範囲選択。
    *

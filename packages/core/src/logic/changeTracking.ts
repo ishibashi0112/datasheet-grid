@@ -669,7 +669,13 @@ export type ChangeTrackingTexts = FeatureLocaleText<typeof DEFAULT_CHANGE_TRACKI
 
 // 未保存のセルのツールチップと読み上げの説明(「未保存(変更前: 120)」)。変更前の値はセルと同じ書き方(valueFormatter、
 //   チェックボックスはオン / オフ、ほかは値の文字。空は「(空)」)。
-export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValue: unknown, texts: ChangeTrackingTexts): string => {
+// 変更(1.13.0): 変更前の値の文字(空は ''。差分の表示の説明と「前の値も出す」でも使う)を分けました。
+export const formatSavedValueText = <T,>(
+  column: GridColumn<T>,
+  row: T,
+  savedValue: unknown,
+  texts: Pick<ChangeTrackingTexts, 'unsavedChecked' | 'unsavedUnchecked' | 'multiSelectSeparator'>,
+): string => {
   let text: string;
   const editor = resolveColumnEditor(column, row);
   if (column.valueFormatter) {
@@ -681,6 +687,11 @@ export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValu
     //   実アプリの点検 ED2-02。英語の表でも「、」でつないでいた)。
     text = formatEditorValueText(editor, savedValue, row, texts.multiSelectSeparator);
   }
+  return text;
+};
+
+export const describeUnsavedCell = <T,>(column: GridColumn<T>, row: T, savedValue: unknown, texts: ChangeTrackingTexts): string => {
+  const text = formatSavedValueText(column, row, savedValue, texts);
   return formatLocaleText(texts.unsavedCell, { value: text.trim() === '' ? texts.unsavedEmptyValue : text });
 };
 

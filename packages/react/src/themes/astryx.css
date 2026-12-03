@@ -121,5 +121,9 @@
   --ssg-save-ok: var(--ssg-ds-success);
   --ssg-save-ok-contrast: var(--ssg-ds-success-contrast);
   --ssg-note-indicator: var(--ssg-ds-warning);
+  --ssg-diff-added: var(--ssg-ds-success);
+  --ssg-diff-removed: var(--ssg-ds-danger);
+  --ssg-diff-changed: var(--ssg-ds-warning);
+  --ssg-range-decoration-contrast: var(--ssg-ds-accent-contrast);
   --ssg-skeleton-bar: color-mix(in srgb, var(--ssg-ds-text) 8%, var(--ssg-ds-surface));
 }

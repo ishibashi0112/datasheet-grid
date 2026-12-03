@@ -22,6 +22,9 @@ import type { DateRolloverStore } from '../controllers/dateRolloverStore';
 import type { resolveRelativeDateFilterKey } from '../logic/filtering';
 import type { SaveStatusController } from '../controllers/saveStatusController';
 import type { ChangeTracker, ChangeTrackerSnapshot } from '../controllers/changeTracker';
+import type { RowDiffer } from '../controllers/rowDiffer';
+import type { DiffStage } from './diffStage';
+import type { collectChangeTargets } from '../logic/changeNavigation';
 import type { GridChanges } from '../model/gridTypes.unbound';
 import type { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import type {
@@ -110,6 +113,13 @@ export type GridCoreFeatures = {
   //   無ければ控えない(trackChanges は効かず、getChanges() は空)。
   changeTracking?: {
     createChangeTracker: <T>() => ChangeTracker<T>;
+  };
+  // 追加(1.13.0 / 差分の表示 trackChanges の baseline): baseline との突き合わせ(時間分割)・行パイプラインの差分の段(changedOnly /
+  //   showRemoved)・変更を回る所。無ければ baseline は効かない(1.8.0 の追跡のまま。changeTracking も要る)。
+  diffView?: {
+    createRowDiffer: <T>() => RowDiffer<T>;
+    createDiffStage: <T>(createColumnFilterStage?: () => ColumnFilterStage<T>) => DiffStage<T>;
+    collectChangeTargets: typeof collectChangeTargets;
   };
   // 追加(1.10.0 / Excel のキー excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・
   //   行を選ぶ・列を選ぶ)のコマンド。無ければ 6 つは効かない(切り取りは本体)。

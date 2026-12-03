@@ -43,6 +43,9 @@ export type GridViewState = {
   //   編集したときに 1 回だけ作り、何も書かずに閉じても使い回す)、draft = 値を書いた後の行(あれば「下書き」)。
   //   省略可なのは editorInitialValue と同じ理由。
   newRowDraft?: GridNewRowDraft | null;
+  // 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange(下部バーの ▲ ▼)で回った削除の行のキー(削除の行には
+  //   アクティブセルを置けないので、行に印を付けて見せる)。アクティブセルが動いたら消す(シェル)。省略可なのは上と同じ理由。
+  changeNavRowKey?: GridRowKey | null;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書き。

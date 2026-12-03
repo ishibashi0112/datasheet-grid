@@ -26,6 +26,8 @@ export { selectSearchFeature } from './features/selectSearch';
 export { dateTimeEditorsFeature } from './features/dateTimeEditors';
 export { multiSelectFeature } from './features/multiSelect';
 export { changeTrackingFeature } from './features/changeTracking';
+export { diffViewFeature } from './features/diffView';
+export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';
@@ -88,6 +90,8 @@ export type {
   GridAddedRow,
   GridRemovedRow,
   GridTrackChangesOptions,
+  // 追加(1.13.0 / 範囲の飾り): rangeDecorations の要素。
+  GridRangeDecoration,
   // 追加(1.9.0 / ツリーデータ): treeData prop・行の木の情報・renderCell の ctx.tree・開閉の通知。
   GridTreeDataOptions,
   GridTreeRow,
