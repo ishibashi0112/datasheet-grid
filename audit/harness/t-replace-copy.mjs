@@ -442,6 +442,88 @@ const selectRange = async (page, startRow, startKey, endRow, endKey) => {
   await close();
 }
 
+// ════════ 3b. 実アプリの点検で直したこと(1.12.0 段 5: RC1 / RC4) ════════
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=40', viewport: { width: 1400, height: 800 } });
+  await waitIdle(page, 400);
+  await page.evaluate(() => window.__setProps({ find: { replace: true } }));
+  await waitIdle(page, 200);
+  // 範囲を選ぶ → Ctrl+H → 打つ(最初の当たりへ移って選択は 1 セル)→ 「選んだ範囲だけ」(Excel と同じ順)。
+  await selectRange(page, 0, 'name', 4, 'name');
+  await page.keyboard.press('Control+h');
+  await waitIdle(page, 200);
+  await typeQuery(page, 'item-00000');
+  await page.locator('.ssg-find-bar-check input').click();
+  await waitIdle(page, 200);
+  {
+    const b = await bar(page);
+    check('範囲を選んでから Ctrl+H → 打つ → 「選んだ範囲だけ」: 打つ前の範囲を使う(5 件)', b.scope === true && b.count === '1 / 5' && b.overlay > 0, b);
+  }
+  await page.locator('.ssg-find-bar-check input').click();
+  await waitIdle(page, 150);
+  // 値の変わらない置換は飛ばす。
+  await page.locator('.ssg-find-bar .ssg-find-bar-input').first().click();
+  await typeQuery(page, 'note 3');
+  await typeReplacement(page, 'note 3');
+  await clearEvents(page);
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 250);
+  {
+    const b = await bar(page);
+    check('値の変わらない置換は書かずに知らせ「置き換えても値が変わらないため飛ばしました」', (await rowsChanges(page)) === 0 && b.message === '置き換えても値が変わらないため飛ばしました', b);
+  }
+  // 最後の当たりをキーボードで置換しても、ボタンはフォーカスを持ったまま止まる(Esc でバーを閉じられる)。
+  await page.locator('.ssg-find-bar .ssg-find-bar-input').first().click();
+  await typeQuery(page, 'item-000040');
+  await typeReplacement(page, 'LAST');
+  await page.keyboard.press('Tab');
+  const focused = await page.evaluate(() => document.activeElement?.textContent ?? null);
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 300);
+  {
+    const b = await bar(page);
+    const state = await page.evaluate(() => ({ active: document.activeElement?.textContent ?? null, inBar: document.activeElement?.closest('.ssg-find-bar') !== null }));
+    const names = await column(page, 'name');
+    check('最後の当たりを置換ボタン(キーボード)で置換: 止まってもフォーカスはボタンのまま', focused === '置換' && names[39] === 'LAST' && b.buttonsDisabled.every(Boolean) && state.active === '置換' && state.inBar, { focused, state, b, name: names[39] });
+  }
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  {
+    const b = await bar(page);
+    check('止まったボタンで Esc: 検索バーを閉じてフォーカスはグリッドへ', !b.open && b.focus === 'grid', b);
+  }
+  // 開いたまま表へ戻ってから Ctrl+F / Ctrl+H で検索の欄へ戻る。
+  await page.keyboard.press('Control+f');
+  await waitIdle(page, 150);
+  await typeQuery(page, 'note');
+  await cell(page, 5, 'qty').click();
+  await waitIdle(page, 150);
+  {
+    const b = await bar(page);
+    check('開いたまま表のセルを押す: バーは開いたままフォーカスはグリッド', b.open && b.focus === 'grid', b);
+  }
+  await page.keyboard.press('Control+f');
+  await waitIdle(page, 150);
+  {
+    const b = await bar(page);
+    const selected = await page.evaluate(() => {
+      const input = document.querySelector('.ssg-find-bar .ssg-find-bar-input');
+      return input ? input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0) : null;
+    });
+    check('開いたままの Ctrl+F: 検索の欄へ戻って文字を選ぶ', b.open && b.focus === 'query' && selected === 'note', { b, selected });
+  }
+  await cell(page, 6, 'qty').click();
+  await waitIdle(page, 150);
+  await page.keyboard.press('Control+h');
+  await waitIdle(page, 150);
+  {
+    const b = await bar(page);
+    check('開いたままの Ctrl+H: 置換の段を開いて検索の欄へ', b.open && b.expanded && b.focus === 'query', b);
+  }
+  check('ページの例外なし(点検で直したこと)', unexpectedPageErrors(pageErrors).length === 0, pageErrors);
+  await close();
+}
+
 // ════════ 4. 書式つきのコピー ════════
 const copyRange = async (page, key = 'c') => {
   await clearClip(page);
