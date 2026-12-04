@@ -5570,6 +5570,9 @@ export function useGridShell<T extends object>({
     clearUndoHistory,
     // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。1.1.0 から関数の形と undoable: false)。
     applyRowsChange: applyRowsWithHistory,
+    // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口。
+    canEditCell,
+    applyServerSideCellEdits,
     detailRowEnabled,
     detailIsExpandable,
     detailIndexCacheRef: detailIndexCacheHolder,

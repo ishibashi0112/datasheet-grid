@@ -409,4 +409,29 @@ describe('SpreadsheetGrid SSRM セル編集書き戻し(結合)', () => {
     fireEvent.keyDown(shell, { key: 'Delete' });
     expect(updateCalls).toHaveLength(0);
   });
+
+  // 追加(1.14.0 / エージェントの道具): 命令的 API の setCellValues も書き戻しへ届き、件数は読めた行の数。
+  it('setCellValues: 読めた行のセルは updateRows へまとめて届き、updateRows が無ければ書かない', async () => {
+    const { ref, updateCalls } = await renderSsrmGrid();
+    expect(ref.current!.getRowCounts()).toEqual({ shown: 3, total: 3 });
+    let result: ReturnType<SpreadsheetGridHandle<Row>['setCellValues']> | undefined;
+    act(() => {
+      result = ref.current!.setCellValues([
+        { rowKey: 2, columnKey: 'name', value: 'BETA' },
+        { rowKey: 2, columnKey: 'qty', value: '25' },
+        { rowKey: 9, columnKey: 'name', value: 'x' },
+      ]);
+    });
+    expect(result).toEqual({ written: 2, skipped: [{ rowKey: 9, columnKey: 'name', reason: 'notShown' }] });
+    expect(updateCalls).toHaveLength(1);
+    expect(updateCalls[0].updates[0]?.row).toEqual({ id: 2, name: 'BETA', qty: 25, active: false });
+    cleanup();
+
+    const readOnlyGrid = await renderSsrmGrid({ withUpdateRows: false });
+    act(() => {
+      expect(readOnlyGrid.ref.current!.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'x' }]).skipped[0]?.reason).toBe(
+        'readOnly',
+      );
+    });
+  });
 });

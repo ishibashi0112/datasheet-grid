@@ -1,6 +1,6 @@
 ---
 title: CSS の読み込みと共存
-description: style.css / style.layer.css の読み込みと、Tailwind CSS・HeroUI・Mantine・StyleX・Astryx との共存(React 版・Solid 版で共通)
+description: style.css / style.layer.css の読み込みと、Tailwind CSS・HeroUI・Mantine・StyleX・Astryx・UI SDK との共存(React 版・Solid 版で共通)
 ---
 
 React 版と Solid 版の CSS は同じファイルです(`style.css` / `style.layer.css` / `themes/*.css`)。読み込むパスのパッケージ名だけが違います(React 版は `@ishibashi0112/spreadsheet-grid/…`、Solid 版は `@ishibashi0112/spreadsheet-grid-solid/…`)。
@@ -57,6 +57,7 @@ import '@ishibashi0112/spreadsheet-grid-solid/style.css'
 - **Mantine**(React)— そのまま動きます(クラス名・リセットの衝突なし。グリッドのポップオーバーは `z-index: 1000` で Mantine の既定モーダルより上)。
 - **StyleX** — そのまま動きます(reset を持たず、生成クラスは接頭辞 `x` で衝突しません)。`classNames` / `cellClassName` / `getRowClassName` などのスロットへ `stylex.props(...)` の戻り値(`{ className, style }`)をそのまま渡せます。StyleX の atomic クラスとグリッドの基底クラスは同特異度のため、グリッド CSS を先に・StyleX の出力を後に読み込むか、`style.layer.css` を使ってください(StyleX 側で `useLayers` を使う場合は `style.layer.css` が必須)。詳細は[テーマとスタイリング](/docs/guides/theming#stylex-との併用)。
 - **Astryx**(Meta のデザインシステム。StyleX 製)— そのまま動きます(グリッドの CSS はレイヤーに入れていないため、Astryx の `@layer reset` / `@layer astryx-base` に崩されません)。
+- **UI SDK**(Vercel Labs の部品のライブラリ。ベータ)— そのまま動きます(UI SDK の CSS は `@layer ui-sdk` の中で、`:where` / `[data-slot]` のセレクタなので、レイヤーに入れていないグリッドの CSS とぶつかりません)。UI SDK の Dialog の中に置くと、グリッドのポップアップはダイアログの中に出ます。エージェントから表を操作させるときは [AI エージェントに表を操作させる](/docs/guides/ai-agent#ui-sdk-などのエージェントの仕組みと使う)。
 
 配色を Astryx / Mantine / HeroUI(v3)/ shadcn/ui のテーマに揃えるときは、`style.css` の後にそれぞれのテーマ(`themes/astryx.css` ほか)を読み込みます。詳細とデモは[デザインシステムに合わせる](/docs/guides/design-systems)。
 

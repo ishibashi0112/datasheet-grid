@@ -34,5 +34,22 @@ export type {
   GridAskResult,
   GridAskSort,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
+// 追加(1.14.0 / エージェントの道具): AI エージェントがグリッドを操作する道具(定義・実行・WebMCP への登録)。
+//   React では useGridAgentTools(ref を受け取れるフック。createGridAgentTools を描画中に呼ぶと react-hooks/refs の lint になる)。
+export { useGridAgentTools } from './ai/useGridAgentTools';
+export type { UseGridAgentToolsOptions } from './ai/useGridAgentTools';
+export { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
+export type {
+  GridAgentConfirmRequest,
+  GridAgentExecuteOptions,
+  GridAgentTarget,
+  GridAgentTool,
+  GridAgentToolAnnotations,
+  GridAgentToolCall,
+  GridAgentToolDefinition,
+  GridAgentToolOutput,
+  GridAgentTools,
+  GridAgentToolsOptions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
 // 追加(英語対応): バーの文言(GridAskBar / useGridAsk の localeText)の型。英語は入口 /locales/en の gridAskLocaleTextEn。
 export type { GridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';

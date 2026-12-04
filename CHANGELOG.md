@@ -11,6 +11,23 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- AI エージェントの道具。入口 `/ai` の `useGridAgentTools({ grid, columns, ... })`(React 版のフック)/ `createGridAgentTools`(Solid 版・コンポーネントの外・サーバー)で、AI エージェントがグリッドを操作する道具(ツール)を作れます。道具は名前・説明・入力の JSON Schema(strict の制約に合わせた形)と、グリッドのハンドルで動かす `execute` の組で、`registerGridAgentTools(agentTools, { signal })` でブラウザのエージェント(WebMCP の `document.modelContext.registerTool`)へ登録するか、`definitions` を自分のチャットの AI(Vercel AI SDK のクライアント側の道具・Claude / OpenAI のツール呼び出し)に渡して `execute(name, input)` で動かします。グリッドは AI を呼びません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/ai-agent))。
+  - 道具は `<name>_get_view`(列・今の条件・件数・選択。行のデータは返さない)/ `<name>_set_view`(見え方。`/ai` の答えと同じ形と検査)/ `<name>_go_to_row`(その行へ移ってセルを選ぶ)の 3 つと、許したときだけの `<name>_read_rows`(`readRows`。今の並びの行を文字で読む、既定 50 行まで)/ `<name>_read_selection`(`readSelection`。選んだセルを読む、既定 500 セルまで)/ `<name>_set_cells`(`editCells`。セルに書く、既定 500 セルまで)。
+  - 書く規則は貼り付けと同じで(読み取り専用・`canEditCell`・候補に無い値・`validationMode: 'reject'` の検査を守る)、書いたセルは 1 回の変更として `Ctrl/Cmd+Z` で戻せ、`trackChanges` なら未保存の印が付きます。書く前に聞くときは `confirm`(`summary` は文言のキー `agentEditSummary`)。`columnHints` で `false` の列はどの道具にも見せません。失敗は throw せず `{ ok: false, error }` を返します。
+  - React 版の `useGridAgentTools` は列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` は実行した時点の最新を使います(型 `UseGridAgentToolsOptions`)。
+  - 型 `GridAgentTools` / `GridAgentTool` / `GridAgentToolDefinition` / `GridAgentToolsOptions` / `GridAgentTarget` / `GridAgentToolOutput` / `GridAgentToolCall` / `GridAgentConfirmRequest` / `GridAgentExecuteOptions` / `GridAgentToolAnnotations`。core の入口からも使えます。
+- ハンドルの `setCellValues(edits)`。行キー × 列キーでセルの値をまとめて書きます(貼り付けと同じ規則。clientSide は 1 回の `onRowsChange` = 元に戻すも 1 回、serverSide は書き戻し)。返り値は `{ written, skipped }` で、書かなかったセルは理由(`notShown` / `noColumn` / `readOnly` / `notOption` / `invalid` / `unchanged`)つきです。型 `GridCellValueEdit` / `GridSetCellValuesResult` / `GridCellValueSkip` / `GridCellValueSkipReason`。
+- ハンドルの `getRowKey(viewRowIndex)`(表示位置 → 行キー。`getViewRowIndex` の逆)と `getRowCounts()`(下部バーと同じ `{ shown, total }`。型 `GridRowCounts`)。
+- `getExportData` の `rows: { start, count }`(出すデータの行を絞る。大きな表から一部の行だけを読む)と `includeRowKeys`(`rowKeys` に各行の行キー)。
+
+### 修正
+
+- ハンドルの `applyRows` に関数の形で同じ配列(`prev`)を返したとき、何も変わらない 1 回が元に戻すの履歴に積まれ、`onRowsChange` も呼ばれていました(1.1.0 から)。何もしないようにしました。
+
 ## 1.13.0 — 2026-12-04
 
 ### 追加

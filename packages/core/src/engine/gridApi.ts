@@ -12,6 +12,7 @@
 import type {
   CellCoord,
   DetailRowOptions,
+  GridCellValueSkip,
   GridApplyRowsOptions,
   GridFindReplaceResult,
   GridColumn,
@@ -68,6 +69,9 @@ import {
 import type { LabelExportLine } from '../logic/exportCsv';
 import type { TotalRowCells } from '../logic/totalRow';
 import { scanInvalidCells } from '../logic/validation';
+import { resolveCellValueWrite } from '../logic/cellValueWrites';
+import { createCellWriteDraft, isViewCellEditable, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
@@ -251,6 +255,10 @@ export type GridApiArgs<T> = {
   applyRowsChange?:
     | ((nextRows: T[] | ((prev: T[]) => T[]), options?: GridApplyRowsOptions) => void)
     | undefined;
+  // 追加(1.14.0 / setCellValues): 書いてよいセルか(貼り付けと同じ = グリッドの readOnly・列・canEditCell。readOnly は上の
+  //   readOnly)と、serverSide の書き込み口(dataSource.updateRows があるときだけ)。
+  canEditCell?: SpreadsheetGridProps<T>['canEditCell'] | undefined;
+  applyServerSideCellEdits?: ((edits: ServerSideCellEditInput<T>[]) => number) | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -892,6 +900,34 @@ export const createGridApi = <T,>(
       }
       return s.labelViewIndexes ? resolveDataRowNumber(s.labelViewIndexes, viewIndex) : viewIndex + 1;
     },
+    // 追加(1.14.0 / エージェントの道具): 表示位置 → 行キー(getViewRowIndex の逆)。グループ行・範囲外は null。
+    getRowKey: (viewRowIndex) => {
+      const s = args;
+      if (!s || !Number.isInteger(viewRowIndex) || viewRowIndex < 0 || viewRowIndex >= s.viewRowCount) {
+        return null;
+      }
+      return s.rowModel.getRowKey(viewRowIndex) ?? null;
+    },
+    // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(シェルの slotContext の件数と同じ式)。
+    getRowCounts: () => {
+      const s = args;
+      if (!s) {
+        return { shown: 0, total: 0 };
+      }
+      if (s.isServerSide) {
+        return { shown: s.viewRowCount, total: s.viewRowCount };
+      }
+      const labels = s.labelRowExport;
+      let total = s.rows.length;
+      if (labels) {
+        for (let index = 0; index < s.rows.length; index += 1) {
+          if (labels.isLabelRow(s.rows[index], index)) {
+            total -= 1;
+          }
+        }
+      }
+      return { shown: s.leafRowCount, total };
+    },
 
     selectCell: (viewRowIndex, colIndex, cellOptions) => {
       const s = args;
@@ -1237,6 +1273,153 @@ export const createGridApi = <T,>(
       }
       s.applyRowsChange(nextRows, options);
     },
+    // 追加(1.14.0 / エージェントの道具): 行のキー × 列のキーでセルの値をまとめて書きます。書けるのは今の表示にある行と列だけで、
+    //   規則は貼り付けと同じ(logic/cellValueWrites)。clientSide は 1 回の applyRows(履歴は 1 回・変更の追跡の印も付く)、
+    //   serverSide は書き戻し(dataSource.updateRows)。
+    setCellValues: (edits) => {
+      const s = args;
+      const skipped: GridCellValueSkip[] = [];
+      if (!s || !Array.isArray(edits) || edits.length === 0) {
+        return { written: 0, skipped };
+      }
+      const serverWrite = s.isServerSide ? s.applyServerSideCellEdits : undefined;
+      const clientWrite = s.isServerSide ? undefined : s.applyRowsChange;
+      const canWrite = serverWrite !== undefined || clientWrite !== undefined;
+      const permissions = { readOnly: s.readOnly, canEditCell: s.canEditCell };
+      const columnIndexByKey = new Map<string, number>();
+      s.orderedColumns.forEach((column, index) => {
+        if (!columnIndexByKey.has(column.key)) {
+          columnIndexByKey.set(column.key, index);
+        }
+      });
+      // 書くセル(行の表示位置ごと)。同じセルへの 2 回目は後の値。
+      type PendingWrite = { viewIndex: number; colIndex: number; edit: (typeof edits)[number] };
+      const pending: PendingWrite[] = [];
+      const seen = new Map<string, number>();
+      const skip = (write: PendingWrite, reason: GridCellValueSkip['reason'], message?: string | undefined) => {
+        skipped.push({ rowKey: write.edit.rowKey, columnKey: write.edit.columnKey, reason, message });
+      };
+      for (const edit of edits) {
+        const rowKey = edit?.rowKey;
+        const columnKey = typeof edit?.columnKey === 'string' ? edit.columnKey : String(edit?.columnKey);
+        const viewIndex = rowKey === undefined || rowKey === null ? -1 : handle.getViewRowIndex(rowKey);
+        const row = viewIndex >= 0 ? s.rowModel.getRow(viewIndex) : undefined;
+        const isDataRow =
+          row !== undefined &&
+          s.rowModel.getLabelRow?.(viewIndex) === undefined &&
+          s.rowModel.newRow?.index !== viewIndex &&
+          (s.isServerSide || s.rowModel.getSourceIndex(viewIndex) !== undefined);
+        if (!isDataRow) {
+          skipped.push({ rowKey, columnKey, reason: 'notShown' });
+          continue;
+        }
+        const colIndex = columnIndexByKey.get(columnKey);
+        if (colIndex === undefined) {
+          skipped.push({ rowKey, columnKey, reason: 'noColumn' });
+          continue;
+        }
+        const id = `${viewIndex}\u0000${colIndex}`;
+        const previous = seen.get(id);
+        if (previous !== undefined) {
+          pending[previous] = { viewIndex, colIndex, edit };
+          continue;
+        }
+        seen.set(id, pending.length);
+        pending.push({ viewIndex, colIndex, edit });
+      }
+      const decide = (row: T, write: PendingWrite) => {
+        const column = s.orderedColumns[write.colIndex];
+        return resolveCellValueWrite({
+          column,
+          row,
+          value: write.edit.value,
+          editable:
+            canWrite && isViewCellEditable(permissions, s.rowModel, write.viewIndex, write.colIndex, row, column),
+          validationTexts: s.localeTexts,
+        });
+      };
+      if (serverWrite) {
+        const serverEdits: ServerSideCellEditInput<T>[] = [];
+        const accepted: PendingWrite[] = [];
+        for (const write of pending) {
+          const row = s.rowModel.getRow(write.viewIndex) as T;
+          const decision = decide(row, write);
+          if (decision.action === 'skip') {
+            skip(write, decision.reason, decision.message);
+          } else {
+            serverEdits.push({ viewIndex: write.viewIndex, column: s.orderedColumns[write.colIndex], value: decision.value });
+            accepted.push(write);
+          }
+        }
+        // 書き戻しが受け付けなかった(取り直しの間など)ときは書けなかったセルにします。
+        if (serverEdits.length > 0 && serverWrite(serverEdits) === 0) {
+          accepted.forEach((write) => skip(write, 'readOnly'));
+          return { written: 0, skipped };
+        }
+        return { written: serverEdits.length, skipped };
+      }
+      if (!clientWrite) {
+        pending.forEach((write) => skip(write, 'readOnly'));
+        return { written: 0, skipped };
+      }
+      let written = 0;
+      let called = false;
+      // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(行は行キーで引き直す)。1 つも書かなければ
+      //   同じ配列を返し、履歴は積みません(core controllers/historyController の applyRows)。
+      clientWrite((prev) => {
+        called = true;
+        const drafts = new Map<number, CellWriteDraft<T>>();
+        const sourceIndexOf = (write: PendingWrite): number | undefined => {
+          const index = s.rowModel.getSourceIndex(write.viewIndex);
+          if (index === undefined) {
+            return undefined;
+          }
+          if (prev === s.rows) {
+            return index;
+          }
+          // 描く前の行(続けて呼んだとき)は行キーで探し直します。
+          const key = write.edit.rowKey;
+          if (prev[index] !== undefined && s.resolvedRowKeyGetter(prev[index], index) === key) {
+            return index;
+          }
+          const found = prev.findIndex((row, i) => s.resolvedRowKeyGetter(row, i) === key);
+          return found < 0 ? undefined : found;
+        };
+        for (const write of pending) {
+          const sourceIndex = sourceIndexOf(write);
+          const base = sourceIndex === undefined ? undefined : prev[sourceIndex];
+          if (sourceIndex === undefined || base === undefined) {
+            skip(write, 'notShown');
+            continue;
+          }
+          let draft = drafts.get(sourceIndex);
+          const decision = decide(draft ? draft.row : base, write);
+          if (decision.action === 'skip') {
+            skip(write, decision.reason, decision.message);
+            continue;
+          }
+          if (!draft) {
+            draft = createCellWriteDraft(base);
+            drafts.set(sourceIndex, draft);
+          }
+          writeCellValue(draft, s.orderedColumns[write.colIndex], decision.value);
+          written += 1;
+        }
+        if (drafts.size === 0) {
+          return prev;
+        }
+        const next = [...prev];
+        for (const [index, draft] of drafts) {
+          next[index] = draft.row;
+        }
+        return next;
+      });
+      // onRowsChange が無い(履歴が関数を呼ばなかった)ときは書けません。
+      if (!called) {
+        pending.forEach((write) => skip(write, 'readOnly'));
+      }
+      return { written, skipped };
+    },
 
     // ── 行グルーピング ──
     setGroupCollapsed: (groupKey, collapsed) => {
@@ -1521,6 +1704,10 @@ export const createGridApi = <T,>(
       }
       if (name === 'replaceNext') {
         return { replaced: 0, skipped: 0 };
+      }
+      // 追加(1.14.0): setCellValues は 0 件(書かなかったセルの理由は並べない)。
+      if (name === 'setCellValues') {
+        return { written: 0, skipped: [] };
       }
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });
