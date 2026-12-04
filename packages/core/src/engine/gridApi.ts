@@ -28,7 +28,13 @@ import { gridActions, type GridUiAction } from '../model/gridActions';
 import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
 import { computeSinglePaneColumnExtent, type GridPaneLayout } from '../logic/geometry';
 import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics } from '../logic/verticalGeometry';
-import { findDetailRowIndex, findViewRowIndexByKey, type DetailIndexCache } from '../logic/detailRow';
+import {
+  findDetailRowIndex,
+  findViewRowIndexByKey,
+  resolveFirstDataColIndex,
+  type DetailIndexCache,
+} from '../logic/detailRow';
+import { resolveChangeTargetIndex, type ChangeTarget } from '../logic/changeNavigation';
 import { resolveFirstEditableColIndex } from '../logic/newRow';
 import { resolveDataRowNumber } from '../logic/labelRows';
 import { isScrolledToBottom } from '../utils/scrollBottom';
@@ -105,6 +111,22 @@ const warnChangeTrackingInactive = (warned: Set<string>, method: string): void =
       `[spreadsheet-grid] ${method}: does nothing because trackChanges is not active ` +
       '(set trackChanges and rowKeyGetter, and use clientSide rows with onRowsChange. ' +
       'With /lite, also add changeTracking: changeTrackingFeature to the features).',
+  );
+};
+
+// 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange が baseline の無い表で呼ばれたとき(1 回だけ)。
+const warnDiffInactive = (warned: Set<string>, method: string): void => {
+  if (process.env.NODE_ENV === 'production' || warned.has(method)) {
+    return;
+  }
+  warned.add(method);
+  console.warn(
+    `[spreadsheet-grid] ${method}: trackChanges の baseline が効いていないので、何もしません` +
+      '(trackChanges={{ baseline }} と rowKeyGetter を指定し、clientSide で使ってください。' +
+      'createSpreadsheetGrid で組み立てるときは機能セットに changeTracking と diffView: diffViewFeature も要ります)。\n' +
+      `[spreadsheet-grid] ${method}: does nothing because trackChanges.baseline is not active ` +
+      '(set trackChanges={{ baseline }} and rowKeyGetter on a client-side grid. ' +
+      'With createSpreadsheetGrid, also add changeTracking and diffView: diffViewFeature to the features).',
   );
 };
 
@@ -216,6 +238,12 @@ export type GridApiArgs<T> = {
   //   && 機能あり)。省略 = 効いていない。
   changeTracker?: ChangeTracker<T> | undefined;
   changeTrackingActive?: boolean | undefined;
+  // 追加(1.13.0 / 差分の表示): baseline と比べているか(goToNextChange / goToPrevChange が動く)と、削除の行に動いたときの
+  //   目印(view スライスの changeNavRowKey へ書く。null で消す)。
+  diffActive?: boolean | undefined;
+  setChangeNavRow?: ((rowKey: GridRowKey | null) => void) | undefined;
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): 回った先の読み上げ(シェルが文字にして aria-live へ)。position は 1 から。
+  announceChangeNav?: ((target: ChangeTarget, position: number, total: number) => void) | undefined;
   // undo / redo(history controller)。
   undoRows: () => void;
   // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。onRowsChange 未指定 / serverSide は undefined)。
@@ -298,7 +326,7 @@ const BOTTOM_PIN_MS = 1000;
 // 変更(差し込み式 段階 2): エクスポート(exportCsv / downloadCsv / getExportData)は機能セットの export から
 //   (engine/exportCommands)。無ければ代役(空を返す)。
 export const createGridApi = <T,>(
-  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData'> = {},
+  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView'> = {},
 ): GridApi<T> => {
   let args: GridApiArgs<T> | null = null;
   // 追加(1.3.0 / Solid 版の品質の段 2 S4-22): 外したグリッドのハンドルか(dispose の後。React の ref.current は null になるが、
@@ -389,6 +417,13 @@ export const createGridApi = <T,>(
     const viewIndex = findViewRowIndexByKey(s.rowModel, target.rowKey, new Map());
     if (viewIndex < 0) {
       deferUnknownReveal(target.rowKey, target.colIndex);
+      return;
+    }
+    // 追加(1.13.0 の実アプリでの点検 RD4-06): 差分の表示の削除の行はセルを選べないので、見える所へ動かして行に目印を付けるだけ
+    //   にします(変更を回って着いたときと同じ)。これまでは次の行のセルを選び、そのまま打つと別の行を書き換えていた。
+    if (s.rowModel.getRemovedRow?.(viewIndex) !== undefined) {
+      applyScroll(verticalTargetFor(viewIndex, 'auto'), null, 'auto');
+      s.setChangeNavRow?.(target.rowKey);
       return;
     }
     if (target.colIndex !== null) {
@@ -585,6 +620,76 @@ export const createGridApi = <T,>(
   // 追加(1.0.2 / H-07): 行選択の読み取りは、onRowSelectionChange の中なら新しい選択を返します。
   const currentRowSelection = (s: GridApiArgs<T>): RowSelectionState =>
     s.pendingRowSelection?.() ?? currentUi(s).rowSelection;
+
+  // 追加(1.13.0 / 差分の表示): 変更を回る。直前に回った所(行のキーと列のキー。行の所は列が null)と、そのときのアクティブセル
+  //   (アクティブセルがそのままなら、次はその所から。動かしていれば今のアクティブセルから)。
+  let changeCursor: { rowKey: GridRowKey; columnKey: string | null; active: CellCoord | null } | null = null;
+  const warnedDiffMethods = new Set<string>();
+  const goToChange = (direction: 1 | -1): boolean => {
+    const s = args;
+    const collect = features.diffView?.collectChangeTargets;
+    if (!s?.diffActive || !s.changeTracker || !collect) {
+      warnDiffInactive(warnedDiffMethods, direction === 1 ? 'goToNextChange' : 'goToPrevChange');
+      return false;
+    }
+    if (detached) {
+      return false;
+    }
+    const tracker = s.changeTracker;
+    const targets = collect(s.rowModel, s.orderedColumns, tracker);
+    if (targets.length === 0) {
+      return false;
+    }
+    const active = currentUi(s).activeCell;
+    let from: { row: number; col: number } | null = null;
+    const cursor = changeCursor;
+    const sameActive =
+      cursor !== null &&
+      (cursor.active === null ? active === null : active !== null && active.row === cursor.active.row && active.col === cursor.active.col);
+    if (cursor !== null && sameActive) {
+      const row = findViewRowIndexByKey(s.rowModel, cursor.rowKey, new Map());
+      if (row >= 0) {
+        from = {
+          row,
+          col: cursor.columnKey === null ? -1 : s.orderedColumns.findIndex((column) => column.key === cursor.columnKey),
+        };
+      }
+    }
+    if (from === null && active !== null) {
+      // 追加の行の中のセルにいるときは、その行(列 -1)にいるとみなします(前へで同じ行に戻らない)。
+      const key = s.rowModel.getRow(active.row) != null ? s.rowModel.getRowKey(active.row) : undefined;
+      from = { row: active.row, col: key !== undefined && tracker.isAddedRow(key) ? -1 : active.col };
+    }
+    const index = resolveChangeTargetIndex(targets, from, direction);
+    const target = targets[index];
+    if (target === undefined) {
+      return false;
+    }
+    const rowKey = s.rowModel.getRowKey(target.row);
+    const dataCol = resolveFirstDataColIndex(s.orderedColumns);
+    if (target.kind === 'removed') {
+      // 削除の行にはアクティブセルを置かない(ラベル行と同じく読み飛ばす)。見える所へ動かし、行に目印を付けます。
+      scrollToCellInternal(target.row, active?.col ?? dataCol, 'auto');
+      s.setChangeNavRow?.(rowKey);
+      changeCursor = { rowKey, columnKey: null, active: active === null ? null : { ...active } };
+      s.announceChangeNav?.(target, index + 1, targets.length);
+      return true;
+    }
+    const activeColIsData = active !== null && active.col >= dataCol && active.col < s.orderedColumns.length;
+    const col = target.col >= 0 ? target.col : activeColIsData ? active.col : dataCol;
+    s.setChangeNavRow?.(null);
+    s.dispatch(gridActions.startSelection({ row: target.row, col }));
+    s.dispatch(gridActions.endSelection());
+    scrollToCellInternal(target.row, col, 'auto');
+    changeCursor = {
+      rowKey,
+      columnKey: target.col >= 0 ? (s.orderedColumns[target.col]?.key ?? null) : null,
+      active: { row: target.row, col },
+    };
+    s.focusGrid?.();
+    s.announceChangeNav?.(target, index + 1, targets.length);
+    return true;
+  };
 
   // 追加(dogfood DU-03): getViewRowIndex の行キー → view index のキャッシュ(行モデルごと)。
   let rowKeyIndexCache: { model: RowModel<T> | null; map: Map<GridRowKey, number> } = { model: null, map: new Map() };
@@ -1215,6 +1320,9 @@ export const createGridApi = <T,>(
 
     // ── バリデーション(clientSide 専用)──
     // ── 追加(1.8.0): 変更の追跡(trackChanges)──
+    // ── 追加(1.13.0): 差分の表示(trackChanges の baseline)──
+    goToNextChange: () => goToChange(1),
+    goToPrevChange: () => goToChange(-1),
     getChanges: () => {
       const s = args;
       if (!s?.changeTrackingActive || !s.changeTracker) {
@@ -1401,8 +1509,14 @@ export const createGridApi = <T,>(
       }
       // 変更(1.12.0 の実アプリの点検 RC5-01): 値を返すメソッドは何もしなかったときの値を返します(置換は 0 件。replaceAll は
       //   Promise で。今までは undefined で、`const { replaced } = await grid.replaceAll(...)` が例外になっていた。commitNewRow も
-      //   false = 1.10.0 から)。
-      if (name === 'startEditing' || name === 'focusNewRow' || name === 'commitNewRow') {
+      //   false = 1.10.0 から)。変更(1.13.0 の実アプリでの点検 RD5-04): goToNextChange / goToPrevChange も false。
+      if (
+        name === 'startEditing' ||
+        name === 'focusNewRow' ||
+        name === 'commitNewRow' ||
+        name === 'goToNextChange' ||
+        name === 'goToPrevChange'
+      ) {
         return false;
       }
       if (name === 'replaceNext') {

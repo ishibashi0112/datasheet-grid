@@ -1,0 +1,3 @@
+{ "name": "rd1-v1120", "private": true, "type": "module",
+  "dependencies": { "@ishibashi0112/spreadsheet-grid": "1.12.0", "react": "^19.2.0", "react-dom": "^19.2.0" },
+  "devDependencies": { "@vitejs/plugin-react": "^5.2.0", "vite": "^7.3.7", "typescript": "~5.9.3", "@types/react": "^19.2.0", "@types/react-dom": "^19.2.0" } }

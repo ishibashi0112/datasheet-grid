@@ -441,4 +441,59 @@ describe('開発時の警告', () => {
       },
     });
   }, 60000);
+
+  // 追加(1.13.0): 範囲の飾りの数・差分の表示(showRemoved が効かない組み合わせ・保存済みにするメソッド・機能が無いとき)。
+  it('範囲の飾りが 1,000 を超えたとき・差分の表示の警告', async () => {
+    const columns = [
+      { key: 'region', title: '地域', width: 80 },
+      { key: 'name', title: '品名', width: 140 },
+    ];
+    const baseline = makeRows(6);
+    await expectParity({
+      features: ['rangeDecorations', 'changeTracking', 'diffView', 'grouping'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(5),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          rangeDecorations: Array.from({ length: 1001 }, (_, i) => ({ id: `d${i}`, rowKeys: [1], columnKeys: ['name'] })),
+          trackChanges: { baseline, showRemoved: true },
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, 'はじめ(飾りの数)');
+        await ctx.setProps({ rangeDecorations: Array.from({ length: 1002 }, (_, i) => ({ id: `d${i}`, rowKeys: [2], columnKeys: ['name'] })) });
+        logWarnings(ctx, '飾りを増やした(1 回だけ)');
+        await ctx.act(() => {
+          call(ctx, 'markChangesSaved');
+          call(ctx, 'applyRows', makeRows(5), { asSaved: true });
+        });
+        logWarnings(ctx, '保存済みにするメソッド');
+        await ctx.setProps({ columns: [{ ...columns[0], rowGroup: true }, columns[1]] });
+        logWarnings(ctx, '行のグループ化と showRemoved');
+      },
+    });
+    await expectParity({
+      features: ['changeTracking'],
+      allowMissingFeatures: ['diffView'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(5),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          trackChanges: { baseline },
+        };
+      },
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'goToNextChange');
+        });
+        logWarnings(ctx, 'diffView が無いとき');
+      },
+    });
+  }, 60000);
 });

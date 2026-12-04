@@ -1,0 +1,172 @@
+---
+title: 差分の表示
+description: trackChanges の baseline で、前の版の行と今の行を比べ、変更のセル・追加の行・削除の行を色で出す。下部バーの件数と ▲ ▼ で変更を回る
+---
+
+`trackChanges={{ baseline }}` に前の版の行(先月の表・サーバーにある値・取り込む前のデータなど)を渡すと、今の `rows` と比べて違う所に色を付けます(1.13.0 から)。行は `rowKeyGetter` のキーで対応させ、今の `rows` にだけある行が「追加」、baseline にだけある行が「削除」、両方にある行は列ごとに値を比べて違うセルが「変更」です。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={december}
+  columns={columns}
+  rowKeyGetter={(row) => row.code} // 行の対応に使うので必須
+  trackChanges={{ baseline: november, showRemoved: true }}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={december()}
+  columns={columns}
+  rowKeyGetter={(row) => row.code} // 行の対応に使うので必須
+  trackChanges={{ baseline: november(), showRemoved: true }}
+/>
+```
+
+## デモ(11 月と 12 月の在庫表)
+
+<DiffViewDemo />
+
+## 見た目
+
+| 変更の種類 | 見た目 | クラス |
+| --- | --- | --- |
+| 変更のセル | 黄色の地と左上の三角。ポインタを乗せると「変更(前: 120)」 | セルに `.ssg-body-cell--unsaved`、行に `.ssg-body-row--unsaved` |
+| 追加の行 | 緑の地と行番号の左の縦の線。行番号の読み上げは「追加した行」 | 行に `.ssg-body-row--added`、行番号に `.ssg-row-header-cell--added` |
+| 削除の行(`showRemoved`) | 赤の地と取り消し線。行番号の代わりに「−」(読み上げは「削除した行」) | 行に `.ssg-body-row--removed`、行番号に `.ssg-row-header-cell--removed` |
+
+- グリッドのルートに `.ssg-root--diff` が付き、色はトークン `--ssg-diff-changed` / `--ssg-diff-added` / `--ssg-diff-removed` で変えられます(地はそれぞれの色を薄く混ぜたもの)。印と線も同じ色です。
+- 下部バーには「追加 1 行・削除 2 行・変更 3 セル(2 行)」のチップ(0 件も出す)と、変更を順に回る ▲ ▼ のボタンが出ます(`trackChanges`(`true`)の「未保存 …」のチップの代わり)。大きな表で初めて比べている間は「比べています…」です。
+- Windows のハイコントラスト(`forced-colors`)では、色の代わりにシステムの色の線と印で出ます。
+
+```css
+/* 変更の色を変える */
+.ssg-root {
+  --ssg-diff-changed: #f59e0b;
+  --ssg-diff-added: #16a34a;
+  --ssg-diff-removed: #dc2626;
+}
+```
+
+## 選べること
+
+| 項目 | 既定 | 中身 |
+| --- | --- | --- |
+| `baseline` | — | 比べる相手の行の配列 |
+| `showRemoved` | `false` | baseline にあって今は無い行を、表の中の元の場所に取り消し線で出す |
+| `changedOnly` | `false` | 変更のある行(変更のセル・追加・削除)だけを出す。ツリーデータでは変更のある行とその上の親(当たっていない親は薄い文字)を出す |
+| `showOriginal` | `false` | 変更のセルの中に、前の値を取り消し線で並べる(今の値の左) |
+
+### 削除の行(`showRemoved`)
+
+- **場所**: baseline の並びで、すぐ前にあった今もある行の次に出します(先頭の行なら先頭)。並べ替えているときは baseline の値で同じ比べ方をして並べ、列フィルターと全体の検索も baseline の値で通します(当たらなければ出しません)。
+- **表示だけ**: 編集・選択・アクティブセルはできません(`↑` `↓` はラベル行と同じく読み飛ばします)。行番号を取らないので、後ろの行の番号はずれません。件数・合計行・選択範囲の集計・コピー・エクスポート・検索(`Ctrl+F`)にも入りません。
+- **ビューの行の位置**: 行番号は取りませんが、ビューの行の位置(`getViewRowIndex()` の戻り値・`selectCell` / `setActiveCell` の `row`・読み上げの `aria-rowindex`)は取ります。削除の行の後ろの行の位置は 1 つずつ後ろへずれ、削除の行の位置へ `selectCell` / `setActiveCell` するとすぐ下の行へ寄ります。行を指すときは位置より行のキー(`revealRow(rowKey)` など)を使ってください。
+- **描き方**: 値は `valueFormatter` の文字だけで描きます(`renderCell` の中身・条件付き書式・メモ・入力の検査の印・`cellClassName` の関数は使いません。`cellClassName` の文字の指定は付きます)。
+- 行のグループ化(`rowGroup`)・ラベル行(`labelRow`)・ツリーデータ(`treeData`)と一緒のときは削除の行を表に出しません(件数と `getChanges()` には入ります。開発時に 1 回警告)。
+
+### 変更のある行だけ(`changedOnly`)
+
+- 変更のセルがある行・追加の行(`showRemoved` なら削除の行も)だけを出します。件数は絞った数です。打ち直して baseline の値へ戻した行はすぐに外れます。
+- 行のグループ化とラベル行では、変更のある行が入るグループ / 節だけを出します。ツリーデータでは、変更のある行とその上の親(変更の無い親は絞り込みと同じく薄い文字)と、その下の行を出します。
+- 編集で行が外れたり並びが変わったりしても、アクティブセルは同じ行に付いていきます(`activeCellFollows` の既定が `'row'` になります。`'position'` を書けば位置のまま)。
+- 変更が 1 つも無いときの空の表は「変更はありません」(`diffNoChanges`)です。大きな表を初めて比べている途中は全部の行を出します。
+
+### 変更を回る(`goToNextChange` / `goToPrevChange`)
+
+ハンドルの `goToNextChange()` / `goToPrevChange()` と下部バーの ▲ ▼ は、表示の順に変更のセル(行の中は列の順)・追加の行・削除の行を回ります。端まで行ったら反対の端へ戻ります。
+
+- 変更のセルにはアクティブセルを置き、見える所までスクロールします。追加の行は今の列のまま(データの列でなければ最初の列)その行へ移ります。
+- 削除の行にはアクティブセルを置けないので、見える所までスクロールして行に目印(`.ssg-body-row--change-target`)を付けます。アクティブセルを動かすと目印は外れます。目印のある間の `↑` / `↓` は、削除の行のすぐ上 / 下の行へ動きます。
+- 回った先は読み上げます(「P1 の 単価: 変更(前: 100 円)(1 / 3)」「削除した行: P3(2 / 3)」。行の名前は最初のデータの列の文字。文言 `diffNavCell` / `diffNavRow`)。
+- 回るのは表に出ている行だけです。たたんだグループ(`rowGroup`)・閉じたツリーデータの親の中の変更へは行きません(開いてから回ってください)。
+- 戻り値は動けたら `true`、行ける変更が無ければ `false` です。変更が無いときは ▲ ▼ を押せません(たたんだ所にだけ変更があるときは押せますが、動きません)。
+
+```tsx
+<button type="button" onClick={() => gridRef.current?.goToNextChange()}>次の変更へ</button>
+```
+
+## 編集と保存
+
+- 差分の表示の間も編集できます(止めるときは `readOnly`)。直したセルは baseline の値と比べ、baseline の値へ打ち直すと色が消えます。
+- 保存済みの値は baseline の値です。`getChanges()` は baseline と比べた結果で、`added` / `removed` / `addedCount` / `removedCount` も入ります([変更の追跡](/docs/guides/change-tracking)の `{ rows: true }` と同じ形。baseline を渡すと `rows: true` を書かなくても入ります)。`onChangesChange` も同じ件数を知らせます。`onRowsChange` の中で呼んだ `getChanges()` は、その変更を含みます。
+- baseline は「保存済みの行」として扱います。先月の表のような保存とは別の版と比べるときも、`getChanges()` はその版との違いです。
+- `revertChanges()` はすべてを baseline の値へ戻します(変更のセルを戻し、追加の行を消し、削除の行を元の場所へ戻す。1 回の変更として元に戻すの履歴に積みます)。`revertChanges(rowKeys)` はその行だけを戻します(追加の行のキーなら消し、削除の行のキーなら元の場所へ戻す)。
+- 右クリックメニューの `params.revertItems`(`enableContextMenu` が要る)が戻すのは変更のセルだけです。追加の行と削除の行の取り消しは入りません(削除の行の上ではメニューが開きません)。行ごとに取り消す項目は `revertChanges([rowKey])` を呼ぶ項目を自分で足してください。
+- `markChangesSaved()` は何もしません。`applyRows(next, { asSaved: true })` は `asSaved` が効かず、ふつうの `applyRows`(元に戻すの履歴に積まない)として行を反映します(どちらも開発時に 1 回警告)。保存したら、保存した行を新しい `baseline` として渡してください(比べる相手が変わり、色が消えます)。
+- **baseline に渡すのは送った時点の行です。** 保存を待つ間に直した値はまだ送っていないので、`await` の後の今の行を baseline にすると、送っていない値まで保存済みになって色が消えます(再読み込みで失われます)。送る前に今の行を取っておき、それを渡します。
+
+```tsx tab="React"
+const [baseline, setBaseline] = useState(serverRows);
+
+const save = async () => {
+  const changes = gridRef.current?.getChanges();
+  if (!changes) return;
+  const sent = rows; // 送る時点の行(待つ間に直した値を含めない)
+  await api.save({
+    insert: changes.added?.map(({ row }) => row) ?? [],
+    update: changes.rows.map(({ row }) => row),
+    delete: changes.removed?.map(({ rowKey }) => rowKey) ?? [],
+  });
+  setBaseline(sent); // 送った行を新しい比べる相手に(待つ間に直したセルは変更のまま残る)
+};
+
+<SpreadsheetGrid ref={gridRef} rows={rows} onRowsChange={setRows} rowKeyGetter={(row) => row.id} columns={columns} trackChanges={{ baseline }} />;
+```
+```tsx tab="Solid"
+const [baseline, setBaseline] = createSignal(serverRows);
+
+const save = async () => {
+  const changes = grid.getChanges();
+  const sent = rows(); // 送る時点の行(await の後に rows() を読むと、待つ間に直した値まで入る)
+  await api.save({
+    insert: changes.added?.map(({ row }) => row) ?? [],
+    update: changes.rows.map(({ row }) => row),
+    delete: changes.removed?.map(({ rowKey }) => rowKey) ?? [],
+  });
+  setBaseline(sent); // 送った行を新しい比べる相手に(待つ間に直したセルは変更のまま残る)
+};
+
+<SpreadsheetGrid ref={grid} rows={rows()} onRowsChange={(next) => setRows(next)} rowKeyGetter={(row) => row.id} columns={columns} trackChanges={{ baseline: baseline() }} />;
+```
+
+- 行を store(`createStore`)で持つ Solid の表は、送る時点の行を `snapshot(state.rows)` で写してから渡します(store の行をそのまま渡すと、後の編集が baseline の中まで変えてしまい、変更が見えなくなります)。
+- サーバーが値を直して返すとき(空白を詰めるなど)は、送った行に返った値を重ねた配列を baseline にし、`rows` も待つ間に直していない行だけ返った値に替えます(`rows` を替えないと、返った値との違いが変更として残ります)。
+- 見比べるだけの表では `onRowsChange` は要りません(`trackChanges`(`true`)と違い、無くても比べます)。`readOnly` を付けると、ダブルクリックや打った文字でエディタも開きません。
+
+## 比べ方
+
+- 値は [変更の追跡](/docs/guides/change-tracking) と同じく `Object.is` で比べます(複数選択の値は中身で、`Date` は時刻で比べます。サーバーの応答で別の `Date` に作り直されても、同じ日時なら変更になりません)。ほかのオブジェクトの値(`{ amount, currency }` など)は同じ中身でも別のオブジェクトなら変更になるので、文字や数にして渡してください。計算列(`getValue` だけで `setValue` の無い列)は比べません。
+- 比べるのは列の値だけです。列に無い項目・列の増減は比べません。
+- 同じキーの行が 2 つ以上あるときは、最初の行だけを比べます(キーの重複は `rowKeyGetter` の誤りです)。
+- **速さ**: baseline のキーの索引は baseline の配列が変わったときに 1 回だけ作ります。行の比べた結果は行のオブジェクトごとに控え、1 つのセルを直したときは直した行だけを比べ直します。大きな表で初めて比べるとき(baseline や `rows` を丸ごと差し替えたとき)は少しずつ比べ、その間は前に比べ終えた結果を見せ、下部バーは「比べています…」です(大きな表で行を足したときも、比べ終えるまで少し出ます)。
+- baseline と `rows` は描くたびに作り直さないでください(作り直すと毎回比べ直します。`useMemo` / signal で持つ)。
+
+## 読み上げ
+
+- 変更のセルがアクティブになると、セルの説明(`aria-description`)で「変更(前: 120)」と読みます。追加の行・変更のある行は行番号の説明で「追加した行」「変更あり」、削除の行は行の名前で「削除した行」です。
+- ▲ ▼ と `goToNextChange()` / `goToPrevChange()` で回った先は、見えない読み上げの領域(`aria-live="polite"`)で知らせます(上の「変更を回る」)。
+- 削除の行もビューの行の位置を取るので、`aria-rowindex` は削除の行を数えます(行番号の文字は数えません)。
+
+## 効く条件と入れないもの
+
+- 効くのは、`rows` で行を渡し(clientSide)、`rowKeyGetter` があるときです。serverSide(`dataSource`)では効きません。
+- 3 つ以上の版の比較・列の増減の表示・差分のエクスポートはありません。差分を書き出すときは `getChanges()` から作ってください。
+
+## `/lite` で使う
+
+`/lite` では `diffViewFeature` と `changeTrackingFeature` の両方を入れます(どちらも `standardFeatures` には入っていません)。`diffViewFeature` が無い構成で `baseline` を渡すと、baseline は比べず(グリッドで直した所だけの変更の追跡)、開発時に 1 回警告します。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, changeTrackingFeature, diffViewFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature, diffView: diffViewFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, changeTrackingFeature, diffViewFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature, diffView: diffViewFeature } });
+```
+
+## 文言
+
+`localeText` の `diffChanges`(`変更 {cells} セル({rows} 行)`)/ `diffComparing` / `diffPrevChange` / `diffNextChange` / `diffChangedCell`(`変更(前: {value})`)/ `diffChangedRow` / `diffAddedRow` / `diffRemovedRow` / `diffNavCell`(`{row} の {column}: {change}({position} / {total})`)/ `diffNavRow`(`{change}: {row}({position} / {total})`)/ `diffNoChanges`(`changedOnly` で変更が無いときの空の表の文字「変更はありません」)/ `dragRowDisabledRemoved`(削除の行を出している間の行ドラッグのハンドルのツールチップ)と、行の数の `unsavedAddedRows` / `unsavedRemovedRows` / `unsavedSeparator` です(英語の表 `localeTextEn` にも入っています。[文言と多言語](/docs/guides/localization))。

@@ -76,7 +76,10 @@ describe('行のグループ化(grouping)', () => {
       features,
       allowMissingFeatures: ['grouping'],
       watch: ['onStateChange'],
-      props: () => ({ rows: makeRows(16), columns: groupedColumns, rowKeyGetter: (row: Row) => row.id, height: 360 }),
+      // 行が現れたときのフェードイン(animateRows)は比べない。印を付けるかどうかが時計で決まるため(前に行が現れてから 1 秒の
+      //   うちに現れた行には付けない・1.5 秒で外す)、React 版と Solid 版の手順の間の時間で付き方が変わる(CI の混んだときに
+      //   片方だけに印が付いて落ちた。2026-12-04)。
+      props: () => ({ rows: makeRows(16), columns: groupedColumns, rowKeyGetter: (row: Row) => row.id, height: 360, animateRows: false }),
       steps: async (ctx) => {
         ctx.snapshot('最初');
         ctx.log('getGroupRows', call(ctx, 'getGroupRows'));

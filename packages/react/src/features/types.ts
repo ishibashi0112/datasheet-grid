@@ -44,6 +44,14 @@ import type {
   formatUnsavedSummary,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeTracking';
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
+import type {
+  describeChangeNavTarget,
+  describeDiffCell,
+  formatDiffOriginalText,
+  formatDiffSummaryParts,
+  nextChangeNavAnnouncement,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnPane, GridPaneLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
@@ -76,6 +84,8 @@ import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { DateTimeCellEditor } from '../editors/DateTimeCellEditor';
 import type { MultiSelectCellEditor } from '../editors/MultiSelectCellEditor';
 import type { GridMultiSelectChips } from '../view/GridMultiSelectChips';
+import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
+import type { GridDiffBarChip } from '../view/GridDiffBar';
 import type {
   resolveMultiSelectChipLabels,
   splitRangesByChips,
@@ -280,6 +290,8 @@ export type RowDragFeatureArgs<T> = Omit<
   hasRowKeys: boolean;
   // 追加(英語対応): グリッドの文言(ハンドルのツールチップ・ゴーストのラベル)。
   localeTexts: ResolvedGridLocaleText;
+  // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を出しているために止めているか(ハンドルの文言を変える)。
+  blockedByRemovedRows?: boolean | undefined;
 };
 export type RowDragFeatureResult<T> = {
   // 行ドラッグハンドル列(合成列)のセルの中身。
@@ -455,6 +467,21 @@ export type ReactGridFeatures = {
     describeUnsavedCell: typeof describeUnsavedCell;
     formatUnsavedSummary: typeof formatUnsavedSummary;
     buildRevertMenuItems: typeof buildRevertMenuItems;
+  } | undefined;
+  // 差分の表示(1.13.0 / trackChanges の baseline): baseline との突き合わせ・削除の行の段・変更を回る所(core)+ 差分の言い方の
+  //   文字と下部バーの件数と ▲ ▼ の部品。印とツールチップは changeTracking の仕組み(その機能も要る)。
+  diffView?: NonNullable<GridCoreFeatures['diffView']> & FeatureLocaleDefaults & {
+    describeDiffCell: typeof describeDiffCell;
+    formatDiffOriginalText: typeof formatDiffOriginalText;
+    formatDiffSummaryParts: typeof formatDiffSummaryParts;
+    describeChangeNavTarget: typeof describeChangeNavTarget;
+    nextChangeNavAnnouncement: typeof nextChangeNavAnnouncement;
+    DiffBarChip: typeof GridDiffBarChip;
+  } | undefined;
+  // 範囲の飾り(1.13.0 / rangeDecorations): 範囲を今の表示の位置の枠へ直す計算(core)+ 枠と名札の部品。
+  rangeDecorations?: {
+    createRangeDecorationResolver: typeof createRangeDecorationResolver;
+    RangeDecorationFrames: typeof GridRangeDecorationFrames;
   } | undefined;
   // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキー(下へコピー・右へコピー・一括入力・今日の日付・行を選ぶ・
   //   列を選ぶ)のコマンド(core)。切り取り(Ctrl / ⌘ + X)は本体にあり、この機能が無くても効く。

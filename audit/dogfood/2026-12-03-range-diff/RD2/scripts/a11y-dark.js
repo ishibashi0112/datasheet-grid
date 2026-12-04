@@ -1,0 +1,33 @@
+const { open, shot } = require('./common');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const { browser, page, logs } = await open('/');
+  await page.evaluate(() => window.__rd2.grid().setScrollPosition({ top: 50 * 36 }));
+  await sleep(400);
+  const c = page.locator('[data-row-key="SKU-0056"] [data-ssg-col-key="qty"]').first();
+  const b = await c.boundingBox();
+  await page.mouse.click(b.x + 10, b.y + 10);
+  await sleep(300);
+  console.log('active SKU-0056 qty desc:', await c.getAttribute('aria-description'));
+  const p = page.locator('[data-row-key="SKU-0035"] [data-ssg-col-key="unitPrice"]').first();
+  await page.evaluate(() => window.__rd2.grid().setScrollPosition({ top: 30 * 36 }));
+  await sleep(400);
+  const pb = await p.boundingBox();
+  await page.mouse.click(pb.x + 10, pb.y + 10);
+  await sleep(300);
+  console.log('active SKU-0035 unitPrice desc:', await p.getAttribute('aria-description'));
+  await page.keyboard.press('ArrowRight'); await sleep(200);
+  console.log('after → (SKU-0035 stockValue) desc:', await page.locator('[data-row-key="SKU-0035"] [data-ssg-col-key="stockValue"]').first().getAttribute('aria-description'));
+  console.log('removed header:', JSON.stringify(await page.evaluate(() => { const h = document.querySelector('.ssg-row-header-cell--removed'); return h && { text: h.textContent, label: h.getAttribute('aria-label'), desc: h.getAttribute('aria-description'), rowAria: h.closest('[role=row]')?.getAttribute('aria-label') }; })));
+  console.log('added header:', JSON.stringify(await page.evaluate(() => { const h = document.querySelector('.ssg-row-header-cell--added'); return h && { text: h.textContent, desc: h.getAttribute('aria-description') }; })));
+  // ダーク
+  await page.evaluate(() => window.__rd2.grid().setScrollPosition({ top: 52 * 36 }));
+  await page.click('[data-testid=showOriginal]');
+  await page.click('[data-testid=theme]');
+  await sleep(700);
+  console.log('html class:', await page.evaluate(() => document.documentElement.className), 'root bg:', await page.evaluate(() => getComputedStyle(document.querySelector('.ssg-root')).backgroundColor));
+  await shot(page, 'dark');
+  await page.screenshot({ path: '../shots/dark-zoom.png', clip: { x: 88, y: 380, width: 1104, height: 400 } });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

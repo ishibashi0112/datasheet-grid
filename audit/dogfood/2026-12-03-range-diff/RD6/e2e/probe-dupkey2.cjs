@@ -1,0 +1,31 @@
+const { chromium } = require('playwright');
+const { sleep, clickCell } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 }, reducedMotion: 'reduce' });
+  const errs = [];
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 300)); });
+  await page.goto(process.argv[2] || 'http://localhost:5676/?view=orders&diff=1&deco=1');
+  await page.waitForSelector('.ssg-body-row');
+  await sleep(400);
+  const mark = async (n) => { const dup = await page.evaluate(() => { const ks = window.__rd6.handles.ordersApp.rows.map((r) => r.id); return ks.length - new Set(ks).size; }); console.log(n, 'errors', errs.length, 'dupRows', dup); };
+  await page.click('[data-testid="import"]'); await sleep(600); await mark('import');
+  await clickCell(page, 'J-00001', 'date', 'orders');
+  await page.keyboard.press('Control+f'); await sleep(200);
+  await page.keyboard.type('ホッチキス'); await sleep(700); await mark('find typed');
+  for (let i = 0; i < 3; i += 1) { await page.keyboard.press('Enter'); await sleep(250); }
+  await mark('find enter x3');
+  await page.keyboard.press('Escape'); await sleep(150); await mark('find esc');
+  await clickCell(page, 'J-00001', 'date', 'orders'); await mark('click J1');
+  await page.keyboard.press('Control+h'); await sleep(200);
+  await page.keyboard.type('ホッチキス'); await sleep(500);
+  const inputs = page.locator('.ssg-find-bar input[type="text"], .ssg-find-bar input:not([type])');
+  await inputs.nth(1).click();
+  await page.keyboard.type('ステープラー');
+  await page.getByRole('button', { name: 'すべて置換' }).click();
+  await sleep(800); await mark('replace all');
+  await page.keyboard.press('Escape'); await sleep(100); await mark('esc');
+  await page.keyboard.press('Control+z'); await sleep(300); await mark('undo');
+  console.log(errs.slice(0, 2));
+  await browser.close();
+})();

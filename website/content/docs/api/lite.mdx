@@ -1,6 +1,6 @@
 ---
 title: /lite(機能を選んで組み込む)
-description: createSpreadsheetGrid と 30 の機能の部品、プリセット standardFeatures、サイズ
+description: createSpreadsheetGrid と 32 の機能の部品、プリセット standardFeatures、サイズ
 ---
 
 <ApiFrameworkNote />
@@ -62,7 +62,9 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
 | `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.0KB(+ 遅延 3.3KB) |
 | `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.2KB |
-| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.0KB |
+| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.3KB |
+| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.5KB |
+| `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.8KB |
 | `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +1.9KB |
 | `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.1KB |
 | `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
@@ -73,10 +75,10 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 216KB |
-| `/lite` 機能なし | 約 110KB |
-| `/lite` + `standardFeatures` | 約 135KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 140KB |
+| 全部入り(`SpreadsheetGrid`) | 約 226KB |
+| `/lite` 機能なし | 約 113KB |
+| `/lite` + `standardFeatures` | 約 138KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 143KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。

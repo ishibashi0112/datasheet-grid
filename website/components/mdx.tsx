@@ -29,6 +29,8 @@ import { DateTimeEditorsDemo } from '@/components/demo/date-time-editors-demo';
 import { MultiSelectDemo } from '@/components/demo/multi-select-demo';
 import { EditorForRowDemo } from '@/components/demo/editor-for-row-demo';
 import { ChangeTrackingDemo } from '@/components/demo/change-tracking-demo';
+import { DiffViewDemo } from '@/components/demo/diff-view-demo';
+import { RangeDecorationsDemo } from '@/components/demo/range-decorations-demo';
 import { NewRowDemo } from '@/components/demo/new-row-demo';
 import { ExcelKeysDemo } from '@/components/demo/excel-keys-demo';
 import { TreeDataDemo } from '@/components/demo/tree-data-demo';
@@ -88,6 +90,8 @@ export function getMDXComponents(components?: MDXComponents) {
     MultiSelectDemo,
     EditorForRowDemo,
     ChangeTrackingDemo,
+    DiffViewDemo,
+    RangeDecorationsDemo,
     NewRowDemo,
     ExcelKeysDemo,
     TreeDataDemo,

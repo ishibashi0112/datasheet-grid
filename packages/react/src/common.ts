@@ -47,6 +47,8 @@ export type {
   GridAddedRow,
   GridRemovedRow,
   GridTrackChangesOptions,
+  // 追加(1.13.0 / 範囲の飾り): rangeDecorations の 1 つ。
+  GridRangeDecoration,
   // 追加(1.9.0 / ツリーデータ): treeData prop・行の木の情報・renderCell の ctx.tree・開閉の通知。
   GridTreeDataOptions,
   GridTreeRow,

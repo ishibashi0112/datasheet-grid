@@ -224,6 +224,7 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
       getGroupRow: base.getGroupRow,
       getLabelRow: base.getLabelRow,
       getTreeRow: base.getTreeRow,
+      getRemovedRow: base.getRemovedRow,
       newRow: access(index),
     };
   };

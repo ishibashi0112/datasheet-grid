@@ -1,0 +1,15 @@
+:root {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: #1f2937;
+  background: #f8fafc;
+}
+body { margin: 0; }
+.app { display: flex; flex-direction: column; height: 100vh; padding: 12px 16px; box-sizing: border-box; gap: 8px; }
+.app h1 { font-size: 18px; margin: 0; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs a { padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; text-decoration: none; color: inherit; font-size: 13px; }
+.tabs a[aria-current='page'] { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.toolbar button { padding: 4px 10px; font-size: 13px; }
+.status { color: #475569; }
+.grid-area { flex: 1; min-height: 0; }

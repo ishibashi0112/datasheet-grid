@@ -16,6 +16,9 @@ import { createColumnFilterStage } from './columnFilterStage';
 import { createDateRolloverStore } from '../controllers/dateRolloverStore';
 import { createSaveStatusController } from '../controllers/saveStatusController';
 import { createChangeTracker } from '../controllers/changeTracker';
+import { createRowDiffer } from '../controllers/rowDiffer';
+import { createDiffStage } from './diffStage';
+import { collectChangeTargets } from '../logic/changeNavigation';
 import { createExcelShortcutCommands } from './excelShortcutCommands';
 import { createNewRowController } from './newRowController';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
@@ -67,6 +70,7 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
     describeTreeStructureProblems,
   },
   changeTracking: { createChangeTracker },
+  diffView: { createRowDiffer, createDiffStage, collectChangeTargets },
   excelShortcuts: { createExcelShortcutCommands },
   newRow: { createNewRowController },
 };
