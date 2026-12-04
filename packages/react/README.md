@@ -52,7 +52,7 @@ More runnable examples (server-side row model, Astryx) are in [`examples/`](http
 
 ## Smaller bundles: `/lite` (0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 216KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 110KB with no features, about 135KB with the `standardFeatures` preset).
+`SpreadsheetGrid` includes every feature (about 224KB gzip of initial JS). The `/lite` entry builds a grid with only the features you pass; the rest is left out of your bundle (about 112KB with no features, about 138KB with the `standardFeatures` preset).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
@@ -133,7 +133,7 @@ Astryx / Mantine / HeroUI v3 / shadcn/ui の中で使うときは、`style.css` 
 
 ### バンドルを小さくする: `/lite`(0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 216KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 110KB、プリセット `standardFeatures` で約 135KB)。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 224KB gzip)。`/lite` の入口では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません(機能なしで約 112KB、プリセット `standardFeatures` で約 138KB)。
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite'
