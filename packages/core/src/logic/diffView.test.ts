@@ -119,8 +119,8 @@ describe('変更を回った先の読み上げと、削除の行の後の起点'
   // 0: r1 / 1: 削除の行 r9 / 2: r2
   const model: RowModel<Row> = {
     getRowCount: () => 3,
-    getRow: (index) => (index === 0 ? rows[0] : index === 2 ? rows[1] : undefined),
-    getSourceIndex: (index) => (index === 0 ? 0 : index === 2 ? 1 : undefined),
+    getRow: (index) => (index === 0 ? rows[0] : index === 2 ? rows[1] : undefined) as Row,
+    getSourceIndex: (index) => (index === 0 ? 0 : index === 2 ? 1 : undefined) as number,
     getRowKey: (index) => (index === 0 ? 'r1' : index === 2 ? 'r2' : 'r9'),
     getLabelRow: (index) => (index === 1 ? { key: 'r9', label: '' } : undefined) as never,
     getRemovedRow: (index) => (index === 1 ? removed : undefined),

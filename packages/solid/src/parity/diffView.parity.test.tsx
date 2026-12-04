@@ -145,6 +145,42 @@ describe('React 版と同じ差分の表示', () => {
     });
   });
 
+  // 追加(1.13.0 の実アプリでの点検 RD4-02 / RD3-05 / RD5-07 / RD2-10)
+  it('回った先の読み上げ・削除の行に着いた後の ↓・changedOnly で変更が無いときの文字', async () => {
+    await expectParity({
+      features: ['changeTracking', 'diffView'],
+      props: props(),
+      steps: async (ctx) => {
+        const live = () => ctx.container.querySelector('.ssg-visually-hidden[aria-live="polite"]')?.textContent ?? null;
+        for (let i = 0; i < 3; i += 1) {
+          await ctx.act(() => {
+            call(ctx, 'goToNextChange');
+          });
+          ctx.log(`読み上げ ${i}`, live());
+          // 両方とも読み上げが無くて同じ、を見逃さない。
+          if (!live()) {
+            throw new Error(`[${ctx.framework}] 読み上げの文字がありません`);
+          }
+        }
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'ArrowDown' });
+        });
+        ctx.log('削除の行から ↓', call(ctx, 'getActiveCell'));
+        ctx.snapshot('削除の行から ↓');
+      },
+    });
+    await expectParity({
+      features: ['changeTracking', 'diffView'],
+      props: props({ rows: november, trackChanges: { baseline: november, changedOnly: true } }),
+      steps: async (ctx) => {
+        const empty = ctx.container.querySelector('.ssg-empty-state')?.textContent ?? null;
+        if (empty !== '変更はありません') {
+          throw new Error(`[${ctx.framework}] 空の表の文字が違います: ${String(empty)}`);
+        }
+      },
+    });
+  });
+
   it('changedOnly と showOriginal・並べ替えと絞り込みの中の削除の行', async () => {
     await expectParity({
       features: ['changeTracking', 'diffView', 'filtering'],

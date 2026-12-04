@@ -154,4 +154,37 @@ describe('rangeDecorations', () => {
     renderGrid({ rangeDecorations: many });
     expect(warn.mock.calls.filter((call) => String(call[0]).includes('rangeDecorations が 1001 個'))).toHaveLength(1);
   });
+
+  // 追加(1.13.0 のレビュー DA-1 / DA-6・実アプリでの点検 RD1-05 / RD1-01)
+  it('同じ id の飾りは両方描き(要素のキーが重ならない)、開発時に 1 回警告', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = renderGrid({
+      rangeDecorations: [
+        { id: 'dup', rowKeys: [2], columnKeys: ['name'] },
+        { id: 'dup', rowKeys: [5], columnKeys: ['note'] },
+      ],
+    });
+    expect(frames(container, 'dup')).toHaveLength(2);
+    expect(warn.mock.calls.filter((call) => String(call[0]).includes('dup'))).toHaveLength(1);
+  });
+
+  it('rowKeyGetter が無いと開発時に 1 回警告', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<SpreadsheetGrid columns={columns} rows={rows} rangeDecorations={[{ id: 'a', rowKeys: [0], columnKeys: ['name'] }]} />);
+    expect(warn.mock.calls.filter((call) => String(call[0]).includes('rowKeyGetter'))).toHaveLength(1);
+  });
+
+  it('名札の文字の色は color に合わせ、labelColor が勝つ', () => {
+    const { container } = renderGrid({
+      rangeDecorations: [
+        { id: 'amber', rowKeys: [3], columnKeys: ['name'], label: 'A', color: '#d97706' },
+        { id: 'own', rowKeys: [5], columnKeys: ['name'], label: 'B', color: '#d97706', labelColor: 'white' },
+        { id: 'plain', rowKeys: [7], columnKeys: ['name'], label: 'C' },
+      ],
+    });
+    const labelOf = (id: string) => frames(container, id)[0]!.querySelector<HTMLElement>('.ssg-range-decoration-label')!;
+    expect(labelOf('amber').style.getPropertyValue('--ssg-range-decoration-label-color')).toBe('#0b1220');
+    expect(labelOf('own').style.getPropertyValue('--ssg-range-decoration-label-color')).toBe('white');
+    expect(labelOf('plain').style.getPropertyValue('--ssg-range-decoration-label-color')).toBe('');
+  });
 });

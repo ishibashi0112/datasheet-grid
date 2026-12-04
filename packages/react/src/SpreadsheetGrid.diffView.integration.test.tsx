@@ -333,4 +333,40 @@ describe('trackChanges の baseline(差分の表示)', () => {
     });
     expect(seen).toEqual([1]);
   });
+
+  // 追加(1.13.0 のレビュー DB-1 / DB-4・実アプリでの点検 RD4-06 / RD3-03)
+  it('削除の行を出している間は行ドラッグを止め、ハンドルのツールチップで理由を言う', () => {
+    const utils = setup({ enableRowDrag: true });
+    const handles = Array.from(utils.container.querySelectorAll<HTMLElement>('[data-ssg-tooltip]')).map((el) =>
+      el.getAttribute('data-ssg-tooltip'),
+    );
+    expect(handles).toContain('削除した行を表示している間は行を並び替えできません');
+  });
+
+  it('削除の行は renderCell と条件付き書式を使わず、valueFormatter の文字で描く', () => {
+    const renderCell = vi.fn(({ value }: { value: unknown }) => <b>{String(value)}</b>);
+    const utils = setup({
+      columns: [
+        columns[0]!,
+        { ...columns[1]!, renderCell } as GridColumn<Row>,
+        { ...columns[2]!, conditionalFormat: { chips: () => 'good' } } as GridColumn<Row>,
+      ],
+    });
+    expect(renderCell.mock.calls.some((call) => (call[0] as { row?: Row }).row?.code === 'P3')).toBe(false);
+    const removedRow = utils.container.querySelector('.ssg-body-row--removed');
+    expect(removedRow?.querySelector('b')).toBeNull();
+    expect(removedRow?.querySelector('.ssg-chip')).toBeNull();
+    // 今の行には描く(条件付き書式が効いていることの確かめ)。
+    expect(utils.container.querySelector('.ssg-body-row[data-row-key="P2"] .ssg-chip')).not.toBeNull();
+    expect(utils.container.querySelector('.ssg-body-row[data-row-key="P2"] b')).not.toBeNull();
+    expect(cellOf(utils.container, 'P3', 'price')?.textContent).toContain('30 円');
+  });
+
+  it('削除の行のキーの revealRow は、その行へスクロールして目印を付ける', () => {
+    const utils = setup();
+    act(() => {
+      utils.ref.current!.revealRow('P3');
+    });
+    expect(utils.container.querySelector('.ssg-body-row--change-target')?.getAttribute('data-row-key')).toBe('P3');
+  });
 });
