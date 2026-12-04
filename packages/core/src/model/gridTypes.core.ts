@@ -1487,8 +1487,13 @@ export type GridRemovedRow<T> = {
   row: T;
 };
 
-/** 変更の追跡の設定(`trackChanges` のオブジェクトの形。1.10.0 から)。 */
-export type GridTrackChangesOptions<T = unknown> = {
+// 変更(1.13.0): 型引数の既定は never(1.12 までの `const o: GridTrackChangesOptions = { rows: true }` を SpreadsheetGrid<Row> の
+//   trackChanges へ渡せるように。unknown だと baseline の readonly unknown[] が readonly Row[] に入らず型エラーになっていた)。
+/**
+ * 変更の追跡の設定(`trackChanges` のオブジェクトの形。1.10.0 から)。`baseline` を書くときは行の型を渡す
+ * (`GridTrackChangesOptions<Row>`。型引数を省いた形では `baseline` を書けない)。
+ */
+export type GridTrackChangesOptions<T = never> = {
   /** `true` で行の追加と削除も追う(`getChanges()` の `added` / `removed`、件数の `addedCount` / `removedCount`、足した行の印)。 */
   rows?: boolean | undefined;
   // 追加(1.13.0 / 差分の表示): 比べる相手の行。渡すと保存済みの値が baseline の値になり、行の追加と削除もキーの比較で決まる。
