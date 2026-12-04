@@ -274,6 +274,12 @@ type Settings = {
   imeDirectInput: boolean;
   // セル内検索。ON で Ctrl/Cmd+F(グリッドにフォーカス)または右上の検索バーでヒットを強調 + 順送り。
   find: boolean;
+  // 追加(1.12.0): 検索と置換(find={{ replace: true }})。ON で検索バーに置換の段(▸ / Ctrl+H)。find が OFF でも ON にする。
+  findReplace: boolean;
+  // 追加(1.12.0): 書式つきのコピー(copyFormat="rich")。ON で Ctrl+C が罫線・色の付いた表も書く(Excel やメールに貼る)。
+  richCopy: boolean;
+  // 追加(1.12.0): コピーの先頭に列の名前の行(copyHeaders。列のグループの段も)。
+  copyHeaders: boolean;
   // 条件付き書式。ON で数量にデータバー、単価にカラースケール、状態に状態チップを付ける。
   conditionalFormat: boolean;
   // 合計行。ON で表の下端に合計行を固定し、商品名 = 個数 / 数量 = 合計 / 単価 = 平均を出す(列の aggFunc)。
@@ -377,6 +383,9 @@ const DEFAULTS: Settings = {
   cellNote: false,
   imeDirectInput: false,
   find: false,
+  findReplace: false,
+  richCopy: false,
+  copyHeaders: false,
   conditionalFormat: false,
   totalRow: false,
   pinnedRows: false,
@@ -468,7 +477,9 @@ function buildSnippet(s: Settings): string {
           "  // columns の数量列: aggFunc: 'sum'(子を持つ行に下の行の合計)",
         ]
       : []),
-    ...(s.find ? ['  find'] : []),
+    ...(s.findReplace ? ['  find={{ replace: true }}'] : s.find ? ['  find'] : []),
+    ...(s.richCopy ? ['  copyFormat="rich"'] : []),
+    ...(s.copyHeaders ? ['  copyHeaders'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
     ...(s.pasteFillsSelection ? [] : ['  pasteFillsSelection={false}']),
@@ -870,7 +881,9 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       dimReadOnlyCells={settings.dimReadOnlyCells}
       showValidationMarks={settings.showValidationMarks}
       imeDirectInput={settings.imeDirectInput}
-      find={settings.find}
+      find={settings.findReplace ? { replace: true } : settings.find}
+      copyFormat={settings.richCopy ? 'rich' : undefined}
+      copyHeaders={settings.copyHeaders}
       fillHandle={settings.fillHandle}
       pasteFillsSelection={settings.pasteFillsSelection}
       activeCellFollows={settings.activeCellFollows}
@@ -1373,6 +1386,17 @@ export function Playground() {
             onChange={(v) => set('excelShortcuts', v)}
           />
           <Toggle label="find(Ctrl+F)" checked={settings.find} onChange={(v) => set('find', v)} />
+          <Toggle
+            label="find.replace(検索と置換・Ctrl+H)"
+            checked={settings.findReplace}
+            onChange={(v) => set('findReplace', v)}
+          />
+          <Toggle
+            label='copyFormat="rich"(書式つきのコピー)'
+            checked={settings.richCopy}
+            onChange={(v) => set('richCopy', v)}
+          />
+          <Toggle label="copyHeaders(列の名前の行もコピー)" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
           <Toggle label="fillHandle(フィルハンドル)" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle
             label="pasteFillsSelection(1 セルのコピーで範囲を埋める)"

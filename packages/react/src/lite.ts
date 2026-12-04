@@ -12,6 +12,8 @@ export type { GridFeature, GridFeatureName, GridFeatures } from './features/type
 export { standardFeatures } from './features/standard';
 // 機能の部品(機能セットのキーの順は features/full.ts と同じ)。
 export { findFeature } from './features/find';
+export { findReplaceFeature } from './features/findReplace';
+export { richCopyFeature } from './features/richCopy';
 export { fillHandleFeature } from './features/fillHandle';
 export { columnReorderFeature } from './features/columnReorder';
 export { rowDragFeature } from './features/rowDrag';

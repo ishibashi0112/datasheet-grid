@@ -1,0 +1,20 @@
+// 閉じた後に開き直したときの検索の文字
+const { open } = require('./lib.cjs')
+const base = process.argv[2] || 'http://localhost:5665'
+;(async () => {
+  const { browser, page } = await open(`${base}/?mode=signal`)
+  const app = (fn) => page.evaluate(fn)
+  const st = () => app(() => ({ q: document.querySelector('.ssg-find-bar-input')?.value, sel: [document.activeElement.selectionStart, document.activeElement.selectionEnd], count: document.querySelector('.ssg-find-bar-count')?.textContent }))
+  await page.click('[data-row-key="1"] [data-ssg-col-key="item"]')
+  await page.keyboard.press('Control+f'); await page.keyboard.type('旧本社'); await page.waitForTimeout(300)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await page.keyboard.press('Control+h'); await page.waitForTimeout(300)
+  console.log('Esc → Ctrl+H', JSON.stringify(await st()))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await page.keyboard.press('Control+f'); await page.waitForTimeout(300)
+  console.log('Esc → Ctrl+F', JSON.stringify(await st()))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  await app(() => window.__app.grid().openFind()); await page.waitForTimeout(300)
+  console.log('Esc → openFind()', JSON.stringify(await st()))
+  await browser.close()
+})()

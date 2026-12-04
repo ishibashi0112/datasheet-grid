@@ -1,0 +1,57 @@
+---
+title: 書式つきのコピー
+description: copyFormat="rich" で、Excel・Google スプレッドシート・メールに罫線と色の付いた表として貼れるコピーにする。copyHeaders で列の名前の行も
+---
+
+`copyFormat="rich"` を付けると、コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)が、今までの TSV(タブ区切りの文字)と一緒に**書式つきの表**(HTML)もクリップボードへ書きます(1.12.0 から。**既定は `'text'` = 今までどおり TSV だけ**)。Excel・Google スプレッドシート・Word・Gmail・Outlook に貼ると、罫線・寄せ・色の付いた表になります。このグリッドへの貼り付けは今までどおり TSV を読みます。
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} columns={columns} copyFormat="rich" copyHeaders />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} columns={columns} copyFormat="rich" copyHeaders />
+```
+
+## デモ
+
+範囲を選んで `Ctrl/Cmd+C` を押し、下の枠をクリックして `Ctrl/Cmd+V` で貼ると、Excel やメールに貼ったときに近い形を見られます。
+
+<RichCopyDemo />
+
+## 書く中身
+
+- **行と列**は文字のコピーと同じです(選んだ範囲。行ドラッグのハンドル列などの合成列は入れず、`isRowExportable` が `false` の行は除きます)。
+- **セルの文字**は画面と同じ文字です(`valueFormatter` があればその文字。`1280` を `1,280` と出している列は `1,280`)。TSV は今までどおり値のままです(`formatClipboardValue` / `clipboard: 'label'` の列はその文字)。`renderCell` の列も文字だけで、データバーも文字だけです(帯は書きません)。ツリーデータの子を持つ行の集計のセルは、画面と同じ集計の文字です。文字の先頭の空白と続いた空白は、貼り付け先によっては 1 つにまとまります(HTML の決まり。TSV はそのまま)。
+- **見た目**: すべてのセルに罫線、見出しは太字で地の色、寄せは列の `align`(見出しは `headerAlign`)です。
+- **色**は状態チップ(`conditionalFormat.chips`。画面でチップを描くセルだけ = `renderCell` の列・チェックボックス・複数選択のセルには付けません)とカラースケール(`colorScale`)だけで、コピーした時点の色を背景と文字の両方に書きます。表の地と文字の色は書きません(貼り付け先の既定の色のまま)。表がダークのときも、ライトのときの色で書きます(貼り付け先の多くは白い地)。テーマ(`--ssg-*` のトークン)で変えた色は、ライトの表ならその色です。
+- **文字の列**: 数値・日付・時刻・日時・チェックボックス以外の列の文字と見出しの名前は、Excel が「00123」を `123` に、「1-2」を日付に読み替えないよう「文字列」の書式で書きます。
+- 表を作る途中で例外になったとき(`valueFormatter` やチップの関数が投げたなど)は、TSV だけを書きます(開発時はコンソールにエラー)。
+- 20,000 セルを超える範囲は TSV だけを書きます(大きな HTML はクリップボードと貼り付け先を重くするため)。
+
+## 列の名前の行(`copyHeaders`)
+
+`copyHeaders` を付けると、コピーの先頭に列の名前の行を入れます(`copyFormat="text"` でも効きます)。列のグループ(`columnGroups`)があれば、コピーする列に掛かるグループの段も上に入れます(TSV はグループの名前を最初の列に書き残りは空 = [CSV のエクスポート](/docs/guides/export)と同じ形、書式つきの表はセルをつなげます)。
+
+- 切り取りには入れません(貼ると見出しが値になるため)。
+- このグリッドでコピーした見出しつきの文字を、そのままこのグリッドへ貼ったときは、見出しの行を飛ばして値だけを貼ります(`Esc` や編集で点線が消えた後・並べ替えた後も同じ)。ほかのグリッドへ貼ったときや、ほかのアプリでコピーし直した文字は、見出しの行も値として入ります。
+
+## ブラウザ
+
+書式つきの表は `navigator.clipboard.write`(`ClipboardItem`)で書きます。`ClipboardItem` の無いブラウザ(Firefox 126 まで)や、書き込みを断られたときは `copy` イベントで書き、どちらも書けなければ TSV だけを書きます(今までどおり)。
+
+## `/lite`
+
+`/lite`(`createSpreadsheetGrid`)では `richCopyFeature` を入れたときだけ書式つきになります。入れずに `copyFormat="rich"` を書くと TSV だけで、開発時に 1 回警告します。`copyHeaders` は本体にあるので、機能を入れなくても効きます。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, richCopyFeature, conditionalFormatFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { richCopy: richCopyFeature, conditionalFormat: conditionalFormatFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, richCopyFeature, conditionalFormatFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { richCopy: richCopyFeature, conditionalFormat: conditionalFormatFeature } });
+```
+
+チップとカラースケールの色は、条件付き書式の機能(`conditionalFormatFeature`)も入れたときだけ書きます(無い構成では画面も素の表示です)。

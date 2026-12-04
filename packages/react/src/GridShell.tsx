@@ -69,6 +69,7 @@ import { resolveFirstDataCell } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { createDetailRowController } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/detailRowController';
 import { createHistoryRowLocator } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
 import type { FindNavigateCause } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import { useGridStore, useGridViewState } from './hooks/useGridStore';
 import { PopupContainerContext, PortalTokenSourceContext } from './hooks/usePortalTokens';
 import {
@@ -116,6 +117,7 @@ import {
   resolveSelectionBand,
   resolveSelectionBandSegments,
   resolveSelectionExtents,
+  resolveRowRunsPaneRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionOverlayGeometry';
 // 変更(差し込み式 段階 2): ヘッダー D&D 列並べ替えは機能セット(features.columnReorder)から受け取ります(無ければ代役)。
 // 変更(差し込み式 段階 2): 行ドラッグ並び替えは機能セット(features.rowDrag)から受け取ります(無ければ代役)。
@@ -343,6 +345,9 @@ export function useGridShell<T extends object>({
   onPasteSkipped,
   // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true は clipboardController が持つ)。
   pasteFillsSelection,
+  // 追加(1.12.0 / 書式つきコピー): 'rich' = TSV と一緒に text/html の表も(機能 richCopy)。copyHeaders = 見出しの行(本体)。
+  copyFormat,
+  copyHeaders,
   // 追加(1.10.0 / Excel のキー): 既定(省略)は切り取りだけ。
   excelShortcuts,
   // 追加(1.10.0 / 入力行): 表の最後に空の入力行を出す(既定 false = opt-in)。
@@ -3194,6 +3199,15 @@ export function useGridShell<T extends object>({
       localeTexts,
       // 追加(1.2.0 / A-08): 1 セルのコピーで選んだ範囲を埋めるか(既定 true)。
       pasteFillsSelection,
+      // 追加(1.12.0 / copyHeaders・書式つきコピー): 見出しの行・列のグループの段・text/html の表(機能 richCopy)・色を読む要素・
+      //   カラースケールの min / max(条件付き書式の機能があるときだけ。エンジンの memo なので描いた時と同じ値)。
+      copyHeaders,
+      columnGroupTree,
+      richCopy: copyFormat === 'rich' ? features.richCopy : undefined,
+      getCopyColorHost: () => gridRootRef.current,
+      getConditionalFormatStats: features.conditionalFormat
+        ? () => engine.resolveConditionalFormatStats(rowModel, orderedColumns)
+        : undefined,
       // 変更(undo/redo): paste の変更前 rows を履歴へ積むため、生の onRowsChange ではなく
       //   history controller のラッパを渡します(未指定時は undefined 素通しで挙動不変)。
       onRowsChange: handleRowsChange,
@@ -3280,8 +3294,26 @@ export function useGridShell<T extends object>({
   const findSnapshot = useSyncExternalStore(engine.find.subscribe, engine.find.getSnapshot, engine.find.getSnapshot);
   const findIndex = findSnapshot.index;
   const findCurrentIndex = findSnapshot.currentIndex;
+  // 追加(1.12.0 / 検索と置換): find={{ replace: true }} の置換の段(engine.findReplace。機能 findReplace)。clientSide で
+  //   書き込み先(onRowsChange)があり、読み取り専用でないときだけ出します(serverSide は開発時に警告して検索だけ)。
+  const findReplaceParts = features.findReplace;
+  const findReplaceWanted = findEnabled && findOptions?.replace === true && findReplaceParts !== undefined;
+  const findReplaceEnabled = findReplaceWanted && !isServerSide && !editLocked && handleRowsChange !== undefined;
+  const findReplaceSnapshot = useSyncExternalStore(
+    engine.findReplace.subscribe,
+    engine.findReplace.getSnapshot,
+    engine.findReplace.getSnapshot,
+  );
   const openFindFromShortcut = useCallback(() => {
+    // 置換が使える表は閉じていた検索バーを置換の段を閉じた形で開きます(開いていればそのまま)。
+    if (findReplaceEnabled) {
+      engine.findReplace.open(false);
+      return;
+    }
     engine.find.open();
+  }, [engine, findReplaceEnabled]);
+  const openFindReplaceFromShortcut = useCallback(() => {
+    engine.findReplace.open(true);
   }, [engine]);
   // 追加(1.9.0 / ツリーデータ): 閉じた中の行も探します(全部開いた行モデル。開閉では作り直さない)。印は表のビューの行へ写し
   //   (閉じた中の行は -1 = 描かない)、移るときは親を開いてそのセルを選びます(gridApi.revealCell。開いたら次の描画で)。
@@ -3305,6 +3337,8 @@ export function useGridShell<T extends object>({
     toViewRow: findToViewRow,
     // 追加(1.11.0 / 複数選択): 複数選択のセルの文字の区切り(チップの印と同じ位置)。
     multiSelectSeparator: localeTexts.multiSelectSeparator,
+    // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲(件数・印・↑↓ も範囲の中だけ)。
+    scope: findReplaceSnapshot.scope,
     // カレントのヒットへ: クリック相当の単一選択 + 可視化スクロール(命令的 API と同じ経路)。
     // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す。
     onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => {
@@ -3323,6 +3357,40 @@ export function useGridShell<T extends object>({
     engine.find.close();
     gridRootRef.current?.focus({ preventScroll: true });
   }, [engine]);
+  useControllerLifecycle(engine.findReplace, {
+    enabled: findReplaceEnabled,
+    find: engine.find,
+    rows,
+    rowModel: findSearchRowModel,
+    columns: orderedColumns,
+    caseSensitive: findCaseSensitive,
+    conditionalFormat: features.conditionalFormat !== undefined,
+    multiSelectSeparator: localeTexts.multiSelectSeparator,
+    validationTexts: localeTexts,
+    toViewRow: findToViewRow,
+    readOnly: editLocked,
+    canEditCell,
+    // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
+    commitRows: (nextRows: T[]) => handleRowsChange?.(nextRows),
+    getSelection: () => gridStore.getState().selection,
+    viewRowCount,
+    viewSignature: [uiState.sort, uiState.filters, uiState.collapsedGroupKeys, orderedColumnKeys],
+  });
+  const findReplaceWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' || !findReplaceWanted || !isServerSide) {
+      return;
+    }
+    findReplaceWarnedRef.current ??= new Set();
+    warnOncePerGrid(
+      findReplaceWarnedRef.current,
+      'findReplaceServerSide',
+      '[SpreadsheetGrid] find の replace は serverSide(dataSource)では使えません(検索だけを出します)。\n' +
+        '[SpreadsheetGrid] find.replace does not work with serverSide (dataSource). Only find is shown.',
+    );
+  }, [findReplaceWanted, isServerSide]);
+  // 「選んだ範囲だけ」の範囲(表のビューの行 × 列)。置換の段を開いているときだけ描きます。
+  const findScope = findSnapshot.open ? findReplaceSnapshot.scope : null;
 
   // 変更(Solid 版 段階 1-3): 展開トグル列のセルでの Enter / Space の開閉(dogfood DU-04。読み込み済みで開閉できる行だけ)と、
   //   展開行のカードと Tab の順(段階 2 C-N2。最終列の Tab はその行のカードが開いていればカードの最初の要素へ、カードの最後の
@@ -3421,6 +3489,8 @@ export function useGridShell<T extends object>({
     onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
     openFind: findShortcut ? openFindFromShortcut : undefined,
+    // 追加(1.12.0 / 検索と置換): Ctrl+H で置換の段も開く(置換が使えて shortcut が true のときだけ横取り)。
+    openFindReplace: findShortcut && findReplaceEnabled ? openFindReplaceFromShortcut : undefined,
     // 変更(Solid 版 段階 0-2): Enter / F2 の編集開始はダブルクリックと同じ core engine/cellCommands の tryStartEdit。
     handleCellDoubleClick: tryStartEditCell,
     isWholeGridSelected,
@@ -3721,6 +3791,26 @@ export function useGridShell<T extends object>({
     },
     [copiedExtents, copiedBand, copiedBandSegments],
   );
+
+  // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の塗りと同じ座標系)。置換で範囲の行が絞り込みから外れると
+  //   続かない行の集まりになるので、続いた行の塊ごとに塗ります。
+  const findScopeRects = useMemo(
+    () =>
+      findScope === null
+        ? null
+        : resolveRowRunsPaneRects(findScopeRowRuns(findScope), findScope.startCol, findScope.endCol, {
+            paneLayout,
+            viewRowCount,
+            windowFirstRow,
+            windowLastRow,
+            rowMetrics,
+            detailActive,
+            detailExtras,
+          }),
+    [findScope, paneLayout, viewRowCount, windowFirstRow, windowLastRow, rowMetrics, detailActive, detailExtras],
+  );
+  const FindScopeOverlay = findReplaceParts?.FindScopeOverlay;
+  const findScopeRectsForPane = (pane: ColumnPane): SelectionOverlayRect[] => findScopeRects?.[pane] ?? [];
 
   // 追加(10-D): 指定ペインの選択矩形（ペインローカル）を返します。該当列が無い / 窓外なら null です。
   const selectionRectForPane = useCallback(
@@ -5117,7 +5207,20 @@ export function useGridShell<T extends object>({
     openToolPanel,
     closeToolPanel,
     // 追加(F-2): セル内検索の命令的 API(openFind / closeFind / findNext / findPrev)の委譲先。
-    find: { open: engine.find.open, close: engine.find.close, next: engine.find.next, prev: engine.find.prev },
+    find: {
+      open: engine.find.open,
+      close: engine.find.close,
+      next: engine.find.next,
+      prev: engine.find.prev,
+      // 追加(1.12.0 / 検索と置換): openFind({ replace: true }) / replaceNext / replaceAll の委譲先(置換が使えるときだけ)。
+      replace: findReplaceEnabled
+        ? {
+            open: engine.findReplace.open,
+            replaceCurrent: engine.findReplace.replaceCurrent,
+            replaceAll: engine.findReplace.replaceAll,
+          }
+        : undefined,
+    },
     undoRows,
     // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
     changeTracker,
@@ -5446,6 +5549,17 @@ export function useGridShell<T extends object>({
                     transform: bodyLayerTransform,
                   }}
                 >
+                {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
+                {FindScopeOverlay &&
+                  findScopeRectsForPane('left').map((rect, segmentIndex) => (
+                    <FindScopeOverlay
+                      key={segmentIndex}
+                      rect={rect}
+                      headerHeight={headerHeight}
+                      baseOffset={overlayBaseOffset}
+                      leadingWidth={leftLeadingWidth}
+                    />
+                  ))}
                 {(
                   selectionRectsForPane('left') ?? [selectionRectForPane('left')]
                 ).map((rect, segmentIndex) => (
@@ -5685,6 +5799,17 @@ export function useGridShell<T extends object>({
                   transform: bodyLayerTransform,
                 }}
               >
+                {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
+                {FindScopeOverlay &&
+                  findScopeRectsForPane('center').map((rect, segmentIndex) => (
+                    <FindScopeOverlay
+                      key={segmentIndex}
+                      rect={rect}
+                      headerHeight={headerHeight}
+                      baseOffset={overlayBaseOffset}
+                      leadingWidth={centerLeadingWidth}
+                    />
+                  ))}
                 {(
                   selectionRectsForPane('center') ?? [selectionRectForPane('center')]
                 ).map((rect, segmentIndex) => (
@@ -5926,6 +6051,17 @@ export function useGridShell<T extends object>({
                     transform: bodyLayerTransform,
                   }}
                 >
+                {/* 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲の色(選択の枠より下)。 */}
+                {FindScopeOverlay &&
+                  findScopeRectsForPane('right').map((rect, segmentIndex) => (
+                    <FindScopeOverlay
+                      key={segmentIndex}
+                      rect={rect}
+                      headerHeight={headerHeight}
+                      baseOffset={overlayBaseOffset}
+                      leadingWidth={rightLeadingWidth}
+                    />
+                  ))}
                 {(
                   selectionRectsForPane('right') ?? [selectionRectForPane('right')]
                 ).map((rect, segmentIndex) => (
@@ -6157,6 +6293,34 @@ export function useGridShell<T extends object>({
             onPrev={engine.find.prev}
             onClose={closeFindAndRefocus}
             slot={slots.findBar}
+            replace={
+              findReplaceEnabled && findReplaceParts
+                ? {
+                    toggle: (
+                      <findReplaceParts.FindReplaceToggle
+                        expanded={findReplaceSnapshot.expanded}
+                        onToggle={() => engine.findReplace.setExpanded(!findReplaceSnapshot.expanded)}
+                      />
+                    ),
+                    section: findReplaceSnapshot.expanded ? (
+                      <findReplaceParts.FindReplaceSection
+                        snapshot={findReplaceSnapshot}
+                        matchCount={findSnapshot.matches.length}
+                        onReplacementChange={engine.findReplace.setReplacement}
+                        onReplace={() => {
+                          engine.findReplace.replaceCurrent();
+                        }}
+                        onReplaceAll={() => {
+                          void engine.findReplace.replaceAll();
+                        }}
+                        onScopeChange={engine.findReplace.setScopeEnabled}
+                        onClose={closeFindAndRefocus}
+                      />
+                    ) : null,
+                    onShortcut: () => engine.findReplace.setExpanded(true),
+                  }
+                : undefined
+            }
           />
         )}
 

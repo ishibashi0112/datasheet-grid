@@ -1,0 +1,17 @@
+// 検索バーを開いたまま表を押して Ctrl+F をもう一度(1.11.0 と比べる)
+const { open } = require('./lib.cjs')
+const base = process.argv[2] || 'http://localhost:5665'
+;(async () => {
+  const { browser, page, logs } = await open(`${base}/?mode=signal`)
+  const app = (fn) => page.evaluate(fn)
+  await page.click('[data-row-key="1"] [data-ssg-col-key="item"]')
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('本社')
+  await page.waitForTimeout(300)
+  await page.click('[data-row-key="3"] [data-ssg-col-key="item"]')
+  await page.keyboard.press('Control+f')
+  await page.waitForTimeout(200)
+  console.log('2 回目の Ctrl+F の後のフォーカス', await app(() => `${document.activeElement.tagName}.${document.activeElement.className}`))
+  console.log(logs.filter((l) => !l.includes('[vite]')).join('\n').slice(0, 500))
+  await browser.close()
+})()

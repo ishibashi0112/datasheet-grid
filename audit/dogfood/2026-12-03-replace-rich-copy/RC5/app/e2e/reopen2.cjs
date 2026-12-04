@@ -1,0 +1,32 @@
+// 検索バーを開いたまま表を押して Ctrl+F / Ctrl+H をもう一度(フォーカスと選択)
+const { open } = require('./lib.cjs')
+const mode = process.argv[2] || 'signal'
+const base = process.argv[3] || 'http://localhost:5665'
+;(async () => {
+  const { browser, page, logs } = await open(`${base}/?mode=${mode}`)
+  const app = (fn, arg) => page.evaluate(fn, arg)
+  const desc = () => app(() => { const a = document.activeElement; return a ? `${a.tagName}.${a.className}[${a.getAttribute('aria-label') || ''}] sel=${a.selectionStart ?? ''}-${a.selectionEnd ?? ''}` : 'null' })
+  for (const [first, again] of [['Control+h', 'Control+h'], ['Control+f', 'Control+f'], ['Control+f', 'Control+h'], ['Control+h', 'Control+f']]) {
+    await page.reload(); await page.waitForSelector('.ssg-body-cell'); await page.waitForTimeout(300)
+    await page.click('[data-row-key="1"] [data-ssg-col-key="item"]')
+    await page.keyboard.press(first)
+    await page.waitForTimeout(150)
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type('旧本社')
+    await page.waitForTimeout(300)
+    await page.click('[data-row-key="3"] [data-ssg-col-key="item"]')
+    await page.keyboard.press(again)
+    await page.waitForTimeout(200)
+    const f1 = await desc()
+    const exp0 = await app(() => document.querySelector('.ssg-find-bar-toggle')?.getAttribute('aria-expanded'))
+    const exp = await app(() => document.querySelector('.ssg-find-bar-toggle')?.getAttribute('aria-expanded'))
+    await page.keyboard.type('X')
+    await page.waitForTimeout(200)
+    const q = await app(() => document.querySelector('.ssg-find-bar-input').value)
+    console.log(`${first} → 表を押す → ${again}: フォーカス ${f1} 置換の段 ${exp} / X を打った後の検索欄「${q}」 選択範囲 ${await app(() => document.querySelectorAll('[aria-selected=true]').length)}`)
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+    await page.waitForTimeout(150)
+  }
+  console.log(logs.filter((l) => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

@@ -15,6 +15,14 @@ import type { GridColumn } from '../model/gridTypes.unbound';
 type Row = { name: string; qty: number | null };
 
 describe('findRangesInText', () => {
+  it('小文字にすると長さが変わる文字(İ)があっても、元の文字の位置を返す(1.12.0 のレビュー)', () => {
+    // 'İ'.toLowerCase() は 2 文字。前は後ろの当たりの位置が 1 つずつずれていた。
+    expect(findRangesInText('İstanbul Ankara', 'ankara', false)).toEqual([{ start: 9, length: 6 }]);
+    expect(findRangesInText('İİ abc', 'ABC', false)).toEqual([{ start: 3, length: 3 }]);
+    // İ そのものを探すと İ の 1 文字。
+    expect(findRangesInText('xİy', 'İ', false)).toEqual([{ start: 1, length: 1 }]);
+  });
+
   it('大文字小文字を無視した部分一致で、重ならない全出現位置を返す', () => {
     expect(findRangesInText('電子部品 部品', '部品', false)).toEqual([
       { start: 2, length: 2 },

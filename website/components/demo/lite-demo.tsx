@@ -44,7 +44,7 @@ const FEATURES: { key: FeatureKey; part: NonNullable<GridFeatures[FeatureKey]>; 
   { key: 'toolPanel', part: toolPanelFeature, label: 'ツールパネル', size: '+2.0KB', howTo: '「フィルター管理を開く」/ 列メニューの「列の表示」' },
   { key: 'columnAutosize', part: columnAutosizeFeature, label: '列幅の自動調整', size: '+2.5KB', howTo: '列見出しの境界をダブルクリック' },
   { key: 'export', part: exportFeature, label: 'エクスポート', size: '+2.4KB', howTo: '「CSV を見る」' },
-  { key: 'find', part: findFeature, label: 'セル内検索', size: '+2.9KB', howTo: 'グリッドをクリックして Ctrl / ⌘ + F、または「検索を開く」' },
+  { key: 'find', part: findFeature, label: 'セル内検索', size: '+3.8KB', howTo: 'グリッドをクリックして Ctrl / ⌘ + F、または「検索を開く」' },
   { key: 'fillHandle', part: fillHandleFeature, label: 'フィルハンドル', size: '+9.3KB', howTo: '選択範囲の右下の四角を下へ引く' },
   { key: 'columnReorder', part: columnReorderFeature, label: '列の並べ替え', size: '+6.0KB', howTo: '列見出しをドラッグ' },
   { key: 'rowDrag', part: rowDragFeature, label: '行の並べ替え', size: '+5.3KB', howTo: '左端のつまみで行をドラッグ' },

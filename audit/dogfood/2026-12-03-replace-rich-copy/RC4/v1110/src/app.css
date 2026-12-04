@@ -1,0 +1,14 @@
+:root { font-family: system-ui, 'Noto Sans JP', sans-serif; color: #1f2328; background: #fff; }
+body { margin: 0; }
+.page { max-width: 1280px; margin: 0 auto; padding: 16px; }
+h1 { font-size: 20px; margin: 0 0 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.toolbar button, .dlg-actions button { font: inherit; padding: 4px 12px; border: 1px solid #8c959f; border-radius: 6px; background: #f6f8fa; cursor: pointer; }
+.toolbar button:disabled, .dlg-actions button:disabled { opacity: .5; cursor: default; }
+.toolbar button:focus-visible, .dlg-actions button:focus-visible, .check input:focus-visible { outline: 2px solid #0969da; outline-offset: 2px; }
+.check { display: inline-flex; gap: 4px; align-items: center; font-size: 14px; }
+.status { min-height: 1.5em; margin: 4px 0 8px; font-size: 14px; color: #1a7f37; }
+.dlg { width: min(1100px, 95vw); padding: 16px; border: 1px solid #8c959f; border-radius: 8px; }
+.dlg::backdrop { background: rgb(0 0 0 / .4); }
+.dlg h2 { font-size: 18px; margin: 0 0 8px; }
+.dlg-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
