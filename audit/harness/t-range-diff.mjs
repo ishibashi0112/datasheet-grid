@@ -2,13 +2,14 @@
 //   ハーネスの既定 = ID は左に固定・右寄せ、状態は右に固定、非表示の列あり)。
 //   範囲の飾り:
 //   - 枠の位置と大きさが範囲のセルを合わせた四角と同じ(左 / 中央 / 右のペインに分けて描く・離れた行は枠を分ける)。
-//   - 名札は上の線にまたがり、上の行の文字を隠さない側(左端の列が数値なら左、両端が文字なら右)。一番上の行では枠の内側。
+//   - 名札は上の線にまたがり、上の行の文字を隠さない側(左端の列が数値なら左、両端が文字なら右。角から 10px 内側)。一番上の行では
+//     枠の内側。文字の色は地の色の上で読める白か濃い色。範囲の上がスクロールで隠れたら見えている行の内側へ下ろす。
 //   - 色・塗り・破線、ポインタを受けない(枠の上からセルを押せる)、アクティブセルの説明に名札。
 //   - 並べ替え・絞り込み・縦横のスクロールの後も、描いているセルと枠がずれない(Solid 版の行の使い回しを含む)。
 //   - 範囲を変えても同じ要素が動く・motion="off" で滑らせない・1,000 を超えたら 1 回警告・200 個の速さ・ハイコントラスト。
 //   差分の表示:
 //   - 変更のセル / 追加の行 / 削除の行(showRemoved)の印と色、行番号、下部バーの件数、getChanges()。
-//   - ▲ ▼ と goToNextChange で順に回る(削除の行の目印・遠くの変更へスクロール・端から反対の端へ)。
+//   - ▲ ▼ と goToNextChange で順に回る(削除の行の目印・遠くの変更へスクロール・端から反対の端へ・aria-live の読み上げ)。
 //   - ↓ は削除の行を読み飛ばす・削除の行は押してもアクティブセルにならない・コピーに入らない。
 //   - 打ち直しで消える・元に戻す・revertChanges と元に戻す・changedOnly / showOriginal・並べ替えと絞り込みの中の削除の行。
 //   - 描いた印が getChanges() とずれない(縦横のスクロールの後も)・2 万行の比べ方の速さ・保存済みにするの警告・英語・外す。
@@ -143,8 +144,9 @@ const COVERAGE_SPECS = DECORATIONS.filter((d) => d.id !== 'hidden');
     check('review: 1 つの枠が 3 行 × 2 列のセルと同じ四角', review.length === 1 && near(review[0], union), { review: review[0], union });
     check('review: 色・塗り・aria-hidden・ポインタを受けない', review[0]?.borderColor === 'rgb(217, 119, 6)' && review[0]?.background !== 'rgba(0, 0, 0, 0)' && review[0]?.ariaHidden === 'true' && review[0]?.pointerEvents === 'none', review[0]);
     const label = review[0]?.label;
-    check('review: 名札は上の線にまたがり左(左端の列が数値)', !!label && label.text === '確認中' && label.top < review[0].top && label.bottom > review[0].top && Math.abs(label.left - review[0].left) <= 3 && !label.classes.includes('--right'), label);
-    check('review: 名札の地は枠の色・文字は白', label?.background === 'rgb(217, 119, 6)' && label?.color === 'rgb(255, 255, 255)', label);
+    // 変更(1.13.0 の点検 RD1-03 / RD1-05): 名札は枠の角から 10px 内側、文字の色は地の色で読める白か濃い色(琥珀色は濃い色)。
+    check('review: 名札は上の線にまたがり左(左端の列が数値。角から 10px 内側)', !!label && label.text === '確認中' && label.top < review[0].top && label.bottom > review[0].top && Math.abs(label.left - review[0].left - 10) <= 3 && !label.classes.includes('--right'), label);
+    check('review: 名札の地は枠の色・文字は地の上で読める濃い色', label?.background === 'rgb(217, 119, 6)' && label?.color === 'rgb(11, 18, 32)', label);
 
     const span = await framesOf(page, 'span');
     const spanLeft = await unionOf(page, [8], ['id']);
@@ -165,7 +167,7 @@ const COVERAGE_SPECS = DECORATIONS.filter((d) => d.id !== 'hidden');
     check('span: 破線・名札は最初(左)の枠だけ', span.every((f) => f.borderStyle === 'dashed') && sorted[0]?.label?.text === 'またぐ' && sorted.slice(1).every((f) => f.label === null), sorted.map((f) => [f.borderStyle, f.label?.text ?? null]));
 
     const top = await framesOf(page, 'top');
-    check('top: 一番上の行の名札は枠の内側・両端が文字なら右', top.length === 1 && top[0].label?.classes.includes('--inside') && top[0].label?.classes.includes('--right') && top[0].label.top >= top[0].top && Math.abs(top[0].label.right - top[0].right) <= 3, top[0]);
+    check('top: 一番上の行の名札は枠の内側・両端が文字なら右(角から 10px 内側)・濃い地の文字は白', top.length === 1 && top[0].label?.classes.includes('--inside') && top[0].label?.classes.includes('--right') && top[0].label.top >= top[0].top && Math.abs(top[0].right - top[0].label.right - 10) <= 3 && top[0].label.color === 'rgb(255, 255, 255)', top[0]);
     const apart = await framesOf(page, 'apart');
     check('apart: 離れた行は枠を分ける・名札なし', apart.length === 2 && apart.every((f) => f.label === null), apart.length);
     check('hidden: 隠した列には描かない', (await framesOf(page, 'hidden')).length === 0);
@@ -173,6 +175,24 @@ const COVERAGE_SPECS = DECORATIONS.filter((d) => d.id !== 'hidden');
     check('long: 長い名札は 220px で切る(…)', long[0]?.label?.width <= 220.5 && long[0]?.label?.overflow === true, long[0]?.label);
     await coveredRight(page, COVERAGE_SPECS, 'はじめ', 10);
     await page.screenshot({ path: `${OUT}range-diff-${FRAMEWORK}-${BROWSER}-decorations.png` });
+
+    // 追加(1.13.0 の点検 RD1-01 / RD2-05): 範囲の上がスクロールで隠れたら、名札は見えている一番上の行の内側へ下ろす
+    //   (列見出しの裏に隠れない・名札が消えない)。
+    const geometry = await page.evaluate(() => {
+      const first = document.querySelector('.ssg-body-row[data-row-key="1"]').getBoundingClientRect();
+      const third = document.querySelector('.ssg-body-row[data-row-key="3"]').getBoundingClientRect();
+      return { headerBottom: first.top, offset: third.top - first.top, height: third.height };
+    });
+    await scrollTo(page, Math.round(geometry.offset + geometry.height * 1.5), 0);
+    await waitIdle(page, 300);
+    const scrolledLabel = (await framesOf(page, 'review')).find((frame) => frame.label !== null)?.label ?? null;
+    check(
+      '範囲の上がスクロールで隠れたら、名札は見えている行の内側(列見出しに隠れない)',
+      !!scrolledLabel && scrolledLabel.classes.includes('--inside') && scrolledLabel.top >= geometry.headerBottom - 1,
+      { label: scrolledLabel, headerBottom: geometry.headerBottom },
+    );
+    await scrollTo(page, 0, 0);
+    await waitIdle(page, 300);
   }
 
   // ── ポインタを受けない・アクティブセルの説明 ──
@@ -451,6 +471,11 @@ const viewIndexOf = (page, key) => page.evaluate((k) => window.__grid.getViewRow
       JSON.stringify(sequence) === JSON.stringify(['2/name', 'row:4', '5/price', '5/note', 'row:7', '9001/note', '180/price', '2/name']),
       sequence,
     );
+    // 追加(1.13.0 の点検 RD4-02): 回った先を aria-live で読み上げる(最後は先頭の変更 = 7 つのうちの 1 つ目)。
+    const live = await page.evaluate(() =>
+      [...document.querySelectorAll('[aria-live="polite"]')].map((element) => element.textContent ?? '').find((text) => text.includes('/ 7')) ?? null,
+    );
+    check('回った先を aria-live で読み上げる(「…(1 / 7)」)', typeof live === 'string' && /[((]1 \/ 7[))]\s*$/.test(live), live);
     // 180 の単価へ動いたときは見える所までスクロールしていた(戻る前にもう一度行って確かめる)。
     await page.evaluate(() => window.__grid.goToPrevChange());
     await waitIdle(page, 400);
