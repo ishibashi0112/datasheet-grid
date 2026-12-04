@@ -248,4 +248,89 @@ describe('trackChanges の baseline(差分の表示)', () => {
     // 件数には入る。
     expect(barParts(utils.container)[1]).toBe('removed=削除 1 行');
   });
+
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼ で回った先を aria-live で読み上げる。
+  it('▲ ▼ で回った先を aria-live で知らせる(変更のセル・削除の行・追加の行)', () => {
+    const utils = setup();
+    const live = () => utils.container.querySelector('.ssg-visually-hidden[aria-live="polite"]');
+    expect(live()?.textContent).toBe('');
+    const texts: string[] = [];
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        utils.ref.current!.goToNextChange();
+      });
+      texts.push(live()?.textContent ?? '');
+    }
+    expect(texts).toEqual(['P1 の 単価: 変更(前: 100 円)(1 / 3)', '削除した行: P3(2 / 3)', '追加した行: P9(3 / 3)']);
+  });
+
+  // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から動く。
+  it('削除の行に着いた後の ↓ / ↑ は、削除の行の下 / 上の行へ', () => {
+    const utils = setup();
+    act(() => {
+      utils.ref.current!.setActiveCell({ row: 3, col: 1 });
+    });
+    // 0: P1 / 1: P2 / 2: 削除の行 P3 / 3: P4 / 4: P9。P4 から前へで削除の行 P3、そこから ↑ で P2。
+    act(() => {
+      utils.ref.current!.goToPrevChange();
+    });
+    expect(utils.container.querySelector('.ssg-body-row--change-target')?.getAttribute('data-row-key')).toBe('P3');
+    act(() => {
+      fireEvent.keyDown(utils.shell, { key: 'ArrowUp' });
+    });
+    expect(utils.ref.current!.getActiveCell()).toMatchObject({ row: 1, col: 1 });
+    // 追加の行 P9(4 行目)から前へで削除の行 P3、そこから ↓ で P4。
+    act(() => {
+      utils.ref.current!.setActiveCell({ row: 4, col: 1 });
+    });
+    act(() => {
+      utils.ref.current!.goToPrevChange();
+    });
+    expect(utils.container.querySelector('.ssg-body-row--change-target')?.getAttribute('data-row-key')).toBe('P3');
+    act(() => {
+      fireEvent.keyDown(utils.shell, { key: 'ArrowDown' });
+    });
+    expect(utils.ref.current!.getActiveCell()).toMatchObject({ row: 3, col: 1 });
+  });
+
+  // 追加(1.13.0 の実アプリでの点検 RD2-10): changedOnly で変更が 0 件なら「変更はありません」。
+  it('changedOnly で変更が 1 つも無いときの空の表は「変更はありません」', () => {
+    const utils = setup({ rows: november, trackChanges: { baseline: november, changedOnly: true } });
+    expect(utils.container.querySelector('.ssg-empty-state')?.textContent).toBe('変更はありません');
+  });
+
+  // 追加(1.13.0 の実アプリでの点検 RD3-01): baseline の表でも onRowsChange の中の getChanges() は今の変更を含む。
+  it('onRowsChange の中の getChanges() は、その変更を含む', () => {
+    const seen: number[] = [];
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    function Probe() {
+      const [rows, setRows] = useState<Row[]>(november);
+      return (
+        <SpreadsheetGrid
+          ref={ref}
+          columns={columns}
+          rows={rows}
+          onRowsChange={(next) => {
+            seen.push(ref.current!.getChanges().cellCount);
+            setRows(next);
+          }}
+          rowKeyGetter={(row) => row.code}
+          trackChanges={{ baseline: november }}
+        />
+      );
+    }
+    const utils = render(<Probe />);
+    const shell = utils.container.querySelector<HTMLElement>('.ssg-shell')!;
+    act(() => {
+      ref.current!.setActiveCell({ row: 0, col: 1 });
+    });
+    act(() => {
+      fireEvent.keyDown(shell, { key: 'F2' });
+    });
+    act(() => {
+      fireEvent.change(editorInput(utils.container)!, { target: { value: 'ボルト大' } });
+      fireEvent.keyDown(editorInput(utils.container)!, { key: 'Enter' });
+    });
+    expect(seen).toEqual([1]);
+  });
 });

@@ -1,8 +1,9 @@
 // 追加(1.13.0 / 差分の表示): 変更を順に回る(goToNextChange / goToPrevChange・下部バーの ▲ ▼)の純粋な関数です。
 //   - 回る所は表示の順に、変更のセル(行の中は列の順)・追加の行・削除の行(行は 1 つ)。
 //   - 次 / 前は、今いる所(アクティブセル、または直前に回った所)より後 / 前の最初の所。端まで行ったら最初 / 最後へ。
-import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
+import type { CellCoord, GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { isUnsavedCell, type UnsavedCells } from './changeTracking';
+import { findViewRowIndexByKey } from './detailRow';
 
 // col が -1 の所は行(追加の行・削除の行)。
 export type ChangeTarget = { row: number; col: number; kind: 'cell' | 'added' | 'removed' };
@@ -70,4 +71,57 @@ export const resolveChangeTargetIndex = (
     }
   }
   return targets.length - 1;
+};
+
+// 追加(1.13.0 のレビュー DB-2): アクティブセルの行が削除の行になったとき(アクティブセルの行を消した・削除の行を見せ始めた)に
+//   移す先のデータの行(下を先に、無ければ上。移さなくてよければ null)。削除の行はセルを持たず、セルの無い行に枠が
+//   乗っていた。シェルが本体で使うので、差分の表示の部品(logic/rowDiff)ではなくここに置く。
+export const resolveRowOffRemovedRow = <T,>(rowModel: RowModel<T>, row: number): number | null => {
+  if (rowModel.getRemovedRow?.(row) === undefined) {
+    return null;
+  }
+  const count = rowModel.getRowCount();
+  const isDataRow = (index: number) => rowModel.getLabelRow?.(index) === undefined;
+  for (let index = row + 1; index < count; index += 1) {
+    if (isDataRow(index)) {
+      return index;
+    }
+  }
+  for (let index = row - 1; index >= 0; index -= 1) {
+    if (isDataRow(index)) {
+      return index;
+    }
+  }
+  return null;
+};
+
+// 追加(1.13.0 のレビュー DB-7): 変更を回って削除の行に付けた印を、今のアクティブセルで消すか(印を付けたときのアクティブセルと
+//   違えば消す)。シェルがアクティブセルの変わった描画で呼ぶ。
+export const shouldClearChangeNavMark = (
+  view: { changeNavRowKey?: GridRowKey | null; changeNavActiveCell?: CellCoord | null },
+  activeCell: CellCoord | null,
+): boolean => {
+  if ((view.changeNavRowKey ?? null) === null) {
+    return false;
+  }
+  const marked = view.changeNavActiveCell ?? null;
+  return marked === null || activeCell === null
+    ? marked !== activeCell
+    : marked.row !== activeCell.row || marked.col !== activeCell.col;
+};
+
+// 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 変更を回って削除の行に着いた後の ↑ ↓ の起点。印がまだ付いていれば(アクティブ
+//   セルを動かしていなければ)その削除の行の表示の位置、無ければ null(今のアクティブセルから)。前は削除の行に着いた後の ↓ が
+//   前のアクティブセル(画面の外のこともある)から動き、表が戻っていた。
+export const resolveChangeNavOrigin = <T,>(
+  view: { changeNavRowKey?: GridRowKey | null; changeNavActiveCell?: CellCoord | null },
+  activeCell: CellCoord | null,
+  rowModel: RowModel<T>,
+): number | null => {
+  const rowKey = view.changeNavRowKey ?? null;
+  if (rowKey === null || shouldClearChangeNavMark(view, activeCell)) {
+    return null;
+  }
+  const index = findViewRowIndexByKey(rowModel, rowKey, new Map());
+  return index >= 0 && rowModel.getRemovedRow?.(index) !== undefined ? index : null;
 };

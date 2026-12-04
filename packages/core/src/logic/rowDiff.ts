@@ -87,6 +87,9 @@ export type RowDiffResult<T> = {
   // この結果を出した今の行と baseline。
   rows: readonly T[];
   baseline: readonly T[];
+  // 追加(1.13.0 のレビュー DB-3): この結果を出した baseline の索引(削除の行の場所はこの索引で決める。baseline を差し替えた直後の
+  //   古い結果に新しい索引を合わせると、削除の行が抜けて並びの末尾が 0 番の行になっていた)。
+  baselineIndex: BaselineIndex<T>;
   // 変更のセル(行のキー → 違う列の baseline の値。index は今の rows の中の位置)。
   records: UnsavedRecords;
   // 追加の行(今の rows の中の位置)と削除の行(baseline の行・baseline の中の位置・すぐ前の baseline の行のキー)。
@@ -160,6 +163,7 @@ export const computeRowDiff = <T,>(
   return {
     rows,
     baseline: baselineIndex.baseline,
+    baselineIndex,
     records: target.records,
     rowChanges: { added: target.added, removed },
     removedKeys,
@@ -265,7 +269,9 @@ export const mergeRemovedIntoOrder = <T,>(input: {
     out[o++] = order[i] as number;
     emit(i);
   }
-  return out;
+  // 変更(1.13.0 のレビュー DB-3): baseline の索引に無い / 表示に出ている削除の行は置かないので、置いた数で切ります(切らないと
+  //   末尾が 0 = rows の先頭の行になっていた)。
+  return o === out.length ? out : out.subarray(0, o);
 };
 
 // 削除の行を並べ替えに差し込むときの比較子(sortOrder と同じ比べ方)。

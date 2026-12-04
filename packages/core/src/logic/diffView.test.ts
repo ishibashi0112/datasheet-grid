@@ -1,7 +1,7 @@
 // 追加(1.13.0 / 差分の表示): 差分の表示の文字(logic/diffView)と変更を回る所(logic/changeNavigation)のテストです。
 import { describe, expect, it } from 'vitest';
-import { describeDiffCell, formatDiffOriginalText, formatDiffSummaryParts } from './diffView';
-import { collectChangeTargets, resolveChangeTargetIndex, type ChangeTarget } from './changeNavigation';
+import { describeChangeNavTarget, describeDiffCell, formatDiffOriginalText, formatDiffSummaryParts, nextChangeNavAnnouncement } from './diffView';
+import { collectChangeTargets, resolveChangeNavOrigin, resolveChangeTargetIndex, type ChangeTarget } from './changeNavigation';
 import { DEFAULT_GRID_LOCALE_TEXT } from './localeText';
 import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT, DEFAULT_DIFF_VIEW_LOCALE_TEXT } from './localeTextFeatures';
 import { localeTextEn } from '../locales/en';
@@ -106,5 +106,54 @@ describe('changeNavigation', () => {
     expect(resolveChangeTargetIndex(targets, { row: 5, col: 2 }, 1)).toBe(0);
     expect(resolveChangeTargetIndex(targets, { row: 0, col: 0 }, -1)).toBe(4);
     expect(resolveChangeTargetIndex([], { row: 0, col: 0 }, 1)).toBe(-1);
+  });
+});
+
+// 追加(1.13.0 の実アプリでの点検 RD4-02 / RD3-05 / RD5-07)
+describe('変更を回った先の読み上げと、削除の行の後の起点', () => {
+  const rows: Row[] = [
+    { id: 'r1', a: 5, b: '第1条', ok: true },
+    { id: 'r2', a: 7, b: '第2条', ok: false },
+  ];
+  const removed: Row = { id: 'r9', a: 1, b: '第4条', ok: true };
+  // 0: r1 / 1: 削除の行 r9 / 2: r2
+  const model: RowModel<Row> = {
+    getRowCount: () => 3,
+    getRow: (index) => (index === 0 ? rows[0] : index === 2 ? rows[1] : undefined),
+    getSourceIndex: (index) => (index === 0 ? 0 : index === 2 ? 1 : undefined),
+    getRowKey: (index) => (index === 0 ? 'r1' : index === 2 ? 'r2' : 'r9'),
+    getLabelRow: (index) => (index === 1 ? { key: 'r9', label: '' } : undefined) as never,
+    getRemovedRow: (index) => (index === 1 ? removed : undefined),
+  };
+  const ordered = [columns[1]!, columns[0]!, columns[2]!];
+  const baselineOf = (rowKey: GridRowKey, columnKey: string) => (rowKey === 'r1' && columnKey === 'a' ? 3 : undefined);
+
+  it('変更のセル・追加の行・削除の行を、行の最初のデータの列の文字で言う', () => {
+    expect(describeChangeNavTarget({ row: 0, col: 1, kind: 'cell' }, 3, 12, model, ordered, baselineOf, texts)).toBe(
+      '第1条 の A: 変更(前: 3 円)(3 / 12)',
+    );
+    expect(describeChangeNavTarget({ row: 2, col: -1, kind: 'added' }, 4, 12, model, ordered, baselineOf, texts)).toBe(
+      '追加した行: 第2条(4 / 12)',
+    );
+    expect(describeChangeNavTarget({ row: 1, col: -1, kind: 'removed' }, 5, 12, model, ordered, baselineOf, texts)).toBe(
+      '削除した行: 第4条(5 / 12)',
+    );
+    expect(describeChangeNavTarget({ row: 1, col: -1, kind: 'removed' }, 1, 2, model, ordered, baselineOf, textsEn)).toBe(
+      'Removed row: 第4条 (1 of 2)',
+    );
+  });
+
+  it('同じ文字が続くときは後ろに空白を足して読み直させる', () => {
+    expect(nextChangeNavAnnouncement(undefined, 'a')).toBe('a');
+    expect(nextChangeNavAnnouncement('a', 'a')).toBe('a\u00a0');
+    expect(nextChangeNavAnnouncement('a\u00a0', 'a')).toBe('a');
+  });
+
+  it('削除の行に印があってアクティブセルが印を付けたときのままなら、↑ ↓ の起点はその行', () => {
+    const active = { row: 0, col: 1 };
+    expect(resolveChangeNavOrigin({ changeNavRowKey: 'r9', changeNavActiveCell: active }, active, model)).toBe(1);
+    // アクティブセルを動かした後は今のアクティブセルから。
+    expect(resolveChangeNavOrigin({ changeNavRowKey: 'r9', changeNavActiveCell: active }, { row: 2, col: 1 }, model)).toBeNull();
+    expect(resolveChangeNavOrigin({ changeNavRowKey: null }, active, model)).toBeNull();
   });
 });

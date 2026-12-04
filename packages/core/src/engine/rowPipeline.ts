@@ -98,6 +98,9 @@ export type RowOrderResolution = {
   orderIsIdentity: boolean;
   // 表示順が恒等(ソート / フィルターなし)のときだけ行ドラッグを操作可能にします。
   rowDragOperable: boolean;
+  // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を差し込んでいるために行ドラッグを止めているか(ハンドルの文言を
+  //   変える。削除の行が混ざるとビューの位置と rows の位置がずれ、別の行を動かしていた)。
+  rowDragBlockedByRemovedRows: boolean;
 };
 
 export type ClientSideRowModelInputs<T> = {
@@ -452,10 +455,16 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       const orderIsIdentity = labelLayout
         ? memoIdentityWithLabels(rowDragAvailable, order, memoLabelFreeOrder(labelLayout, rows.length))
         : memoIdentity(rowDragAvailable, order, rows.length);
+      // 追加(1.13.0 のレビュー DB-1): 削除の行を差し込む間は行を動かさない(ハンドルの位置はビューの位置で、rows の位置と
+      //   ずれる)。絞り込みで削除の行がすべて隠れていても止める(差し込むかは resolveClientSideRowModel で決まるため)。
+      const removedRowsShown =
+        inputs.diff?.showRemoved === true && (inputs.diff.diff?.removedKeys.length ?? 0) > 0;
+      const operable = isRowDragOperable(rowDragAvailable, orderIsIdentity);
       return {
         order,
         orderIsIdentity,
-        rowDragOperable: isRowDragOperable(rowDragAvailable, orderIsIdentity),
+        rowDragOperable: operable && !removedRowsShown,
+        rowDragBlockedByRemovedRows: operable && removedRowsShown,
       };
     },
     resolveClientSideRowModel: (inputs: ClientSideRowModelInputs<T>): ClientSideRowModelResolution<T> => {

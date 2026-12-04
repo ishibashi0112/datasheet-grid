@@ -46,9 +46,11 @@ import type {
 import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type {
+  describeChangeNavTarget,
   describeDiffCell,
   formatDiffOriginalText,
   formatDiffSummaryParts,
+  nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
@@ -288,6 +290,8 @@ export type RowDragFeatureArgs<T> = Omit<
   hasRowKeys: boolean;
   // 追加(英語対応): グリッドの文言(ハンドルのツールチップ・ゴーストのラベル)。
   localeTexts: ResolvedGridLocaleText;
+  // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を出しているために止めているか(ハンドルの文言を変える)。
+  blockedByRemovedRows?: boolean | undefined;
 };
 export type RowDragFeatureResult<T> = {
   // 行ドラッグハンドル列(合成列)のセルの中身。
@@ -470,6 +474,8 @@ export type ReactGridFeatures = {
     describeDiffCell: typeof describeDiffCell;
     formatDiffOriginalText: typeof formatDiffOriginalText;
     formatDiffSummaryParts: typeof formatDiffSummaryParts;
+    describeChangeNavTarget: typeof describeChangeNavTarget;
+    nextChangeNavAnnouncement: typeof nextChangeNavAnnouncement;
     DiffBarChip: typeof GridDiffBarChip;
   } | undefined;
   // 範囲の飾り(1.13.0 / rangeDecorations): 範囲を今の表示の位置の枠へ直す計算(core)+ 枠と名札の部品。

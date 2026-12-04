@@ -12,6 +12,7 @@ import type { UnsavedRecords } from '../logic/changeTracking';
 import {
   accumulateRowDiff,
   buildBaselineIndex,
+  computeRowDiff,
   diffRowCellsCached,
   resolveRemovedRows,
   type BaselineIndex,
@@ -19,6 +20,9 @@ import {
   type RowDiffResult,
 } from '../logic/rowDiff';
 import { nowMs } from '../logic/chunkedLoop';
+
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
 
 // update() の中で同期で比べる時間(これで終わる表は描く前に印がそろう)と、続きの 1 回の時間。
 const SYNC_BUDGET_MS = 8;
@@ -39,6 +43,9 @@ export type RowDiffer<T> = {
   current: () => RowDiffResult<T> | null;
   // 続けている比較を同期で終えます。
   flush: () => void;
+  // 追加(1.13.0 の実アプリでの点検 RD3-01): まだ渡していない rows(onRowsChange で出した新しい行)と比べた結果を、ランナーの
+  //   状態を変えずに同期で求めます(onRowsChange の中の getChanges() がその変更を含むように)。比べたことが無ければ null。
+  peek: (rows: readonly T[]) => RowDiffResult<T> | null;
   // baseline のキーの索引(まだ無ければ null)。削除の行の場所を決めるのに使います。
   getBaselineIndex: () => BaselineIndex<T> | null;
   isRunning: () => boolean;
@@ -136,6 +143,19 @@ const patchResult = <T,>(
   return { ...previous, rows, records: records ?? previous.records, cellCount };
 };
 
+// 追加(1.13.0 のレビュー DB-8): baseline と rows で行のキーの型が違い(数値と文字列)、1 行も突き合わなかったとき(開発時だけ・
+//   ランナーごとに 1 回)。すべての行が追加と削除になって見え、何が悪いか分からなかった。
+const warnKeyTypeMismatch = (baselineType: string, rowsType: string): void => {
+  console.warn(
+    `[spreadsheet-grid] trackChanges.baseline: baseline の行のキー(${baselineType})と rows の行のキー(${rowsType})の型が違うため、` +
+      'すべての行が追加と削除になりました(数値の 1 と文字列の \'1\' は別のキーです)。rowKeyGetter が baseline と rows で同じ型の' +
+      'キーを返すようにしてください。\n' +
+      `[spreadsheet-grid] trackChanges.baseline: every row is shown as added and removed because the baseline row keys (${baselineType}) ` +
+      `and the rows' keys (${rowsType}) have different types (the number 1 and the string '1' are different keys). ` +
+      'Make rowKeyGetter return keys of the same type for the baseline and the rows.',
+  );
+};
+
 export const createRowDiffer = <T,>(): RowDiffer<T> => {
   let baselineIndex: BaselineIndex<T> | null = null;
   let columns: ReadonlyMap<string, GridColumn<T>> | null = null;
@@ -143,9 +163,11 @@ export const createRowDiffer = <T,>(): RowDiffer<T> => {
   let result: RowDiffResult<T> | null = null;
   // 最後に比べ始めた入力(同じ入力なら比べ直さない)。
   let lastRows: readonly T[] | null = null;
+  let lastArgs: RowDifferArgs<T> | null = null;
   let job: Job<T> | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
+  let warnedKeyType = false;
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -159,12 +181,29 @@ export const createRowDiffer = <T,>(): RowDiffer<T> => {
     result = {
       rows: current.args.rows,
       baseline: current.baselineIndex.baseline,
+      baselineIndex: current.baselineIndex,
       records: current.target.records,
       rowChanges: { added: current.target.added, removed },
       removedKeys,
       cellCount: current.target.cellCount,
     };
     job = null;
+    if (process.env.NODE_ENV !== 'production' && !warnedKeyType) {
+      const { seen, added } = current.target;
+      const firstBaselineKey = current.baselineIndex.keys[0];
+      const firstRowKey = seen.values().next().value;
+      if (
+        seen.size > 0 &&
+        added.size === seen.size &&
+        removedKeys.length > 0 &&
+        firstBaselineKey !== undefined &&
+        firstRowKey !== undefined &&
+        typeof firstBaselineKey !== typeof firstRowKey
+      ) {
+        warnedKeyType = true;
+        warnKeyTypeMismatch(typeof firstBaselineKey, typeof firstRowKey);
+      }
+    }
   };
 
   // budget ms まで比べます。終えたら true。
@@ -226,9 +265,14 @@ export const createRowDiffer = <T,>(): RowDiffer<T> => {
       cache = new WeakMap();
     }
     if (!baselineChanged && !columnsChanged && args.rows === lastRows) {
+      // 変更(1.13.0 のレビュー DB-6): 付け直し(StrictMode)で残りの比較を続けます(外したときは時計を止めるだけ)。
+      if (job !== null && timer === null) {
+        schedule();
+      }
       return false;
     }
     lastRows = args.rows;
+    lastArgs = args;
     // 1 つのセルを直したとき(同じ長さで、行のキーの変わらない数行だけが別のオブジェクト)は、前の結果のその行だけを比べ直します
     //   (表全体を通さない。20 万行の表で直すたびに 1 フレームを超えていた)。
     if (!baselineChanged && !columnsChanged && job === null && result !== null) {
@@ -254,15 +298,29 @@ export const createRowDiffer = <T,>(): RowDiffer<T> => {
     return false;
   };
 
+  const flush = () => {
+    if (job !== null) {
+      clearTimer();
+      run(Infinity);
+      notify();
+    }
+  };
+
   return {
     update,
     current: () => result,
-    flush: () => {
-      if (job !== null) {
-        clearTimer();
-        run(Infinity);
-        notify();
+    flush,
+    peek: (rows) => {
+      if (baselineIndex === null || columns === null || lastArgs === null) {
+        return null;
       }
+      flush();
+      if (rows === lastRows) {
+        return result;
+      }
+      const args = { ...lastArgs, rows };
+      const patched = result === null ? null : patchResult(result, args, baselineIndex, columns, cache);
+      return patched ?? computeRowDiff(rows, baselineIndex, args.rowKeyGetter, columns, cache);
     },
     isRunning: () => job !== null,
     getBaselineIndex: () => baselineIndex,
@@ -272,12 +330,8 @@ export const createRowDiffer = <T,>(): RowDiffer<T> => {
         listeners.delete(listener);
       };
     },
-    dispose: () => {
-      clearTimer();
-      // 付け直し(StrictMode)で続けられるよう、残りは flush と次の update で終えます。
-      if (job !== null) {
-        run(Infinity);
-      }
-    },
+    // 変更(1.13.0 のレビュー DB-6): 外したときは時計を止めるだけにします(前は残りを同期で比べ終えていて、大きな表を比べている
+    //   途中で外すと外す処理が長く止まっていた)。付け直したら次の update が続きを始め、読み出しは flush が終えます。
+    dispose: clearTimer,
   };
 };

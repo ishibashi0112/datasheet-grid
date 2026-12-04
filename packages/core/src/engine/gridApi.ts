@@ -34,7 +34,7 @@ import {
   resolveFirstDataColIndex,
   type DetailIndexCache,
 } from '../logic/detailRow';
-import { resolveChangeTargetIndex } from '../logic/changeNavigation';
+import { resolveChangeTargetIndex, type ChangeTarget } from '../logic/changeNavigation';
 import { resolveFirstEditableColIndex } from '../logic/newRow';
 import { resolveDataRowNumber } from '../logic/labelRows';
 import { isScrolledToBottom } from '../utils/scrollBottom';
@@ -123,10 +123,10 @@ const warnDiffInactive = (warned: Set<string>, method: string): void => {
   console.warn(
     `[spreadsheet-grid] ${method}: trackChanges の baseline が効いていないので、何もしません` +
       '(trackChanges={{ baseline }} と rowKeyGetter を指定し、clientSide で使ってください。' +
-      '/lite では機能セットに changeTracking と diffView: diffViewFeature も要ります)。\n' +
+      'createSpreadsheetGrid で組み立てるときは機能セットに changeTracking と diffView: diffViewFeature も要ります)。\n' +
       `[spreadsheet-grid] ${method}: does nothing because trackChanges.baseline is not active ` +
       '(set trackChanges={{ baseline }} and rowKeyGetter on a client-side grid. ' +
-      'With /lite, also add changeTracking and diffView: diffViewFeature to the features).',
+      'With createSpreadsheetGrid, also add changeTracking and diffView: diffViewFeature to the features).',
   );
 };
 
@@ -242,6 +242,8 @@ export type GridApiArgs<T> = {
   //   目印(view スライスの changeNavRowKey へ書く。null で消す)。
   diffActive?: boolean | undefined;
   setChangeNavRow?: ((rowKey: GridRowKey | null) => void) | undefined;
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): 回った先の読み上げ(シェルが文字にして aria-live へ)。position は 1 から。
+  announceChangeNav?: ((target: ChangeTarget, position: number, total: number) => void) | undefined;
   // undo / redo(history controller)。
   undoRows: () => void;
   // 追加(段階 2 DU-21): applyRows の委譲先(履歴に積んでから onRowsChange。onRowsChange 未指定 / serverSide は undefined)。
@@ -415,6 +417,13 @@ export const createGridApi = <T,>(
     const viewIndex = findViewRowIndexByKey(s.rowModel, target.rowKey, new Map());
     if (viewIndex < 0) {
       deferUnknownReveal(target.rowKey, target.colIndex);
+      return;
+    }
+    // 追加(1.13.0 の実アプリでの点検 RD4-06): 差分の表示の削除の行はセルを選べないので、見える所へ動かして行に目印を付けるだけ
+    //   にします(変更を回って着いたときと同じ)。これまでは次の行のセルを選び、そのまま打つと別の行を書き換えていた。
+    if (s.rowModel.getRemovedRow?.(viewIndex) !== undefined) {
+      applyScroll(verticalTargetFor(viewIndex, 'auto'), null, 'auto');
+      s.setChangeNavRow?.(target.rowKey);
       return;
     }
     if (target.colIndex !== null) {
@@ -663,6 +672,7 @@ export const createGridApi = <T,>(
       scrollToCellInternal(target.row, active?.col ?? dataCol, 'auto');
       s.setChangeNavRow?.(rowKey);
       changeCursor = { rowKey, columnKey: null, active: active === null ? null : { ...active } };
+      s.announceChangeNav?.(target, index + 1, targets.length);
       return true;
     }
     const activeColIsData = active !== null && active.col >= dataCol && active.col < s.orderedColumns.length;
@@ -677,6 +687,7 @@ export const createGridApi = <T,>(
       active: { row: target.row, col },
     };
     s.focusGrid?.();
+    s.announceChangeNav?.(target, index + 1, targets.length);
     return true;
   };
 
@@ -1498,8 +1509,14 @@ export const createGridApi = <T,>(
       }
       // 変更(1.12.0 の実アプリの点検 RC5-01): 値を返すメソッドは何もしなかったときの値を返します(置換は 0 件。replaceAll は
       //   Promise で。今までは undefined で、`const { replaced } = await grid.replaceAll(...)` が例外になっていた。commitNewRow も
-      //   false = 1.10.0 から)。
-      if (name === 'startEditing' || name === 'focusNewRow' || name === 'commitNewRow') {
+      //   false = 1.10.0 から)。変更(1.13.0 の実アプリでの点検 RD5-04): goToNextChange / goToPrevChange も false。
+      if (
+        name === 'startEditing' ||
+        name === 'focusNewRow' ||
+        name === 'commitNewRow' ||
+        name === 'goToNextChange' ||
+        name === 'goToPrevChange'
+      ) {
         return false;
       }
       if (name === 'replaceNext') {

@@ -50,6 +50,10 @@ export function GridRangeDecorationFrames(props: {
                       'ssg-range-decoration-label--inside': current().inside,
                     },
                   ]}
+                  style={{
+                    '--ssg-range-decoration-label-color': current().color,
+                    top: current().offsetTop > 0 ? px(current().offsetTop + 1) : undefined,
+                  }}
                 >
                   {current().text}
                 </span>

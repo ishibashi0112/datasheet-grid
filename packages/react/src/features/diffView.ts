@@ -7,9 +7,11 @@ import { createRowDiffer } from '@ishibashi0112/spreadsheet-grid-core/internal/c
 import { createDiffStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/diffStage';
 import { collectChangeTargets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
 import {
+  describeChangeNavTarget,
   describeDiffCell,
   formatDiffOriginalText,
   formatDiffSummaryParts,
+  nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { GridDiffBarChip } from '../view/GridDiffBar';
@@ -22,6 +24,8 @@ export const diffViewFeature = {
   describeDiffCell,
   formatDiffOriginalText,
   formatDiffSummaryParts,
+  describeChangeNavTarget,
+  nextChangeNavAnnouncement,
   DiffBarChip: GridDiffBarChip,
   localeText: DEFAULT_DIFF_VIEW_LOCALE_TEXT,
 } satisfies GridFeatureParts<'diffView'> as unknown as GridFeature<'diffView'>;

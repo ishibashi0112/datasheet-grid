@@ -319,6 +319,9 @@ export type ShellDevWarningArgs = {
   // 追加(1.13.0 / 範囲の飾り): 飾りの数(機能があるときだけ。多すぎると 1 回警告する)と、警告する数。
   rangeDecorationCount: () => number;
   rangeDecorationWarnCount: number;
+  // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの警告の文(機能が無ければ undefined)と、rowKeyGetter があるか。
+  rangeDecorationWithoutRowKeysWarning: string | undefined;
+  hasRowKeyGetter: () => boolean;
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -487,6 +490,15 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
           `[SpreadsheetGrid] rangeDecorations が ${count} 個あります(${args.rangeDecorationWarnCount} 個を超えると描くのが遅くなります。範囲をまとめてください)。\n` +
             `[SpreadsheetGrid] rangeDecorations has ${count} entries (more than ${args.rangeDecorationWarnCount} slows down drawing; merge the ranges).`,
         );
+      }
+    },
+  );
+  // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無い(React 版と同じ文言。グリッドごとに 1 回)。
+  createChangeEffect(
+    () => args.rangeDecorationWithoutRowKeysWarning !== undefined && args.rangeDecorationCount() > 0 && !args.hasRowKeyGetter(),
+    (missing) => {
+      if (missing && args.rangeDecorationWithoutRowKeysWarning !== undefined) {
+        warnOncePerGrid(rangeDecorationsWarned, 'rangeDecorationsRowKeyGetter', args.rangeDecorationWithoutRowKeysWarning);
       }
     },
   );

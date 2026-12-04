@@ -40,6 +40,8 @@ export const DEFAULT_GROUPING_LOCALE_TEXT = {
 export const DEFAULT_ROW_DRAG_LOCALE_TEXT = {
   dragRow: 'ドラッグで行を移動',
   dragRowDisabled: 'ソート / フィルター適用中は行を並び替えできません',
+  // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を出している間。
+  dragRowDisabledRemoved: '削除した行を表示している間は行を並び替えできません',
   dragRowLabel: '行 {row}',
 } satisfies Partial<GridLocaleText>;
 
@@ -123,6 +125,11 @@ export const DEFAULT_DIFF_VIEW_LOCALE_TEXT = {
   diffChangedRow: '変更あり',
   diffAddedRow: '追加した行',
   diffRemovedRow: '削除した行',
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼ で回った先の読み上げ(aria-live)。
+  diffNavCell: '{row} の {column}: {change}({position} / {total})',
+  diffNavRow: '{change}: {row}({position} / {total})',
+  // 追加(1.13.0 の実アプリでの点検 RD2-10): changedOnly で変更が 1 つも無いときの空の表の文字。
+  diffNoChanges: '変更はありません',
 } satisfies Partial<GridLocaleText>;
 
 // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-H2): 右クリックメニューの読み上げの名前(contextMenu の機能)

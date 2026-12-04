@@ -52,6 +52,9 @@ export type KeyboardControllerArgs<T> = {
   // 追加(1.10.0 / Excel のキー): 切り取り以外の Excel のキー(機能の部品 excelShortcutsFeature のコマンド)。キーを使ったら
   //   true(既定の動きは部品が止める)。編集中・入力部品の中・IME の変換中には呼びません。
   onShortcutKeyDown?: ((event: GridKeyboardEventLike) => boolean) | undefined;
+  // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 変更を回って着いた削除の行(印が付いている間)の表示の位置。↑ ↓ はそこから
+  //   動きます(差分の表示の無い構成は未指定)。
+  getChangeNavOrigin?: (() => number | null) | undefined;
   // 追加(1.10.0 / 入力行): 編集していない入力行の Escape。下書きを捨てたら true(入力行が無い構成は未指定)。
   onEscapeNewRow?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(1.10.0 の実アプリの点検 E4-03): 編集していない入力行の最後の列の Tab。下書きがあれば行にして、次の入力行の最初の
@@ -212,7 +215,13 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     if (activateFirstCellIfNone()) {
       return;
     }
-    const currentCell = movingCell(extendSelection);
+    let currentCell = movingCell(extendSelection);
+    if (deltaRow !== 0 && !extendSelection) {
+      const origin = args.getChangeNavOrigin?.() ?? null;
+      if (origin !== null) {
+        currentCell = { row: origin, col: currentCell.col };
+      }
+    }
     let nextRow = clamp(currentCell.row + deltaRow, 0, rowCount - 1);
     nextRow =
       deltaRow !== 0

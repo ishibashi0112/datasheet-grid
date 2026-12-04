@@ -171,3 +171,78 @@ describe('rowDiffer の時間分割', () => {
     differ.dispose();
   });
 });
+
+// 追加(1.13.0 の実アプリでの点検 RD3-01 / RD2-01)
+describe('changeTracker の baseline: onRowsChange の中の getChanges() と Date', () => {
+  it('onRowsChange の中(親が描く前)の getChanges() は、出した変更を含む', () => {
+    const seen: number[] = [];
+    let tracker: ReturnType<typeof createChangeTracker<Row>> | null = null;
+    let rows = baseline.map((row) => ({ ...row }));
+    const history = createHistoryController<Row>();
+    tracker = createChangeTracker<Row>();
+    const render = () => {
+      history.update({
+        rows,
+        selection: null,
+        activeCell: null,
+        onRowsChange: (next: Row[]) => {
+          seen.push(tracker!.getChanges().cellCount);
+          rows = next;
+        },
+        dispatch: () => {},
+        enabled: true,
+        limit: 50,
+        rowKeyGetter: (row) => row.id,
+        onGridRowsChange: tracker!.noteGridRowsChange,
+      });
+      tracker!.update({ enabled: true, rows, columns, rowKeyGetter: (row) => row.id, applyRows: (next) => history.applyRows(next), baseline, createRowDiffer });
+    };
+    render();
+    history.handleRowsChange(rows.map((row) => (row.id === 2 ? { ...row, qty: 20 } : row)));
+    render();
+    history.handleRowsChange(rows.map((row) => (row.id === 3 ? { ...row, qty: 30 } : row)));
+    render();
+    // 1 回目は 1、2 回目は 2(前は 1 回ずつ遅れて 0 と 1)。
+    expect(seen).toEqual([1, 2]);
+    expect(tracker.getChanges().cellCount).toBe(2);
+  });
+
+  it('親が採らずに描いたら(rows の変わらない描き直し)、出した変更は getChanges() に入らない', () => {
+    const g = setup();
+    g.history.handleRowsChange(g.getRows().map((row) => (row.id === 1 ? { ...row, qty: 99 } : row)));
+    // 親は rows を変えずに描いた(onRowsChange で受けた値を捨てた)ことにする。
+    const kept = g.getRows();
+    g.replace(baseline.map((row) => ({ ...row })));
+    expect(kept).not.toBe(g.getRows());
+    expect(g.tracker.getChanges().cellCount).toBe(0);
+  });
+
+  it('Date は時刻で比べる(別のインスタンスでも同じ日時なら変更にならない)', () => {
+    type DRow = { id: number; at: Date };
+    const dateColumns: GridColumn<DRow>[] = [{ key: 'at', title: '日時', width: 100 }];
+    const base: DRow[] = [{ id: 1, at: new Date('2026-11-01T00:00:00Z') }, { id: 2, at: new Date('2026-11-02T00:00:00Z') }];
+    const current: DRow[] = [{ id: 1, at: new Date('2026-11-01T00:00:00Z') }, { id: 2, at: new Date('2026-11-03T00:00:00Z') }];
+    const tracker = createChangeTracker<DRow>();
+    tracker.update({ enabled: true, rows: current, columns: dateColumns, rowKeyGetter: (row) => row.id, applyRows: () => {}, baseline: base, createRowDiffer });
+    expect(tracker.getChanges().rows.map((entry) => entry.rowKey)).toEqual([2]);
+  });
+});
+
+describe('rowDiffer の peek', () => {
+  it('まだ渡していない rows と比べた結果を、状態を変えずに返す', () => {
+    const differ = createRowDiffer<Row>();
+    const tracked = new Map(columns.filter((c) => !c.getValue).map((c) => [c.key, c] as const));
+    const rows = baseline.map((row) => ({ ...row }));
+    expect(differ.peek(rows)).toBeNull();
+    differ.update({ rows, baseline, rowKeyGetter: (row) => row.id, trackedColumns: tracked });
+    const edited = rows.slice();
+    edited[1] = { ...rows[1]!, qty: 20 };
+    expect(differ.peek(edited)?.cellCount).toBe(1);
+    // 長さの違う rows(足した行)は全体を比べる。
+    expect(differ.peek([...edited, { id: 9, name: 'x', qty: 9 }])?.rowChanges.added.size).toBe(1);
+    // ランナーの結果は変わらない。
+    expect(differ.current()?.cellCount).toBe(0);
+    expect(differ.peek(rows)).toBe(differ.current());
+    differ.dispose();
+  });
+});

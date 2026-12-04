@@ -1019,9 +1019,19 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   入力欄の状態が別の行へ持ち越されないように。React 版は行ごとに別の要素)。行のキーを読んだ式の中で作るので、
                       //   キーが変わると作り直す(renderCell の有無はセルのキー cellKey に入っている)。
                       const keyedContent = untrack(() => entry().column.renderCell !== undefined);
+                      // 追加(1.13.0 のレビュー DB-4): 削除の行は renderCell と条件付き書式(状態チップ・文字を出さないデータバー)を
+                      //   使わず、値の文字にします(React 版と同じ)。
+                      const contentColumn = isRemoved
+                        ? createMemo((): GridColumn<T> => {
+                            const current = column();
+                            return current.renderCell || current.conditionalFormat
+                              ? { ...current, renderCell: undefined, conditionalFormat: undefined }
+                              : current;
+                          })
+                        : column;
                       // セルの中身。飾りの無い列は中身だけ(中身を作る式が読んだ値 = 行の値などが変わったときに作り直す)。
                       const cellChildren = plain
-                        ? () => props.renderCellContent(currentRow, column(), cellState)
+                        ? () => props.renderCellContent(currentRow, contentColumn(), cellState)
                         : () => (
                             <>
                               <Show when={dataBar()}>
@@ -1039,10 +1049,10 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                               </Show>
                               <Show
                                 when={isAutoHeightCell()}
-                                fallback={props.renderCellContent(currentRow, column(), cellState)}
+                                fallback={props.renderCellContent(currentRow, contentColumn(), cellState)}
                               >
                                 <div class="ssg-autoheight-content" data-autoheight-content="">
-                                  {props.renderCellContent(currentRow, column(), cellState)}
+                                  {props.renderCellContent(currentRow, contentColumn(), cellState)}
                                 </div>
                               </Show>
                             </>

@@ -25,9 +25,11 @@ import type {
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
 import type { createRangeDecorationResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type {
+  describeChangeNavTarget,
   describeDiffCell,
   formatDiffOriginalText,
   formatDiffSummaryParts,
+  nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
 import type { GridDiffBarChip } from '../view/GridDiffBar';
@@ -153,6 +155,8 @@ export type SolidGridFeatures = {
           describeDiffCell: typeof describeDiffCell;
           formatDiffOriginalText: typeof formatDiffOriginalText;
           formatDiffSummaryParts: typeof formatDiffSummaryParts;
+          describeChangeNavTarget: typeof describeChangeNavTarget;
+          nextChangeNavAnnouncement: typeof nextChangeNavAnnouncement;
           DiffBarChip: typeof GridDiffBarChip;
         })
     | undefined;

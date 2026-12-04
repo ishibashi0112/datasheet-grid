@@ -166,8 +166,12 @@ export const isSameMultiSelectValue = (left: unknown, right: unknown): boolean =
 };
 
 // 列のこの行のセルの値が同じか(複数選択のセルは中身、ほかは Object.is)。変更の追跡・変化の光り・何も変えない確定が使います。
+// 変更(1.13.0 の実アプリでの点検 RD2-01): Date は時刻で比べます(サーバーの応答や RSC が別のインスタンスに作り直すと、同じ日時でも
+//   すべて「変更」になっていた)。
 export const isSameCellValue = <T,>(column: GridColumn<T>, row: T | undefined, left: unknown, right: unknown): boolean =>
-  Object.is(left, right) || (isMultiSelectCell(column, row) && isSameMultiSelectValue(left, right));
+  Object.is(left, right) ||
+  (left instanceof Date && right instanceof Date && Object.is(left.getTime(), right.getTime())) ||
+  (isMultiSelectCell(column, row) && isSameMultiSelectValue(left, right));
 
 // 値 1 つの名前(候補に無い / 名前が空なら値の文字)。
 export const labelOfMultiSelectValue = (value: string, options: readonly GridSelectEditorOption[]): string => {

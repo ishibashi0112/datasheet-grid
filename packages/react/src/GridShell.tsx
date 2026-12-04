@@ -59,6 +59,12 @@ import {
 import { IME_INPUT_ATTRIBUTE } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/domGuards';
 
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+import {
+  resolveChangeNavOrigin,
+  resolveRowOffRemovedRow,
+  shouldClearChangeNavMark,
+  type ChangeTarget,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
 import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import {
   resolveExcelShortcuts,
@@ -312,6 +318,9 @@ const renderDetailToggleCell = () => null;
 // 追加(1.13.0 / 範囲の飾り): 飾りが無いときの空の並び(参照を変えない)。
 const EMPTY_RANGE_DECORATIONS: readonly GridRangeDecoration[] = [];
 const EMPTY_DECORATION_FRAMES: readonly RangeDecorationFrame[] = [];
+// 追加(1.13.0 のレビュー DB-5): 差分の段の入力の空の条件(参照を変えない = 削除の行の控えを使い回す)。
+const EMPTY_DIFF_COLUMN_FILTERS: Record<string, never> = {};
+const EMPTY_DIFF_SORT: never[] = [];
 
 const warnOncePerGrid = (warned: Set<string>, id: string, message: string) => {
   if (warned.has(id)) {
@@ -538,7 +547,7 @@ export function useGridShell<T extends object>({
   // 追加(1.2.0 / H-04): 行グルーピングの列と折りたたんだグループを状態に入れるか。
   includeGroupingInState = false,
   // 追加(1.2.0 / B-04): 並びが変わったときにアクティブセルを行に付いていかせるか。
-  activeCellFollows = 'position',
+  activeCellFollows,
   // 追加(change-callbacks): フィルター / ソートのスライス単位の変更通知。
   onFiltersChange,
   onSortChange,
@@ -930,6 +939,8 @@ export function useGridShell<T extends object>({
       maxBodyPx,
       // 追加(1.13.0 / 差分の表示): 変更を回って着いた削除の行のキー(行に目印)。
       changeNavRowKey = null,
+      // 追加(1.13.0 の実アプリでの点検 RD4-02): 回った先の読み上げ(aria-live)。
+      changeNavAnnouncement = '',
     },
     {
       // 注記: viewportWidth / viewportHeight は scroll / resize effect が gridStore.setViewState で
@@ -942,18 +953,24 @@ export function useGridShell<T extends object>({
     },
   ] = useGridViewState(gridStore);
   // 追加(1.13.0 / 差分の表示): 削除の行の目印を書く / 消す(アクティブセルが動いたら消す)。
+  //   変更(1.13.0 のレビュー DB-7): 付けたときのアクティブセルも覚え、それと違うアクティブセルになったときだけ消します。
   const setChangeNavRow = useCallback(
     (rowKey: GridRowKey | null) => {
-      if ((gridStore.getViewState().changeNavRowKey ?? null) !== rowKey) {
-        gridStore.setViewState({ changeNavRowKey: rowKey });
+      if ((gridStore.getViewState().changeNavRowKey ?? null) !== rowKey || rowKey !== null) {
+        gridStore.setViewState({
+          changeNavRowKey: rowKey,
+          changeNavActiveCell: rowKey === null ? null : gridStore.getState().activeCell,
+        });
       }
     },
     [gridStore],
   );
   const activeCellForChangeNav = uiState.activeCell;
   useEffect(() => {
-    setChangeNavRow(null);
-  }, [activeCellForChangeNav, setChangeNavRow]);
+    if (shouldClearChangeNavMark(gridStore.getViewState(), activeCellForChangeNav)) {
+      setChangeNavRow(null);
+    }
+  }, [activeCellForChangeNav, setChangeNavRow, gridStore]);
 
   // 追加(proposals ⑩): 行ホバーの optionally controlled 化です。pointer 由来の現在値は
   //   pointerHoveredRowRef を正本にして同値抑止し(pointerenter は同一行内のセル跨ぎでも来る)、
@@ -1432,12 +1449,12 @@ export function useGridShell<T extends object>({
             changedOnly: diffChangedOnly,
             showRemoved: diffShowRemoved,
             filterSortColumns,
-            columnFilters: manualFiltering || !filteringAvailable ? {} : deferredColumnFilters,
+            columnFilters: manualFiltering || !filteringAvailable ? EMPTY_DIFF_COLUMN_FILTERS : deferredColumnFilters,
             relativeDateKey,
             globalFilterColumns,
             globalFilterMatch,
             globalText: globalFilterEnabled && !manualFiltering && filteringAvailable ? treeGlobalText : '',
-            sort: manualSorting ? [] : uiState.sort,
+            sort: manualSorting ? EMPTY_DIFF_SORT : uiState.sort,
           }
         : null,
     [
@@ -1458,7 +1475,7 @@ export function useGridShell<T extends object>({
     ],
   );
 
-  const { order, rowDragOperable } = useMemo(
+  const { order, rowDragOperable, rowDragBlockedByRemovedRows } = useMemo(
     () =>
       rowPipeline.resolveOrder({
         rows,
@@ -2200,6 +2217,19 @@ export function useGridShell<T extends object>({
   useEffect(() => {
     dispatch(gridActions.clampSelectionToRowCount(viewRowCount, viewColCount));
   }, [viewRowCount, viewColCount, dispatch]);
+
+  // 追加(1.13.0 のレビュー DB-2): 差分の表示で、アクティブセルの行が削除の行になったら(アクティブセルの行を消した・削除の行を
+  //   見せ始めた)、すぐ下(無ければ上)のデータの行へ移します(描く前に移す)。
+  useIsomorphicLayoutEffect(() => {
+    if (removedViewIndexes === null) {
+      return;
+    }
+    const activeCell = gridStore.getState().activeCell;
+    const row = activeCell === null ? null : resolveRowOffRemovedRow(rowModel, activeCell.row);
+    if (row !== null) {
+      dispatch(gridActions.followActiveRow(row, viewRowCount));
+    }
+  }, [removedViewIndexes, rowModel, viewRowCount, dispatch, gridStore]);
 
   // 追加(grouping ④): leaf 行数(グループ行を除くデータ行数)です。行選択の件数・bar summary の
   //   「Rows: X / Y」はこちらを使います(viewRowCount はグループ行込みの表示行数で、仮想化・
@@ -2948,7 +2978,9 @@ export function useGridShell<T extends object>({
   const handleCellClick = engine.cellEventNotifier.handleCellClick;
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 B-04): activeCellFollows: 'row' のとき、並びが変わったらアクティブセルを行の新しい位置へ
   //   動かします(core controllers/activeRowFollowController。レイアウト effect = 描く前に動く)。serverSide は対象外。
-  const activeRowFollowEnabled = activeCellFollows === 'row' && !isServerSide;
+  //   変更(1.13.0 の実アプリでの点検 RD3-02 / RD4-08 / RD5-06): 差分の表示の changedOnly では、既定を 'row' にします(baseline の
+  //   値へ打ち直して Enter すると、その行が外れて次の変更の行を 1 つ飛ばしていた)。
+  const activeRowFollowEnabled = (activeCellFollows ?? (diffChangedOnly ? 'row' : 'position')) === 'row' && !isServerSide;
   useControllerLifecycle(engine.activeRowFollow, {
     enabled: activeRowFollowEnabled,
     activeCell: uiState.activeCell,
@@ -3207,6 +3239,30 @@ export function useGridShell<T extends object>({
             formatOriginal(column, row, savedValue, localeTexts as DiffViewTexts)
         : undefined,
     [formatOriginal, localeTexts],
+  );
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼(goToNextChange / goToPrevChange)で回った先を読み上げの文字にします(下の
+  //   aria-live。フォーカスは ▲ ▼ に残り、削除の行にはアクティブセルを置かないので、着いた所が伝わらなかった)。
+  const describeChangeNav = diffActive ? diffViewParts?.describeChangeNavTarget : undefined;
+  const announceDiffChangeNav = diffViewParts?.nextChangeNavAnnouncement;
+  const announceChangeNav = useCallback(
+    (target: ChangeTarget, position: number, total: number) => {
+      if (!describeChangeNav || !announceDiffChangeNav) {
+        return;
+      }
+      const text = describeChangeNav(
+        target,
+        position,
+        total,
+        rowModel,
+        orderedColumns,
+        (rowKey, columnKey) => changeTracker.getUnsavedCells(rowKey)?.get(columnKey),
+        localeTexts as DiffViewTexts,
+      );
+      gridStore.setViewState({
+        changeNavAnnouncement: announceDiffChangeNav(gridStore.getViewState().changeNavAnnouncement, text),
+      });
+    },
+    [describeChangeNav, announceDiffChangeNav, rowModel, orderedColumns, changeTracker, localeTexts, gridStore],
   );
   // 追加(1.9.0 の実アプリの点検 T1-04 / T3-05。案 A「閉じた親の行番号に点」): ツリーデータの閉じた親で、中に未保存の行が
   //   あるもの(控えか開閉が変わったときだけ求め直す)。
@@ -3621,6 +3677,10 @@ export function useGridShell<T extends object>({
     handleCut: resolvedExcelShortcuts.cut ? handleCut : undefined,
     // 追加(1.10.0 / 入力行): 編集していない入力行の Escape は下書きを捨てる。
     onEscapeNewRow: newRowActive ? engine.newRow.discardAt : undefined,
+    // 追加(1.13.0 の実アプリでの点検 RD3-05 / RD5-07): 削除の行に着いた後の ↑ ↓ はその行から。
+    getChangeNavOrigin: diffActive
+      ? () => resolveChangeNavOrigin(gridStore.getViewState(), gridStore.getState().activeCell, rowModel)
+      : undefined,
     onTabPastNewRowDraft: newRowActive ? engine.newRow.commitFromLastColumn : undefined,
     onShortcutKeyDown: excelShortcutCommandsEnabled ? engine.excelShortcuts.handleKeyDown : undefined,
     // 追加(F-2): Ctrl/Cmd+F で検索バーを開く(find が有効で shortcut が true のときだけ横取り)。
@@ -3955,6 +4015,14 @@ export function useGridShell<T extends object>({
   const normalizedRangeDecorations = rangeDecorationResolver
     ? rangeDecorationResolver.normalize(rangeDecorations)
     : EMPTY_RANGE_DECORATIONS;
+  // 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-02): 見えている所の一番上の行(名札は見えている所の最初の枠に出す)。スクロールの
+  //   たびに求めますが、枠は行が変わったときだけ求め直します。
+  const rangeDecorationVisibleTop =
+    rangeDecorationResolver && normalizedRangeDecorations.length > 0
+      ? rangeDecorationResolver.resolveVisibleTop(rowMetrics, physicalToLogicalScrollTop(scrollTop, verticalScaleFactor))
+      : null;
+  const rangeDecorationVisibleFirstRow = rangeDecorationVisibleTop?.row;
+  const rangeDecorationVisibleFirstRowTight = rangeDecorationVisibleTop?.tight;
   const rangeDecorationFrames = useMemo(
     () =>
       rangeDecorationResolver && normalizedRangeDecorations.length > 0
@@ -3966,6 +4034,8 @@ export function useGridShell<T extends object>({
             rowMetrics,
             detailActive,
             detailExtras,
+            visibleFirstRow: rangeDecorationVisibleFirstRow,
+            visibleFirstRowTight: rangeDecorationVisibleFirstRowTight,
           })
         : null,
     [
@@ -3978,6 +4048,8 @@ export function useGridShell<T extends object>({
       rowMetrics,
       detailActive,
       detailExtras,
+      rangeDecorationVisibleFirstRow,
+      rangeDecorationVisibleFirstRowTight,
     ],
   );
   const RangeDecorationFrames = rangeDecorationParts?.RangeDecorationFrames;
@@ -3993,6 +4065,7 @@ export function useGridShell<T extends object>({
   }, [rangeDecorationResolver, normalizedRangeDecorations, activeCellForDecorations, rowModel, orderedColumns]);
   // 開発時: 飾りが多すぎる(1,000 を超える)ときに 1 回知らせます。
   const rangeDecorationsWarnedRef = useRef<Set<string> | null>(null);
+  const hasRowKeyGetterForDecorations = rowKeyGetter !== undefined;
   const rangeDecorationCount = normalizedRangeDecorations.length;
   useEffect(() => {
     if (process.env.NODE_ENV === 'production' || !rangeDecorationResolver) {
@@ -4007,7 +4080,16 @@ export function useGridShell<T extends object>({
           `[SpreadsheetGrid] rangeDecorations has ${rangeDecorationCount} entries (more than ${rangeDecorationResolver.warnCount} slows down drawing; merge the ranges).`,
       );
     }
-  }, [rangeDecorationResolver, rangeDecorationCount]);
+    // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無い(rowKeys を行の位置と比べる。並べ替えると別の行に付く)。
+    if (rangeDecorationCount > 0 && !hasRowKeyGetterForDecorations) {
+      rangeDecorationsWarnedRef.current ??= new Set();
+      warnOncePerGrid(
+        rangeDecorationsWarnedRef.current,
+        'rangeDecorationsRowKeyGetter',
+        rangeDecorationResolver.withoutRowKeysWarning,
+      );
+    }
+  }, [rangeDecorationResolver, rangeDecorationCount, hasRowKeyGetterForDecorations]);
   const rangeDecorationFramesForPane = (pane: ColumnPane) => rangeDecorationFrames?.[pane] ?? EMPTY_DECORATION_FRAMES;
 
   // 追加(10-D): 指定ペインの選択矩形（ペインローカル）を返します。該当列が無い / 窓外なら null です。
@@ -4424,6 +4506,8 @@ export function useGridShell<T extends object>({
       rows,
       resolveRowKey: resolvedRowKeyGetter,
       localeTexts,
+      // 追加(1.13.0 のレビュー DB-1): 削除の行を出している間はハンドルの文言を変える。
+      blockedByRemovedRows: rowDragBlockedByRemovedRows,
     });
 
   // 追加(13-B3-2): reorder 可能(controlled columns)なときだけバッジを grip 化します。
@@ -4512,10 +4596,8 @@ export function useGridShell<T extends object>({
       const value = isTreeAggregateCell ? treeAggregates[column.key] : getCellValue(row, column);
 
       // 追加(1.13.0 / 差分の表示): 削除の行の合成列(行ドラッグの掴み手・展開トグル)は空です(動かせない・開けない)。
-      if (
-        (column.key === ROW_DRAG_HANDLE_COLUMN_KEY || column.key === DETAIL_TOGGLE_COLUMN_KEY) &&
-        rowModel.getRemovedRow?.(rowIndex) !== undefined
-      ) {
+      const isRemovedRow = rowModel.getRemovedRow?.(rowIndex) !== undefined;
+      if ((column.key === ROW_DRAG_HANDLE_COLUMN_KEY || column.key === DETAIL_TOGGLE_COLUMN_KEY) && isRemovedRow) {
         return null;
       }
       // 追加(row-drag ③): 行ドラッグハンドル列(合成列)の本体です(変更(差し込み式 段階 2): 描画は features.rowDrag)。
@@ -4523,7 +4605,9 @@ export function useGridShell<T extends object>({
         return renderRowDragHandleCell(row, rowIndex);
       }
 
-      if (column.renderCell) {
+      // 変更(1.13.0 のレビュー DB-4): 削除の行は renderCell を呼ばず、既定の中身(valueFormatter の文字)にします(セルの中の
+      //   ボタンなどが、もう無い行に対して動いていた)。
+      if (column.renderCell && !isRemovedRow) {
         // 追加(context 拡張): source 行 index / rowKey を公開します(view の rowIndex は
         //   ソート / フィルターで source と別空間のため。setValue の解決と同じ seam を使い、
         //   ここは描画対象=ロード済み行のため in-bounds で undefined は実際には発生しません)。
@@ -4612,7 +4696,8 @@ export function useGridShell<T extends object>({
       const formattedText = formatCellText(column, value, row, multiSelectSeparator);
       // 追加(F-3): データバーの showValue: false は文字を出さない(帯は GridBodyRow が描く)。
       // 変更(差し込み式 段階 2): 機能セットに条件付き書式が無ければ指定を無視します(素の表示)。
-      const conditionalFormat = conditionalFormatFeature ? column.conditionalFormat : undefined;
+      // 変更(1.13.0 のレビュー DB-4): 削除の行は条件付き書式を使いません(状態チップの関数を呼ばない。値の文字だけ)。
+      const conditionalFormat = conditionalFormatFeature && !isRemovedRow ? column.conditionalFormat : undefined;
       if (conditionalFormat?.dataBar?.showValue === false) {
         return null;
       }
@@ -5315,10 +5400,23 @@ export function useGridShell<T extends object>({
   const diffTexts = localeTexts as DiffViewTexts;
   const diffCanNavigate =
     changeSnapshot.cellCount > 0 || changeSnapshot.addedCount > 0 || (diffShowRemoved && changeSnapshot.removedCount > 0);
+  // 変更(1.13.0 の実アプリでの点検 RD3-08): rows や baseline を丸ごと差し替えて比べ直している間も「比べています…」(前の結果を
+  //   新しい行数と並べていた)。
+  const diffComparing = diffInfo?.result == null || diffInfo.running;
+  // 追加(1.13.0 の実アプリでの点検 RD2-10 / RD3-08): changedOnly の空の表は「変更はありません」/「比べています…」(「一致する行が
+  //   ありません」は絞り込みに読めた)。
+  const diffEmptyText =
+    diffChangedOnly && rows.length > 0
+      ? diffComparing
+        ? diffTexts.diffComparing
+        : changeSnapshot.cellCount + changeSnapshot.addedCount + changeSnapshot.removedCount === 0
+          ? diffTexts.diffNoChanges
+          : null
+      : null;
   const diffBarChip =
     diffActive && DiffBarChip && diffViewParts ? (
       <DiffBarChip
-        parts={diffViewParts.formatDiffSummaryParts(changeSnapshot, diffInfo?.result != null, diffTexts)}
+        parts={diffViewParts.formatDiffSummaryParts(changeSnapshot, !diffComparing, diffTexts)}
         comparingText={diffTexts.diffComparing}
         separator={diffTexts.unsavedSeparator}
         prevLabel={diffTexts.diffPrevChange}
@@ -5461,6 +5559,7 @@ export function useGridShell<T extends object>({
     // 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange(削除の行に動いたら行に目印)。
     diffActive,
     setChangeNavRow,
+    announceChangeNav,
     // 追加(1.9.0 / ツリーデータ): 木の開閉のハンドル・getState の closedTreeRows・エクスポートの深さ・検索の移動。
     treeData: treeApi,
     redoRows,
@@ -5554,6 +5653,8 @@ export function useGridShell<T extends object>({
         fill.filling && 'ssg-root--filling',
         // 追加(motion-3 / M-4・M-5): 行の並び替えアニメ(行要素の transform に transition)。
         animateRowsActive && 'ssg-root--animate-rows',
+        // 追加(1.13.0 のレビュー DA-5): 列の幅を引いている間(範囲の飾りの枠を滑らせない)。
+        uiState.dragState?.type === 'columnResize' && 'ssg-root--resizing-column',
         // 追加(motion-5 / M-6): クロスヘア(列ヘッダー / 行番号を選択色で染める。列の帯は ColumnHoverOverlay)。
         hoverHighlight === 'cross' && 'ssg-root--hover-cross',
         // 追加(THEME-3): readonly 淡色表示の opt-in 修飾子(styles.css 側で :where ゲート)。
@@ -6493,7 +6594,7 @@ export function useGridShell<T extends object>({
             >
               {(isServerSide ? !filterConditionsActive : rows.length === 0 && !manualFilterActive)
                 ? (noRowsText ?? localeTexts.noRows)
-                : (noMatchingRowsText ?? localeTexts.noMatchingRows)}
+                : (diffEmptyText ?? noMatchingRowsText ?? localeTexts.noMatchingRows)}
             </div>
           )}
         </div>
@@ -6537,6 +6638,14 @@ export function useGridShell<T extends object>({
             <span className="ssg-autosize-pill">{localeTexts.sizingColumns}</span>
           </div>
         )}
+
+        {/* 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼ で回った先の読み上げ(見た目には出さない)。差分の表示の間だけ置きます
+            (aria-live の要素は文字を入れる前から置いておく)。 */}
+        {diffActive && diffViewParts ? (
+          <span className="ssg-visually-hidden" aria-live="polite" aria-atomic="true">
+            {changeNavAnnouncement}
+          </span>
+        ) : null}
 
         {/* 追加(F-async): グローバルフィルタ適用中のローディング overlay です。autosize overlay と
             同じ作法(シェルに absolute で重ねる・中央配置・pointer-events:none)で、バーのフロー外に

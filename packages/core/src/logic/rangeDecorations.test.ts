@@ -7,6 +7,8 @@ import {
   isSameRangeDecorations,
   resolveRangeDecorationFrames,
   resolveRangeDecorationLabelsAt,
+  resolveLabelTextColor,
+  resolveRangeDecorationVisibleTop,
   type RangeDecorationFrameInputs,
 } from './rangeDecorations';
 import { buildGridPaneLayout } from './geometry';
@@ -72,7 +74,7 @@ describe('resolveRangeDecorationFrames', () => {
     const [frame] = frames.center;
     expect(frame!.rect).toEqual({ left: 0, top: 60, width: 100, height: 30 });
     expect(frame!.color).toBe('#c2410c');
-    expect(frame!.label).toEqual({ text: '田中', side: 'right', inside: false });
+    expect(frame!.label).toEqual({ text: '田中', color: '#ffffff', side: 'right', inside: false, offsetTop: 0 });
     expect([frame!.openLeft, frame!.openRight, frame!.openTop, frame!.openBottom]).toEqual([false, false, false, false]);
   });
 
@@ -254,5 +256,89 @@ describe('中身で比べる', () => {
     expect(resolveRangeDecorationLabelsAt(list, 'k2', 'c1')).toEqual(['AI が変更']);
     expect(resolveRangeDecorationLabelsAt(list, 'k3', 'c1')).toEqual([]);
     expect(resolveRangeDecorationLabelsAt(list, undefined, 'c1')).toEqual([]);
+  });
+});
+
+// 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-02 / RD1-05 / RD4-05)
+describe('名札の見えている所と文字の色', () => {
+  const labelsOf = (frames: ReturnType<typeof resolveRangeDecorationFrames>) =>
+    [...frames.left, ...frames.center, ...frames.right].filter((frame) => frame.label !== null);
+
+  it('見えている所の一番上の行: 上が切られていない最初の行と、列見出しに近いか', () => {
+    const metrics = createUniformRowMetrics(20, 30);
+    expect(resolveRangeDecorationVisibleTop(metrics, 0)).toEqual({ row: 0, tight: false });
+    // 61px までスクロール: 2 行目(60〜90)は上が 1px 切れるので 3 行目。3 行目の上端は 90 - 61 = 29px 下 = 近くない。
+    expect(resolveRangeDecorationVisibleTop(metrics, 61)).toEqual({ row: 3, tight: false });
+    // 85px: 3 行目の上端は 5px 下 = 列見出しに近い。
+    expect(resolveRangeDecorationVisibleTop(metrics, 85)).toEqual({ row: 3, tight: true });
+    // 小数の丸め(0.5px 以内)は切られていないとみなす。
+    expect(resolveRangeDecorationVisibleTop(metrics, 60.4).row).toBe(2);
+  });
+
+  it('名札は描画窓の先読みの行ではなく、見えている所の最初の枠に出す(RD1-01)', () => {
+    // k1 と k8 の 2 つの塊。描画窓は 0 行目からだが、見えている一番上は 5 行目。
+    const frames = resolveRangeDecorationFrames(
+      [deco({ rowKeys: ['k1', 'k8'], label: '確認' })],
+      inputs({ visibleFirstRow: 5, visibleFirstRowTight: false }),
+      createRangeDecorationRowIndex(),
+    );
+    const labelled = labelsOf(frames);
+    expect(labelled).toHaveLength(1);
+    expect(labelled[0]!.rect.top).toBe(8 * 30);
+    expect(labelled[0]!.label).toMatchObject({ inside: false, offsetTop: 0 });
+  });
+
+  it('見えている所の一番上の行から始まる枠で列見出しに近いときは内側(RD1-02)', () => {
+    const frames = resolveRangeDecorationFrames(
+      [deco({ rowKeys: ['k5', 'k6'], label: '確認' })],
+      inputs({ visibleFirstRow: 5, visibleFirstRowTight: true }),
+      createRangeDecorationRowIndex(),
+    );
+    expect(labelsOf(frames)[0]!.label).toMatchObject({ inside: true, offsetTop: 0 });
+  });
+
+  it('見えている所の上から続く枠は、見えている一番上の行に内側で(RD1-02)', () => {
+    const frames = resolveRangeDecorationFrames(
+      [deco({ rowKeys: ['k2', 'k3', 'k4', 'k5', 'k6', 'k7'], label: '確認' })],
+      inputs({ visibleFirstRow: 5, visibleFirstRowTight: false }),
+      createRangeDecorationRowIndex(),
+    );
+    const [frame] = labelsOf(frames);
+    expect(frame!.rect.top).toBe(2 * 30);
+    // 枠の上端(2 行目)から 5 行目まで 3 行ぶん下げる。
+    expect(frame!.label).toMatchObject({ inside: true, offsetTop: 90 });
+  });
+
+  it('見えている所より上だけの枠には名札を出さない', () => {
+    const frames = resolveRangeDecorationFrames(
+      [deco({ rowKeys: ['k1'], label: '確認' })],
+      inputs({ visibleFirstRow: 5 }),
+      createRangeDecorationRowIndex(),
+    );
+    expect(labelsOf(frames)).toHaveLength(0);
+    // 枠は描く(画面の外の先読みの行)。
+    expect(frames.center).toHaveLength(1);
+  });
+
+  it('名札の文字の色: color に合わせて白か濃い紺、labelColor が勝ち、color が無ければ undefined(RD1-05 / RD4-05)', () => {
+    expect(resolveLabelTextColor('#d97706')).toBe('#0b1220');
+    expect(resolveLabelTextColor('#2563eb')).toBe('#ffffff');
+    expect(resolveLabelTextColor('#be123c')).toBe('#ffffff');
+    expect(resolveLabelTextColor('#fde047')).toBe('#0b1220');
+    expect(resolveLabelTextColor('#ff0')).toBe('#0b1220');
+    expect(resolveLabelTextColor('rgb(37, 99, 235)')).toBe('#ffffff');
+    expect(resolveLabelTextColor('rgba(253 224 71 / 0.9)')).toBe('#0b1220');
+    // 分からない書き方は白。
+    expect(resolveLabelTextColor('rebeccapurple')).toBe('#ffffff');
+    expect(resolveLabelTextColor('var(--brand)')).toBe('#ffffff');
+    const frameOf = (over: Partial<GridRangeDecoration>) =>
+      labelsOf(resolveRangeDecorationFrames([deco({ label: 'x', ...over })], inputs(), createRangeDecorationRowIndex()))[0]!;
+    expect(frameOf({ color: '#d97706' }).label!.color).toBe('#0b1220');
+    expect(frameOf({ color: '#d97706', labelColor: '#fff' }).label!.color).toBe('#fff');
+    expect(frameOf({}).label!.color).toBeUndefined();
+  });
+
+  it('labelColor だけが違う飾りは別の中身(作り直す)', () => {
+    expect(isSameRangeDecorations([deco({ labelColor: '#000' })], [deco({ labelColor: '#fff' })])).toBe(false);
   });
 });

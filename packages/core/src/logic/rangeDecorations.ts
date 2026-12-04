@@ -13,12 +13,21 @@ import { clipRowRangeToWindow, type DetailRowExtra, type RowMetrics } from './ve
 import { splitRowBandByDetail } from './detailRow';
 import type { PaneRect } from './cellPlacement';
 
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+
 export type RangeDecorationLabel = {
   text: string;
+  // 追加(1.13.0 の実アプリでの点検 RD1-05 / RD4-05): 名札の文字の色(飾りの labelColor。無ければ color に合わせた白か黒。color も
+  //   無ければ undefined = トークン --ssg-range-decoration-contrast)。
+  color: string | undefined;
   // 名札を寄せる側(枠の左上の角か右上の角)。
   side: 'left' | 'right';
-  // true で枠の内側(一番上の行)。
+  // true で枠の内側(一番上の行・見えている所の一番上の行)。
   inside: boolean;
+  // 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-02): 枠の上端から名札までの高さ(px。0 = 枠の上端)。枠が見えている所の上から
+  //   続いているとき、見えている所の一番上の行に内側で出す。
+  offsetTop: number;
 };
 
 export type RangeDecorationFrame = {
@@ -49,6 +58,66 @@ export type RangeDecorationFrameInputs<T> = {
   detailActive: boolean;
   detailExtras: readonly DetailRowExtra[];
   labelPlacement?: RangeDecorationLabelPlacement | undefined;
+  // 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-02): 見えている所の一番上の行(列見出しのすぐ下で上が切られていない最初の行)と、
+  //   その行の上端が列見出しに近い(上の線にまたがせた名札が列見出しの裏に入る)か。無ければ描画窓の最初の行(先読みの行を含む)。
+  //   名札は見えている所の最初の枠に出す(描画窓の先読みの行 = 画面の外や列見出しの裏の枠に出て、見えている枠に名札が無かった)。
+  visibleFirstRow?: number | undefined;
+  visibleFirstRowTight?: boolean | undefined;
+};
+
+// 追加(1.13.0 の実アプリでの点検 RD1-05 / RD4-05): 飾りの color の地に読める名札の文字の色(白か濃い紺)。#rgb / #rrggbb /
+//   rgb() のときは明るさ(WCAG の相対輝度)で、白とのコントラストが濃い紺より低ければ濃い紺。ほかの書き方(名前・hsl()・
+//   var() など)は分からないので白(テーマのトークンはダークで濃い紺になり、利用側の濃い色に乗ると読めなかった)。
+const DARK_LABEL_TEXT = '#0b1220';
+const LIGHT_LABEL_TEXT = '#ffffff';
+const parseRgb = (color: string): [number, number, number] | null => {
+  const text = color.trim().toLowerCase();
+  const hex = /^#([0-9a-f]{3,8})$/.exec(text)?.[1];
+  if (hex !== undefined) {
+    if (hex.length === 3 || hex.length === 4) {
+      return [0, 1, 2].map((index) => parseInt(hex[index]! + hex[index]!, 16)) as [number, number, number];
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      return [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16)) as [number, number, number];
+    }
+    return null;
+  }
+  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(text);
+  return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])] : null;
+};
+const channelLuminance = (value: number): number => {
+  const c = Math.min(255, Math.max(0, value)) / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+};
+export const resolveLabelTextColor = (color: string): string => {
+  const rgb = parseRgb(color);
+  if (rgb === null) {
+    return LIGHT_LABEL_TEXT;
+  }
+  const luminance = 0.2126 * channelLuminance(rgb[0]) + 0.7152 * channelLuminance(rgb[1]) + 0.0722 * channelLuminance(rgb[2]);
+  // 白とのコントラスト = 1.05 / (L + 0.05)、濃い紺(相対輝度 約 0.0062)とは (L + 0.05) / 0.0562。
+  return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.0562 ? LIGHT_LABEL_TEXT : DARK_LABEL_TEXT;
+};
+
+// 名札が枠の上の線から上へはみ出す高さ(styles.css の .ssg-range-decoration-label の top と同じ)。
+const LABEL_RISE_PX = 10;
+
+// 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-02): 見えている所の一番上の行(論理のスクロール位置 = 本体の内容の y で、上が
+//   切られていない最初の行)と、その行の上端が列見出しに近いか。
+export const resolveRangeDecorationVisibleTop = (
+  rowMetrics: RowMetrics,
+  logicalScrollTop: number,
+): { row: number; tight: boolean } => {
+  if (rowMetrics.rowCount <= 0) {
+    return { row: 0, tight: false };
+  }
+  const y = Math.max(0, logicalScrollTop);
+  let row = rowMetrics.rowAtContentY(y);
+  // 0.5px より上が切られている行は飛ばす(小数のスクロール位置の丸め)。
+  if (rowMetrics.rowTop(row) < y - 0.5 && row < rowMetrics.rowCount - 1) {
+    row += 1;
+  }
+  return { row, tight: row > 0 && rowMetrics.rowTop(row) - y < LABEL_RISE_PX };
 };
 
 // ── 行のキー → ビューの行 ──────────────────────────────────────────────────────────
@@ -183,11 +252,56 @@ const resolveLabelSide = (
   return last.lastRightAligned ? 'left' : 'right';
 };
 
+// 飾りの行のキー → ビューの行の塊(昇順)。
+const resolveDecorationRowRuns = <T,>(
+  decoration: GridRangeDecoration,
+  rowModel: RowModel<T>,
+  rowIndex: RangeDecorationRowIndex,
+): Array<{ start: number; end: number }> => {
+  const viewRows: number[] = [];
+  for (const rowKey of decoration.rowKeys) {
+    const index = rowIndex.resolve(rowModel, rowKey);
+    if (index >= 0) {
+      viewRows.push(index);
+    }
+  }
+  viewRows.sort((a, b) => a - b);
+  return groupConsecutive(viewRows);
+};
+
+// 追加(1.13.0 のレビュー DA-2): 飾りごとの行の塊の控え(飾りの並びと行モデルが同じ間)。スクロールで描画窓が動くたびに
+//   すべての行のキーを引き直して並べ替えていた(10 万キーの飾りで 1 回 9〜29ms)。窓で切るのは毎回。
+export type RangeDecorationRowRunsCache = {
+  get: <T>(
+    decorations: readonly GridRangeDecoration[],
+    rowModel: RowModel<T>,
+    position: number,
+    compute: () => Array<{ start: number; end: number }>,
+  ) => Array<{ start: number; end: number }>;
+};
+
+export const createRangeDecorationRowRunsCache = (): RangeDecorationRowRunsCache => {
+  let decorationsOf: readonly GridRangeDecoration[] | null = null;
+  let modelOf: RowModel<unknown> | null = null;
+  let runs: Array<Array<{ start: number; end: number }> | undefined> = [];
+  return {
+    get: (decorations, rowModel, position, compute) => {
+      if (decorations !== decorationsOf || (rowModel as RowModel<unknown>) !== modelOf) {
+        decorationsOf = decorations;
+        modelOf = rowModel as RowModel<unknown>;
+        runs = [];
+      }
+      return (runs[position] ??= compute());
+    },
+  };
+};
+
 // 飾りの並び → ペインごとの枠の並び(描画窓の中だけ)。
 export const resolveRangeDecorationFrames = <T,>(
   decorations: readonly GridRangeDecoration[],
   inputs: RangeDecorationFrameInputs<T>,
   rowIndex: RangeDecorationRowIndex,
+  rowRunsCache?: RangeDecorationRowRunsCache,
 ): Record<ColumnPane, RangeDecorationFrame[]> => {
   const frames: Record<ColumnPane, RangeDecorationFrame[]> = { left: [], center: [], right: [] };
   const { paneLayout, rowModel, windowFirstRow, windowLastRow, rowMetrics } = inputs;
@@ -195,27 +309,26 @@ export const resolveRangeDecorationFrames = <T,>(
     return frames;
   }
   const placement = inputs.labelPlacement ?? 'side';
-  for (const decoration of decorations) {
+  const visibleFirstRow = inputs.visibleFirstRow;
+  // 変更(1.13.0 のレビュー DA-1): 同じ id の 2 つ目以降の飾りは、描画のキーに並びの位置を足します(同じキーの枠が 2 つでき、
+  //   React 版で古い枠が残っていた)。
+  const seenIds = new Set<string>();
+  decorations.forEach((decoration, position) => {
     if (decoration.rowKeys.length === 0 || decoration.columnKeys.length === 0) {
-      continue;
+      return;
     }
+    const keyPrefix = seenIds.has(decoration.id) ? `${decoration.id}\u001f#${position}` : decoration.id;
+    seenIds.add(decoration.id);
     const columnRuns = resolvePaneColumnRuns(paneLayout, new Set(decoration.columnKeys));
     const paneRuns = PANES.map((pane) => ({ pane, runs: columnRuns[pane] })).filter((entry) => entry.runs.length > 0);
     if (paneRuns.length === 0) {
-      continue;
+      return;
     }
-    const viewRows: number[] = [];
-    for (const rowKey of decoration.rowKeys) {
-      const index = rowIndex.resolve(rowModel, rowKey);
-      if (index >= 0) {
-        viewRows.push(index);
-      }
+    const compute = () => resolveDecorationRowRuns(decoration, rowModel, rowIndex);
+    const rowRuns = rowRunsCache ? rowRunsCache.get(decorations, rowModel, position, compute) : compute();
+    if (rowRuns.length === 0) {
+      return;
     }
-    if (viewRows.length === 0) {
-      continue;
-    }
-    viewRows.sort((a, b) => a - b);
-    const rowRuns = groupConsecutive(viewRows);
     // 列の塊の左端と右端(名札の寄せる側を決める)。
     const firstColumnRun = paneRuns[0]!.runs[0]!;
     const lastPaneRuns = paneRuns[paneRuns.length - 1]!.runs;
@@ -223,6 +336,12 @@ export const resolveRangeDecorationFrames = <T,>(
     const side = resolveLabelSide(firstColumnRun, lastColumnRun, placement);
     let labelPlaced = decoration.label === undefined || decoration.label === '';
     const color = decoration.color === '' ? undefined : decoration.color;
+    const labelColor =
+      decoration.labelColor !== undefined && decoration.labelColor !== ''
+        ? decoration.labelColor
+        : color === undefined
+          ? undefined
+          : resolveLabelTextColor(color);
     rowRuns.forEach((rowRun, rowRunIndex) => {
       const clipped = clipRowRangeToWindow(rowRun.start, rowRun.end, windowFirstRow, windowLastRow);
       if (!clipped) {
@@ -234,12 +353,27 @@ export const resolveRangeDecorationFrames = <T,>(
         ? splitRowBandByDetail(clipped.start, clipped.end, rowMetrics, inputs.detailExtras)
         : [{ top: rowMetrics.rowTop(clipped.start), height: rowMetrics.rowsHeight(clipped.start, clipped.end) }];
       // 名札: 窓で上を切られていない最初の塊の、寄せる側の端の枠。
-      const labelHere = !labelPlaced && !openTop;
+      //   変更(1.13.0 の実アプリでの点検 RD1-01 / RD1-02): 見えている所の一番上の行が分かるときは、見えている所で最初の塊に
+      //   出します。その行から始まる塊(上端が列見出しに近い)と、見えている所の上から続く塊は、見えている一番上の行に内側で。
+      let labelHere = false;
+      let inside = clipped.start === 0;
+      let offsetTop = 0;
+      if (!labelPlaced && visibleFirstRow === undefined) {
+        labelHere = !openTop;
+      } else if (!labelPlaced && visibleFirstRow !== undefined && rowRun.end >= visibleFirstRow) {
+        if (rowRun.start >= visibleFirstRow) {
+          labelHere = !openTop;
+          inside = inside || (rowRun.start === visibleFirstRow && inputs.visibleFirstRowTight === true);
+        } else if (!inputs.detailActive && visibleFirstRow >= clipped.start && visibleFirstRow <= clipped.end) {
+          labelHere = true;
+          inside = true;
+          offsetTop = rowMetrics.rowTop(visibleFirstRow) - rowMetrics.rowTop(clipped.start);
+        }
+      }
       if (labelHere) {
         labelPlaced = true;
       }
       const hostPane = side === 'left' ? paneRuns[0]!.pane : paneRuns[paneRuns.length - 1]!.pane;
-      const inside = clipped.start === 0;
       paneRuns.forEach(({ pane, runs }, paneOrder) => {
         const previousPane = paneOrder > 0 ? paneRuns[paneOrder - 1]! : null;
         const nextPane = paneOrder < paneRuns.length - 1 ? paneRuns[paneOrder + 1]! : null;
@@ -263,7 +397,7 @@ export const resolveRangeDecorationFrames = <T,>(
             (side === 'left' ? runOrder === 0 : runOrder === runs.length - 1);
           bands.forEach((band, bandIndex) => {
             frames[pane].push({
-              key: `${decoration.id}\u001f${pane}\u001f${rowRunIndex}\u001f${runOrder}\u001f${bandIndex}`,
+              key: `${keyPrefix}\u001f${pane}\u001f${rowRunIndex}\u001f${runOrder}\u001f${bandIndex}`,
               id: decoration.id,
               pane,
               rect: { left: run.start, top: band.top, width: run.end - run.start, height: band.height },
@@ -276,14 +410,14 @@ export const resolveRangeDecorationFrames = <T,>(
               openBottom: openBottom && bandIndex === bands.length - 1,
               label:
                 isLabelHost && bandIndex === 0
-                  ? { text: decoration.label ?? '', side, inside }
+                  ? { text: decoration.label ?? '', color: labelColor, side, inside, offsetTop }
                   : null,
             });
           });
         });
       });
     });
-  }
+  });
   return frames;
 };
 
@@ -325,6 +459,7 @@ export const isSameRangeDecorations = (
       x.id !== y.id ||
       x.color !== y.color ||
       x.label !== y.label ||
+      x.labelColor !== y.labelColor ||
       (x.fill === true) !== (y.fill === true) ||
       (x.lineStyle ?? 'solid') !== (y.lineStyle ?? 'solid') ||
       !sameKeys(x.rowKeys, y.rowKeys) ||
@@ -392,17 +527,65 @@ export type RangeDecorationResolver = {
     columnKey: string | undefined,
   ) => string | undefined;
   warnCount: number;
+  // 追加(1.13.0 の実アプリでの点検 RD1-01): 見えている所の一番上の行(シェルが枠の入力の visibleFirstRow に渡す)。
+  resolveVisibleTop: (rowMetrics: RowMetrics, logicalScrollTop: number) => { row: number; tight: boolean };
+  // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの開発時の警告の文(シェルがグリッドごとに 1 回出す)。
+  withoutRowKeysWarning: string;
+};
+
+const RANGE_DECORATIONS_WITHOUT_ROW_KEYS_WARNING =
+  '[SpreadsheetGrid] rangeDecorations の rowKeys は rowKeyGetter の行のキーです。rowKeyGetter が無いので行の位置(rows の何番目か)と' +
+  '比べます(並べ替えや絞り込みの後は別の行に付きます)。rowKeyGetter を渡してください。\n' +
+  '[SpreadsheetGrid] rangeDecorations rowKeys are the row keys from rowKeyGetter. Without rowKeyGetter they are compared with the row ' +
+  'positions in rows (so they land on other rows after sorting or filtering). Pass rowKeyGetter.';
+
+// 追加(1.13.0 のレビュー DA-1): 同じ id の飾りがあるとき(開発時だけ・グリッドごとに 1 回)。
+const findDuplicateDecorationId = (decorations: readonly GridRangeDecoration[]): string | undefined => {
+  const seen = new Set<string>();
+  for (const decoration of decorations) {
+    if (seen.has(decoration.id)) {
+      return decoration.id;
+    }
+    seen.add(decoration.id);
+  }
+  return undefined;
+};
+
+const warnDuplicateDecorationId = (id: string): void => {
+  console.warn(
+    `[spreadsheet-grid] rangeDecorations: id '${id}' の飾りが 2 つ以上あります。id は飾りごとに違う値にしてください` +
+      '(範囲が動いたときに枠が滑らず、作り直しになります)。\n' +
+      `[spreadsheet-grid] rangeDecorations: more than one decoration has the id '${id}'. Give each decoration its own id ` +
+      '(otherwise frames are re-created instead of sliding when a range moves).',
+  );
 };
 
 export const createRangeDecorationResolver = (): RangeDecorationResolver => {
   const rowIndex = createRangeDecorationRowIndex();
+  const rowRunsCache = createRangeDecorationRowRunsCache();
+  const memo = createRangeDecorationsMemo();
+  let checked: readonly GridRangeDecoration[] | null = null;
+  let warnedDuplicateId = false;
   return {
-    normalize: createRangeDecorationsMemo(),
-    resolveFrames: (decorations, inputs) => resolveRangeDecorationFrames(decorations, inputs, rowIndex),
+    normalize: (next) => {
+      const value = memo(next);
+      if (process.env.NODE_ENV !== 'production' && !warnedDuplicateId && value !== checked) {
+        checked = value;
+        const duplicate = findDuplicateDecorationId(value);
+        if (duplicate !== undefined) {
+          warnedDuplicateId = true;
+          warnDuplicateDecorationId(duplicate);
+        }
+      }
+      return value;
+    },
+    resolveFrames: (decorations, inputs) => resolveRangeDecorationFrames(decorations, inputs, rowIndex, rowRunsCache),
     describeCell: (decorations, rowKey, columnKey) => {
       const labels = resolveRangeDecorationLabelsAt(decorations, rowKey, columnKey);
       return labels.length === 0 ? undefined : labels.join('\n');
     },
     warnCount: RANGE_DECORATIONS_WARN_COUNT,
+    resolveVisibleTop: resolveRangeDecorationVisibleTop,
+    withoutRowKeysWarning: RANGE_DECORATIONS_WITHOUT_ROW_KEYS_WARNING,
   };
 };

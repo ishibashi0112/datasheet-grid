@@ -4,13 +4,31 @@
 //   無ければトークン --ssg-range-decoration)。同じ key の枠は範囲が変わると滑る(CSS の transition。motion の決まりに従う)。
 import type { CSSProperties } from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
-import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
+import type {
+  RangeDecorationFrame,
+  RangeDecorationLabel,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 
 type GridRangeDecorationFramesProps = {
   frames: readonly RangeDecorationFrame[];
   headerHeight: number;
   leadingWidth: number;
   baseOffset?: number;
+};
+
+// 追加(1.13.0 の実アプリでの点検 RD1-01 / RD1-05): 名札の文字の色(飾りの labelColor か color に合わせた色)と、見えている所の
+//   上から続く枠で見えている一番上の行へ下げる高さ。
+const labelStyle = (label: RangeDecorationLabel): CSSProperties | undefined => {
+  if (label.color === undefined && label.offsetTop <= 0) {
+    return undefined;
+  }
+  const style: CSSProperties & Record<'--ssg-range-decoration-label-color', string | undefined> = {
+    '--ssg-range-decoration-label-color': label.color,
+  };
+  if (label.offsetTop > 0) {
+    style.top = label.offsetTop + 1;
+  }
+  return style;
 };
 
 export function GridRangeDecorationFrames({ frames, headerHeight, leadingWidth, baseOffset = 0 }: GridRangeDecorationFramesProps) {
@@ -49,6 +67,7 @@ export function GridRangeDecorationFrames({ frames, headerHeight, leadingWidth, 
                   label.side === 'right' && 'ssg-range-decoration-label--right',
                   label.inside && 'ssg-range-decoration-label--inside',
                 )}
+                style={labelStyle(label)}
               >
                 {label.text}
               </span>

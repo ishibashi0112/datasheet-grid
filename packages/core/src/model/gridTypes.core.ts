@@ -1468,9 +1468,9 @@ export type GridChangesSummary = {
   cellCount: number;
   // 追加(1.10.0 / trackChanges={{ rows: true }}): 足した行と消した行の数(rows: true のときだけ入る。省略可にしてあるのは、
   //   利用側が { rowCount: 0, cellCount: 0 } を初期値に書けるように = 1.9 までと同じ形のまま)。
-  /** グリッドで足した行の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** グリッドで足した行の数(`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から。baseline のときは baseline に無い行の数)。 */
   addedCount?: number | undefined;
-  /** グリッドで消した行の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** グリッドで消した行の数(`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から。baseline のときは baseline にあって今は無い行の数)。 */
   removedCount?: number | undefined;
 };
 
@@ -1521,6 +1521,8 @@ export type GridRangeDecoration = {
   color?: string | undefined;
   /** 名札の文字。省けば枠だけ。 */
   label?: string | undefined;
+  /** 名札の文字の色(CSS の色。1.13.0 から)。省けば `color` を渡した飾りは `color` に合わせて白か濃い紺(`#rgb` / `#rrggbb` / `rgb()` のとき。ほかの書き方は白)、`color` も無ければ `--ssg-range-decoration-contrast`。 */
+  labelColor?: string | undefined;
   /** `true` で範囲を薄く塗る。 */
   fill?: boolean | undefined;
   /** 枠の線。既定 `'solid'`。 */
@@ -1544,13 +1546,13 @@ export type GridChanges<T> = {
   rowCount: number;
   cellCount: number;
   // 追加(1.10.0): trackChanges={{ rows: true }} のときだけ入る(省略可 = 利用側が結果を組み立てる形を壊さない)。
-  /** グリッドで足した行(`rows` の並び。`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** グリッドで足した行(`rows` の並び。`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から。baseline のときは baseline に無い行)。 */
   added?: GridAddedRow<T>[] | undefined;
-  /** グリッドで消した行(消した順。`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** グリッドで消した行(消した順。`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から。baseline のときは baseline にあって今は無い行 = baseline の並び)。 */
   removed?: GridRemovedRow<T>[] | undefined;
-  /** `added` の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** `added` の数(`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から)。 */
   addedCount?: number | undefined;
-  /** `removed` の数(`trackChanges={{ rows: true }}` のときだけ入る。1.10.0 から)。 */
+  /** `removed` の数(`trackChanges={{ rows: true }}` と `trackChanges={{ baseline }}` のときだけ入る。1.10.0 から)。 */
   removedCount?: number | undefined;
 };
 
@@ -2381,6 +2383,8 @@ export type GridLocaleText = {
   dragRow: string;
   /** 行を動かせないときのハンドルのツールチップ。既定 `ソート / フィルター適用中は行を並び替えできません`、英語 `Rows can't be moved while the table is sorted or filtered`。 */
   dragRowDisabled: string;
+  /** 差分の表示で削除の行を出している間(`showRemoved`)のハンドルのツールチップ。既定 `削除した行を表示している間は行を並び替えできません`、英語 `Rows can't be moved while removed rows are shown`。1.13.0 から。 */
+  dragRowDisabledRemoved: string;
   /** 行を動かしているときの影の文字(先頭の列が空のとき)。既定 `行 {row}`、英語 `Row {row}`。 */
   dragRowLabel: GridLocaleTextTemplate<{ row: number }>;
   /** スクロールの吹き出しの行番号(`{row}` は桁区切りした文字)。既定 `行 {row}`、英語 `Row {row}`。 */
@@ -2907,6 +2911,12 @@ export type GridLocaleText = {
   diffAddedRow: string;
   /** 同上の削除の行(`showRemoved`)の読み上げの説明。既定 `削除した行`、英語 `Removed row`。1.13.0 から。 */
   diffRemovedRow: string;
+  /** 同上の ▲ ▼(`goToNextChange` / `goToPrevChange`)で変更のセルへ動いたときの読み上げ(`aria-live`)。`{row}` は行の最初のデータの列の文字、`{column}` は列の `title`、`{change}` は `diffChangedCell` の文字、`{position}` / `{total}` は何番目か / 回る所の数。既定 `{row} の {column}: {change}({position} / {total})`、英語 `{column} of {row}: {change} ({position} of {total})`。1.13.0 から。 */
+  diffNavCell: GridLocaleTextTemplate<{ row: string; column: string; change: string; position: number; total: number }>;
+  /** 同上で追加の行・削除の行へ動いたときの読み上げ。`{change}` は `diffAddedRow` / `diffRemovedRow`。既定 `{change}: {row}({position} / {total})`、英語 `{change}: {row} ({position} of {total})`。1.13.0 から。 */
+  diffNavRow: GridLocaleTextTemplate<{ row: string; change: string; position: number; total: number }>;
+  /** 同上の `changedOnly` で変更が 1 つも無いときの空の表の文字(`noMatchingRows` の代わり。比べている途中は `diffComparing`)。既定 `変更はありません`、英語 `No changes`。1.13.0 から。 */
+  diffNoChanges: string;
   /** 合計行の左端の文字(`totalRow.label` を渡せばそちら)。既定 `合計`、英語 `Total`。 */
   totalRowLabel: string;
   /** 合計行 / グループ行の集計の種類。既定 `平均`、英語 `Avg`。 */
@@ -3679,9 +3689,10 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。
    * 表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。
-   * 表示されているラベル行(`labelRow`)のキーも引ける(グループ行は対象外)。
-   * 並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows`
-   * の位置は表示位置と違う)。
+   * 表示されているラベル行(`labelRow`)のキーと、差分の表示の削除の行(`showRemoved`。1.13.0 から)
+   * のキーも引ける(グループ行は対象外。どちらもセルを持たないので、その位置へ `selectCell`
+   * すると次のデータの行を選ぶ)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex`
+   * の代わりにこれを使う(`rows` の位置は表示位置と違う)。
    */
   getViewRowIndex: (rowKey: GridRowKey) => number;
   /**
@@ -3953,10 +3964,11 @@ export type SpreadsheetGridHandle<T> = {
   /**
    * 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`。
    * `trackChanges={{ rows: true }}` のときは足した行と消した行の `added` / `removed` / `addedCount`
-   * / `removedCount` も。1.10.0 から)を返す(1.8.0 から)。`rows` は未保存のセルがある行の
-   * `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の `rows` の並び順。`row`
-   * は今の行、`original` は未保存の列だけを保存済みの値に戻した行、`columnKeys`
-   * は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
+   * / `removedCount` も。1.10.0 から。`trackChanges={{ baseline }}` のときもいつも入る = baseline
+   * に無い行と baseline にあって今は無い行。1.13.0 から)を返す(1.8.0 から)。`rows`
+   * は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の
+   * `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、
+   * `columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、
    * その変更を含む(親が受け取らなかった変更は含まない)。
    * 一覧は呼ぶたびに新しく作る(配列を書き換えてもグリッドに影響しない。`row` は `rows`
    * の行そのものなので書き換えない)。外したグリッドのハンドルでは外したときの一覧を返す。
@@ -4093,10 +4105,11 @@ export type SpreadsheetGridHandle<T> = {
    * 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。
    * `options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。
    * キーボードで続けて操作するなら続けて `focus()`)。
-   * 絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、
-   * 見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて
-   * `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey`
-   * を使う)。
+   * 絞り込みで外れた行・無いキーのときは何もしない。差分の表示の削除の行(`showRemoved`)のキーでは、
+   * その行までスクロールして目印(`.ssg-body-row--change-target`)を付けるだけで、
+   * セルは選ばない(1.13.0 から)。ツリーデータでない表でも、見えている行ならスクロールする。
+   * 開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell`
+   * を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。
    */
   revealRow: (rowKey: GridRowKey, options?: GridRevealRowOptions | undefined) => void;
 };
@@ -5384,7 +5397,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'`
    * は確定した後の並びのその位置の下 / 隣)。
    *
-   * @defaultValue `'position'`
+   * @defaultValue `'position'`(差分の表示の `changedOnly` では `'row'`)
    */
   activeCellFollows?: 'position' | 'row' | undefined;
   // 追加(UI hover): 列ヘッダーのホバー時にヘッダーセルを薄くハイライトします。既定 true。

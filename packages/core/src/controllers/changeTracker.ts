@@ -130,9 +130,11 @@ const warnBaselineSave = (warned: Set<string>, call: string) => {
     return;
   }
   warned.add(call);
+  // 変更(1.13.0 の実アプリでの点検 RD5-09): applyRows は行を反映し、asSaved だけを使わない(「何もしません」と読めた)。
+  const applyRows = call.startsWith('applyRows');
   console.warn(
-    `[spreadsheet-grid] trackChanges の baseline を渡した表では ${call} は何もしません(保存済みの値は baseline の値です。保存したら baseline を新しい行にします)。\n` +
-      `[spreadsheet-grid] ${call} does nothing while trackChanges.baseline is set (the saved values are the baseline's values; pass the saved rows as the new baseline instead).`,
+    `[spreadsheet-grid] trackChanges の baseline を渡した表では ${applyRows ? `${call} の asSaved は効きません(行は反映します。` : `${call} は何もしません(`}保存済みの値は baseline の値です。保存したら baseline を新しい行にします)。\n` +
+      `[spreadsheet-grid] ${applyRows ? `${call}: asSaved has no effect (the rows are applied)` : `${call} does nothing`} while trackChanges.baseline is set (the saved values are the baseline's values; pass the saved rows as the new baseline instead).`,
   );
 };
 
@@ -169,6 +171,10 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   // 追加(1.13.0): baseline と比べているか(突き合わせのランナーがあるときだけ)。
   let differ: RowDiffer<T> | null = null;
   let unsubscribeDiffer: (() => void) | null = null;
+  // 追加(1.13.0 の実アプリでの点検 RD3-01): baseline と比べているときに、グリッドが onRowsChange で出した新しい行(親が rows を
+  //   描くまで。onRowsChange の中の getChanges() はこの行と比べた結果を返す)。親が採らずに描いたら(rows の変わらない描き直し /
+  //   0ms 後)見せない(1.8.0 の待ちの控えと同じ決まり)。
+  let baselinePending: { rows: readonly T[]; settled: boolean } | null = null;
   const isBaselineMode = (): boolean =>
     isEnabled() && args?.baseline !== undefined && args.createRowDiffer !== undefined;
   const isTrackingRows = (): boolean => isEnabled() && (args?.trackRows === true || isBaselineMode());
@@ -242,6 +248,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
 
   const clearAll = () => {
     pending = null;
+    baselinePending = null;
     clearSettleTimer();
     if (records.size === 0 && isRowChangeRecordsEmpty(rowChanges)) {
       return;
@@ -262,7 +269,17 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   // 追加(1.13.0): baseline と比べるとき(update の続き)。控えと待ちは使わず、突き合わせのランナーへ渡します。
   const updateBaseline = (next: ChangeTrackerArgs<T>, columnsDiffer: boolean) => {
     pending = null;
-    clearSettleTimer();
+    if (baselinePending !== null) {
+      if (next.rows === lastRows) {
+        // グリッドだけが描き直した(親はまだ rows を変えていない)。
+        baselinePending.settled = true;
+      } else {
+        baselinePending = null;
+        clearSettleTimer();
+      }
+    } else {
+      clearSettleTimer();
+    }
     records = new Map();
     rowChanges = createRowChangeRecords<T>();
     lastRows = next.rows;
@@ -325,6 +342,7 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
       unsubscribeDiffer = null;
       differ.dispose();
       differ = null;
+      baselinePending = null;
       lastRows = next.rows;
       publish(true);
       return;
@@ -372,8 +390,20 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
   };
 
   const noteGridRowsChange = (prev: readonly T[], next: readonly T[]) => {
-    // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。
-    if (!isEnabled() || args === null || isBaselineMode()) {
+    // 変更(1.13.0): baseline と比べているときは控えない(描いた rows と baseline を比べる)。親が描くまでの新しい行だけを覚えます
+    //   (RD3-01)。
+    if (isEnabled() && args !== null && isBaselineMode()) {
+      baselinePending = { rows: next, settled: false };
+      clearSettleTimer();
+      settleTimer = setTimeout(() => {
+        settleTimer = null;
+        if (baselinePending !== null && args?.rows !== baselinePending.rows) {
+          baselinePending.settled = true;
+        }
+      }, 0);
+      return;
+    }
+    if (!isEnabled() || args === null) {
       return;
     }
     // 前の待ちに重ねます(履歴は採られていない前の rows に重ねて出すので、それと合わせる)。
@@ -433,7 +463,12 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
 
   const getChanges = (): GridChanges<T> => {
     flushDiff();
-    const view = current();
+    // 追加(1.13.0 の実アプリでの点検 RD3-01): onRowsChange の中(親が描く前)なら、出した新しい行と比べた結果。
+    const peeked =
+      isBaselineMode() && differ !== null && baselinePending !== null && !baselinePending.settled
+        ? differ.peek(baselinePending.rows)
+        : null;
+    const view = peeked !== null ? { rows: peeked.rows, records: peeked.records, rowChanges: peeked.rowChanges } : current();
     const trackRows = isTrackingRows();
     if (!isEnabled() || args === null || (view.records.size === 0 && isRowChangeRecordsEmpty(view.rowChanges))) {
       return emptyChanges<T>(trackRows);
@@ -947,7 +982,8 @@ export const createChangeTracker = <T,>(): ChangeTracker<T> => {
     getTrackedColumns: () => trackedColumns,
     getDiff: () =>
       isBaselineMode() && differ !== null
-        ? { result: differ.current(), baselineIndex: differ.getBaselineIndex(), running: differ.isRunning() }
+        ? // 変更(1.13.0 のレビュー DB-3): 索引は結果を出したときのもの(baseline を差し替えた直後の古い結果と合わせる)。
+          { result: differ.current(), baselineIndex: differ.current()?.baselineIndex ?? null, running: differ.isRunning() }
         : null,
     getSnapshot: () => snapshot,
     subscribe: (listener) => {

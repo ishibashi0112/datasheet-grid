@@ -63,6 +63,50 @@ export type DiffStage<T> = {
   ) => DiffStageRemovedResolution<T> | null;
 };
 
+// 追加(1.13.0 のレビュー DB-3 / DB-5): 2 つの rows が、同じ長さで、違うオブジェクトの位置でも行のキーが同じか(セルを直した
+//   ときの形。違う位置が多すぎれば false = 比べ直す)。
+const SAME_KEYS_CHECK_LIMIT = 1000;
+const hasSameKeysInPlace = <T,>(
+  before: readonly T[],
+  rows: readonly T[],
+  rowKeyGetter: (row: T, index: number) => GridRowKey,
+): boolean => {
+  if (before === rows) {
+    return true;
+  }
+  if (before.length !== rows.length) {
+    return false;
+  }
+  let changed = 0;
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index] as T;
+    const previous = before[index] as T;
+    if (row === previous) {
+      continue;
+    }
+    changed += 1;
+    if (changed > SAME_KEYS_CHECK_LIMIT || rowKeyGetter(row, index) !== rowKeyGetter(previous, index)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const isSameOrderContent = (a: RowOrder, b: RowOrder): boolean => {
+  if (a === b) {
+    return true;
+  }
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
+};
+
 export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilterStage<T>): DiffStage<T> => {
   // 削除の行の列フィルター(データの行とは別の控え。同じ段を使うと控えが行き来する)。
   const filterRemovedColumns = createColumnFilterStage?.() ?? null;
@@ -104,8 +148,9 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
   };
 
   // 削除の行(絞り込み済み)の控え。
+  //   変更(1.13.0 のレビュー DB-5): 結果ではなく削除の行の表で控えます(セルを直したときの結果は削除の行の表をそのまま持つ)。
   let removedCache: {
-    diff: RowDiffResult<T>;
+    removedRecords: RowDiffResult<T>['rowChanges']['removed'];
     filterSortColumns: GridColumn<T>[];
     columnFilters: Record<string, ColumnFilterValue>;
     relativeDateKey: string;
@@ -119,7 +164,7 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     const cached = removedCache;
     if (
       cached !== null &&
-      cached.diff === diff &&
+      cached.removedRecords === diff.rowChanges.removed &&
       cached.filterSortColumns === inputs.filterSortColumns &&
       cached.columnFilters === inputs.columnFilters &&
       cached.relativeDateKey === inputs.relativeDateKey &&
@@ -148,7 +193,7 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     }
     const removed = order.length === all.length ? all : Array.from(order, (index) => all[index] as RemovedDisplayRow<T>);
     removedCache = {
-      diff,
+      removedRecords: diff.rowChanges.removed,
       filterSortColumns: inputs.filterSortColumns,
       columnFilters: inputs.columnFilters,
       relativeDateKey: inputs.relativeDateKey,
@@ -160,6 +205,38 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     return removed;
   };
 
+  // 追加(1.13.0 のレビュー DB-3): 比べた結果が今の rows より古いとき(比べ終える前・描いた後に比べる間)、今の rows にある
+  //   キーの削除の行を外した控え(外さないと同じキーの行が 2 つ出ていた)。
+  let currentRemovedCache: {
+    removed: RemovedDisplayRow<T>[];
+    rows: readonly T[];
+    result: RemovedDisplayRow<T>[];
+  } | null = null;
+
+  const excludeRemovedPresentInRows = (
+    removed: RemovedDisplayRow<T>[],
+    diff: RowDiffResult<T>,
+    rows: readonly T[],
+    rowKeyGetter: (row: T, index: number) => GridRowKey,
+  ): RemovedDisplayRow<T>[] => {
+    // セルを直しただけ(行のキーが同じ位置に同じ)なら、結果の削除の行のまま。
+    if (hasSameKeysInPlace(diff.rows, rows, rowKeyGetter)) {
+      return removed;
+    }
+    const cached = currentRemovedCache;
+    if (cached !== null && cached.removed === removed && cached.rows === rows) {
+      return cached.result;
+    }
+    const present = new Set<GridRowKey>();
+    for (let index = 0; index < rows.length; index += 1) {
+      present.add(rowKeyGetter(rows[index] as T, index));
+    }
+    const kept = removed.filter((item) => !present.has(item.key));
+    const result = kept.length === removed.length ? removed : kept;
+    currentRemovedCache = { removed, rows, result };
+    return result;
+  };
+
   let modelCache: {
     rows: readonly T[];
     order: RowOrder;
@@ -167,16 +244,19 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     sort: GridSortState;
     filterSortColumns: GridColumn<T>[];
     baselineIndex: BaselineIndex<T>;
+    displayOrder: Int32Array;
+    comparatorActive: boolean;
     result: DiffStageRemovedResolution<T>;
   } | null = null;
 
   const resolveRemoved: DiffStage<T>['resolveRemoved'] = (rows, order, rowKeyGetter, inputs) => {
     if (inputs === null || !inputs.showRemoved || inputs.diff === null || inputs.baselineIndex === null) {
       removedCache = null;
+      currentRemovedCache = null;
       modelCache = null;
       return null;
     }
-    const removed = resolveRemovedRows(inputs, inputs.diff);
+    const removed = excludeRemovedPresentInRows(resolveRemovedRows(inputs, inputs.diff), inputs.diff, rows, rowKeyGetter);
     if (removed.length === 0) {
       modelCache = null;
       return null;
@@ -184,22 +264,37 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
     const cached = modelCache;
     if (
       cached !== null &&
-      cached.rows === rows &&
-      cached.order === order &&
       cached.removed === removed &&
       cached.sort === inputs.sort &&
       cached.filterSortColumns === inputs.filterSortColumns &&
       cached.baselineIndex === inputs.baselineIndex
     ) {
-      return cached.result;
+      if (cached.rows === rows && cached.order === order) {
+        return cached.result;
+      }
+      // 変更(1.13.0 のレビュー DB-5): 並べ替えていない表でセルを直しただけ(表示の並びが同じ・行のキーが同じ位置に同じ)なら、
+      //   削除の行の置き場所はそのままで行モデルだけを作り直します(20 万行の表で直すたびに並びを作り直して 40ms ほど止まっていた)。
+      if (
+        !cached.comparatorActive &&
+        isSameOrderContent(cached.order, order) &&
+        hasSameKeysInPlace(cached.rows, rows, rowKeyGetter)
+      ) {
+        const result: DiffStageRemovedResolution<T> = {
+          rowModel: createRemovedRowModel(cached.displayOrder, rows, removed, rowKeyGetter),
+          removedViewIndexes: cached.result.removedViewIndexes,
+        };
+        modelCache = { ...cached, rows, order, result };
+        return result;
+      }
     }
+    const comparator = resolveRemovedRowsComparator(inputs.filterSortColumns, inputs.sort);
     const displayOrder = mergeRemovedIntoOrder({
       rows,
       order,
       removed,
       rowKeyGetter,
       baselineIndex: inputs.baselineIndex,
-      comparator: resolveRemovedRowsComparator(inputs.filterSortColumns, inputs.sort),
+      comparator,
     });
     const result: DiffStageRemovedResolution<T> = {
       rowModel: createRemovedRowModel(displayOrder, rows, removed, rowKeyGetter),
@@ -212,6 +307,8 @@ export const createDiffStage = <T,>(createColumnFilterStage?: () => ColumnFilter
       sort: inputs.sort,
       filterSortColumns: inputs.filterSortColumns,
       baselineIndex: inputs.baselineIndex,
+      displayOrder,
+      comparatorActive: comparator !== null,
       result,
     };
     return result;

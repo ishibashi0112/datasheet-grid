@@ -124,3 +124,49 @@ describe('resolveRemoved', () => {
     expect(stage.resolveRemoved(rows, order, key, { ...inputs })).toBe(first);
   });
 });
+
+// 追加(1.13.0 の別視点のレビュー DB-3 / DB-5)
+describe('resolveRemoved の古い結果と控え', () => {
+  it('結果が今の rows より古い(比べ終える前)とき、今の rows にあるキーの削除の行は出さない(同じキーの行が 2 つ出ない)', () => {
+    const stage = createDiffStage<Row>(createColumnFilterStage);
+    // P3 を戻した rows に、P3 を削除とした古い結果を合わせる。
+    const restored = [...rows.slice(0, 2), baseline[2]!, ...rows.slice(2)];
+    const resolution = stage.resolveRemoved(restored, createSourceOrder(restored.length), key, inputsOf());
+    expect(keysOf(resolution)).toEqual(['P1', 'P2', 'P3', 'P4', '-P5', 'P9']);
+  });
+
+  it('結果の baseline の索引に無い削除の行は置かず、並びを置いた数で切る(末尾が 0 番の行にならない)', () => {
+    const stage = createDiffStage<Row>(createColumnFilterStage);
+    // 新しい baseline の索引(P3 も P5 も無い)と、前の baseline と比べた結果を合わせる。
+    const otherIndex = buildBaselineIndex([baseline[0]!, baseline[1]!, baseline[3]!], key);
+    const resolution = stage.resolveRemoved(rows, createSourceOrder(rows.length), key, inputsOf({ baselineIndex: otherIndex }));
+    expect(resolution?.rowModel.getRowCount()).toBe(rows.length);
+    expect(keysOf(resolution)).toEqual(['P1', 'P2', 'P4', 'P9']);
+  });
+
+  it('並べ替えていない表でセルを直しただけなら、削除の行の置き場所を使い回し、行モデルだけ新しい rows にする', () => {
+    const stage = createDiffStage<Row>(createColumnFilterStage);
+    const order = createSourceOrder(rows.length);
+    const columnFilters = {};
+    const sort: [] = [];
+    const first = stage.resolveRemoved(rows, order, key, inputsOf({ columnFilters, sort }));
+    const edited = rows.slice();
+    edited[1] = { ...rows[1]!, name: 'ナット2' };
+    // 描いた後に比べ直す前(結果は前の rows のまま)と、比べ直した後の 2 回。
+    const stale = stage.resolveRemoved(edited, createSourceOrder(edited.length), key, inputsOf({ columnFilters, sort }));
+    expect(stale).not.toBe(first);
+    expect(stale?.removedViewIndexes).toBe(first?.removedViewIndexes);
+    expect(stale?.rowModel.getRow(1)).toBe(edited[1]);
+    const editedDiff = computeRowDiff(edited, baselineIndex, key, resolveTrackedColumns(columns));
+    // 削除の行の表は前の結果と同じ物を持つ(rowDiffer の patchResult と同じ)。
+    const patched = { ...editedDiff, rowChanges: diff.rowChanges, removedKeys: diff.removedKeys };
+    const fresh = stage.resolveRemoved(edited, order, key, inputsOf({ diff: patched, columnFilters, sort }));
+    expect(fresh?.removedViewIndexes).toBe(first?.removedViewIndexes);
+    expect(keysOf(fresh)).toEqual(['P1', 'P2', '-P3', 'P4', '-P5', 'P9']);
+    // 行のキーが変わったら作り直す。
+    const rekeyed = edited.slice();
+    rekeyed[1] = { ...edited[1]!, code: 'P2b' };
+    const rebuilt = stage.resolveRemoved(rekeyed, order, key, inputsOf({ diff: patched, columnFilters, sort }));
+    expect(rebuilt?.removedViewIndexes).not.toBe(first?.removedViewIndexes);
+  });
+});
