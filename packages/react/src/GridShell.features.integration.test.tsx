@@ -25,6 +25,8 @@ import { newRowFeature } from './features/newRow';
 import { dateTimeEditorsFeature } from './features/dateTimeEditors';
 import { multiSelectFeature } from './features/multiSelect';
 import { treeDataFeature } from './features/treeData';
+import { diffViewFeature } from './features/diffView';
+import { rangeDecorationsFeature } from './features/rangeDecorations';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -77,6 +79,8 @@ const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTrackin
 const TreeDataOnlyGrid = createSpreadsheetGrid({ features: { treeData: treeDataFeature } });
 const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcuts: excelShortcutsFeature } });
 const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
+const DiffViewGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature, diffView: diffViewFeature } });
+const RangeDecorationsOnlyGrid = createSpreadsheetGrid({ features: { rangeDecorations: rangeDecorationsFeature } });
 const DateTimeEditorsOnlyGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 const MultiSelectOnlyGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
@@ -752,6 +756,76 @@ describe('差し込み式: changeTracking', () => {
     expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(1);
     expect(container.querySelector('.ssg-bar-chip--unsaved')?.textContent).toBe('未保存 1 行・1 セル');
     expect(ref.current?.getChanges().rows[0]?.original).toEqual({ id: 1, name: 'alpha' });
+  });
+});
+
+// 追加(1.13.0): 差分の表示(trackChanges の baseline)。変更の追跡の機能も要る。
+describe('差し込み式: diffView', () => {
+  // id 1 の名前を変え、id 3 を消し、id 2 は同じ。
+  const baseline: Row[] = [...rows, { id: 3, name: 'gamma' }];
+  const current: Row[] = [{ id: 1, name: 'ALPHA' }, rows[1]!];
+
+  it('機能セットに無ければ baseline を比べず(グリッドで直した所だけの変更の追跡)、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <ChangeTrackingOnlyGrid
+        ref={ref}
+        rows={current}
+        columns={columns}
+        rowKeyGetter={(r) => r.id}
+        onRowsChange={() => {}}
+        trackChanges={{ baseline, showRemoved: true }}
+      />,
+    );
+    expect(container.querySelector('.ssg-root--diff')).toBeNull();
+    expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(0);
+    expect(container.querySelector('.ssg-body-row--removed')).toBeNull();
+    let moved = true;
+    act(() => {
+      moved = ref.current?.goToNextChange() ?? true;
+    });
+    expect(moved).toBe(false);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`trackChanges.baseline`'))).toHaveLength(1);
+  });
+
+  it('changeTracking と diffView を入れた構成では変更・削除の行・バーのチップが出る', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <DiffViewGrid ref={ref} rows={current} columns={columns} rowKeyGetter={(r) => r.id} trackChanges={{ baseline, showRemoved: true }} />,
+    );
+    expect(container.querySelector('.ssg-root--diff')).not.toBeNull();
+    expect(container.querySelectorAll('.ssg-body-cell--unsaved')).toHaveLength(1);
+    expect(container.querySelector('.ssg-body-row--removed')?.getAttribute('data-row-key')).toBe('3');
+    expect(container.querySelector('.ssg-bar-chip--diff')?.textContent).toBe('追加 0 行・削除 1 行・変更 1 セル(1 行)');
+    let moved = false;
+    act(() => {
+      moved = ref.current?.goToNextChange() ?? false;
+    });
+    expect(moved).toBe(true);
+  });
+});
+
+// 追加(1.13.0): 範囲の飾り。
+describe('差し込み式: rangeDecorations', () => {
+  const decorations = [{ id: 'a', rowKeys: [1], columnKeys: ['name'], label: '名札' }];
+
+  it('機能セットに無ければ枠を描かず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <MinimalGrid rows={rows} columns={columns} rowKeyGetter={(r) => r.id} rangeDecorations={decorations} />,
+    );
+    expect(container.querySelector('.ssg-range-decoration')).toBeNull();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`rangeDecorations`'))).toHaveLength(1);
+  });
+
+  it('rangeDecorations だけを入れた構成では枠と名札が出る', () => {
+    const { container } = render(
+      <RangeDecorationsOnlyGrid rows={rows} columns={columns} rowKeyGetter={(r) => r.id} rangeDecorations={decorations} />,
+    );
+    expect(container.querySelector('.ssg-range-decoration[data-ssg-range-decoration="a"] .ssg-range-decoration-label')?.textContent).toBe(
+      '名札',
+    );
   });
 });
 

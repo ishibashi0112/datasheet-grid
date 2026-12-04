@@ -1,0 +1,18 @@
+const { open, shot, activeCell } = require('./lib.cjs')
+;(async () => {
+  const { browser, context, page, logs } = await open({ query: '?deco=extra', dsf: 2 })
+  const cdp = await context.newCDPSession(page)
+  // cl-005 本文(法務の塗りの中)
+  await page.evaluate(() => { const g = window.__rd4.main(); g.selectCell(4, 2); g.focus() })
+  await page.waitForTimeout(200)
+  for (const t of ['し', 'しは', 'しはら', 'しはらい']) { await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length }); await page.waitForTimeout(40) }
+  await page.waitForTimeout(200)
+  const b = await page.evaluate(() => { const c = document.querySelector('.app > .ssg-root .ssg-body-row[data-row-key="cl-005"] [data-ssg-col-key="body"]').getBoundingClientRect(); return { x: c.x, y: c.y, w: c.width, h: c.height } })
+  await shot(page, '36-ime-in-deco', { clip: { x: b.x - 20, y: b.y - 20, width: b.w + 40, height: Math.min(b.h + 40, 300) } })
+  await cdp.send('Input.insertText', { text: '支払' })
+  await page.waitForTimeout(300)
+  await shot(page, '36-ime-in-deco-editing', { clip: { x: b.x - 20, y: b.y - 20, width: b.w + 40, height: Math.min(b.h + 40, 300) } })
+  await page.keyboard.press('Enter'); await page.waitForTimeout(400)
+  console.log('cl-005 body', await page.evaluate(() => window.__rd4.rows().find((r) => r.id === 'cl-005').body))
+  await browser.close()
+})()

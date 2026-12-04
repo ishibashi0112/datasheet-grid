@@ -30,6 +30,7 @@ const useRowDragFeature = <T,>({
   resolveRowKey,
   hasRowKeys,
   localeTexts,
+  blockedByRemovedRows = false,
   ...controllerArgs
 }: RowDragFeatureArgs<T>): RowDragFeatureResult<T> => {
   // 変更(1.3.0 / Solid 版の品質の段 2-9): 落とせるかの判定 / ゴーストのラベル / 掴んだ行の控えと探し直しは core の
@@ -91,7 +92,11 @@ const useRowDragFeature = <T,>({
             !rowDragOperable && 'ssg-row-drag-handle--disabled',
           )}
           data-ssg-tooltip={
-            rowDragOperable ? (localeTexts as RowDragTexts).dragRow : (localeTexts as RowDragTexts).dragRowDisabled
+            rowDragOperable
+              ? (localeTexts as RowDragTexts).dragRow
+              : blockedByRemovedRows
+                ? (localeTexts as RowDragTexts).dragRowDisabledRemoved
+                : (localeTexts as RowDragTexts).dragRowDisabled
           }
           aria-hidden="true"
           onPointerDown={
@@ -118,7 +123,7 @@ const useRowDragFeature = <T,>({
         </span>
       );
     },
-    [isRowDraggable, rowModel, rowDragOperable, onRowDragHandlePointerDown, localeTexts],
+    [isRowDraggable, rowModel, rowDragOperable, blockedByRemovedRows, onRowDragHandlePointerDown, localeTexts],
   );
 
   return {

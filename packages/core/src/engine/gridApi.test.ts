@@ -146,6 +146,9 @@ describe('createGridApi', () => {
     expect(api.handle.startEditing(0, 1)).toBe(false);
     // 値を返すメソッドは何もしなかったときの値(1.12.0 の実アプリの点検 RC5-01)。
     expect(api.handle.commitNewRow()).toBe(false);
+    // 1.13.0 の実アプリでの点検 RD5-04: 変更を回るのも false。
+    expect(api.handle.goToNextChange()).toBe(false);
+    expect(api.handle.goToPrevChange()).toBe(false);
     expect(api.handle.replaceNext('x')).toEqual({ replaced: 0, skipped: 0 });
     const all = api.handle.replaceAll('x');
     expect(all).toBeInstanceOf(Promise);

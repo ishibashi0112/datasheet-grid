@@ -234,3 +234,14 @@ describe('開発時の警告', () => {
     expect(problems[0]!.message).toContain('\n[SpreadsheetGrid] Column "skills"');
   });
 });
+
+// 追加(1.13.0 の実アプリでの点検 RD2-01)
+describe('isSameCellValue の Date', () => {
+  it('Date は時刻で比べる', () => {
+    const column = { key: 'at', title: 'at', width: 100 };
+    expect(isSameCellValue(column, undefined, new Date(0), new Date(0))).toBe(true);
+    expect(isSameCellValue(column, undefined, new Date(0), new Date(1))).toBe(false);
+    expect(isSameCellValue(column, undefined, new Date(Number.NaN), new Date(Number.NaN))).toBe(true);
+    expect(isSameCellValue(column, undefined, new Date(0), 0)).toBe(false);
+  });
+});

@@ -58,8 +58,9 @@
 | `editorEnterMove` | `EditorEnterMove` | `'down'` | 組み込みエディタ(text / number / select / date)の `Enter` 確定後にアクティブセルをどこへ移すか(`'down'` \| `'up'` \| `'right'` \| `'left'` \| `'none'`。Excel の「Enter キーを押したら、セルを移動する(方向)」相当)。`'none'` は移動せずその場に留まる。`labelRow` 有効時、上下の移動はラベル行に止まらず同じ向きの次のデータ行へ読み飛ばす(↑ / ↓ キーと同じ。先がラベル行だけなら確定した行に留まる)。`Tab` / `Shift+Tab`(右 / 左)と `Escape` には影響しない。custom エディタはキーバインドが consumer 責務のため対象外(`ctx.commit(value, direction)` の direction で指定)。 |
 | `imeDirectInput` | `boolean` | `false` | **IME オンのままの直接入力**(Excel / SPREAD と同じ)。`true` で、編集していないあいだグリッドのフォーカスをアクティブセル上の透明な入力欄(入力受け)に置き、IME の変換をそこで始める。text エディタ(`editor` 未指定 / `type: 'text'`)の編集可能セルでは変換中の文字をセルの上に表示し、変換を確定すると確定した文字列を初期値に編集を始める(もう一度 `Enter` でセルを確定して移動)。number エディタの列では確定した全角の数字・符号・小数点・3 桁区切りを半角に直して編集を始め(「１２．５」→ `12.5`)、数値として読めない変換は捨てる(「ー」「。」だけの変換は `-` / `.` の打ち始めとして編集を始める)。custom エディタの列は、エディタの定義に `imeDirectInput: true` を付けたときだけ確定した文字を `ctx.initialText` に入れて編集を始める(1.2.0 から)。検索できる select エディタ(`search` など)の列は確定した文字で絞った一覧から開く(1.7.0 から)。time / datetime / カレンダーの date(`picker: 'calendar'`)の列は確定した文字を打ち始めとして開き(「午後3時」→ `15:00`)、複数選択の列は検索のある列なら確定した文字で絞った一覧から、検索の無い列ならその文字で探した候補へハイライトして開く(どれも 1.11.0 から)。それ以外の列(1 つ選ぶ検索の無い select / ブラウザの日付の入力欄の date / checkbox / 付けていない custom)と読み取り専用セルでは変換を捨てる(従来どおり何も入らない)。キー操作 / コピー・貼り付け / `Tab` は従来どおり。既定 OFF の理由: 有効中はグリッドにフォーカスがあるあいだ `document.activeElement` が入力欄になり、入力欄では反応しないアプリのショートカット(例: Mantine の `useHotkeys` の既定)が効かなくなるため。詳細は「IME オンのままの直接入力」節。 |
 | `onUndoRedoStateChange` | `(state: UndoRedoState) => void` | — | undo / redo 可能状態が**変化したとき**に呼ばれる(ツールバーの undo/redo ボタンの disabled 表示などリアクティブな UI 用)。初回マウントでは発火せず、同値では再発火しない。毎レンダーのインライン関数でも問題ない。引数の型 `UndoRedoState`(`{ canUndo, canRedo }`)はパッケージから import できる。 |
-| `trackChanges` | `boolean \| GridTrackChangesOptions` | `false` | **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア / フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す / ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。`true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。計算列(`getValue` だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。 |
+| `trackChanges` | `boolean \| GridTrackChangesOptions` | `false` | **変更の追跡**(1.8.0 から)。グリッドの上で変えたセル(編集 / 貼り付け / `Delete` のクリア / フィルハンドル / チェックボックス / `renderCell` の `setValue` / 元に戻す・やり直す / ハンドルの `applyRows`)を保存済みの値と比べ、違うセルの左上に三角、その行の行番号の左上に点、既定の下部バーに「未保存 2 行・3 セル」を出す。打ち直して保存済みの値へ戻したセルは印が消える。保存に送る内容はハンドルの `getChanges()`、保存したら `markChangesSaved()`、やめるなら `revertChanges()`。clientSide(`rows` + `onRowsChange`)で `rowKeyGetter` があるときだけ効く(行のキーで追うため。無いときと serverSide では何もせず、開発時に警告)。`true` で追うのはセルの値の変更だけで、行の追加・削除は追わない。`{ rows: true }` で、グリッドで足した行と消した行も追う(1.10.0 から。`{}` は `true` と同じ)。`{ baseline }` で、渡した行の配列と今の `rows` を比べた差分を色で見せる(差分の表示。1.13.0 から。`showRemoved` / `changedOnly` / `showOriginal` も。「差分の表示」節)。計算列(`getValue` だけで `setValue` の無い列)は数えない。詳細は「変更の追跡(`trackChanges`)」節。 |
 | `onChangesChange` | `(summary: GridChangesSummary) => void` | — | 未保存の行とセルの数(`{ rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは足した行と消した行の数 `addedCount` / `removedCount` も)が変わったときに呼ばれる(保存ボタンの有効 / 無効など。1.8.0 から)。最初に描いたときは呼ばない(0 のまま)。1 件以上を知らせた後にグリッドを外すと 0 件を知らせる(作り直したグリッドは 0 件から始まるので、親が持つ件数を戻す)。`trackChanges` が効いているときだけ。 |
+| `rangeDecorations` | `readonly GridRangeDecoration[]` | — | **範囲の飾り**(1.13.0 から)。行のキーと列のキーで決めた範囲に枠と名札を描く(見せるだけ。選択・編集・コピー・エクスポートには関わらない)。`GridRangeDecoration` = `{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle?: 'solid' \| 'dashed' }`。並べ替えや絞り込みの後も今の表示の位置に描き、同じ `id` の範囲が変わると枠が滑る。詳細は「範囲の飾り(`rangeDecorations`)」節。 |
 | `enableRangeSelection` | `boolean` | `true` | 複数セル範囲選択。 |
 | `enableRowSelection` | `boolean` | `false` | チェックボックス行選択の有効化(マスタースイッチ)。`true` で行ヘッダ(行NO)ガターが行選択のヒット領域になり、Excel 風のガター起点セル範囲選択は off(ボディ側セルのドラッグ範囲選択は不変)。判定は O(1)・全選択は除外集合でキーを列挙しない(1M 行でも一定コスト)。 |
 | `rowSelectionMode` | `'single' \| 'multiple'` | `'multiple'` | 単一/複数の選択モード。single は常に 1 行。multiple はクリックでトグル、shift+クリック/ガタードラッグで範囲選択。 |
@@ -86,7 +87,7 @@
 | `onCellClick` | `(params: GridCellEventParams<T>) => void` | — | データセル(データ行 × 利用側の列)のクリックで呼ばれる。左ボタンのみで、押した位置と離した位置が同じセルのときだけ呼ばれる(範囲選択のドラッグはクリック扱いにしない)。読み取り専用セルでも呼ばれ、セル内の要素(checkbox 等)のクリックもそのセルのクリックとして通知する。`params` は `GridCellRef<T>`(`{ row, rowKey, rowIndex, sourceRowIndex, column, columnKey, colIndex, value }`)+ `event`(DOM 標準の `MouseEvent`)。列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 / SSRM の未ロード行 / 合成列(展開トグル・行ドラッグハンドル)では呼ばれない。インライン関数可。詳細は「セル操作の通知」節。 |
 | `onCellDoubleClick` | `(params: GridCellDoubleClickParams<T>) => void` | — | データセルのダブルクリック(タッチのダブルタップ含む)で、既定の動作(編集可能セルなら編集開始)の前に呼ばれる。読み取り専用セルでも呼ばれる。`params.preventDefault()` で既定の動作を止められる(`params.event.preventDefault()` では止まらない)。対象のセルは `onCellClick` と同じ。インライン関数可。 |
 | `onActiveCellChange` | `(cell: GridCellRef<T> \| null) => void` | — | アクティブセルが変わったときに呼ばれる(クリック / キー操作 / `setActiveCell` など由来を問わない)。アクティブセルが無くなった / データセル以外(グループ行 / ラベル行 / 未ロード行 / 合成列)へ移ったときは `null`。行キー・列キー・位置(`rowIndex` / `colIndex`)がすべて同じなら呼ばれない(同じセルへの再設定)。座標が同じでも、ソートなどでその位置の行が変われば呼ばれる(`activeCellFollows: 'row'` では、並びが変わってアクティブセルが行に付いて動いただけのときは呼ばれない)。初回マウントでは呼ばれない。通知はペイント後(クリックでは `onCellClick` より先)。インライン関数可。 |
-| `activeCellFollows` | `'position' \| 'row'` | `'position'` | 並び(ソート中の値の変化・行の追加 / 削除・行ドラッグなど)が変わったときのアクティブセル(1.2.0 から)。`'position'` は表示位置(何行目か)に残り、同じ位置に来た別の行を指す(Excel と同じ。1.1 までと同じ)。`'row'` は押した行に付いていく(株価ボードのようにソートしたまま値が変わる表向け)。`'row'` では、アクティブセルの行だけの範囲(同じ行の何列か / その行の行選択)は一緒に動き、何行かにまたがる範囲は、範囲の中の行が入れ替わったら外してアクティブセルの 1 セルにする(選んだつもりの無い行をコピー・削除・貼り付けしないため。アクティブセルの行が動かなくても同じ。範囲の外だけが変わったときはそのまま)。全部の行にまたがる範囲(`Ctrl+A` など)と列選択はそのまま。表はスクロールしない(画面の外へ動いたら矢印キーでそのセルまで動く)。追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange` は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に)。`'row'` では、並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。 |
+| `activeCellFollows` | `'position' \| 'row'` | `'position'`(差分の表示の `changedOnly` では `'row'`) | 並び(ソート中の値の変化・行の追加 / 削除・行ドラッグなど)が変わったときのアクティブセル(1.2.0 から)。`'position'` は表示位置(何行目か)に残り、同じ位置に来た別の行を指す(Excel と同じ。1.1 までと同じ)。`'row'` は押した行に付いていく(株価ボードのようにソートしたまま値が変わる表向け)。`'row'` では、アクティブセルの行だけの範囲(同じ行の何列か / その行の行選択)は一緒に動き、何行かにまたがる範囲は、範囲の中の行が入れ替わったら外してアクティブセルの 1 セルにする(選んだつもりの無い行をコピー・削除・貼り付けしないため。アクティブセルの行が動かなくても同じ。範囲の外だけが変わったときはそのまま)。全部の行にまたがる範囲(`Ctrl+A` など)と列選択はそのまま。表はスクロールしない(画面の外へ動いたら矢印キーでそのセルまで動く)。追う行が消えた・絞り込みで隠れたときは位置に残る。選択のドラッグ中は動かさず、離したときに付いていく。行の追加 / 削除で付いていくには `rowKeyGetter` が要る(無いと行のキーは `rows` の位置なので、上の行を消すと同じキーが別の行を指す)。`onActiveCellChange` は位置だけ動いたときは呼ばれない。clientSide だけ(serverSide は取り直すまで並びが変わらないので `'position'` のまま)。編集中のセルはどちらでも行に付いていく(アクティブセルと選択も一緒に)。`'row'` では、並べ替えの列を編集して確定してその行が動いたとき、`Enter` は確定する前の並びで下にあった行へ、`Tab` は編集した行の隣のセルへ動く(`'position'` は確定した後の並びのその位置の下 / 隣)。 |
 | `enableColumnHeaderHover` | `boolean` | `true` | 列ヘッダーのホバー時にヘッダーセルを薄くハイライト。 |
 | `noMatchingRowsText` | `string` | `localeText` の `noMatchingRows`(`'一致する行がありません'`) | フィルター結果 0 行時のオーバーレイ文言。serverSide(`dataSource`)では列 / グローバルフィルターが掛かった状態で 0 件のときにこちら、掛かっていなければ `noRowsText` を出す。 |
 | `noRowsText` | `string` | `localeText` の `noRows`(`'表示する行がありません'`) | rows が 0 件のときの文言。 |
@@ -262,6 +263,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `applyingFilter` | `適用中 {percent}%` | `Filtering {percent}%` | 大きな表で検索欄の文字を当てている間。 |
 | `dragRow` | `ドラッグで行を移動` | `Drag to move the row` | 行を動かすハンドルのツールチップ。 |
 | `dragRowDisabled` | `ソート / フィルター適用中は行を並び替えできません` | `Rows can't be moved while the table is sorted or filtered` | 行を動かせないときのハンドルのツールチップ。 |
+| `dragRowDisabledRemoved` | `削除した行を表示している間は行を並び替えできません` | `Rows can't be moved while removed rows are shown` | 差分の表示で削除の行を出している間(`showRemoved`)のハンドルのツールチップ(1.13.0 から)。 |
 | `dragRowLabel` | `行 {row}` | `Row {row}` | 行を動かしているときの影の文字(先頭の列が空のとき)。 |
 | `scrollHintRow` | `行 {row}` | `Row {row}` | スクロールの吹き出しの行番号(`{row}` は桁区切りした文字)。 |
 | `scrollHintJump` | `行 {row} へ` | `Go to row {row}` | スクロールバーの溝を指したときの行番号。 |
@@ -554,6 +556,17 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `unsavedRowChanges` | `未保存 {changes}` | `Unsaved: {changes}` | 同上で、未保存のセルが無く行の追加か削除だけがあるときの件数。`{changes}` は `unsavedAddedRows` / `unsavedRemovedRows` をつないだ文字(1.10.0 から)。 |
 | `unsavedSeparator` | `・` | `, ` | 同上の件数をつなぐ文字(「未保存 2 行・3 セル・追加 1 行」。1.10.0 から)。 |
 | `unsavedAddedRow` | `追加した行(未保存)` | `Added row (unsaved)` | グリッドで足した行の行番号の読み上げの説明(1.10.0 から)。 |
+| `diffChanges` | `変更 {cells} セル({rows} 行)` | (数で変わる) | 差分の表示(`trackChanges` の `baseline`)の下部バーの、変更のセルの数(1.13.0 から)。`{cells}` はセルの数、`{rows}` は変更のセルがある行の数。追加と削除の数は `unsavedAddedRows` / `unsavedRemovedRows`、つなぐ文字は `unsavedSeparator`。 |
+| `diffComparing` | `比べています…` | `Comparing…` | 同上で、大きな表を初めて比べている途中の下部バーの文字(1.13.0 から)。 |
+| `diffPrevChange` | `前の変更へ` | `Previous change` | 同上の下部バーの ▲ のボタンの名前(1.13.0 から)。 |
+| `diffNextChange` | `次の変更へ` | `Next change` | 同上の ▼ のボタンの名前(1.13.0 から)。 |
+| `diffChangedCell` | `変更(前: {value})` | `Changed (was {value})` | 差分の表示の変更のセルのツールチップと読み上げの説明。`{value}` は baseline の値(`valueFormatter` を通した文字。空は `unsavedEmptyValue`)(1.13.0 から)。 |
+| `diffChangedRow` | `変更あり` | `Has changes` | 差分の表示の変更のセルがある行の行番号の読み上げの説明(1.13.0 から)。 |
+| `diffAddedRow` | `追加した行` | `Added row` | 差分の表示の追加の行(baseline に無い行)の行番号の読み上げの説明(1.13.0 から)。 |
+| `diffRemovedRow` | `削除した行` | `Removed row` | 差分の表示の `showRemoved` の削除の行の行番号の読み上げの名前(1.13.0 から)。 |
+| `diffNavCell` | `{row} の {column}: {change}({position} / {total})` | `{column} of {row}: {change} ({position} of {total})` | 差分の表示の ▲ ▼(`goToNextChange` / `goToPrevChange`)で変更のセルへ動いたときの読み上げ(`aria-live`)。`{row}` は行の最初のデータの列の文字、`{column}` は列の `title`、`{change}` は `diffChangedCell` の文字、`{position}` / `{total}` は何番目か / 回る所の数(1.13.0 から)。 |
+| `diffNavRow` | `{change}: {row}({position} / {total})` | `{change}: {row} ({position} of {total})` | 同上で追加の行・削除の行へ動いたときの読み上げ。`{change}` は `diffAddedRow` / `diffRemovedRow`(1.13.0 から)。 |
+| `diffNoChanges` | `変更はありません` | `No changes` | 差分の表示の `changedOnly` で変更が 1 つも無いときの空の表の文字(`noMatchingRows` の代わり。比べている途中は `diffComparing`)(1.13.0 から)。 |
 | `revertCellChanges` | `このセルの変更を取り消す` | `Revert this cell` | 右クリックメニューの `params.revertItems` の項目(セル)。 |
 | `revertRowChanges` | `この行の変更を取り消す` | `Revert this row` | 同上(行)。 |
 | `revertSelectionChanges` | `選択範囲の変更を取り消す` | `Revert the selection` | 同上(選択範囲)。 |
@@ -672,7 +685,7 @@ const save = async () => {
 };
 ```
 
-- **何を追うか**: グリッドが出した変更(セルの編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)。セルが最初に変わる前の値を保存済みの値として控え、今の値と違うセルを未保存にする(値は `Object.is` で比べる。打ち直して保存済みの値へ戻すと印が消える)。行の追加・削除・並べ替えは追わない(足しただけの行は未保存に数えない。足した後にセルを直すと、直したセルは未保存になり、保存済みの値は足したときの値)。計算列(`getValue` だけで `setValue` の無い列)は数えない。
+- **何を追うか**: グリッドが出した変更(セルの編集・貼り付け・`Delete` のクリア・フィルハンドル・チェックボックス・`renderCell` の `setValue`・元に戻す / やり直す・ハンドルの `applyRows`)。セルが最初に変わる前の値を保存済みの値として控え、今の値と違うセルを未保存にする(値は `Object.is` で比べる。1.13.0 から `Date` は時刻で比べる。打ち直して保存済みの値へ戻すと印が消える)。行の追加・削除・並べ替えは追わない(足しただけの行は未保存に数えない。足した後にセルを直すと、直したセルは未保存になり、保存済みの値は足したときの値)。計算列(`getValue` だけで `setValue` の無い列)は数えない。
 - **外からの `rows` の差し替え**: 外から `rows` を差し替えても(サーバーから届いた新しい値など)保存済みの値は変えない。未保存の行のうち変えていない列は外の値がそのまま見え、変えた列は保存済みの値と比べ続ける(差し替えた値がそのまま出る。外の値が保存済みの値と同じになれば印が消える)。`applyRows(next, { undoable: false })` も外からの変更として扱う。外から行を消すと、その行の控えも捨てる。
 - **届いた値を保存済みにする**: 保存の応答の行・ほかの人の更新・取り直した行は `applyRows(next, { asSaved: true })` で渡す。渡した値が保存済みの値になり、直している途中のセルは今の値を残して未保存のまま(取り消すと渡した値へ戻る)。今の値が渡した値と同じセルは印が消える。元に戻すの履歴には積まず、今の履歴も消さない。サーバーが値を直して返す(空白を詰める・採番する)ときは、先に `markChangesSaved(changes)` を呼んでから返った行を渡す(送った値を保存済みにしたセルは返った値になる)。返ったのが一部の行なら、今の行に重ねて渡す(`applyRows((prev) => prev.map((row) => returned.get(key(row)) ?? row), { asSaved: true })`)。渡した行のうち今の行と同じもの(`===`。返っていない行)はサーバーの値として扱わないので、待つ間に直したセル・足した行・消した行は未保存のまま残る(1.10.0 から。1.9 までは重ねて渡すと待つ間の変更も保存済みになっていた)。
 - **グリッドごと**: 控えはグリッドごとで、グリッドを外すと無くなる(作り直したグリッドは 0 件から。外すと `onChangesChange` に 0 件を知らせる)。
@@ -722,6 +735,64 @@ const save = async () => {
 - **取り消す**: `revertChanges()` は足した行を消し、消した行を元の場所(すぐ前にあった行の後ろ)へ保存済みの値で戻す(セルの取り消しと合わせて 1 回の変更。`Ctrl/Cmd+Z` で戻せる)。`revertChanges(rowKeys)` は渡した行だけ。
 - **届いた値を保存済みにする**(`applyRows(next, { asSaved: true })`): 届いた行にある足した行は保存済みになり、無い足した行はまだ保存していない行として残す(すぐ前にあった行の後ろへ)。届いた行に無い消した行は保存済みになり、ある消した行はまだ消したまま(届いた行から外す)。返った行を今の行に重ねて渡したとき(今の行と同じものを含むとき)は、届いた行に無い消した行も消したまま。保存を待つ間に足した行と消した行が消えない。送った後に足した行を消した・消した行を元に戻したときは、`markChangesSaved(changes)` がその行を「削除」/「追加」に置き換える(サーバーとそろえる)。
 - **`true` との違い**: `getChanges()` の結果と件数に `added` / `removed` / `addedCount` / `removedCount` が入るのは `{ rows: true }` のときだけ(`true` では 1.9 と同じ形 `{ rows, rowCount, cellCount }`)。
+
+#### 差分の表示(`trackChanges` の `baseline`)
+
+`trackChanges={{ baseline }}` で、渡した行の配列(前の版・取り込む前のデータ・サーバーの値など)と今の `rows` を比べた差分を色で見せます(1.13.0 から)。
+
+```tsx
+<SpreadsheetGrid
+  ref={gridRef}
+  rows={rows}
+  onRowsChange={setRows}
+  rowKeyGetter={(row) => row.id}
+  columns={columns}
+  trackChanges={{ baseline: savedRows, showRemoved: true }}
+/>
+
+// 次 / 前の変更へ(下部バーの ▲ ▼ と同じ)
+gridRef.current?.goToNextChange();
+```
+
+- **比べ方**: 行は `rowKeyGetter` のキーで対応させる。今の `rows` にだけある行が「追加」、`baseline` にだけある行が「削除」、両方にある行は列ごとに値を比べて違うセルが「変更」(値の比べ方・計算列を数えないこと・複数選択の比べ方は変更の追跡と同じ)。グリッドで直したか外から差し替えたかに関係なく、`rows` か `baseline` が変わるたびに比べ直す(1 つのセルを直したときは直した行だけを比べ直す)。大きな表は時間分割で比べ、比べ終えるまでは前の結果を見せる(初めての比較の途中は下部バーが「比べています…」)。
+- **見た目**: 変更のセルは黄(`--ssg-diff-changed`)、追加の行は緑(`--ssg-diff-added`)、削除の行は赤(`--ssg-diff-removed`)で薄く塗る。印も同じ色(変更のセルの左上の三角・その行の行番号の点・追加の行の行番号の左の縦の線)。ルートに `.ssg-root--diff`。セルと行のクラスは変更の追跡と同じ(`.ssg-body-cell--unsaved` / `.ssg-body-row--unsaved` / `.ssg-body-row--added`)。変更のセルのツールチップと読み上げの説明は「変更(前: 120)」(文言 `diffChangedCell`)、行番号の説明は「変更あり」「追加した行」(`diffChangedRow` / `diffAddedRow`)。
+- **下部バー**: 既定の下部バーに「追加 1 行・削除 2 行・変更 3 セル(2 行)」(色の点つき。0 件も出す。`.ssg-bar-chip--diff`)と、変更を回る ▲ ▼ のボタン(`.ssg-bar-diff-nav-btn`。文言 `diffPrevChange` / `diffNextChange`。変更が無ければ押せない)。自前のバーでは `slotContext.unsavedChanges`(`addedCount` / `removedCount` も入る)とハンドルの `goToNextChange()` / `goToPrevChange()` で同じものを作れる。
+- **変更を回る**: `goToNextChange()` / `goToPrevChange()` は表示の順に、変更のセル(行の中は列の順)・追加の行・削除の行(`showRemoved` のとき)を回る。今のアクティブセルより後 / 前の最初の所へ動き、端まで行ったら最初 / 最後へ戻る。変更のセルと追加の行ではアクティブセルを置き(追加の行は今の列。データの列でなければ最初のデータの列)、削除の行は行を見える所へ動かして上下に線(`.ssg-body-row--change-target`。アクティブセルを動かすと消える。線のある間の `↑` / `↓` は削除の行のすぐ上 / 下の行へ)。回った先は見えない領域(`aria-live="polite"`)で読み上げる(文言 `diffNavCell` / `diffNavRow`)。表に出ている行だけを回る(たたんだグループ・閉じたツリーデータの親の中へは行かない)。動けたら `true`、行ける変更が無ければ `false`。
+- **`showRemoved: true`**: 削除の行を表の中に取り消し線で出す(baseline の並びで、すぐ前にあった今もある行の次。行番号の代わりに「−」 = `.ssg-row-header-cell--removed`、行に `.ssg-body-row--removed`、読み上げの名前は「削除した行」= `diffRemovedRow`)。表示だけで、選択・編集・コピー・貼り付け・フィル・アクティブセルの移動はラベル行と同じく読み飛ばし、件数・集計・合計行・エクスポート・検索(`Ctrl+F`)に入れない。行番号は取らないが、ビューの行の位置(`getViewRowIndex()`・`selectCell` の `row`・`aria-rowindex`)は取る。値は `valueFormatter` の文字で描く(`renderCell`・条件付き書式・メモ・検査の印・関数の `cellClassName` は使わない)。並べ替えと絞り込み(列フィルター・全体の検索)の間は baseline の値で並べて絞る。行のグループ化(`rowGroup`)・ラベル行(`labelRow`)・ツリーデータ(`treeData`)と一緒のときは表に出さない(件数と `getChanges()` には入る。開発時に警告)。
+- **`changedOnly: true`**: 変更のある行(変更のセルがある行・追加の行。`showRemoved` なら削除の行も)だけを出す。件数は絞った数。変更が消えた行(打ち直して baseline の値へ戻した行)はすぐに外れる。行のグループ化とラベル行では当たりのあるグループ / 節だけ、ツリーデータでは絞り込みと同じく変更のある行とその上の親・下の行を出す。`activeCellFollows` の既定は `'row'`(編集で行が外れても並びが変わってもアクティブセルが同じ行に付いていく)。変更が無いときの空の表の文字は `diffNoChanges`(「変更はありません」)。大きな表を初めて比べている途中は全部の行を出す。
+- **`showOriginal: true`**: 変更のセルに baseline の値を取り消し線で並べる(今の値の前。`.ssg-diff-original`)。
+- **編集**: 差分の表示の間もセルは直せる(`onRowsChange` があるとき。`readOnly` で止める)。`onRowsChange` が無くても差分は見せる(見比べるだけの表)。`getChanges()` は baseline と比べた変更(`original` は baseline の値の行、`added` / `removed` はいつも入る。`onRowsChange` の中で呼べばその変更を含む)。`revertChanges()` は baseline の値へ戻す(足した行を消し、消した行を元の場所へ戻す。1 回の変更として履歴に積む)。右クリックメニューの `params.revertItems` は変更のセルだけを戻す(追加 / 削除の行の取り消しは `revertChanges([rowKey])` を呼ぶ項目を自分で足す。削除の行の上ではメニューは開かない)。`markChangesSaved()` は何もせず、`applyRows` の `asSaved` は効かない(ふつうの `applyRows` として行を反映する。どちらも開発時に 1 回警告)。保存したら `baseline` を**送った時点の行**に替える(`await` の後の今の行を渡すと、待つ間に直して送っていない値まで保存済みになる)。
+- **効く条件**: 変更の追跡と同じく clientSide で `rowKeyGetter` があるとき。`baseline` を外すと 1.8.0 の変更の追跡(グリッドの変更だけを控える)に戻る(比べた結果は消える)。
+- **入れないもの**: 3 つ以上の版の比較・列の増減の表示・差分のエクスポート。
+- **`/lite`**: 機能の部品は `diffViewFeature`(キー `diffView`。`changeTrackingFeature` も要る)。無い構成では `baseline` は効かず(開発時に 1 回警告)、`trackChanges` は 1.8.0 の動きになる。
+
+### 範囲の飾り(`rangeDecorations`)
+
+行のキーと列のキーで決めた範囲に枠と名札を描きます(1.13.0 から)。AI が触ったセル・ほかの人が見ている所・チェックの結果などを見せるのに使います。見せるだけで、選択・編集・コピー・エクスポートには関わりません。
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  rowKeyGetter={(row) => row.id}
+  columns={columns}
+  rangeDecorations={[
+    { id: 'ai', rowKeys: [3, 4, 5], columnKeys: ['qty', 'price'], label: 'AI が更新', color: '#7c3aed' },
+    { id: 'review', rowKeys: [8], columnKeys: ['name'], lineStyle: 'dashed', fill: true },
+  ]}
+/>
+```
+
+- **書き方**: `GridRangeDecoration` = `{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle? }`。範囲は `rowKeys`(`rowKeyGetter` の値。`rowKeyGetter` が無いと行の位置 = `rows` の何番目かと比べ、開発時に 1 回警告する)と `columnKeys` の掛け合わせ。`color` は CSS の色(省けば `--ssg-range-decoration`。既定はアクセント色)、`label` は名札の文字(省けば枠だけ)、`labelColor` は名札の文字の色(省けば `color` の上で読める白か濃い色を選ぶ。`#rrggbb` / `#rgb` / `rgb()` 以外の書き方は白。`color` も省けば `--ssg-range-decoration-contrast`)、`fill: true` で薄く塗る、`lineStyle: 'dashed'` で点線。ばらばらのセルに印を付けるときは列ごとに 1 つの飾りにまとめると数が減る。
+- **位置**: 行と列は今の表示の位置に直して描く(並べ替え・絞り込み・列の入れ替えの後も付いていく)。隣り合う行と列は 1 つの枠にまとめ、並べ替えで離れたら分ける。左右の固定列をまたぐ範囲はペインごとに分けて描き、境目には線を引かない(選択範囲と同じ)。展開行の帯は避けて分ける。
+- **描かない所**: 絞り込みで消えた行・閉じたグループやツリーデータの閉じた親の中の行・隠した列・読み込んでいない行(serverSide)。ラベル行・グループ行・合計行・固定行・入力行・差分の削除の行は対象外。
+- **名札**: 見えている最初の枠にだけ、いつも出す。上の線にまたがせ、上の行の文字を隠さない側へ寄せる(範囲の左端の列が右寄せ = 数値なら左、両端が左寄せの文字なら右。枠の角から 10px 内側)。表の一番上の行と、列見出しのすぐ下で切れている範囲では枠の内側。範囲の上がスクロールで隠れているときは、見えている一番上の行の内側へ下ろす(展開行の帯がある表では下ろさない)。文字は 220px で切る。`density="compact"` では小さくする。範囲の最初のセルの左上 / 右上の印や、2 つの飾りの名札どうしは重なることがある。
+- **重なり**: 選択範囲とアクティブセルの枠の下。ポインタを受けない(下のセルをそのまま押せる)。
+- **動き**: 同じ `id` の飾りの範囲が変わると枠が滑って動く(`motion` の決まりに従う。`'off'` と「視差効果を減らす」では滑らせない)。縦に滑るのは行も滑る表(`animateRows` が効いている表)だけで、`animateRows` を切った表・`autoHeight`・serverSide では行と同じくすぐ動く。列の幅を引いている間は滑らせない。`id` は飾りごとに違う値にする(同じ `id` が 2 つ以上あると開発時に 1 回警告する)。
+- **読み上げ**: アクティブセルが範囲の中にあるとき、セルの説明に名札の文字を足す(エラー → メモ → 未保存 → 名札の順)。枠そのものは読み上げない(`aria-hidden`)。
+- **数**: 200 くらいまでは速く描ける。1,000 を超えたら開発時に 1 回警告する。飾りが変わっても行やセルは描き直さない(飾りの層だけ)。描くたびに作り直す配列は中身で比べる(中身が同じなら何もしない)。
+- **見た目**: 枠 `.ssg-range-decoration`(`[data-ssg-range-decoration]` に `id`。塗りは `.ssg-range-decoration--fill`、点線は `.ssg-range-decoration--dashed`)、名札 `.ssg-range-decoration-label`。
+- **`/lite`**: 機能の部品は `rangeDecorationsFeature`。無い構成では `rangeDecorations` は効かず、開発時に 1 回警告する。
 
 ### セル操作の通知(`onCellClick` / `onCellDoubleClick` / `onActiveCellChange`)
 
@@ -2300,7 +2371,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `selectRange(range, { scrollIntoView? })` | セル範囲選択(ドラッグ相当)。アンカーは `range.start`。`range.start` がラベル行のときは、範囲はそのままで、アクティブセルだけを範囲の向き(無ければ逆)のデータ行へ寄せる。範囲がラベル行だけのときは、寄せたデータ行の同じ列の範囲にする。 |
 | `clearSelection()` | 選択解除。 |
 | `getSelectedRows()` | 選択に交差する行(distinct)を返す。serverSide はロード済み行のみ。 |
-| `getViewRowIndex(rowKey)` | 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。表示されているラベル行(`labelRow`)のキーも引ける(グループ行は対象外)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows` の位置は表示位置と違う)。 |
+| `getViewRowIndex(rowKey)` | 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。表示されているラベル行(`labelRow`)のキーと、差分の表示の削除の行(`showRemoved`。1.13.0 から)のキーも引ける(グループ行は対象外。どちらもセルを持たないので、その位置へ `selectCell` すると次のデータの行を選ぶ)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows` の位置は表示位置と違う)。 |
 | `getColIndex(columnKey)` | 列キーから今の `colIndex`(固定列と、行ドラッグのハンドル列などライブラリが足す列を含む視覚順)を返す。表示していない列(`visible: false` / グループ化中のグループ元列)は `-1`。 |
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
 
@@ -2377,7 +2448,7 @@ const addRow = () => {
 | `setTreeRowOpen(rowKey, open)` | 指定した行を開く(`true`)/ 閉じる(`false`。1.9.0 から)。見えている子が無い行・無いキーのときは何もしない。開閉が変わったら `onTreeRowOpenChange` を呼ぶ。 |
 | `expandAllTreeRows()` | すべての行を開く(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
 | `collapseAllTreeRows()` | すべての行を閉じる(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
-| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。ツリーデータでない表でも、見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
+| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。差分の表示の削除の行(`showRemoved`)のキーでは、その行までスクロールして目印(`.ssg-body-row--change-target`)を付けるだけで、セルは選ばない(1.13.0 から)。ツリーデータでない表でも、見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
 
 ### 展開行(Master/Detail)
 
@@ -2428,8 +2499,10 @@ const addRow = () => {
 
 | メソッド | 説明 |
 | --- | --- |
-| `getChanges()` | 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは足した行と消した行の `added` / `removed` / `addedCount` / `removedCount` も。1.10.0 から)を返す(1.8.0 から)。`rows` は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、`columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、その変更を含む(親が受け取らなかった変更は含まない)。一覧は呼ぶたびに新しく作る(配列を書き換えてもグリッドに影響しない。`row` は `rows` の行そのものなので書き換えない)。外したグリッドのハンドルでは外したときの一覧を返す。 |
+| `getChanges()` | 未保存の変更(`GridChanges<T>` = `{ rows, rowCount, cellCount }`。`trackChanges={{ rows: true }}` のときは足した行と消した行の `added` / `removed` / `addedCount` / `removedCount` も。1.10.0 から。`trackChanges={{ baseline }}` のときもいつも入る = baseline に無い行と baseline にあって今は無い行。1.13.0 から)を返す(1.8.0 から)。`rows` は未保存のセルがある行の `GridChangedRow<T>` = `{ rowKey, row, original, columnKeys }` で、今の `rows` の並び順。`row` は今の行、`original` は未保存の列だけを保存済みの値に戻した行、`columnKeys` は未保存の列のキー(`columns` の順)。`onRowsChange` の中で呼んでも、その変更を含む(親が受け取らなかった変更は含まない)。一覧は呼ぶたびに新しく作る(配列を書き換えてもグリッドに影響しない。`row` は `rows` の行そのものなので書き換えない)。外したグリッドのハンドルでは外したときの一覧を返す。 |
 | `markChangesSaved(target?)` | 保存済みにする(1.8.0 から)。省略ですべて、行のキーの配列でその行、`getChanges()` の結果を渡すと送った値だけ(送った後に打ち直したセルは、送った値を保存済みの値にして未保存のまま残す)。`GridChangesSavedTarget<T>` = `{ rows: { rowKey, row, columnKeys }[], added?, removed? }` の形なので(`added` / `removed` は `trackChanges={{ rows: true }}` の足した行と消した行。1.10.0 から)、`rows` を絞った一覧(一部の行だけ保存できたとき)や、`row` をサーバーの行にした一覧(その値を保存済みの値にする)も渡せる(件数と `original` は見ない)。値は変えないので元に戻すの履歴に積まない。 |
+| `goToNextChange()` | 差分の表示(`trackChanges` の `baseline`)で次の変更へ動く(1.13.0 から)。表示の順に変更のセル・追加の行・削除の行(`showRemoved`)を回り、端まで行ったら最初へ。変更のセルと追加の行ではアクティブセルを置き、削除の行は見える所へ動かして目印を付ける。動けたら `true`(変更が無い・差分の表示でないときは `false`。差分の表示でなければ開発時に 1 回警告)。 |
+| `goToPrevChange()` | 同上で前の変更へ動く(端まで行ったら最後へ。1.13.0 から)。 |
 | `revertChanges(rowKeys?)` | 未保存のセルを保存済みの値へ戻す(1.8.0 から)。`trackChanges={{ rows: true }}` のときは足した行を消し、消した行を元の場所へ戻す(1.10.0 から)。省略ですべての行、配列でその行。1 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。戻すセルが無ければ何もしない。 |
 
 ### serverSide(SSRM)
@@ -2850,7 +2923,9 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `selectSearch` | `selectSearchFeature` | 検索できる選択エディタ(select エディタの `search` / `allowFreeText` / `loadOptions`。`fillRow` は本体にある) | +4.4KB |
 | `dateTimeEditors` | `dateTimeEditorsFeature` | 時刻・日時・カレンダーの日付のエディタ(`editor` の `type: 'time'` / `'datetime'` / date の `picker: 'calendar'`。カレンダーは遅延読み込み。値の形・セルの文字・貼り付けは本体にある) | +6.0KB(+ 遅延 3.3KB) |
 | `multiSelect` | `multiSelectFeature` | 複数選択(select エディタの `multiple`。値の形・コピー・貼り付け・フィルターは本体にある) | +5.2KB |
-| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.0KB |
+| `changeTracking` | `changeTrackingFeature` | 変更の追跡(`trackChanges` / `onChangesChange`、ハンドルの `getChanges` / `markChangesSaved` / `revertChanges`、右クリックメニューの `params.revertItems`、`trackChanges={{ rows: true }}` の行の追加と削除) | +6.3KB |
+| `diffView` | `diffViewFeature` | 差分の表示(`trackChanges={{ baseline }}`・`showRemoved` / `changedOnly` / `showOriginal`、ハンドルの `goToNextChange` / `goToPrevChange`、下部バーの ▲ ▼。`changeTracking` も要る) | +4.5KB |
+| `rangeDecorations` | `rangeDecorationsFeature` | 範囲の飾り(`rangeDecorations`) | +2.8KB |
 | `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +1.9KB |
 | `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.1KB |
 | `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
@@ -2861,10 +2936,10 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 216KB |
-| `/lite` 機能なし | 約 110KB |
-| `/lite` + `standardFeatures` | 約 135KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 140KB |
+| 全部入り(`SpreadsheetGrid`) | 約 226KB |
+| `/lite` 機能なし | 約 113KB |
+| `/lite` + `standardFeatures` | 約 138KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 143KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
@@ -3318,6 +3393,15 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-body-row--added` | `trackChanges={{ rows: true }}` でグリッドで足した行(ペインごとの行コンテナ。1.10.0 から)。 |
 | `.ssg-row-header-cell--added` | 同上の行番号(左の縦の線は `::after`。1.10.0 から)。 |
 | `.ssg-bar-chip--unsaved` | 既定の下部バーの「未保存 2 行・3 セル」(左の点は `::before`)。 |
+| `.ssg-root--diff` | 差分の表示(`trackChanges` の `baseline`)が効いているときのルート(未保存の印と塗りを差分の色にする。1.13.0 から)。 |
+| `.ssg-body-row--removed` | 差分の表示の `showRemoved` で表の中に出した削除の行(ペインごとの行コンテナ。1.13.0 から)。 |
+| `.ssg-row-header-cell--removed` | 同上の行番号(「−」。1.13.0 から)。 |
+| `.ssg-body-row--change-target` | `goToNextChange()` / `goToPrevChange()` で着いた削除の行(アクティブセルを動かすと外れる。1.13.0 から)。 |
+| `.ssg-diff-original` | 差分の表示の `showOriginal` で変更のセルに並べる baseline の値(取り消し線。1.13.0 から)。 |
+| `.ssg-bar-chip--diff` | 既定の下部バーの差分の件数「追加 1 行・削除 2 行・変更 3 セル(2 行)」(1.13.0 から)。 |
+| `.ssg-bar-diff-nav-btn` | 同上の横の、変更を回る ▲ ▼ のボタン(1.13.0 から)。 |
+| `.ssg-range-decoration` | 範囲の飾り(`rangeDecorations`)の枠(ペインごと。塗りは `.ssg-range-decoration--fill`、点線は `.ssg-range-decoration--dashed`。1.13.0 から)。 |
+| `.ssg-range-decoration-label` | 範囲の飾りの名札(1.13.0 から)。 |
 | `.ssg-body-cell--cf-bar` | 条件付き書式のデータバーがあるセル(帯は子要素 `.ssg-cf-bar`。負の値は `.ssg-cf-bar--negative`)。 |
 | `.ssg-body-cell--cf-scale` | 条件付き書式のカラースケールで背景を染めたセル。 |
 | `.ssg-multi-select-chips` / `.ssg-multi-select-chip` | 複数選択(select エディタの `multiple`)の列のセルのチップの並び / 1 つのチップ(エディタの中のチップにも `.ssg-multi-select-chip`。1.11.0 から)。 |
@@ -3363,6 +3447,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
+| `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |
 | `[data-pane="left" \| "center" \| "right"]` | 行(`.ssg-body-row`)と見出しの行が属するペイン(左固定 / 中央 / 右固定)。行は左右の固定ペインにも同じ行が描かれ、行番号「#」は左のペインの行にある(0.63.0 から、左固定列が無い表でも)。テストで行を数えるときは `[data-pane="center"].ssg-body-row`。 |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | SSRM の書き戻しで保存中 / 保存できた / 保存できなかったセル。 |
 | `[data-ssg-detail]` | 展開行のカード(`.ssg-detail-card`)。この中のキーボード / クリップボード / コンテキストメニュー / ドラッグ開始のイベントはグリッドへ伝わらない。 |
@@ -3403,6 +3488,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | 複数選択 | `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(複数選択の列のセルとエディタのチップの背景 / 文字) |
 | 保存の印(SSRM の書き戻し) | `--ssg-save-pending` / `--ssg-save-ok` / `--ssg-save-ok-contrast` / `--ssg-save-failed` |
 | 検索とフィルハンドル | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`、`--ssg-fill-line` / `--ssg-fill-handle-ring` |
+| 差分の表示と範囲の飾り | `--ssg-diff-added` / `--ssg-diff-removed` / `--ssg-diff-changed`(差分の表示の追加の行 / 削除の行 / 変更のセルの色。塗りはこの色を薄く混ぜる)、`--ssg-range-decoration` / `--ssg-range-decoration-contrast`(範囲の飾りの既定の色 / 名札の文字。1.13.0 から) |
 | 条件付き書式 | `--ssg-cf-bar` / `--ssg-cf-bar-negative`(データバー)、`--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive`(カラースケール)、`--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg`(チップ) |
 | 読み込み中とスクロール位置 | `--ssg-skeleton-bar` / `--ssg-skeleton-bar-hi`(SSRM のスケルトン)、`--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`(`serverSideRefetch="keep"` の前の行の濃さ / 動く線 / 線の下地)、`--ssg-scrollhint-track-bg` / `--ssg-scrollhint-thumb` / `--ssg-scrollhint-thumb-active`(`scrollHint`) |
 | モーション | `--ssg-motion-fast` / `--ssg-motion-base` / `--ssg-motion-slow` / `--ssg-motion-ease` |

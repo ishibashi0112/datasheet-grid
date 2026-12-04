@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: { ...siteOpenGraph, title: homeShareTitle, description: siteDescription, url: '/' },
 };
 
-// 変更(F-1 / 打ち出し): ヒーローは「有料級の機能を MIT で」を言い切り、直下に根拠(他にない 5 つ → 他社比較表)を置く。
+// 変更(F-1 / 打ち出し): ヒーローは「有料級の機能を MIT で」を言い切り、直下に根拠(他にない 7 つ → 他社比較表)を置く。
 const PROOF_CHIPS = ['SSRM(サーバーサイド行モデル)', '行グルーピング + 集計', 'Master/Detail', '範囲選択 + コピペ', 'set フィルター'];
 
 const BULLETS = [
@@ -22,7 +22,7 @@ const BULLETS = [
   'Tailwind / Mantine / HeroUI と共存する CSS 設計',
 ];
 
-// 他にない 5 つ(他社グリッドに相当機能が無い、または日本語環境で差が出るもの)。
+// 他にない 7 つ(他社グリッドに相当機能が無い、または日本語環境で差が出るもの)。1.13.0 で範囲の飾りと差分の表示を足した。
 const UNIQUE = [
   {
     kicker: 'IME',
@@ -53,6 +53,18 @@ const UNIQUE = [
     title: '共存する CSS 設計',
     body: 'Tailwind v3 / v4、Mantine、HeroUI、StyleX と衝突しない未レイヤー・単一クラスの基底スタイル。',
     href: '/docs/guides/theming',
+  },
+  {
+    kicker: 'DIFF',
+    title: '差分の表示',
+    body: '前の版の行と比べ、変更のセル・追加の行・削除の行を色で。下のバーの ▲ ▼ で変更を順に回れる。',
+    href: '/docs/guides/diff-view',
+  },
+  {
+    kicker: 'DECORATIONS',
+    title: '範囲の飾り',
+    body: '行と列のキーで決めた範囲に名札つきの枠。並べ替えても付いていき、確認中・編集中の目印に。',
+    href: '/docs/guides/range-decorations',
   },
 ];
 
@@ -182,14 +194,14 @@ export default function HomePage() {
         <HeroGridDemo />
       </div>
 
-      {/* 他にない 5 つ */}
+      {/* 他にない 7 つ */}
       <section className="border-t" aria-labelledby="unique-heading">
         <div className="mx-auto w-full max-w-6xl px-6 py-10">
           <h2 id="unique-heading" className="text-lg font-semibold">
-            他にない 5 つ
+            他にない 7 つ
           </h2>
-          <p className="mt-1 text-sm text-fd-muted-foreground">日本の業務アプリで差が出るところ。</p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <p className="mt-1 text-sm text-fd-muted-foreground">ほかのグリッドに無いもの、日本の業務アプリで差が出るところ。</p>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {UNIQUE.map((item) => (
               <Link
                 key={item.title}

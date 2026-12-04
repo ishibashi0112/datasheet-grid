@@ -1,0 +1,36 @@
+const { chromium } = require('playwright');
+const { sleep, attachLogs, takeLog } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 }, reducedMotion: 'reduce' });
+  const logs = [];
+  attachLogs(page, logs);
+  await page.goto('http://localhost:5676/?view=orders&diff=1');
+  await page.waitForSelector('.ssg-body-row');
+  await sleep(300);
+  await page.click('[data-testid="import"]');
+  await sleep(600);
+  const html = await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row--removed')].filter((r) => r.getAttribute('data-row-key') === 'J-00006').map((r) => ({ pane: r.getAttribute('data-pane'), html: r.outerHTML.slice(0, 1800) })));
+  console.log(JSON.stringify(html, null, 1));
+  const api = await page.evaluate(() => {
+    const h = window.__rd6.handles.orders.current;
+    const out = {};
+    out.viewIdxJ7 = h.getViewRowIndex('J-00007');
+    out.viewIdxJ6 = h.getViewRowIndex('J-00006');
+    out.rowNumberAt5 = h.getRowNumber?.(5);
+    out.rowNumberAt6 = h.getRowNumber?.(6);
+    h.setActiveCell({ row: 5, col: 3 });
+    out.activeAfterSet5 = h.getActiveCell();
+    h.selectCell(5, 3);
+    out.selAfterSelect5 = h.getSelection();
+    out.visible = h.getVisibleRowRange?.();
+    out.exportRows = h.getExportData().rows.length;
+    return out;
+  });
+  console.log(JSON.stringify(api, null, 1));
+  await page.keyboard.press('F2');
+  await sleep(200);
+  console.log('editor open?', await page.evaluate(() => document.activeElement?.tagName + ' ' + document.activeElement?.getAttribute('aria-label')));
+  console.log(JSON.stringify(logs, null, 1));
+  await browser.close();
+})();

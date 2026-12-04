@@ -78,6 +78,16 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
     },
     { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
   ],
+  // 追加(1.13.0 / 差分の表示): trackChanges の baseline(機能が無いと 1.8.0 の変更の追跡 = グリッドで直した所だけ)。
+  diffView: [
+    {
+      prop: 'trackChanges.baseline',
+      isUsed: (props) =>
+        typeof props.trackChanges === 'object' && props.trackChanges !== null && props.trackChanges.baseline !== undefined,
+    },
+  ],
+  // 追加(1.13.0 / 範囲の飾り)
+  rangeDecorations: [{ prop: 'rangeDecorations', isUsed: (props) => (props.rangeDecorations?.length ?? 0) > 0 }],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {

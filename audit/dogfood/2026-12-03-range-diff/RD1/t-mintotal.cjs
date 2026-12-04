@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async () => {
+  const tag = process.argv[2];
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 400, height: 420 }, deviceScaleFactor: 3 });
+  const logs = []; page.on('console', (m) => logs.push(m.text())); page.on('pageerror', (e) => logs.push('pageerror ' + e.message));
+  await page.goto('http://localhost:5671/min/total.html');
+  await page.waitForSelector('.ssg-total-row');
+  await page.evaluate(() => { const s = document.querySelector('.ssg-scroll-container'); s.scrollTop = s.scrollHeight; });
+  await page.waitForTimeout(500);
+  const c = page.locator('.ssg-body-row[data-row-key="49"] [data-ssg-col-key="q2"]').first();
+  const b = await c.boundingBox();
+  await page.mouse.click(b.x + 30, b.y + 10);
+  await page.waitForTimeout(400);
+  const r = await page.evaluate(() => { const t = document.querySelector('.ssg-total-row').getBoundingClientRect(); const row = document.querySelector('.ssg-body-row[data-row-key="49"]').getBoundingClientRect(); return { rowBottom: row.bottom, totalTop: t.top }; });
+  console.log(tag, JSON.stringify(r), 'deco', await page.locator('.ssg-range-decoration').count());
+  await page.screenshot({ path: `shots/mintotal-${tag}.png`, clip: { x: 0, y: 320, width: 320, height: 100 } });
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

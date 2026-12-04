@@ -1,0 +1,63 @@
+const { open, shot, activeCell, focusInfo } = require('./lib.cjs')
+;(async () => {
+  const { browser, context, page, logs } = await open()
+  const cdp = await context.newCDPSession(page)
+  const main = '.app > .ssg-root'
+  const bar = () => page.evaluate(() => document.querySelector('.app > .ssg-root .ssg-bar-chip--diff').textContent)
+  const compose = async (reading, result) => {
+    for (let i = 1; i <= reading.length; i++) {
+      await cdp.send('Input.imeSetComposition', { text: reading.slice(0, i), selectionStart: i, selectionEnd: i })
+      await page.waitForTimeout(30)
+    }
+    await page.waitForTimeout(100)
+    await shot(page, '23-ime-composing-' + reading)
+    await cdp.send('Input.insertText', { text: result })
+    await page.waitForTimeout(250)
+  }
+  // Tab で表へ → 変更のある見出し(cl-003 の見出しへ)
+  await page.mouse.click(700, 20)
+  for (let i = 0; i < 20; i++) { await page.keyboard.press('Tab'); if ((await focusInfo(page)).includes('セルへの入力')) break }
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown')
+  await page.waitForTimeout(150)
+  console.log('active', JSON.stringify(await activeCell(page, main)))
+  console.log('before', await bar())
+  await compose('けいやくきかん', '契約期間')
+  console.log('after insert focus', await focusInfo(page))
+  const editorVal = await page.evaluate(() => document.querySelector('.ssg-cell-editor-input')?.value)
+  console.log('editor value', JSON.stringify(editorVal))
+  await page.keyboard.press('Enter') // セルを確定
+  await page.waitForTimeout(300)
+  console.log('cl-003 heading', await page.evaluate(() => window.__rd4.rows().find((r) => r.id === 'cl-003').heading), '| baseline', await page.evaluate(() => window.__rd4.baseline().find((r) => r.id === 'cl-003').heading))
+  console.log('after commit', await bar(), 'active', (await activeCell(page, main)).rowKey)
+  // 別の文字(変更になる)
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(150)
+  await compose('きかんのへんこう', '期間の変更')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  console.log('cl-003 heading', await page.evaluate(() => window.__rd4.rows().find((r) => r.id === 'cl-003').heading), await bar())
+  const ac = await activeCell(page, main)
+  // 上に戻って説明
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(150)
+  console.log('desc', (await activeCell(page, main)).description)
+  // 追加の行で IME
+  await page.evaluate(() => window.__rd4.main().revealRow('cl-new-01', { columnKey: 'heading' }))
+  await page.waitForTimeout(200)
+  // revealRow はアクティブセルを動かさない? 動かすために selectCell
+  const vi = await page.evaluate(() => window.__rd4.main().getViewRowIndex('cl-new-01'))
+  await page.evaluate((vi) => { const g = window.__rd4.main(); g.selectCell(vi, 1); g.focus() }, vi)
+  await page.waitForTimeout(200)
+  console.log('active added', JSON.stringify(await activeCell(page, main)))
+  await compose('ていぎ', '定義')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  const ch = await page.evaluate(() => { const c = window.__rd4.main().getChanges(); return { added: c.added.find((a) => a.rowKey === 'cl-new-01')?.row.heading, rows: c.rows.find((r) => r.rowKey === 'cl-new-01') } })
+  console.log('added row after IME', JSON.stringify(ch), await bar())
+  // IME の途中で Esc(変換の取り消し)
+  await page.keyboard.press('ArrowUp'); await page.waitForTimeout(150)
+  for (const t of ['か', 'かく']) await cdp.send('Input.imeSetComposition', { text: t, selectionStart: t.length, selectionEnd: t.length })
+  await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+  await page.waitForTimeout(200)
+  console.log('after cancel composition focus', await focusInfo(page), 'rowsChange', await page.evaluate(() => window.__rd4.rowsChangeLog.length))
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

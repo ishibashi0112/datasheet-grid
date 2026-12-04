@@ -94,6 +94,16 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     },
     { prop: 'onChangesChange', isUsed: (props) => props.onChangesChange !== undefined },
   ],
+  // 追加(1.13.0 / 差分の表示): trackChanges の baseline(機能が無いと 1.8.0 の変更の追跡。React 版と同じ)。
+  diffView: [
+    {
+      prop: 'trackChanges.baseline',
+      isUsed: (props) =>
+        typeof props.trackChanges === 'object' && props.trackChanges !== null && props.trackChanges.baseline !== undefined,
+    },
+  ],
+  // 追加(1.13.0 / 範囲の飾り)
+  rangeDecorations: [{ prop: 'rangeDecorations', isUsed: (props) => (props.rangeDecorations?.length ?? 0) > 0 }],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {
@@ -304,6 +314,14 @@ export type ShellDevWarningArgs = {
   treeDataWarnings: () => readonly { id: string; message: string }[];
   // 追加(1.11.0 / 複数選択): 複数選択の列の警告(allowFreeText / fillRow / rowGroup)。id ごとに 1 回。
   multiSelectWarnings: () => readonly { id: string; message: string }[];
+  // 追加(1.13.0 / 差分の表示): showRemoved を行のグループ化・ラベル行・ツリーデータと一緒に使った(削除の行を表に出さない)。
+  diffShowRemovedBlocked: () => boolean;
+  // 追加(1.13.0 / 範囲の飾り): 飾りの数(機能があるときだけ。多すぎると 1 回警告する)と、警告する数。
+  rangeDecorationCount: () => number;
+  rangeDecorationWarnCount: number;
+  // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの警告の文(機能が無ければ undefined)と、rowKeyGetter があるか。
+  rangeDecorationWithoutRowKeysWarning: string | undefined;
+  hasRowKeyGetter: () => boolean;
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -458,6 +476,42 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
   createChangeEffect(args.multiSelectWarnings, (warnings) => {
     for (const warning of warnings) {
       warnOncePerGrid(multiSelectWarned, warning.id, warning.message);
+    }
+  });
+  // 追加(1.13.0 / 範囲の飾り): 飾りが多すぎる(React 版と同じ文言。グリッドごとに 1 回)。
+  const rangeDecorationsWarned = new Set<string>();
+  createChangeEffect(
+    () => (args.rangeDecorationCount() > args.rangeDecorationWarnCount ? args.rangeDecorationCount() : 0),
+    (count) => {
+      if (count > 0) {
+        warnOncePerGrid(
+          rangeDecorationsWarned,
+          'rangeDecorationsCount',
+          `[SpreadsheetGrid] rangeDecorations が ${count} 個あります(${args.rangeDecorationWarnCount} 個を超えると描くのが遅くなります。範囲をまとめてください)。\n` +
+            `[SpreadsheetGrid] rangeDecorations has ${count} entries (more than ${args.rangeDecorationWarnCount} slows down drawing; merge the ranges).`,
+        );
+      }
+    },
+  );
+  // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無い(React 版と同じ文言。グリッドごとに 1 回)。
+  createChangeEffect(
+    () => args.rangeDecorationWithoutRowKeysWarning !== undefined && args.rangeDecorationCount() > 0 && !args.hasRowKeyGetter(),
+    (missing) => {
+      if (missing && args.rangeDecorationWithoutRowKeysWarning !== undefined) {
+        warnOncePerGrid(rangeDecorationsWarned, 'rangeDecorationsRowKeyGetter', args.rangeDecorationWithoutRowKeysWarning);
+      }
+    },
+  );
+  // 追加(1.13.0 / 差分の表示): showRemoved が効かない組み合わせ(React 版と同じ文言。グリッドごとに 1 回)。
+  const diffWarned = new Set<string>();
+  createChangeEffect(args.diffShowRemovedBlocked, (blocked) => {
+    if (blocked) {
+      warnOncePerGrid(
+        diffWarned,
+        'diffShowRemovedBlocked',
+        '[SpreadsheetGrid] trackChanges の showRemoved は行のグループ化(rowGroup)・ラベル行(labelRow)・ツリーデータ(treeData)と一緒のときは削除の行を表に出しません(件数と getChanges() には入ります)。\n' +
+          '[SpreadsheetGrid] trackChanges showRemoved does not show removed rows in the grid together with row grouping (rowGroup), label rows (labelRow) or tree data (treeData). They are still counted and returned by getChanges().',
+      );
     }
   });
   // 削除(段 3-2 / S1-01): rows に store を渡したときの警告。store の rows は中身を読むようにした(primitives/storeRows)。

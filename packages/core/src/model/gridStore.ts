@@ -8,7 +8,7 @@
 //     直接読みます(latest-ref イディオムの置き換え先)。Solid 版は subscribe から signal を作るだけで
 //     同じ store を共用できます。
 import type { GridUiAction } from './gridActions';
-import type { GridRowKey, GridUiState, GridSelection } from './gridTypes.unbound';
+import type { CellCoord, GridRowKey, GridUiState, GridSelection } from './gridTypes.unbound';
 import { gridUiReducer } from './gridReducer';
 
 export type GridStoreListener = () => void;
@@ -43,6 +43,15 @@ export type GridViewState = {
   //   編集したときに 1 回だけ作り、何も書かずに閉じても使い回す)、draft = 値を書いた後の行(あれば「下書き」)。
   //   省略可なのは editorInitialValue と同じ理由。
   newRowDraft?: GridNewRowDraft | null;
+  // 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange(下部バーの ▲ ▼)で回った削除の行のキー(削除の行には
+  //   アクティブセルを置けないので、行に印を付けて見せる)。アクティブセルが動いたら消す(シェル)。省略可なのは上と同じ理由。
+  changeNavRowKey?: GridRowKey | null;
+  // 追加(1.13.0 のレビュー DB-7): 印を付けたときのアクティブセル(これと違うアクティブセルになったら消す。1 つのタスクで続けて
+  //   回ると、前の回でアクティブセルが動いた描画で、後の回で付けた印を消していた)。
+  changeNavActiveCell?: CellCoord | null;
+  // 追加(1.13.0 の実アプリでの点検 RD4-02): ▲ ▼ で回った先の読み上げの文字(aria-live。同じ文字が続くときは後ろに空白を足して
+  //   読み直させる)。シェルが書く。
+  changeNavAnnouncement?: string;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書き。

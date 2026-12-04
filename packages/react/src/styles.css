@@ -145,6 +145,14 @@
     --ssg-note-indicator: #f59e0b;
     /* 追加(1.8.0): 変更の追跡(trackChanges)の未保存のセルの左上の三角・行番号の点・下部バーの件数の点。 */
     --ssg-unsaved-indicator: var(--ssg-accent);
+    /* 追加(1.13.0): 差分の表示(trackChanges の baseline)の追加の行・削除の行・変更のセルの色(薄く混ぜて塗り、印と下部バーの
+       点はそのまま)。 */
+    --ssg-diff-added: #16a34a;
+    --ssg-diff-removed: #dc2626;
+    --ssg-diff-changed: #d97706;
+    /* 追加(1.13.0): 範囲の飾り(rangeDecorations)の枠と名札の既定の色(飾りの color が無いとき)と、名札の文字の色。 */
+    --ssg-range-decoration: var(--ssg-accent);
+    --ssg-range-decoration-contrast: #ffffff;
     /* 追加(1.11.0): 複数選択(select の multiple)のセルとエディタのチップの地と文字(既定の 1 色。セルの文字の色を地に薄く混ぜる)。 */
     --ssg-multi-select-chip-bg: color-mix(in srgb, var(--ssg-cell-text) 9%, var(--ssg-cell-bg));
     --ssg-multi-select-chip-text: var(--ssg-cell-text);
@@ -370,6 +378,11 @@
     /* セルのメモ(cellNote) */
     --ssg-note-indicator: #fbbf24;
     --ssg-save-ok: #4ade80;
+    /* 追加(1.13.0): 差分の表示の色と範囲の飾りの名札の文字(ダークのアクセント色は明るいので濃い文字)。 */
+    --ssg-diff-added: #4ade80;
+    --ssg-diff-removed: #f87171;
+    --ssg-diff-changed: #fbbf24;
+    --ssg-range-decoration-contrast: #0b1220;
     --ssg-find-mark-bg: rgba(251, 191, 36, 0.35);
     --ssg-find-mark-current-bg: rgba(77, 171, 247, 0.35);
     /* 条件付き書式(F-3)。ダークは段を選び直す(反転ではない)。 */
@@ -1434,6 +1447,102 @@
       outline-offset: -2px;
     }
   }
+  /* 追加(1.13.0 / 範囲の飾り rangeDecorations): 行と列のキーで決めた範囲の枠と名札(選択の枠より下。見せるだけ)。色はインラインの
+     --ssg-range-decoration-color(飾りの color)、無ければ --ssg-range-decoration(既定はアクセント色)。同じ飾りの枠は範囲が
+     動くと滑ります(motion の決まりに従う)。名札は上の線にまたがせ、上の行の文字を隠さない側へ寄せます(ユーザー判断 B。
+     どちらの側かは core logic/rangeDecorations が決め、右なら --right)。一番上の行では枠の内側(--inside)。 */
+  .ssg-range-decoration {
+    box-sizing: border-box;
+    border: 2px solid var(--ssg-range-decoration-color, var(--ssg-range-decoration));
+    border-radius: 1px;
+    pointer-events: none;
+    z-index: 2;
+    transition:
+      left var(--ssg-motion-base) var(--ssg-motion-ease),
+      width var(--ssg-motion-base) var(--ssg-motion-ease);
+  }
+  /* 変更(1.13.0 のレビュー DA-5): 縦に滑るのは行も滑る表(animateRows が効いている = root の --animate-rows)だけにします
+     (行が飛ぶ表 = animateRows を切った・auto-height・serverSide で、枠だけが遅れて滑っていた)。列の幅を引いている間
+     (--resizing-column)は横も滑らせません(枠が引いた幅に遅れていた)。 */
+  .ssg-root--animate-rows .ssg-range-decoration {
+    transition:
+      left var(--ssg-motion-base) var(--ssg-motion-ease),
+      top var(--ssg-motion-base) var(--ssg-motion-ease),
+      width var(--ssg-motion-base) var(--ssg-motion-ease),
+      height var(--ssg-motion-base) var(--ssg-motion-ease);
+  }
+  .ssg-root--resizing-column .ssg-range-decoration {
+    transition: none;
+  }
+  .ssg-range-decoration--dashed {
+    border-style: dashed;
+  }
+  .ssg-range-decoration--fill {
+    background-color: color-mix(in srgb, var(--ssg-range-decoration-color, var(--ssg-range-decoration)) 12%, transparent);
+  }
+  /* 固定列の境目と描画窓で切った端には線を引きません(選択範囲と同じ)。 */
+  .ssg-range-decoration--open-left {
+    border-left-width: 0;
+  }
+  .ssg-range-decoration--open-right {
+    border-right-width: 0;
+  }
+  .ssg-range-decoration--open-top {
+    border-top-width: 0;
+  }
+  .ssg-range-decoration--open-bottom {
+    border-bottom-width: 0;
+  }
+  /* 変更(1.13.0 の実アプリでの点検 RD1-03 / RD2-07): 名札は枠の角から 10px 内へ寄せます(角にあるセルの印 = 未保存の三角・メモの
+     三角を隠していた)。文字の色はインラインの --ssg-range-decoration-label-color(飾りの labelColor か color に合わせた白か
+     濃い紺。RD1-05 / RD4-05)、無ければトークン。見えている所の上から続く枠の名札は、見えている一番上の行の位置(インラインの
+     top)に内側で出します(RD1-01 / RD1-02)。 */
+  .ssg-range-decoration-label {
+    position: absolute;
+    top: -10px;
+    left: 10px;
+    box-sizing: border-box;
+    max-width: 220px;
+    height: 17px;
+    padding: 0 6px;
+    border-radius: 4px;
+    background-color: var(--ssg-range-decoration-color, var(--ssg-range-decoration));
+    color: var(--ssg-range-decoration-label-color, var(--ssg-range-decoration-contrast));
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 17px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ssg-range-decoration-label--right {
+    left: auto;
+    right: 10px;
+  }
+  .ssg-range-decoration-label--inside {
+    top: 1px;
+  }
+  /* 追加(1.13.0 の実アプリでの点検 RD1-04): 詰めた行(28px)では名札を小さくします(行の半分以上を隠していた)。 */
+  :where(.ssg-root--density-compact) .ssg-range-decoration-label {
+    top: -8px;
+    height: 14px;
+    padding: 0 5px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+  :where(.ssg-root--density-compact) .ssg-range-decoration-label--inside {
+    top: 1px;
+  }
+  /* ハイコントラストでは枠をシステムの色で引き、名札は文字色の枠にします(塗りが消えるため)。 */
+  @media (forced-colors: active) {
+    .ssg-range-decoration {
+      border-color: Highlight;
+    }
+    .ssg-range-decoration-label {
+      border: 1px solid CanvasText;
+      line-height: 15px;
+    }
+  }
   /* ヒットの強調(既定セルの表示文字列内)。カレントは accent のリング。 */
   .ssg-find-mark {
     background-color: var(--ssg-find-mark-bg);
@@ -1814,6 +1923,7 @@
      付ける)とポインタで範囲選択をドラッグ中(root の --selecting)は瞬時に追従させます(滑らせると漂って見える)。 */
   .ssg-scroll-container--scrolling .ssg-active-cell-overlay,
   .ssg-scroll-container--scrolling .ssg-selection-overlay,
+  .ssg-scroll-container--scrolling .ssg-range-decoration,
   .ssg-scroll-container--scrolling .ssg-fill-handle,
   .ssg-root--selecting .ssg-active-cell-overlay,
   .ssg-root--selecting .ssg-selection-overlay,
@@ -2396,6 +2506,153 @@
     margin-right: 5px;
     border-radius: 50%;
     background-color: var(--ssg-unsaved-indicator);
+  }
+  /* 追加(1.13.0 / 差分の表示 trackChanges の baseline): 変更のセルは黄、追加の行は緑、削除の行は赤で薄く塗ります(ユーザー判断 C
+     「色で塗る」)。印(セルの左上の三角・行番号の点と縦の線)も差分の色で、削除の行は取り消し線と行番号の「−」。 */
+  .ssg-root--diff .ssg-body-cell--unsaved {
+    background-color: color-mix(in srgb, var(--ssg-diff-changed) 16%, var(--ssg-cell-bg));
+  }
+  .ssg-root--diff .ssg-unsaved-mark {
+    border-top-color: var(--ssg-diff-changed);
+  }
+  .ssg-root--diff .ssg-row-header-cell--unsaved::before {
+    background-color: var(--ssg-diff-changed);
+  }
+  .ssg-root--diff .ssg-body-row--added > .ssg-body-cell {
+    background-color: color-mix(in srgb, var(--ssg-diff-added) 12%, var(--ssg-cell-bg));
+  }
+  .ssg-root--diff .ssg-row-header-cell--added::after {
+    background-color: var(--ssg-diff-added);
+  }
+  /* 変更(1.13.0 の実アプリでの点検 RD4-04): 削除の行の文字は本文の色を少し薄くした色にします(読み取り専用の灰色では、ライトの
+     赤い地で 4.06:1 と 4.5:1 に届かなかった)。 */
+  .ssg-body-row--removed > .ssg-body-cell {
+    background-color: color-mix(in srgb, var(--ssg-diff-removed) 10%, var(--ssg-cell-bg));
+    color: color-mix(in srgb, var(--ssg-cell-text) 75%, var(--ssg-cell-bg));
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, var(--ssg-diff-removed) 70%, transparent);
+  }
+  .ssg-row-header-cell--removed {
+    color: var(--ssg-diff-removed);
+    font-weight: 700;
+  }
+  /* 変更を回って着いた削除の行(削除の行にはアクティブセルを置かないので、行の上下に線)。 */
+  .ssg-body-row--change-target > .ssg-body-cell,
+  .ssg-body-row--change-target > .ssg-row-header-cell {
+    box-shadow:
+      inset 0 2px 0 var(--ssg-diff-removed),
+      inset 0 -2px 0 var(--ssg-diff-removed);
+  }
+  /* showOriginal: 変更のセルの前の値(文字の前に取り消し線で。要素は文字の後ろに置き、order で前に見せる)。
+     変更(1.13.0 の実アプリでの点検 RD4-01): 前の値は 1 行でセルの幅の半分までにし、はみ出したら「…」で切ります(全文はセルの
+     ツールチップ)。前の値が長いと今の値が幅 4px ほどに押し縮められて見えず、auto-height の列では行が数千 px に伸びていた。 */
+  .ssg-diff-original {
+    order: -1;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 50%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin-right: 6px;
+    color: var(--ssg-readonly-text);
+    text-decoration-color: color-mix(in srgb, var(--ssg-diff-removed) 70%, transparent);
+  }
+  /* 下部バーの差分の件数(追加・削除・変更の色の点)と、変更を回る ▲ ▼(ユーザー判断 D)。 */
+  .ssg-bar-diff-part,
+  .ssg-bar-diff-count {
+    display: inline-flex;
+    align-items: center;
+  }
+  .ssg-bar-diff-sep {
+    opacity: 0.6;
+    /* 変更(1.13.0 の実アプリでの点検 RD2-04): 区切りの後ろの空白を残します(英語の「, 」の空白が flex で消えていた)。 */
+    white-space: pre;
+  }
+  /* 追加(1.13.0 の実アプリでの点検 RD2-02): 狭い幅では件数を折り返します(英語の文言が幅 390px でグリッドの右へはみ出して
+     切れていた)。 */
+  .ssg-bar-chip--diff {
+    flex-wrap: wrap;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .ssg-bar-diff-count::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background-color: var(--ssg-diff-changed);
+  }
+  .ssg-bar-diff-part[data-kind='added'] .ssg-bar-diff-count::before {
+    background-color: var(--ssg-diff-added);
+  }
+  .ssg-bar-diff-part[data-kind='removed'] .ssg-bar-diff-count::before {
+    background-color: var(--ssg-diff-removed);
+  }
+  .ssg-bar-diff-nav {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .ssg-bar-diff-nav-btn {
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--ssg-divider);
+    border-radius: 5px;
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-header-text);
+    font-size: 9px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ssg-bar-diff-nav-btn:hover:not(:disabled) {
+    background-color: var(--ssg-header-hover-bg);
+  }
+  .ssg-bar-diff-nav-btn:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .ssg-bar-diff-nav-btn:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+  /* 追加(1.13.0 の実アプリでの点検 RD2-03): タッチの端末では ▲ ▼ の押せる範囲を上下に広げます(見た目は同じ。1.2.0 の L-12 と
+     同じ考え)。 */
+  @media (pointer: coarse) {
+    .ssg-bar-diff-nav-btn {
+      position: relative;
+    }
+    .ssg-bar-diff-nav-btn::after {
+      content: '';
+      position: absolute;
+      inset: -9px -1px;
+    }
+  }
+  /* ハイコントラストでは塗りが消えるので、変更のセルと追加 / 削除の行に枠の線を引きます。 */
+  @media (forced-colors: active) {
+    .ssg-root--diff .ssg-body-cell--unsaved {
+      outline: 2px dotted Highlight;
+      outline-offset: -3px;
+    }
+    .ssg-root--diff .ssg-body-row--added > .ssg-body-cell,
+    .ssg-body-row--removed > .ssg-body-cell {
+      border-bottom-color: CanvasText;
+    }
+    .ssg-bar-diff-count::before {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+    /* 追加(1.13.0 の実アプリでの点検 RD4-03): 変更を回って着いた削除の行の上下の線(box-shadow)は消えるので、セルの内側に
+       強調色の線を引きます。 */
+    .ssg-body-row--change-target > .ssg-body-cell,
+    .ssg-body-row--change-target > .ssg-row-header-cell {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
   }
   /* 追加(1.0.2 / 2026-11-09 実アプリの総点検 L-14): Windows のハイコントラスト(forced-colors)では、背景と枠の色がシステムの
      色に置き換わり、検査 NG の桃色の背景が消えて右上の印も四角(透明の辺まで塗られる)になり、メモの印と区別できません

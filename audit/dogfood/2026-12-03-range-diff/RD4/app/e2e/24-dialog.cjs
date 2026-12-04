@@ -1,0 +1,43 @@
+const { open, shot, activeCell, focusInfo } = require('./lib.cjs')
+const { decoCheck } = require('./decocheck.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  const dlg = 'dialog .ssg-root'
+  await page.mouse.click(700, 20)
+  for (let i = 0; i < 10; i++) { await page.keyboard.press('Tab'); if ((await focusInfo(page)).includes('ダイアログで開く')) break }
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  console.log('open?', await page.evaluate(() => document.querySelector('dialog').open), 'focus', await focusInfo(page))
+  console.log((await decoCheck(page, [{ id: 'r-it-1', rowKeys: ['cl-001'], columnKeys: ['article', 'heading'] }, { id: 'r-legal-1', rowKeys: ['cl-005', 'cl-006'], columnKeys: ['body'] }], dlg)).join('\n'))
+  await shot(page, '24-dialog-open')
+  const order = []
+  for (let i = 0; i < 16; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(60); order.push(await focusInfo(page)) }
+  console.log('tab order in dialog:\n ' + order.join('\n '))
+  // ▼ (バーの)に Tab で着いて Enter
+  for (let i = 0; i < 20; i++) { const f = await focusInfo(page); if (f.includes('ssg-bar-diff-nav-btn') && f.includes('次の変更へ')) break; await page.keyboard.press('Tab') }
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('dialog active', JSON.stringify(await activeCell(page, dlg)), 'main active', JSON.stringify((await activeCell(page, '.app > .ssg-root'))?.rowKey))
+  // 表へ戻って編集(担当の select)
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(100)
+  console.log('focus', await focusInfo(page), JSON.stringify(await activeCell(page, dlg)))
+  await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  const lb = await page.evaluate(() => { const l = document.querySelector('[role="listbox"]'); return l ? { inDialog: !!l.closest('dialog'), rect: JSON.stringify(l.getBoundingClientRect()) } : null })
+  console.log('listbox', lb)
+  await shot(page, '24-dialog-select')
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  console.log('after Esc (cancel editor): open?', await page.evaluate(() => document.querySelector('dialog').open), await focusInfo(page))
+  await page.keyboard.press('Enter'); await page.waitForTimeout(200)
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  const after = await page.evaluate(() => window.__rd4.rows().find((r) => r.id === 'cl-006').owner)
+  console.log('cl-006 owner after dialog edit', after, 'rowsChange', await page.evaluate(() => window.__rd4.rowsChangeLog.length))
+  console.log('dialog bar', await page.evaluate(() => document.querySelector('dialog .ssg-bar-chip--diff').textContent), '| main bar', await page.evaluate(() => document.querySelector('.app > .ssg-root .ssg-bar-chip--diff').textContent))
+  // Esc で閉じる(1 セル選択)
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  console.log('after Esc #1 open?', await page.evaluate(() => document.querySelector('dialog').open))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(200)
+  console.log('after Esc #2 open?', await page.evaluate(() => document.querySelector('dialog').open), 'focus', await focusInfo(page))
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

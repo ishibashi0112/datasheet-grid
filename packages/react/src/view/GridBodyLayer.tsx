@@ -103,7 +103,18 @@ export type GridUnsavedMarks<T> = {
   // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行か(行を追っていなければ undefined)と、その行番号の説明。
   isAddedRow: ((rowKey: GridRowKey) => boolean) | undefined;
   addedRowDescription: string;
+  // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルに前の値(baseline の値)も並べるときの、前の値の文字(並べなければ undefined)。
+  describeOriginal?: ((column: GridColumn<T>, row: T, savedValue: unknown) => string) | undefined;
 };
+
+// 追加(1.13.0 / 差分の表示 showRemoved): 削除の行の描画設定(削除の行を差し込んでいるときだけ。参照はシェルで安定)。
+export type GridBodyRemovedRowLayer = {
+  // 削除の行の行番号の読み上げの名前(「削除した行」)。
+  description: string;
+};
+
+// 削除の行のセル・行番号のポインタの操作は何もしない(ラベル行と同じく選べない)。
+const IGNORE_POINTER = () => {};
 
 // 追加(label-row ②): ラベル行の描画設定(親で memo 済み。labelRow prop 有効時のみ渡る)。
 // 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。参照はシェルで安定)。
@@ -248,6 +259,15 @@ type GridBodyRowProps<T> = {
   // 追加(1.10.0 / trackChanges={{ rows: true }}): グリッドで足した行の行番号の読み上げの説明(足した行でなければ undefined)。
   //   行に .ssg-body-row--added、行番号に .ssg-row-header-cell--added(左の縦の線)を付けます。
   addedRowDescription?: string | undefined;
+  // 追加(1.13.0 / 差分の表示): 削除の行のとき、行番号の読み上げの名前(削除の行でなければ undefined)。行は baseline の値で、
+  //   編集も選択もできない(行番号は「−」、行に .ssg-body-row--removed)。
+  removedRowDescription?: string | undefined;
+  // 変更を回って着いた削除の行(行に .ssg-body-row--change-target。削除の行にはアクティブセルを置かないので行に目印)。
+  changeNavTarget?: boolean | undefined;
+  // 変更のセルに前の値も並べる(showOriginal。前の値の文字。参照は文言が変わるまで同じ)。
+  describeOriginalValue?: ((column: GridColumn<T>, row: T, savedValue: unknown) => string) | undefined;
+  // 追加(1.13.0 / 範囲の飾り): この行のアクティブセルの読み上げの説明に足す名札(アクティブセルが無い行は undefined)。
+  activeCellDecorationText?: string | undefined;
   // 追加(1.9.0 / ツリーデータ): 木の行の情報(ツリーデータのときだけ。プリミティブ = memo 安全)。treeColumnKey は字下げと
   //   開閉の印を出す列(セルに .ssg-tree-cell)、treeLevel は深さ(一番上 = 0)、treeExpanded は見えている子がある行の開閉
   //   (子が無ければ undefined)、treePosInSet / treeSetSize はきょうだいの中の位置と数、treeUnmatched は絞り込みで当たって
@@ -334,6 +354,10 @@ function GridBodyRowInner<T>({
   unsavedRowDescription,
   closedTreeUnsavedDescription,
   addedRowDescription,
+  removedRowDescription,
+  changeNavTarget = false,
+  describeOriginalValue,
+  activeCellDecorationText,
   treeColumnKey,
   treeLevel,
   treeExpanded,
@@ -393,6 +417,9 @@ function GridBodyRowInner<T>({
         addedRowDescription !== undefined && 'ssg-body-row--added',
         // 追加(1.10.0): 入力行(公開の契約。状態は data-ssg-new-row)。
         newRowState !== undefined && 'ssg-body-row--new',
+        // 追加(1.13.0 / 差分の表示): 削除の行と、変更を回って着いた削除の行。
+        removedRowDescription !== undefined && 'ssg-body-row--removed',
+        changeNavTarget && 'ssg-body-row--change-target',
         rowClassName,
         slots?.bodyRow?.className,
       )}
@@ -430,6 +457,8 @@ function GridBodyRowInner<T>({
             (rowUnsaved || closedTreeUnsavedDescription !== undefined) && 'ssg-row-header-cell--unsaved',
             // 追加(1.10.0): グリッドで足した行の行番号(左の縦の線)。
             addedRowDescription !== undefined && 'ssg-row-header-cell--added',
+            // 追加(1.13.0): 削除の行の行番号(「−」)。
+            removedRowDescription !== undefined && 'ssg-row-header-cell--removed',
             (isWholeGridSelected || isRowSelected) &&
               'ssg-header-cell--selected',
             isRowHovered && 'ssg-header-cell--hovered',
@@ -449,6 +478,12 @@ function GridBodyRowInner<T>({
             <>
               <span aria-hidden="true">{newRowState === 'draft' ? '\u270E' : '\uFF0A'}</span>
               <span className="ssg-visually-hidden">{newRowLabel}</span>
+            </>
+          ) : removedRowDescription !== undefined ? (
+            // 追加(1.13.0): 削除の行は行番号を取らないので「−」と、読み上げの名前を見えない文字で(入力行の印と同じ)。
+            <>
+              <span aria-hidden="true">{'\u2212'}</span>
+              <span className="ssg-visually-hidden">{removedRowDescription}</span>
             </>
           ) : showRowCheckbox ? (
             <RowSelectionCheckbox
@@ -525,7 +560,11 @@ function GridBodyRowInner<T>({
         const isTreeAggregateCell =
           treeAggregates !== undefined && Object.prototype.hasOwnProperty.call(treeAggregates, column.key);
         const styleContext: CellStyleContext<T> | null =
-          !blankNewRow && !newRowSynthetic && (typeof columnCellClassName === 'function' || columnCellNote)
+          !blankNewRow &&
+          !newRowSynthetic &&
+          // 変更(1.13.0 / 差分の表示): 削除の行は値だけを見せる(セルの書式の関数とメモを呼ばない。Solid 版と同じ)。
+          removedRowDescription === undefined &&
+          (typeof columnCellClassName === 'function' || columnCellNote)
             ? {
                 row,
                 rowIndex,
@@ -615,6 +654,18 @@ function GridBodyRowInner<T>({
               : describeUnsavedCell(column, row, unsavedCells.get(column.key))
             : null;
         const tooltipText = resolveCellTooltipText(invalidMessage, cellNote, unsavedText);
+        // 追加(1.13.0 / 差分の表示 showOriginal): 変更のセルの前の値(セルの中に取り消し線で並べる)。
+        const originalText =
+          unsavedText !== null && describeOriginalValue && unsavedCells !== undefined
+            ? describeOriginalValue(column, row, unsavedCells.get(column.key))
+            : null;
+        // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に名札を足します(エラー、メモ、未保存、名札の順)。
+        const cellDescription =
+          isActive && activeCellDecorationText !== undefined
+            ? tooltipText === null
+              ? activeCellDecorationText
+              : `${tooltipText}\n${activeCellDecorationText}`
+            : tooltipText;
 
         const cellClassName = cx(
           'ssg-body-cell',
@@ -631,6 +682,7 @@ function GridBodyRowInner<T>({
           invalidMessage !== null && 'ssg-body-cell--invalid',
           cellNote !== null && 'ssg-body-cell--has-note',
           unsavedText !== null && 'ssg-body-cell--unsaved',
+          originalText !== null && 'ssg-body-cell--with-original',
           dataBar !== null && 'ssg-body-cell--cf-bar',
           scaleBackground !== null && 'ssg-body-cell--cf-scale',
           // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-04): 細い列の状態チップは余白を詰めてアイコンを外します(styles.css)。
@@ -668,7 +720,7 @@ function GridBodyRowInner<T>({
             // 追加(1.0.1 / 2026-11-09 実アプリの総点検 AP-35): 検査 NG のセルは aria-invalid、メッセージ(とメモ)は説明として
             //   読ませます(これまではマウスのホバーのツールチップでしか分からなかった)。
             aria-invalid={invalidMessage !== null || undefined}
-            aria-description={tooltipText ?? undefined}
+            aria-description={cellDescription ?? undefined}
             id={isActive ? activeCellDomId : undefined}
             aria-owns={colIndex === editingColInRow ? cellEditorDomId : undefined}
             data-ssg-col-key={column.key}
@@ -746,6 +798,12 @@ function GridBodyRowInner<T>({
                 isEditing,
                 readOnly: readOnlyCell,
               })
+            )}
+            {/* 追加(1.13.0 / showOriginal): 前の値(CSS の order で文字の前に見せる。既定セルの文字の span は先頭のまま)。 */}
+            {originalText !== null && (
+              <s className="ssg-diff-original" aria-hidden="true">
+                {originalText}
+              </s>
             )}
             {/* 追加(1.8.0): 未保存のセルの左上の三角(最後の子。既定セルの文字の span を先頭のままにする = 数値トゥイーン)。 */}
             {unsavedText !== null && <span className="ssg-unsaved-mark" aria-hidden="true" />}
@@ -989,6 +1047,11 @@ type GridBodyLayerProps<T> = {
   labelRowLayer?: GridBodyLabelRowLayer<T>;
   // 追加(1.10.0 / 入力行): 入力行の描画設定(行モデルに入力行があるときだけ)。
   newRowLayer?: GridBodyNewRowLayer<T> | undefined;
+  // 追加(1.13.0 / 差分の表示): 削除の行の描画設定(showRemoved のときだけ)と、変更を回って着いた削除の行のキー。
+  removedRowLayer?: GridBodyRemovedRowLayer | undefined;
+  changeNavRowKey?: GridRowKey | null | undefined;
+  // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
+  activeCellDecorationText?: string | undefined;
   // 追加(label-row ③): 表示中のラベル行の view index(昇順)。指定時、データ行の行番号はラベル行を飛ばした
   //   通し番号になります(未指定 = view index + 1)。
   labelViewIndexes?: Int32Array;
@@ -1076,6 +1139,9 @@ export function GridBodyLayer<T>({
   GroupRow,
   labelRowLayer,
   newRowLayer,
+  removedRowLayer,
+  changeNavRowKey = null,
+  activeCellDecorationText,
   labelViewIndexes,
   rowHeaderCellStyle,
   ariaRowOffset = 0,
@@ -1145,6 +1211,63 @@ export function GridBodyLayer<T>({
               onCellPointerDown={onCellPointerDown}
               onCellPointerEnter={onCellPointerEnter}
               slots={slots}
+            />
+          );
+        }
+
+        // 追加(1.13.0 / 差分の表示 showRemoved): 削除の行(baseline にあって今は無い行)。行モデルではラベル行と同じく getRow が
+        //   undefined(読み飛ばす)で、getRemovedRow が baseline の行。baseline の値を読み取り専用で描き、選べない(ポインタの操作は
+        //   何もしない)。React の key は削除の行の名前空間(今の行のキーと重ならない)。
+        const removedRow = removedRowLayer ? rowModel.getRemovedRow?.(rowIndex) : undefined;
+        if (removedRow !== undefined && removedRowLayer) {
+          const removedKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+          return (
+            <GridBodyRow
+              key={`__ssg_removed__:${String(removedKey)}`}
+              pane={pane}
+              ownsRowHeader={ownsRowHeader}
+              leadingWidth={leadingWidth}
+              rowIndex={rowIndex}
+              rowKey={removedKey}
+              sourceRowIndex={-1}
+              activeCellDomId={activeCellDomId}
+              cellEditorDomId={cellEditorDomId}
+              rowNumber={0}
+              ariaRowOffset={ariaRowOffset}
+              row={removedRow}
+              top={virtualRow.start}
+              renderEntries={renderEntries}
+              rowHeight={rowSize}
+              autoHeight={autoHeight}
+              showCellOverflowTooltip={showCellOverflowTooltip}
+              showValidationMarks={false}
+              conditionalFormatStats={conditionalFormatStats}
+              conditionalFormatResolvers={undefined}
+              autoHeightMinHeight={rowHeight}
+              verticalAlign={verticalAlign}
+              rowHeaderCellStyle={rowHeaderCellStyle}
+              isRowHovered={false}
+              isWholeGridSelected={false}
+              isRowSelected={false}
+              showRowCheckbox={false}
+              isRowChecked={false}
+              activeColInRow={-1}
+              editingColInRow={-1}
+              selectedColStart={-1}
+              selectedColEnd={-1}
+              readOnly
+              canEditCell={undefined}
+              onRowHeaderPointerDown={IGNORE_POINTER}
+              onRowHeaderPointerEnter={IGNORE_POINTER}
+              onRowHeaderPointerLeave={IGNORE_POINTER}
+              onCellPointerDown={IGNORE_POINTER}
+              onCellPointerEnter={IGNORE_POINTER}
+              onCellClick={IGNORE_POINTER}
+              onCellDoubleClick={IGNORE_POINTER}
+              renderCellContent={renderCellContent}
+              slots={slots}
+              removedRowDescription={removedRowLayer.description}
+              changeNavTarget={changeNavRowKey !== null && changeNavRowKey === removedKey}
             />
           );
         }
@@ -1414,6 +1537,8 @@ export function GridBodyLayer<T>({
               unsavedMarks?.closedTreeUnsaved?.has(rowKey) === true ? unsavedMarks.closedTreeDescription : undefined
             }
             addedRowDescription={unsavedMarks?.isAddedRow?.(rowKey) === true ? unsavedMarks.addedRowDescription : undefined}
+            describeOriginalValue={unsavedMarks?.describeOriginal}
+            activeCellDecorationText={activeColInRow >= 0 ? activeCellDecorationText : undefined}
             treeColumnKey={treeRow ? treeColumnKey : undefined}
             treeLevel={treeRow?.level}
             treeExpanded={treeRow?.hasChildren ? treeRow.open : undefined}

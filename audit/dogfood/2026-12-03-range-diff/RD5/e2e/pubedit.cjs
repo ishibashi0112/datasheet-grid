@@ -1,0 +1,27 @@
+const fs = require('fs');
+const { open, shot } = require('./lib.cjs');
+(async () => {
+  const mode = process.argv[2] || 'signal';
+  const { browser, page, logs } = await open(`http://localhost:5675/?presence=off&rows=${mode}`);
+  await page.evaluate(fs.readFileSync(__dirname + '/mydiff.js', 'utf8'));
+  const st = async (l) => console.log(l, JSON.stringify(await page.evaluate(() => { const d = window.__mydiff(); return { d: { cells: d.cells, added: d.added, removed: d.removed, problems: d.problems }, memo2: window.__app.rawRows()[1].memo, base2: window.__app.baseline()[1].memo, same: window.__app.baseline() === window.__app.rawRows(), active: document.activeElement?.className?.slice(0, 60) }; })));
+  await page.evaluate(() => { window.__forceFail = false; });
+  await page.click('[data-test=publish]');
+  await page.waitForTimeout(1200);
+  await st('after publish');
+  const cell = page.locator('.ssg-body-row[data-row-key="S-00002"] [data-ssg-col-key="memo"]');
+  await cell.click();
+  await st('clicked');
+  await page.keyboard.type('公開後のメモ');
+  await page.waitForTimeout(200);
+  await st('typed');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await st('enter');
+  await shot(page, `pubedit-${mode}`);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  await st('undo');
+  console.log(logs.filter((l) => !l.includes('[vite]')).join('\n').slice(0, 1500));
+  await browser.close();
+})();

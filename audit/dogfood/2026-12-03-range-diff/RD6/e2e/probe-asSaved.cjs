@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+const { sleep, attachLogs, takeLog, cellText } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 } });
+  const logs = [];
+  attachLogs(page, logs);
+  await page.goto('http://localhost:5676/?view=orders&diff=1&flow=old');
+  await page.waitForSelector('.ssg-body-row');
+  await sleep(400);
+  const before = await page.evaluate(() => { const h = window.__rd6.handles.orders.current; return { canUndo: h.canUndo(), changes: h.getChanges().cellCount }; });
+  await page.evaluate(() => window.__rd6.handles.orders.current.applyRows((prev) => prev.map((r) => (r.id === 'J-00003' ? { ...r, note: '外の値' } : r)), { asSaved: true }));
+  await sleep(300);
+  const after = await page.evaluate(() => { const h = window.__rd6.handles.orders.current; return { canUndo: h.canUndo(), changes: h.getChanges().cellCount, rows: h.getChanges().rows.map((r) => [r.rowKey, r.columnKeys]) }; });
+  const text = await cellText(page, 'J-00003', 'note');
+  await page.evaluate(() => window.__rd6.handles.orders.current.undo());
+  await sleep(300);
+  const afterUndo = await cellText(page, 'J-00003', 'note');
+  console.log(JSON.stringify({ before, after, text, afterUndo, log: await takeLog(page), logs }, null, 1));
+  await browser.close();
+})();

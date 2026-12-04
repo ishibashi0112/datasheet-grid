@@ -347,16 +347,21 @@ export const createTreeStage = <T,>() => {
       columnFilters: Record<string, ColumnFilterValue>;
       relativeDateKey?: string | undefined;
       pending?: boolean | undefined;
+      changedOnly?: boolean | undefined;
     }): string | null => {
       if (inputs.pending === true && lastTreeFilterSignature !== undefined) {
         return lastTreeFilterSignature;
       }
-      const raw = memoTreeFilterSignature(
+      const filterSignature = memoTreeFilterSignature(
         inputs.manualFiltering,
         inputs.globalText,
         inputs.columnFilters,
         inputs.relativeDateKey ?? '',
       );
+      // 追加(1.13.0 の実アプリでの点検 RD6-02): 差分の表示の changedOnly も絞り込みとして扱います(変更のある行 = 当たった行と
+      //   その上の親を出す。条件の文字列が null のままだと、木の段が行の並びを読まず、全部の行が出ていた)。
+      const raw =
+        inputs.changedOnly === true ? `${filterSignature ?? ''}${SIGNATURE_SEPARATOR}changedOnly` : filterSignature;
       // 追加(1.9.0 の実アプリの点検 T6-03): 条件が変わるたびに番号を足します(別の条件や絞り込みなしを挟んで同じ条件へ戻ったとき、
       //   前にその条件の間で閉じた行が閉じたまま出ていた。絞り込みの間の開閉は、その絞り込みが続いている間だけ)。
       if (raw !== lastRawFilterSignature) {
