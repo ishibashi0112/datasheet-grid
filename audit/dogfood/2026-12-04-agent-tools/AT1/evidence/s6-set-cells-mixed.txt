@@ -1,0 +1,72 @@
+SUMMARY: 22 セルを書き換えます(「在庫数」「倉庫」「品番」「単価」「状態」)
+OUT: {
+ "ok": true,
+ "written": 14,
+ "skipped": [
+  {
+   "rowKey": 99999,
+   "column": "name",
+   "reason": "notShown"
+  },
+  {
+   "rowKey": 1,
+   "column": "stock",
+   "reason": "invalid",
+   "message": "0 以上で入力してください"
+  },
+  {
+   "rowKey": 2,
+   "column": "stock",
+   "reason": "invalid",
+   "message": "整数で入力してください"
+  },
+  {
+   "rowKey": 3,
+   "column": "stock",
+   "reason": "invalid",
+   "message": "数値で入力してください"
+  },
+  {
+   "rowKey": 6,
+   "column": "warehouse",
+   "reason": "notOption"
+  },
+  {
+   "rowKey": 9,
+   "column": "code",
+   "reason": "readOnly"
+  },
+  {
+   "rowKey": 15,
+   "column": "stock",
+   "reason": "invalid",
+   "message": "数値で入力してください"
+  }
+ ]
+}
+onRowsChange: 1
+EXPORT cols [{"key":"code","title":"品番"},{"key":"name","title":"品名"},{"key":"warehouse","title":"倉庫"},{"key":"stock","title":"在庫数"},{"key":"price","title":"単価"},{"key":"status","title":"状態"},{"key":"cost","title":"原価"}]
+1 [{"value":"C-1000","text":"C-1000"},{"value":"脚立 黒","text":"脚立 黒"},{"value":"tokyo","text":"tokyo"},{"value":245,"text":"245"},{"value":5820,"text":"5820"},{"value":"in_stock","text":"in_stock"},{"value":3831,"text":"3831"}]
+2 [{"value":"C-1001","text":"C-1001"},{"value":"電動ドリル M10","text":"電動ドリル M10"},{"value":"fukuoka","text":"fukuoka"},{"value":246,"text":"246"},{"value":13010,"text":"13010"},{"value":"in_stock","text":"in_stock"},{"value":9511,"text":"9511"}]
+3 [{"value":"C-1002","text":"C-1002"},{"value":"軍手 業務用","text":"軍手 業務用"},{"value":"osaka","text":"osaka"},{"value":9,"text":"9"},{"value":26980,"text":"26980"},{"value":"low","text":"low"},{"value":17816,"text":"17816"}]
+4 [{"value":"C-1003","text":"C-1003"},{"value":"養生テープ M8","text":"養生テープ M8"},{"value":"fukuoka","text":"fukuoka"},{"value":12,"text":"12"},{"value":8070,"text":"8070"},{"value":"in_stock","text":"in_stock"},{"value":3813,"text":"3813"}]
+5 [{"value":"C-1004","text":"C-1004"},{"value":"ブルーシート 徳用","text":"ブルーシート 徳用"},{"value":"fukuoka","text":"fukuoka"},{"value":7,"text":"7"},{"value":8950,"text":"8950"},{"value":"in_stock","text":"in_stock"},{"value":5943,"text":"5943"}]
+6 [{"value":"C-1005","text":"C-1005"},{"value":"ブルーシート S","text":"ブルーシート S"},{"value":"nagoya","text":"nagoya"},{"value":107,"text":"107"},{"value":25940,"text":"25940"},{"value":"in_stock","text":"in_stock"},{"value":18199,"text":"18199"}]
+7 [{"value":"C-1006","text":"C-1006"},{"value":"インパクトドライバー L","text":"インパクトドライバー L"},{"value":"osaka","text":"osaka"},{"value":273,"text":"273"},{"value":9470,"text":"9470"},{"value":"in_stock","text":"in_stock"},{"value":6862,"text":"6862"}]
+8 [{"value":"C-1007","text":"C-1007"},{"value":"安全靴 L","text":"安全靴 L"},{"value":"nagoya","text":"nagoya"},{"value":270,"text":"270"},{"value":17950,"text":"17950"},{"value":"in_stock","text":"in_stock"},{"value":10153,"text":"10153"}]
+9 [{"value":"C-1008","text":"C-1008"},{"value":"養生テープ M6","text":"養生テープ M6"},{"value":"fukuoka","text":"fukuoka"},{"value":3,"text":"3"},{"value":22610,"text":"22610"},{"value":"low","text":"low"},{"value":15805,"text":"15805"}]
+10 [{"value":"C-1009","text":"C-1009"},{"value":"戸車 S","text":"戸車 S"},{"value":"nagoya","text":"nagoya"},{"value":176,"text":"176"},{"value":1200,"text":"1200"},{"value":"in_stock","text":"in_stock"},{"value":20748,"text":"20748"}]
+11 [{"value":"C-1010","text":"C-1010"},{"value":"脚立 黒","text":"脚立 黒"},{"value":"osaka","text":"osaka"},{"value":296,"text":"296"},{"value":"¥1,200","text":"¥1,200"},{"value":"in_stock","text":"in_stock"},{"value":1949,"text":"1949"}]
+12 [{"value":"C-1011","text":"C-1011"},{"value":"安全靴 100mm","text":"安全靴 100mm"},{"value":"fukuoka","text":"fukuoka"},{"value":245,"text":"245"},{"value":3890,"text":"3890"},{"value":"","text":""},{"value":2549,"text":"2549"}]
+13 [{"value":"C-1012","text":"C-1012"},{"value":"ブルーシート M4","text":"ブルーシート M4"},{"value":"fukuoka","text":"fukuoka"},{"value":56,"text":"56"},{"value":3450,"text":"3450"},{"value":"ordered","text":"ordered"},{"value":1877,"text":"1877"}]
+14 [{"value":"C-1013","text":"C-1013"},{"value":123,"text":"123"},{"value":"tokyo","text":"tokyo"},{"value":6,"text":"6"},{"value":2200,"text":"2200"},{"value":"low","text":"low"},{"value":1501,"text":"1501"}]
+15 [{"value":"C-1014","text":"C-1014"},{"value":"六角ナット 業務用","text":"六角ナット 業務用"},{"value":"osaka","text":"osaka"},{"value":204,"text":"204"},{"value":13710,"text":"13710"},{"value":"in_stock","text":"in_stock"},{"value":10218,"text":"10218"}]
+16 [{"value":"C-1015","text":"C-1015"},{"value":"脚立 黒","text":"脚立 黒"},{"value":"osaka","text":"osaka"},{"value":30,"text":"30"},{"value":23170,"text":"23170"},{"value":"in_stock","text":"in_stock"},{"value":13581,"text":"13581"}]
+17 [{"value":"C-1016","text":"C-1016"},{"value":"文字のキー","text":"文字のキー"},{"value":"nagoya","text":"nagoya"},{"value":28,"text":"28"},{"value":28780,"text":"28780"},{"value":"in_stock","text":"in_stock"},{"value":14878,"text":"14878"}]
+18 [{"value":"C-1017","text":"C-1017"},{"value":"安全靴 100mm","text":"安全靴 100mm"},{"value":"tokyo","text":"tokyo"},{"value":null,"text":""},{"value":3260,"text":"3260"},{"value":"in_stock","text":"in_stock"},{"value":2184,"text":"2184"}]
+19 [{"value":"C-1018","text":"C-1018"},{"value":"配線ダクト 黒","text":"配線ダクト 黒"},{"value":"tokyo","text":"tokyo"},{"value":null,"text":""},{"value":22810,"text":"22810"},{"value":"in_stock","text":"in_stock"},{"value":14873,"text":"14873"}]
+20 [{"value":"C-1019","text":"C-1019"},{"value":"B","text":"B"},{"value":"tokyo","text":"tokyo"},{"value":167,"text":"167"},{"value":17250,"text":"17250"},{"value":"in_stock","text":"in_stock"},{"value":12352,"text":"12352"}]
+CHANGES [{"k":4,"cols":["stock"],"vals":{"stock":12},"orig":{"stock":156}},{"k":5,"cols":["stock"],"vals":{"stock":7},"orig":{"stock":83}},{"k":7,"cols":["warehouse"],"vals":{"warehouse":"osaka"},"orig":{"warehouse":"nagoya"}},{"k":8,"cols":["warehouse"],"vals":{"warehouse":"nagoya"},"orig":{"warehouse":"tokyo"}},{"k":10,"cols":["price"],"vals":{"price":1200},"orig":{"price":29700}},{"k":11,"cols":["price"],"vals":{"price":"¥1,200"},"orig":{"price":4130}},{"k":12,"cols":["status"],"vals":{"status":""},"orig":{"status":"in_stock"}},{"k":13,"cols":["status"],"vals":{"status":"ordered"},"orig":{"status":"in_stock"}},{"k":14,"cols":["name"],"vals":{"name":123},"orig":{"name":"安全靴 100mm"}},{"k":16,"cols":["name"],"vals":{"name":"脚立 黒"},"orig":{"name":"LED 電球 M8"}},{"k":17,"cols":["name"],"vals":{"name":"文字のキー"},"orig":{"name":"ステンレスボルト M"}},{"k":18,"cols":["stock"],"vals":{"stock":null},"orig":{"stock":125}},{"k":19,"cols":["stock"],"vals":{"stock":null},"orig":{"stock":267}},{"k":20,"cols":["name"],"vals":{"name":"B"},"orig":{"name":"ステンレスボルト 黒"}}]
+after ctrl+z cellCount 0
+after ctrl+y cellCount 14
+

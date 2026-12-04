@@ -1,0 +1,155 @@
+{
+ "stateAfterPerson": {
+  "filters": {
+   "globalText": "",
+   "columnFilters": {
+    "creditNote": {
+     "kind": "text",
+     "value": "遅延"
+    }
+   }
+  },
+  "sort": [
+   {
+    "columnKey": "creditNote",
+    "direction": "desc"
+   }
+  ],
+  "counts": {
+   "shown": 142,
+   "total": 1000
+  }
+ },
+ "view": {
+  "view": {
+   "filters": [],
+   "sort": [],
+   "search": null
+  },
+  "rowCounts": {
+   "shown": 142,
+   "total": 1000
+  },
+  "allowed": [
+   "Filters: allowed (by each column's ops).",
+   "Sort: allowed (any column above).",
+   "Search: allowed.",
+   "Hide or show columns: not allowed."
+  ]
+ },
+ "viewJson": false,
+ "refine": {
+  "ok": true,
+  "changed": true,
+  "dropped": [],
+  "rowCounts": {
+   "shown": 12,
+   "total": 1000
+  }
+ },
+ "stateAfterRefine": {
+  "filters": [
+   "creditNote",
+   "region"
+  ],
+  "sort": [
+   {
+    "columnKey": "creditNote",
+    "direction": "desc"
+   }
+  ],
+  "counts": {
+   "shown": 12,
+   "total": 1000
+  }
+ },
+ "replace": {
+  "ok": true,
+  "changed": false,
+  "dropped": [],
+  "rowCounts": {
+   "shown": 12,
+   "total": 1000
+  }
+ },
+ "stateAfterReplace": {
+  "filters": {
+   "globalText": "",
+   "columnFilters": {
+    "creditNote": {
+     "kind": "text",
+     "value": "遅延"
+    },
+    "region": {
+     "kind": "set",
+     "mode": "include",
+     "values": [
+      "関東"
+     ]
+    }
+   }
+  },
+  "sort": [
+   {
+    "columnKey": "creditNote",
+    "direction": "desc"
+   }
+  ],
+  "counts": {
+   "shown": 12,
+   "total": 1000
+  }
+ },
+ "viewSortedByHidden": {
+  "view": {
+   "filters": [],
+   "sort": [],
+   "search": null
+  }
+ },
+ "readSorted": {
+  "ok": true,
+  "rowCounts": {
+   "shown": 1000,
+   "total": 1000
+  },
+  "start": 0,
+  "columns": [
+   "id"
+  ],
+  "rows": [
+   {
+    "key": "C-0007",
+    "cells": [
+     "C-0007"
+    ]
+   },
+   {
+    "key": "C-0014",
+    "cells": [
+     "C-0014"
+    ]
+   },
+   {
+    "key": "C-0021",
+    "cells": [
+     "C-0021"
+    ]
+   },
+   {
+    "key": "C-0028",
+    "cells": [
+     "C-0028"
+    ]
+   },
+   {
+    "key": "C-0035",
+    "cells": [
+     "C-0035"
+    ]
+   }
+  ],
+  "more": true
+ },
+ "logs": []
+}

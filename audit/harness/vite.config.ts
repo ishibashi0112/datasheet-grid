@@ -12,6 +12,8 @@ export default defineConfig({
       { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${REPO}/packages/react/src/styles.css$1` },
       // 追加(英語対応): 英語の文言の入口(?lang=en)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/locales\/en$/, replacement: `${REPO}/packages/react/src/locales/en.ts` },
+      // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
+      { find: /^@ishibashi0112\/spreadsheet-grid\/ai$/, replacement: `${REPO}/packages/react/src/ai.ts` },
     ],
     dedupe: ['react', 'react-dom'],
   },

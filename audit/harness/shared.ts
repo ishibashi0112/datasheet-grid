@@ -58,6 +58,8 @@ declare global {
     __ready: boolean;
     __renderCount: number;
     __makeRows: (n: number, seed?: number) => Row[];
+    // 追加(1.14.0): AI エージェントの道具の関数(React 版は /ai、Solid 版は Solid 版の /ai から。t-agent-tools)。
+    __agent: { createGridAgentTools: unknown; registerGridAgentTools: unknown };
     __setRenderBars?: (on: boolean) => void;
     // 追加(G-1): true のあいだ onCellDoubleClick で params.preventDefault() を呼ぶ(編集開始を止める)。
     __preventDblclick?: boolean;

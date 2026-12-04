@@ -3398,6 +3398,7 @@ function GridShellBody<T extends object>(
     isServerSide: isServerSide(),
     serverSideRefresh: serverSide?.refresh ?? noop,
     serverSideRetryFailed: serverSide?.retryFailedBlocks ?? noop,
+    serverSideLoading: serverSide?.isLoading,
     resolvedRowKeyGetter: resolvedRowKeyGetter(),
     isRowExportable: props.isRowExportable,
     labelRowExport: labelRowExport(),
@@ -3430,6 +3431,9 @@ function GridShellBody<T extends object>(
     canRedoRows: history.canRedo,
     clearUndoHistory: history.clearHistory,
     applyRowsChange: props.onRowsChange ? history.applyRows : undefined,
+    // 追加(1.14.0): setCellValues の書いてよいセルの判定と、serverSide の書き込み口(React 版と同じ)。
+    canEditCell: canEditCell(),
+    applyServerSideCellEdits: applyServerSideCellEdits(),
     // 追加(1.8.0): 変更の追跡(getChanges / markChangesSaved / revertChanges の委譲先)。
     changeTracker,
     changeTrackingActive: changeTrackingActive(),

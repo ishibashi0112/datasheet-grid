@@ -38,4 +38,17 @@ describe('createDebouncedValueStore', () => {
     vi.advanceTimersByTime(100);
     expect(store.getSnapshot()).toBe(0);
   });
+
+  it('isPending は反映を待つ間だけ true(今と同じ値を待つ間は false。1.14.0)', () => {
+    const store = createDebouncedValueStore({ key: 'a' }, 300, (a, b) => a.key === b.key);
+    expect(store.isPending()).toBe(false);
+    // 付けた直後の 1 回目(今と同じ条件)は待っていない。
+    store.update({ value: { key: 'a' }, enabled: true });
+    expect(store.isPending()).toBe(false);
+    store.update({ value: { key: 'b' }, enabled: true });
+    expect(store.isPending()).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(store.isPending()).toBe(false);
+    expect(store.getSnapshot()).toEqual({ key: 'b' });
+  });
 });

@@ -58,6 +58,15 @@ const CONFIGS = [
     source: 'dist',
     code: "export { GridAskBar } from './packages/react/dist/ai.js';",
   },
+  // 追加(1.14.0 / エージェントの道具): 入口 /ai の useGridAgentTools(中身は createGridAgentTools)/ registerGridAgentTools だけ
+  //   (GridAskBar は含まない)。道具を使うと全部入りや /lite に足されるぶん。Solid 版の /ai も同じ core のモジュールを再公開するので、
+  //   React 版だけを測る。
+  {
+    name: 'ai-agent',
+    label: '/ai(useGridAgentTools のみ。公開 dist)',
+    source: 'dist',
+    code: "export { useGridAgentTools, registerGridAgentTools } from './packages/react/dist/ai.js';",
+  },
   // 追加(Solid 版 段階 3-3): Solid 版(packages/solid。公開 dist の「import」条件 = コンパイル済みの JS)。入口は 1 つで、
   //   全部入り・機能なし・standardFeatures を同じ入口から束ねる(使わない機能の部品が消えることも、ここで見る)。
   //   solid-js / @solidjs/web は react と同じく外部化します。

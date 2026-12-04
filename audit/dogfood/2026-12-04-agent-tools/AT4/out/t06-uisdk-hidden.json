@@ -1,0 +1,132 @@
+{
+ "snapshot": [
+  {
+   "ref": "c1",
+   "component": "menu",
+   "actions": [],
+   "label": "操作",
+   "open": false,
+   "disabled": true
+  },
+  {
+   "ref": "c2",
+   "component": "dialog",
+   "actions": [
+    "setOpen",
+    "press"
+   ],
+   "label": "顧客の一覧",
+   "open": true,
+   "text": [
+    "顧客の一覧",
+    "1,000 社。ダブルクリックか文字の入力で編集できます。"
+   ],
+   "buttons": [
+    "変更を保存",
+    "閉じる"
+   ]
+  },
+  {
+   "ref": "c4",
+   "component": "button",
+   "actions": [
+    "press"
+   ],
+   "label": "変更を保存"
+  },
+  {
+   "ref": "c3",
+   "component": "tabs",
+   "actions": [],
+   "label": "画面",
+   "value": "dashboard",
+   "items": [
+    {
+     "value": "dashboard",
+     "label": "ダッシュボード"
+    },
+    {
+     "value": "register",
+     "label": "顧客を登録"
+    },
+    {
+     "value": "settings",
+     "label": "設定"
+    }
+   ],
+   "disabled": true
+  }
+ ],
+ "snapshotWithMenu": [
+  {
+   "ref": "c1",
+   "component": "menu",
+   "actions": [],
+   "label": "操作",
+   "open": false,
+   "disabled": true
+  },
+  {
+   "ref": "c2",
+   "component": "dialog",
+   "actions": [
+    "setOpen",
+    "press"
+   ],
+   "label": "顧客の一覧",
+   "open": true,
+   "text": [
+    "顧客の一覧",
+    "1,000 社。ダブルクリックか文字の入力で編集できます。"
+   ],
+   "buttons": [
+    "変更を保存",
+    "閉じる",
+    "フィルター…",
+    "昇順で並び替え",
+    "降順で並び替え",
+    "並び替えを管理…",
+    "フィルターを管理…",
+    "列の固定",
+    "この列の幅を自動調整",
+    "すべての列の幅を自動調整",
+    "列の表示",
+    "列のリセット",
+    "閉じる"
+   ]
+  },
+  {
+   "ref": "c4",
+   "component": "button",
+   "actions": [
+    "press"
+   ],
+   "label": "変更を保存"
+  },
+  {
+   "ref": "c3",
+   "component": "tabs",
+   "actions": [],
+   "label": "画面",
+   "value": "dashboard",
+   "items": [
+    {
+     "value": "dashboard",
+     "label": "ダッシュボード"
+    },
+    {
+     "value": "register",
+     "label": "顧客を登録"
+    },
+    {
+     "value": "settings",
+     "label": "設定"
+    }
+   ],
+   "disabled": true
+  }
+ ],
+ "query": [],
+ "queryName": [],
+ "webmcpSnapshot": "[{\"ref\":\"c1\",\"component\":\"menu\",\"actions\":[],\"label\":\"操作\",\"open\":false,\"disabled\":true},{\"ref\":\"c2\",\"component\":\"dialog\",\"actions\":[\"setOpen\",\"press\"],\"label\":\"顧客の一覧\",\"open\":true,\"text\":[\"顧客の一覧\",\"1,000 社。ダブルクリックか文字の入力で編集できます。\"],\"buttons\":[\"変更を保存\",\"閉じる\"]},{\"ref\":\"c4\",\"component\":\"button\",\"actions\":[\"press\"],\"label\":\"変更を保存\"},{\"ref\":\"c3\",\"component\":\"tabs\",\"actions\":[],\"label\":\"画面\",\"value\":\"dashboard\",\"items\":[{\"value\":\"dashboard\",\"label\":\"ダッシュボード\"},{\"value\":\"register\",\"label\":\"顧客を登録\"},{\"value\":\"settings\",\"label\":\"設定\"}],\"disabled\":true}]"
+}

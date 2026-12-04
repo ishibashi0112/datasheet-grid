@@ -1,0 +1,5 @@
+state {"globalText":"","columnFilters":{"cost":{"kind":"number","raw":">= 10000","parsed":{"mode":"comparison","operator":">=","value":10000}}}} {"shown":1307,"total":3000}
+get_view view {"filters":[],"sort":[],"search":null} {"shown":1307,"total":3000} ["Filters: allowed (by each column's ops).","Sort: allowed (any column above).","Search: allowed.","Hide or show columns: not allowed."]
+replace empty -> {"ok":true,"changed":false,"dropped":[],"rowCounts":{"shown":1307,"total":3000}}
+read_rows -> {"ok":true,"rowCounts":{"shown":1307,"total":3000},"start":0,"columns":["code","price"],"rows":[{"key":389,"cells":["C-1388","29590"]},{"key":1956,"cells":["C-2955","29990"]},{"key":1940,"cells":["C-2939","29360"]}],"more":true}
+

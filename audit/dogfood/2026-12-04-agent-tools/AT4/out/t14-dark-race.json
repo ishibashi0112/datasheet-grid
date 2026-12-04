@@ -1,0 +1,25 @@
+[
+ {
+  "step": "dark-colors",
+  "root": "rgb(26, 27, 30)",
+  "rootColor": "oklch(0.985 0 0)",
+  "dialog": "oklch(0.145 0 0)",
+  "pop": "rgb(37, 38, 43)",
+  "popClass": "ssg-menu-panel ssg-theme-dark"
+ },
+ {
+  "step": "close-race-0",
+  "name": "customers_get_view",
+  "ok": true
+ },
+ {
+  "step": "close-race-1",
+  "name": "customers_get_view",
+  "ok": true
+ },
+ {
+  "step": "close-race-2",
+  "name": "customers_get_view",
+  "ok": true
+ }
+]

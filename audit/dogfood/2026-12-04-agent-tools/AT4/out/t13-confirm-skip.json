@@ -1,0 +1,120 @@
+[
+ {
+  "step": "readOnly",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「顧客ID」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-0002",
+     "column": "id",
+     "reason": "readOnly"
+    }
+   ]
+  }
+ },
+ {
+  "step": "invalid",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「年間売上」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-0002",
+     "column": "sales",
+     "reason": "invalid",
+     "message": "0 以上の数で入力してください"
+    }
+   ]
+  }
+ },
+ {
+  "step": "notShown",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「状態」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-0001",
+     "column": "status",
+     "reason": "notShown"
+    }
+   ]
+  }
+ },
+ {
+  "step": "notFound",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「状態」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-9999",
+     "column": "status",
+     "reason": "notShown"
+    }
+   ]
+  }
+ },
+ {
+  "step": "badOption",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「状態」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-0002",
+     "column": "status",
+     "reason": "notOption"
+    }
+   ]
+  }
+ },
+ {
+  "step": "same",
+  "confirmShown": true,
+  "text": "1 セルを書き換えます(「状態」)",
+  "r": {
+   "ok": true,
+   "written": 0,
+   "skipped": [
+    {
+     "rowKey": "C-0002",
+     "column": "status",
+     "reason": "unchanged"
+    }
+   ]
+  }
+ },
+ {
+  "step": "mixed",
+  "confirmShown": true,
+  "text": "3 セルを書き換えます(「地域」「状態」「顧客ID」)",
+  "r": {
+   "ok": true,
+   "written": 1,
+   "skipped": [
+    {
+     "rowKey": "C-0001",
+     "column": "status",
+     "reason": "notShown"
+    },
+    {
+     "rowKey": "C-0002",
+     "column": "id",
+     "reason": "readOnly"
+    }
+   ]
+  }
+ }
+]

@@ -44,6 +44,7 @@ import { LocaleDemo } from '@/components/demo/locale-demo';
 import { ConditionalFormatDemo } from '@/components/demo/conditional-format-demo';
 import { LiteDemoLoader } from '@/components/demo/lite-demo-loader';
 import { AiFilterDemoLoader } from '@/components/demo/ai-filter-demo-loader';
+import { AiAgentDemoLoader } from '@/components/demo/ai-agent-demo-loader';
 import { DesignSystemsDemo } from '@/components/demo/design-systems-demo';
 import { SelectionClipboardDemo } from '@/components/demo/selection-clipboard-demo';
 import { ValidationDemo } from '@/components/demo/validation-demo';
@@ -105,6 +106,7 @@ export function getMDXComponents(components?: MDXComponents) {
     ConditionalFormatDemo,
     LiteDemo: LiteDemoLoader,
     AiFilterDemo: AiFilterDemoLoader,
+    AiAgentDemo: AiAgentDemoLoader,
     DesignSystemsDemo,
     SelectionClipboardDemo,
     ValidationDemo,

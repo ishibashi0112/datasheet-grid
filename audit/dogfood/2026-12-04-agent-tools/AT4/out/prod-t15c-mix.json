@@ -1,0 +1,14 @@
+{
+ "get_view": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}",
+ "set_view": "{\"ok\":true,\"changed\":false,\"dropped\":[],\"rowCounts\":{\"shown\":20,\"total\":20}}",
+ "go_to_row": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}",
+ "read_rows": "{\"ok\":true,\"rowCounts\":{\"shown\":20,\"total\":20},\"start\":0,\"columns\":[\"no\",\"customerId\",\"subject\",\"owner\",\"state\"],\"rows\":[{\"key\":5001,\"cells\":[\"5001\",\"C-0239\",\"契約の更新\",\"加藤 さくら\",\"未対応\"]}],\"more\":true}",
+ "set_cells_desc": "Write values into cells of the data table. Table: 最近の問い合わせ. Each edit is {rowKey, column, value}: rowKey from read_rows or read_selection, a column key, and the value as the user would type or paste i",
+ "get_view_desc": "Read how the data table is viewed now: its columns (with the filter ops each column takes), the current filters, sort, search and hidden columns, the row counts, and the selected cells. Table: 顧客の一覧(1",
+ "read_rows_desc": "Read rows of the data table as the user sees them now (after filters and sort), as text. Table: 最近の問い合わせ. start is the row position in the current view (from 0) and count is how many rows (up to 50). ",
+ "registered": {
+  "customers": true,
+  "inquiries": true
+ },
+ "logs": []
+}

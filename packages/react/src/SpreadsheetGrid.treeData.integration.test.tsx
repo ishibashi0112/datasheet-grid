@@ -834,3 +834,53 @@ describe('treeData: 一緒に使えないもの(開発時の警告)', () => {
     expect(messages[0]).toContain('treeData.column の列「title」が columns にありません');
   });
 });
+
+describe('treeData + 入力行(1.14.0 の実アプリの点検 AT3-04)', () => {
+  function EntryHarness({ gridRef }: { gridRef: React.RefObject<SpreadsheetGridHandle<Dept> | null> }) {
+    const [data, setData] = useState(rows);
+    return (
+      <SpreadsheetGrid<Dept>
+        ref={gridRef}
+        rows={data}
+        onRowsChange={setData}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        treeData={{ ...treeData, defaultOpenDepth: 0 }}
+        newRow={{}}
+        createRow={() => ({ id: `n${String(Math.random())}`, parentId: null, name: '', budget: 0 })}
+      />
+    );
+  }
+
+  it('閉じた親を選んで「すべて開く」と、選んでいた行に付いていく(入力行へ飛ばない)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Dept>>();
+    render(<EntryHarness gridRef={ref} />);
+    // 閉じた表示: 本社 / 監査室 / 入力行。
+    expect(ref.current!.getViewRowIndex('d')).toBe(1);
+    act(() => {
+      ref.current!.selectCell(1, 0);
+    });
+    act(() => {
+      ref.current!.expandAllTreeRows();
+    });
+    expect(ref.current!.getActiveCell()).toEqual({ row: ref.current!.getViewRowIndex('d'), col: 0 });
+    expect(ref.current!.getViewRowIndex('d')).toBe(6);
+  });
+
+  it('入力行にいて「すべて開く」と、開いた後も入力行にいる', () => {
+    const ref = createRef<SpreadsheetGridHandle<Dept>>();
+    render(<EntryHarness gridRef={ref} />);
+    act(() => {
+      ref.current!.focusNewRow();
+    });
+    expect(ref.current!.getActiveCell()?.row).toBe(2);
+    act(() => {
+      ref.current!.expandAllTreeRows();
+    });
+    expect(ref.current!.getActiveCell()?.row).toBe(7);
+    act(() => {
+      ref.current!.collapseAllTreeRows();
+    });
+    expect(ref.current!.getActiveCell()?.row).toBe(2);
+  });
+});

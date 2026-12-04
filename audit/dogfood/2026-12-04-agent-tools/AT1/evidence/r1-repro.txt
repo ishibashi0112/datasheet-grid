@@ -1,0 +1,18 @@
+R1 search side-channel
+ set_view search 3831 -> {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":1,"total":5}}
+ read_rows -> {"ok":true,"rowCounts":{"shown":1,"total":5},"start":0,"columns":["name","qty","status","a","b","c"],"rows":[{"key":1,"cells":["りんご","1","未処理","","",""]}],"more":false}
+ read_rows cost -> {"ok":false,"error":"Unknown columns: \"cost\"."}
+R2 confirm summary with 6 columns
+ set_cells -> {"ok":true,"written":6,"skipped":[]}
+ summary -> ["6 セルを書き換えます(「品名」「数量」「状態」「列A」「列B」)"]
+R3 JSON の数・真偽・配列が文字の列へそのまま
+ set_cells -> {"ok":true,"written":5,"skipped":[]}
+ getChanges -> [{"key":1,"cols":["name","qty","status","a","b","c"],"name":"x","typeofName":"string","qty":9,"typeofQty":"number"},{"key":2,"cols":["name"],"name":123,"typeofName":"number","qty":2,"typeofQty":"number"},{"key":3,"cols":["name"],"name":true,"typeofName":"boolean","qty":3,"typeofQty":"number"},{"key":4,"cols":["name","qty"],"name":["p","q"],"typeofName":"object","qty":"¥1,200","typeofQty":"string"},{"key":5,"cols":["qty"],"name":"なし","typeofName":"string","qty":false,"typeofQty":"boolean"}]
+ invalid cells -> [{"rowKey":4,"sourceRowIndex":3,"columnKey":"qty","message":"数値で入力してください"},{"rowKey":5,"sourceRowIndex":4,"columnKey":"qty","message":"数値で入力してください"}]
+ read_rows (AI sees) -> {"ok":true,"rowCounts":{"shown":5,"total":5},"start":1,"columns":["name","qty"],"rows":[{"key":2,"cells":["123","2"]},{"key":3,"cells":["true","3"]}],"more":true} {"ok":true,"rowCounts":{"shown":5,"total":5},"start":3,"columns":["name","qty"],"rows":[{"key":4,"cells":["p,q","¥1,200"]},{"key":5,"cells":["なし","false"]}],"more":false}
+R4 書くと絞り込みから外れる行の読み飛ばし(maxRows 2)
+ filter open -> {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":4,"total":5}}
+ read start 0: keys 2,3 more true shown 4 -> {"ok":true,"written":2,"skipped":[]}
+ read empty {"ok":true,"rowCounts":{"shown":2,"total":5},"start":2,"columns":["name","status"],"rows":[],"more":false}
+ left open -> [4,5]
+

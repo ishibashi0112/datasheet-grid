@@ -1,0 +1,31 @@
+{
+  "name": "at4-customers",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5684 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 5684 --strictPort",
+    "typecheck": "tsc -b"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/e0a72bf8-ddf4-52f6-93ef-661182088b2d/scratchpad/dogfood-at/pack/ishibashi0112-spreadsheet-grid-1.13.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/e0a72bf8-ddf4-52f6-93ef-661182088b2d/scratchpad/dogfood-at/pack/ishibashi0112-spreadsheet-grid-core-1.13.0.tgz",
+    "@ui-sdk/core": "^0.1.0-beta.24",
+    "@ui-sdk/react": "0.1.0-beta.24",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.10",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

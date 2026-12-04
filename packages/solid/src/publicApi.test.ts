@@ -4,7 +4,8 @@
 //     Solid 版の入口にすべてあること・Solid 版の入口に余分なものが無いこと。
 //   - 型: React 版の common.ts の `export type { … }` の名前(ReactGridTypes は SolidGridTypes)と、Solid 版の index.ts の名前が同じこと。
 //   - 入口: /locales/en と /testing と /ai が React 版と同じものを出すこと(/ai の useGridAsk は Solid の慣例の名前で
-//     createGridAsk、その型 UseGridAskOptions / UseGridAskResult は CreateGridAskOptions / CreateGridAskResult。段 3-1)。
+//     createGridAsk、その型 UseGridAskOptions / UseGridAskResult は CreateGridAskOptions / CreateGridAskResult。段 3-1。
+//     React 版だけのフック useGridAgentTools は Solid 版では createGridAgentTools。1.14.0)。
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -53,6 +54,8 @@ describe('Solid 版の入口(React 版と同じ名前)', () => {
   });
 
   it('/ai は React 版と同じものを出す(useGridAsk は createGridAsk)', async () => {
+    // React 版だけのフック useGridAgentTools(とその型)は Solid 版では createGridAgentTools(両方にある)を使う(1.14.0)。
+    const reactOnly = new Set(['useGridAgentTools', 'UseGridAgentToolsOptions']);
     const rename = (name: string) =>
       name === 'useGridAsk'
         ? 'createGridAsk'
@@ -62,10 +65,17 @@ describe('Solid 版の入口(React 版と同じ名前)', () => {
             ? 'CreateGridAskResult'
             : name;
     const reactAi = (await import(/* @vite-ignore */ `${REACT_SRC}ai.ts`)) as Record<string, unknown>;
-    expect(Object.keys(solidAi).sort()).toEqual(Object.keys(reactAi).map(rename).sort());
+    expect(Object.keys(solidAi).sort()).toEqual(
+      Object.keys(reactAi)
+        .filter((name) => !reactOnly.has(name))
+        .map(rename)
+        .sort(),
+    );
     // core の関数はどちらも同じもの。
     expect(solidAi.readGridAskAnswer).toBe(reactAi.readGridAskAnswer);
-    const reactTypes = typeNames(readFileSync(`${REACT_SRC}ai.ts`, 'utf8')).map(rename);
+    const reactTypes = typeNames(readFileSync(`${REACT_SRC}ai.ts`, 'utf8'))
+      .filter((name) => !reactOnly.has(name))
+      .map(rename);
     const solidTypes = typeNames(readFileSync(resolve(import.meta.dirname, 'ai.ts'), 'utf8'));
     expect([...new Set(solidTypes)].sort()).toEqual([...new Set(reactTypes)].sort());
   });

@@ -350,6 +350,23 @@ const ask: GridAsk = async (request, { signal }) => {
 
 It is a separate entry (~14.0KB gzip), so `SpreadsheetGrid` and `/lite` do not grow. Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide with a live demo](https://datasheet-grid.vercel.app/docs/guides/ai-filter); the full API and the list of what the AI can change are in the [`/ai` section of the API reference](packages/react/API_REFERENCE.md#ことばで絞り込みai-サブパス).
 
+## Tools for AI agents (`/ai`, 1.14.0+)
+
+`useGridAgentTools` (a React hook; `createGridAgentTools` outside components and in the Solid version) from the same entry builds tools an AI agent can call to work the grid: read and change the view (filters, sort, search, column visibility) and jump to a row, plus, only when you allow them, read rows, read the selected cells and write cells. Each tool is a name, a description and a JSON Schema for its input (strict-compatible, so Claude's and OpenAI's `strict: true` work) with an `execute` that drives the grid through its handle. Hand `definitions` to your own chat (Vercel AI SDK `onToolCall`, Claude or OpenAI tool calling) and run the calls in the page with `execute(name, input)`, or register them with a browser agent through WebMCP with `registerGridAgentTools`. Writes follow the paste rules (read-only cells, choice lists and `validationMode: 'reject'` are respected), are one undo step and get unsaved marks with `trackChanges`; an optional `confirm` asks a person first. The grid never calls an AI. This also works next to UI libraries with their own agent bridge, such as Vercel Labs' UI SDK, whose agent bridge does not see the grid.
+
+```tsx
+import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
+
+const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'inventory', readRows: true, editCells: true });
+useEffect(() => {
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal }); // WebMCP; does nothing (false) where the browser has none
+  return () => controller.abort();
+}, [agentTools]);
+```
+
+Examples for each AI and a live demo are in the [guide](https://datasheet-grid.vercel.app/docs/guides/ai-agent) (Japanese); the API is in the [API reference](packages/react/API_REFERENCE.md#ai-エージェントの道具ai-サブパス).
+
 ## Server-side mode (SSRM)
 
 Pass a `dataSource` instead of `rows` to switch to server-side mode. The grid keeps the full scroll height for the total row count and fetches only the blocks near the viewport:
@@ -787,6 +804,23 @@ const ask: GridAsk = async (request, { signal }) => {
 ```
 
 別の入口(約 14.0KB gzip)なので、`SpreadsheetGrid` と `/lite` の大きさは変わりません。Claude・OpenAI・Gemini・Vercel AI SDK(AI Gateway)のサーバー側のコードは[デモ付きのガイド](https://datasheet-grid.vercel.app/docs/guides/ai-filter)に、API の全体と AI が変えられるものの一覧は [API リファレンスの `/ai` の節](packages/react/API_REFERENCE.md#ことばで絞り込みai-サブパス)にあります。
+
+### AI エージェントの道具(`/ai`、1.14.0 から)
+
+同じ入口の `useGridAgentTools`(React のフック。コンポーネントの外と Solid 版は `createGridAgentTools`)は、AI エージェントがグリッドを操作する道具(ツール)を作ります。見え方(フィルター・並び・検索・列の表示)を読む / 変える・行へ移るの道具と、許したときだけ、行を読む・選んだセルを読む・セルに書くの道具です。道具は名前・説明・入力の JSON Schema(strict の形なので Claude と OpenAI の `strict: true` が使える)と、ハンドルでグリッドを動かす `execute` の組です。`definitions` を自分のチャット(Vercel AI SDK の `onToolCall`、Claude・OpenAI のツール呼び出し)に渡して画面で `execute(name, input)` を呼ぶか、`registerGridAgentTools` でブラウザのエージェント(WebMCP)へ登録します。書くときは貼り付けと同じ規則(読み取り専用・候補・`validationMode: 'reject'`)で、元に戻す 1 回で戻り、`trackChanges` なら未保存の印が付きます。書く前に人に確かめる `confirm` も付けられます。グリッドは AI を呼びません。Vercel Labs の UI SDK のように自前のエージェントの橋渡しを持つ UI ライブラリ(グリッドはその一覧に出ない)とも一緒に使えます。
+
+```tsx
+import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai';
+
+const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'inventory', readRows: true, editCells: true });
+useEffect(() => {
+  const controller = new AbortController();
+  void registerGridAgentTools(agentTools, { signal: controller.signal }); // WebMCP。無いブラウザでは何もしない(false)
+  return () => controller.abort();
+}, [agentTools]);
+```
+
+AI ごとの書き方とデモは[ガイド](https://datasheet-grid.vercel.app/docs/guides/ai-agent)に、API は [API リファレンス](packages/react/API_REFERENCE.md#ai-エージェントの道具ai-サブパス)にあります。
 
 ### サーバーサイドモード（SSRM）
 

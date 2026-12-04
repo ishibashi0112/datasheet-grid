@@ -21,6 +21,13 @@ import {
 } from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import dynamic from 'next/dynamic';
+
+// 追加(1.14.0): AI エージェントの道具の操作盤。入口 /ai を読み込むので、トグルを入れたときだけ読み込む。
+const AgentToolsConsole = dynamic(() => import('../demo/agent-tools-console').then((m) => m.AgentToolsConsole), {
+  ssr: false,
+  loading: () => <p className="text-sm text-fd-muted-foreground">読み込み中…</p>,
+}) as typeof import('../demo/agent-tools-console').AgentToolsConsole;
 
 type Row = {
   id: number;
@@ -287,6 +294,8 @@ type Settings = {
   // 追加(1.13.0): 範囲の飾り(rangeDecorations)。ON で「確認中」(塗り)と「要承認」(破線)の枠と名札を出し、上のボタンで
   //   「確認中」を 1 行ずつ下へ動かす(枠が滑る)。
   rangeDecorations: boolean;
+  // 追加(1.14.0): AI エージェントの道具(/ai の useGridAgentTools)。ON で表の下に道具を呼ぶ操作盤を出す(グリッドの props は変えない)。
+  agentTools: boolean;
   // 追加(1.12.0): コピーの先頭に列の名前の行(copyHeaders。列のグループの段も)。
   copyHeaders: boolean;
   // 条件付き書式。ON で数量にデータバー、単価にカラースケール、状態に状態チップを付ける。
@@ -398,6 +407,7 @@ const DEFAULTS: Settings = {
   diffChangedOnly: false,
   diffShowOriginal: false,
   rangeDecorations: false,
+  agentTools: false,
   copyHeaders: false,
   conditionalFormat: false,
   totalRow: false,
@@ -623,11 +633,21 @@ function buildSnippet(s: Settings): string {
     }
   }
   lines.push('/>');
+  // 追加(1.14.0): AI エージェントの道具はグリッドの props ではないので、JSX の後ろに書く。
+  const agentLines = s.agentTools
+    ? [
+        '',
+        "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
+        "const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'playground', readRows: true, readSelection: true, editCells: true });",
+        '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
+        '// WebMCP: registerGridAgentTools(agentTools, { signal })',
+      ]
+    : [];
   if (s.inDialog) {
     // ダイアログの中に置くときは、<dialog> で包んだ形にする(popupContainer の 'auto' はこの <dialog> の中へ描く)。
-    return ['<dialog ref={dialogRef}>', ...lines.map((line) => `  ${line}`), '</dialog>'].join('\n');
+    return ['<dialog ref={dialogRef}>', ...lines.map((line) => `  ${line}`), '</dialog>', ...agentLines].join('\n');
   }
-  return lines.join('\n');
+  return [...lines, ...agentLines].join('\n');
 }
 
 // 展開行のカード(detailRow.render)。行の内訳を簡単な定義リストで見せる。
@@ -1152,6 +1172,9 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       ) : (
         grid
       )}
+      {settings.agentTools ? (
+        <AgentToolsConsole grid={gridRef} columns={gridColumns} name="playground" description="商品の受注の表" />
+      ) : null}
       {settings.cellEventLog ? (
         <div className="min-h-[7.5rem] rounded-lg border border-fd-border p-3 font-mono text-xs text-fd-muted-foreground">
           {eventLog.length === 0 ? <p className="m-0">(セルをクリック / ダブルクリック / 矢印キーで移動するとここに出ます)</p> : null}
@@ -1487,6 +1510,11 @@ export function Playground() {
             label="rangeDecorations(範囲の飾り・名札つきの枠)"
             checked={settings.rangeDecorations}
             onChange={(v) => set('rangeDecorations', v)}
+          />
+          <Toggle
+            label="AI エージェントの道具(/ai。表の下に道具を呼ぶ操作盤)"
+            checked={settings.agentTools}
+            onChange={(v) => set('agentTools', v)}
           />
           <Toggle
             label="時刻・日時・カレンダー(登録日をカレンダーに、出荷時刻・確認日時の列を足す)"

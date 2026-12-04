@@ -40,6 +40,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@ishibashi0112\/spreadsheet-grid-solid$/, replacement: SOLID_ENTRY },
+      // 追加(1.14.0): AI エージェントの道具の入口(t-agent-tools)。
+      { find: /^@ishibashi0112\/spreadsheet-grid-solid\/ai$/, replacement: `${SOLID_PACKAGE}/src/ai.ts` },
       // CSS は React 版と同じファイル(Solid 版は DOM と class が同じ)。
       { find: /^@ishibashi0112\/spreadsheet-grid\/style\.css(\?inline)?$/, replacement: `${REPO}/packages/react/src/styles.css$1` },
     ],
