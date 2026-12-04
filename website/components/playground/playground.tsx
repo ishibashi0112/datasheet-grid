@@ -1730,13 +1730,16 @@ export function Playground() {
         </button>
       </aside>
 
-      {/* グリッド + スニペット */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <PlaygroundGrid
-          key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${presetRun}`}
-          settings={settings}
-        />
-        <div className="rounded-lg border border-fd-border">
+      {/* グリッド + スニペット。変更(2026-12-04): lg より狭い画面(スマホ)では「表 → スイッチ → コード」の順にする
+          (スイッチの下だと表が約 4 画面ぶん下になり、変えた結果が見えないため)。狭い画面ではこの箱を contents にして、表とコードを外側の並びへ出す */}
+      <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
+        <div className="order-first min-w-0 lg:order-none">
+          <PlaygroundGrid
+            key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${presetRun}`}
+            settings={settings}
+          />
+        </div>
+        <div className="order-last min-w-0 rounded-lg border border-fd-border lg:order-none">
           <div className="flex items-center justify-between border-b border-fd-border px-3 py-1.5">
             <span className="text-xs font-semibold text-fd-muted-foreground">
               この設定を再現するコード
