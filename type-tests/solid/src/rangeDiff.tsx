@@ -26,8 +26,7 @@ export const next = () => {
 };
 
 const decorations: GridRangeDecoration[] = [{ id: 'review', rowKeys: [1], columnKeys: ['name'], label: '確認中', fill: flag ? undefined : true }];
-// 型引数を省いた形では baseline を書けない(行の型を渡す。省いた形は 1.12 までの { rows } だけの設定のため)。
-// @ts-expect-error
+// @ts-expect-error 型引数を省いた形では baseline を書けない(行の型を渡す。省いた形は 1.12 までの { rows } だけの設定のため)
 export const untypedDiff: GridTrackChangesOptions = { baseline: lastMonth };
 const diff: GridTrackChangesOptions<Product> = { baseline: lastMonth, showRemoved: flag ? undefined : true, showOriginal: true };
 
