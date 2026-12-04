@@ -98,7 +98,8 @@ const initialColumns: GridColumn<Row>[] = [
   {
     key: 'qty',
     title: '数量',
-    width: 100,
+    // 変更(2026-12-04): 100,000 行の合計(8 桁)が合計行で切れない幅に。
+    width: 116,
     align: 'right',
     filterType: 'number',
     editable: true,
@@ -435,6 +436,85 @@ const DEFAULTS: Settings = {
   multiSelect: false,
 };
 
+// 追加(2026-12-04 デモの見直し): プリセット。押すと Settings をまとめて書き換え、そこからスイッチを 1 つずつ変えられる。
+//   開いたときは「業務アプリ」。「標準」は今までの DEFAULTS(何も足さない素の表)。
+type PresetId = 'plain' | 'business' | 'all' | 'ledger' | 'tree' | 'diff';
+// 見た目だけの設定。今のプリセットを見分けるときに比べず、プリセットを押しても今の値を残す。
+const LOOK_KEYS = ['theme', 'density', 'height', 'motion', 'english'] as const satisfies readonly (keyof Settings)[];
+const BUSINESS_SETTINGS: Settings = {
+  ...DEFAULTS,
+  rowCount: 100_000,
+  conditionalFormat: true,
+  columnGroups: true,
+  totalRow: true,
+  fillHandle: true,
+  find: true,
+  trackChanges: true,
+  multiSelect: true,
+  dateTimeEditors: true,
+  scrollHint: true,
+};
+const PRESETS: { id: PresetId; label: string; hint: string; settings: Settings }[] = [
+  { id: 'plain', label: '標準', hint: '何も足さない素の表', settings: DEFAULTS },
+  { id: 'business', label: '業務アプリ', hint: '色・集計・検索・未保存の印', settings: BUSINESS_SETTINGS },
+  {
+    id: 'all',
+    label: '全部のせ',
+    hint: '一緒に使える機能をすべて',
+    // ツリーデータ・ラベル行・差分の表示は、行のまとまり方や変更の追跡の見せ方が変わるので入れない(それぞれのプリセットで)。
+    //   固定行は、多段の見出しと合計行に挟まれてデータの行が数行しか見えなくなるので入れない。
+    settings: {
+      ...BUSINESS_SETTINGS,
+      hoverHighlight: 'cross',
+      rangeDecorations: true,
+      cellNote: true,
+      newRow: true,
+      trackRowChanges: true,
+      findReplace: true,
+      richCopy: true,
+      excelShortcuts: true,
+      imeDirectInput: true,
+      selectSearch: true,
+      showFilterChipBar: true,
+      detailRow: true,
+      enableRowDrag: true,
+      enableRowSelection: true,
+    },
+  },
+  { id: 'ledger', label: '帳票', hint: 'ラベル行と合計行', settings: { ...DEFAULTS, labelRow: true, labelRowSticky: true, totalRow: true, conditionalFormat: true } },
+  { id: 'tree', label: 'ツリー', hint: '親子のある行と集計', settings: { ...DEFAULTS, treeData: true, conditionalFormat: true, find: true } },
+  // 差分は、最初の行を比べる相手にして、今の行に見本の変更を入れた表で始める(PlaygroundGrid の withSampleEdits)。
+  { id: 'diff', label: '差分', hint: '前の版と比べて色で', settings: { ...DEFAULTS, diffView: true } },
+];
+const DEFAULT_PRESET: PresetId = 'business';
+const isLookKey = (key: string) => (LOOK_KEYS as readonly string[]).includes(key);
+const sameAsPreset = (settings: Settings, preset: Settings) =>
+  (Object.keys(preset) as (keyof Settings)[]).every((key) => isLookKey(key) || settings[key] === preset[key]);
+const findPreset = (id: string | null) => PRESETS.find((preset) => preset.id === id);
+
+// 差分のプリセットの見本: 元の行(比べる相手)から、数量を 1 つ・単価を 1 つ・状態を 1 つ変え、1 行消し、1 行足したもの。
+function withSampleEdits(base: Row[]): Row[] {
+  const rows = base
+    .filter((row) => row.id !== 6)
+    .map((row) =>
+      row.id === 2 ? { ...row, qty: row.qty + 40 } : row.id === 4 ? { ...row, price: row.price + 300 } : row.id === 9 ? { ...row, status: '出荷済' } : row,
+    );
+  rows.splice(3, 0, {
+    id: 100_001,
+    name: '雑貨 サンプル(追加)',
+    category: '雑貨',
+    status: '受注',
+    qty: 12,
+    price: 980,
+    registered: '2026-12-04',
+    active: true,
+    shipTime: null,
+    checkedAt: null,
+    tags: [],
+  });
+  return rows;
+}
+
 function buildSnippet(s: Settings): string {
   const lines = [
     '<SpreadsheetGrid',
@@ -690,8 +770,10 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
     },
     [settings.rowCount, settings.labelRow, settings.autoHeight],
   );
-  const [rows, setRows] = useState<Row[]>(initialRows);
-  // 追加(1.13.0): 差分の表示の比べる相手(トグルを ON にした時点の行。共有の URL から開いたときは最初の行)。
+  // 差分の表示を入れた状態で作り直したとき(プリセットの「差分」)は、最初の行を比べる相手にして見本の変更を入れた行で始める
+  //   (押した直後から色が見えるように)。スイッチで後から入れたときは、その時点の行と比べる(下の diffWasOn)。
+  const [rows, setRows] = useState<Row[]>(() => (settings.diffView ? withSampleEdits(initialRows) : initialRows));
+  // 追加(1.13.0): 差分の表示の比べる相手(トグルを ON にした時点の行。差分を入れた状態で作り直したときは最初の行)。
   const [diffBaseline, setDiffBaseline] = useState<Row[] | null>(null);
   // トグルを ON にした時点の行を比べる相手にする(描く途中で前の値と比べて state を直す = React の「前の props から state を直す」形)。
   const [diffWasOn, setDiffWasOn] = useState(settings.diffView);
@@ -902,7 +984,9 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
   }, [settings.liveUpdates]);
   const applyExternalUpdateKeepingHistory = () => gridRef.current?.applyRows(externalUpdate, { undoable: false });
 
+  // 変更(2026-12-04 デモの見直し): 表の文字は 14px(トップページの表とそろえる)。
   const grid = (
+    <div className="min-w-0 text-sm">
     <SpreadsheetGrid
       ref={gridRef}
       rows={rows}
@@ -1035,6 +1119,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
       enableContextMenu={settings.trackChanges || settings.diffView}
       getContextMenuItems={settings.trackChanges || settings.diffView ? (params) => params.revertItems ?? [] : undefined}
     />
+    </div>
   );
 
   return (
@@ -1076,7 +1161,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             比べる相手を今の行にする(baseline)
           </button>
           <span className="text-fd-muted-foreground">
-            ON にした時点の行と比べます。セルを直す・行を足す / 消すと色が付き、下のバーにも件数と ▲ ▼ が出ます。
+            スイッチを入れた時点の行(プリセットの「差分」では、見本の変更を入れる前の行)と比べます。セルを直す・行を足す / 消すと色が付き、下のバーにも件数と ▲ ▼ が出ます。
           </span>
         </div>
       ) : null}
@@ -1193,23 +1278,67 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
 //   (名前の下の行で右寄せ)、枠は中身に合わせて広がらないようにした。
 const selectClass = 'ml-auto max-w-full rounded-md border border-fd-border bg-transparent px-2 py-1 text-sm';
 
+// 変更(2026-12-04 デモの見直し): スイッチと選択は「日本語の名前 + prop 名」の形にそろえる(日本語の名前はガイドの題と同じ言葉)。
+//   prop 名は小さな等幅の文字で右に添え、長い名前で行が折り返さないよう幅を決めて省略する(省略したときは title で全部)。
+function PropName({ prop }: { prop: string }) {
+  return (
+    <code className="max-w-[9rem] truncate font-mono text-[11px] text-fd-muted-foreground" title={prop}>
+      {prop}
+    </code>
+  );
+}
+
 function Toggle({
-  label,
+  name,
+  prop,
   checked,
   onChange,
+  disabled = false,
 }: {
-  label: string;
+  name: string;
+  prop: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  // 親のスイッチが切れていて効かないとき(薄く出す。押せる)。
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <code className="text-xs">{label}</code>
+    <label
+      className={`grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-sm ${disabled ? 'opacity-50' : ''}`}
+    >
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="min-w-0">{name}</span>
+      <PropName prop={prop} />
+    </label>
+  );
+}
+
+function SelectField({
+  name,
+  prop,
+  value,
+  onChange,
+  disabled = false,
+  children,
+}: {
+  name: string;
+  prop?: string;
+  value: string | number;
+  onChange: (next: string) => void;
+  disabled?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm ${disabled ? 'opacity-50' : ''}`}
+    >
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span>{name}</span>
+        {prop ? <PropName prop={prop} /> : null}
+      </span>
+      <select className={selectClass} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
     </label>
   );
 }
@@ -1226,402 +1355,391 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function Playground() {
-  const [settings, setSettings] = useState<Settings>(DEFAULTS);
+  const [settings, setSettings] = useState<Settings>(BUSINESS_SETTINGS);
+  // 最後に押したプリセット(下の「戻す」のボタンで戻る先)。
+  const [basePresetId, setBasePresetId] = useState<PresetId>(DEFAULT_PRESET);
+  // プリセットを押した回数。表の key に足して、押すたびに表を作り直す(前の編集・履歴・並べ替えを持ち越さない)。
+  const [presetRun, setPresetRun] = useState(0);
   const [copied, setCopied] = useState(false);
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
     setSettings((prev) => ({ ...prev, [key]: value }));
 
+  // プリセットを当てる。見た目だけの設定(テーマ・密度・高さ・動き・英語)は今の値を残す。
+  const applyPreset = (id: PresetId, { updateUrl = true }: { updateUrl?: boolean } = {}) => {
+    const preset = findPreset(id);
+    if (!preset) return;
+    setSettings((prev) => {
+      const next = { ...preset.settings };
+      for (const key of LOOK_KEYS) (next as Record<string, unknown>)[key] = prev[key];
+      return next;
+    });
+    setBasePresetId(id);
+    setPresetRun((run) => run + 1);
+    if (updateUrl) {
+      // /playground?preset=tree のように URL で指せる(記事やガイドから直接リンクできる)。開いたときのプリセットは書かない。
+      const url = new URL(window.location.href);
+      if (id === DEFAULT_PRESET) url.searchParams.delete('preset');
+      else url.searchParams.set('preset', id);
+      window.history.replaceState(window.history.state, '', url);
+    }
+  };
+  // URL の ?preset= で開いたときはそのプリセットに(サーバーで描くのは開いたときの「業務アプリ」なので、描いた後に切り替える)。
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('preset');
+    const preset = findPreset(id);
+    if (preset && preset.id !== DEFAULT_PRESET) applyPreset(preset.id, { updateUrl: false });
+    // 開いたときに 1 回だけ読む(applyPreset は描くたびに作り直すので依存に入れない)。
+  }, []);
+
+  const activePreset = PRESETS.find((preset) => sameAsPreset(settings, preset.settings));
+  const basePreset = findPreset(basePresetId) ?? PRESETS[1];
   const snippet = buildSnippet(settings);
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6 lg:flex-row">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6">
+      {/* 追加(2026-12-04 デモの見直し): プリセット。押すと下のスイッチがまとめて切り替わる */}
+      <div role="group" aria-label="プリセット" className="flex flex-wrap items-stretch gap-2">
+        <span className="mr-1 self-center text-xs font-semibold text-fd-muted-foreground">プリセット</span>
+        {PRESETS.map((preset) => {
+          const selected = activePreset?.id === preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => applyPreset(preset.id)}
+              className={
+                'grid gap-px rounded-[10px] border px-3 py-1.5 text-left transition-colors ' +
+                (selected
+                  ? 'border-emerald-600 bg-emerald-600/10 dark:border-emerald-400 dark:bg-emerald-400/10'
+                  : 'border-fd-border hover:bg-fd-accent')
+              }
+            >
+              <span className="text-[13px] font-semibold">{preset.label}</span>
+              <span className="text-[11.5px] text-fd-muted-foreground">{preset.hint}</span>
+            </button>
+          );
+        })}
+        {activePreset ? null : (
+          <span className="self-center text-xs text-fd-muted-foreground">カスタム(スイッチを自分で変えた状態)</span>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-4 lg:flex-row">
       {/* 操作パネル */}
-      <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-64">
+      <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-80">
         <Group title="テーマ / 寸法">
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            theme
-            <select
-              className={selectClass}
-              value={settings.theme}
-              onChange={(e) => set('theme', e.target.value as GridTheme)}
-            >
-              <option value="class">class</option>
-              <option value="auto">auto</option>
-              <option value="light">light</option>
-              <option value="dark">dark</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            density
-            <select
-              className={selectClass}
-              value={settings.density}
-              onChange={(e) => set('density', e.target.value as GridDensity)}
-            >
-              <option value="standard">standard</option>
-              <option value="compact">compact</option>
-              <option value="comfortable">comfortable</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            height
-            <select
-              className={selectClass}
-              value={settings.height}
-              onChange={(e) => set('height', Number(e.target.value))}
-            >
-              <option value={280}>280px</option>
-              <option value={440}>440px</option>
-              <option value={600}>600px</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            行数
-            <select
-              className={selectClass}
-              value={settings.rowCount}
-              onChange={(e) => set('rowCount', Number(e.target.value))}
-            >
-              <option value={100}>100</option>
-              <option value={1000}>1,000</option>
-              <option value={100000}>100,000</option>
-            </select>
-          </label>
+          <SelectField name="テーマ" prop="theme" value={settings.theme} onChange={(v) => set('theme', v as GridTheme)}>
+            <option value="class">class</option>
+            <option value="auto">auto</option>
+            <option value="light">light</option>
+            <option value="dark">dark</option>
+          </SelectField>
+          <SelectField name="密度" prop="density" value={settings.density} onChange={(v) => set('density', v as GridDensity)}>
+            <option value="standard">standard</option>
+            <option value="compact">compact</option>
+            <option value="comfortable">comfortable</option>
+          </SelectField>
+          <SelectField name="高さ" prop="height" value={settings.height} onChange={(v) => set('height', Number(v))}>
+            <option value={280}>280px</option>
+            <option value={440}>440px</option>
+            <option value={600}>600px</option>
+          </SelectField>
+          <SelectField name="行数" value={settings.rowCount} onChange={(v) => set('rowCount', Number(v))}>
+            <option value={100}>100</option>
+            <option value={1000}>1,000</option>
+            <option value={100000}>100,000</option>
+          </SelectField>
         </Group>
 
         <Group title="モーション">
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            motion
-            <select
-              className={selectClass}
-              value={settings.motion}
-              onChange={(e) => set('motion', e.target.value as GridMotion)}
-            >
-              <option value="auto">auto</option>
-              <option value="on">on</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <Toggle label="animateRows" checked={settings.animateRows} onChange={(v) => set('animateRows', v)} />
-          <Toggle label="showCopyRange" checked={settings.showCopyRange} onChange={(v) => set('showCopyRange', v)} />
-          <Toggle label="highlightChanges" checked={settings.highlightChanges} onChange={(v) => set('highlightChanges', v)} />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">hoverHighlight</code>
-            <select
-              className={selectClass}
-              value={settings.hoverHighlight}
-              onChange={(e) => set('hoverHighlight', e.target.value as 'row' | 'cross')}
-            >
-              <option value="row">row</option>
-              <option value="cross">cross</option>
-            </select>
-          </label>
+          <SelectField name="動き" prop="motion" value={settings.motion} onChange={(v) => set('motion', v as GridMotion)}>
+            <option value="auto">auto</option>
+            <option value="on">on</option>
+            <option value="off">off</option>
+          </SelectField>
+          <Toggle name="行の動き" prop="animateRows" checked={settings.animateRows} onChange={(v) => set('animateRows', v)} />
+          <Toggle name="コピーした範囲の点線" prop="showCopyRange" checked={settings.showCopyRange} onChange={(v) => set('showCopyRange', v)} />
+          <Toggle name="変わったセルを光らせる" prop="highlightChanges" checked={settings.highlightChanges} onChange={(v) => set('highlightChanges', v)} />
+          <SelectField
+            name="ホバーの強調"
+            prop="hoverHighlight"
+            value={settings.hoverHighlight}
+            onChange={(v) => set('hoverHighlight', v as 'row' | 'cross')}
+          >
+            <option value="row">行(row)</option>
+            <option value="cross">十字(cross)</option>
+          </SelectField>
           <p className="m-0 text-xs text-fd-muted-foreground">
-            行 / 列ドラッグの live 方式は「機能」の rowDragMotion / columnDragMotion(列の live で ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコン)。auto は OS の「視差効果を減らす」が有効だと動きません(on で強制)。
+            行 / 列ドラッグの live 方式は「機能」の行ドラッグの見せ方 / 列ドラッグの見せ方(列の live で ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコン)。auto は OS の「視差効果を減らす」が有効だと動きません(on で強制)。
           </p>
         </Group>
 
         <Group title="バー表示">
-          <Toggle label="showTopBar" checked={settings.showTopBar} onChange={(v) => set('showTopBar', v)} />
-          <Toggle label="showBottomBar" checked={settings.showBottomBar} onChange={(v) => set('showBottomBar', v)} />
+          <Toggle name="上のバー" prop="showTopBar" checked={settings.showTopBar} onChange={(v) => set('showTopBar', v)} />
+          <Toggle name="下のバー" prop="showBottomBar" checked={settings.showBottomBar} onChange={(v) => set('showBottomBar', v)} />
           <Toggle
-            label="showSelectionAggregates(選択範囲の平均・個数・合計)"
+            name="選択範囲の集計"
+            prop="showSelectionAggregates"
             checked={settings.showSelectionAggregates}
             onChange={(v) => set('showSelectionAggregates', v)}
           />
-          <Toggle label="showFilterChipBar" checked={settings.showFilterChipBar} onChange={(v) => set('showFilterChipBar', v)} />
-          <Toggle
-            label="localeText(グリッドの文言を英語に = localeTextEn)"
-            checked={settings.english}
-            onChange={(v) => set('english', v)}
-          />
+          <Toggle name="フィルターのチップ" prop="showFilterChipBar" checked={settings.showFilterChipBar} onChange={(v) => set('showFilterChipBar', v)} />
+          <Toggle name="英語の文言" prop="localeText" checked={settings.english} onChange={(v) => set('english', v)} />
         </Group>
 
         <Group title="機能">
-          <Toggle label="enableSorting" checked={settings.enableSorting} onChange={(v) => set('enableSorting', v)} />
-          <Toggle label="enableColumnFilter" checked={settings.enableColumnFilter} onChange={(v) => set('enableColumnFilter', v)} />
-          <Toggle label="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">globalFilterMatch</code>
-            <select
-              className={selectClass}
-              value={settings.globalFilterMatch}
-              onChange={(e) => set('globalFilterMatch', e.target.value as GridGlobalFilterMatch)}
-              disabled={!settings.enableGlobalFilter}
-            >
-              <option value="value">value</option>
-              <option value="display">display</option>
-              <option value="both">both</option>
-            </select>
-          </label>
-          <Toggle label="manualFiltering" checked={settings.manualFiltering} onChange={(v) => set('manualFiltering', v)} />
-          <Toggle label="manualSorting" checked={settings.manualSorting} onChange={(v) => set('manualSorting', v)} />
-          <Toggle label="getFilterOptions" checked={settings.asyncFilterOptions} onChange={(v) => set('asyncFilterOptions', v)} />
-          <Toggle label="enableColumnMenu" checked={settings.enableColumnMenu} onChange={(v) => set('enableColumnMenu', v)} />
-          <Toggle label="enableRangeSelection" checked={settings.enableRangeSelection} onChange={(v) => set('enableRangeSelection', v)} />
-          <Toggle label="enableUndoRedo" checked={settings.enableUndoRedo} onChange={(v) => set('enableUndoRedo', v)} />
-          <Toggle label="enableClearOnDelete" checked={settings.enableClearOnDelete} onChange={(v) => set('enableClearOnDelete', v)} />
-          <Toggle label="detailRow" checked={settings.detailRow} onChange={(v) => set('detailRow', v)} />
-          <Toggle label="enableRowDrag" checked={settings.enableRowDrag} onChange={(v) => set('enableRowDrag', v)} />
-          <label className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm ${settings.enableRowDrag ? '' : 'opacity-50'}`}>
-            <code className="text-xs">rowDragMotion</code>
-            <select
-              className={selectClass}
-              value={settings.rowDragMotion}
-              disabled={!settings.enableRowDrag}
-              onChange={(e) => set('rowDragMotion', e.target.value as 'ghost' | 'live')}
-            >
-              <option value="ghost">ghost</option>
-              <option value="live">live</option>
-            </select>
-          </label>
-          <Toggle label="autoHeight(商品名の列を折り返す)" checked={settings.autoHeight} onChange={(v) => set('autoHeight', v)} />
-          <label className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm ${settings.autoHeight ? '' : 'opacity-50'}`}>
-            <code className="text-xs">verticalAlign</code>
-            <select
-              className={selectClass}
-              value={settings.verticalAlign}
-              disabled={!settings.autoHeight}
-              onChange={(e) => set('verticalAlign', e.target.value as Settings['verticalAlign'])}
-            >
-              <option value="unset">未指定</option>
-              <option value="top">top</option>
-              <option value="center">center</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">商品名の editor.multiline</code>
-            <select
-              className={selectClass}
-              value={settings.multilineEditor}
-              onChange={(e) => set('multilineEditor', e.target.value as Settings['multilineEditor'])}
-            >
-              <option value="off">なし(1 行)</option>
-              <option value="commit">Enter で確定</option>
-              <option value="newline">Enter で改行</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">headerAlign</code>
-            <select
-              className={selectClass}
-              value={settings.headerAlign}
-              onChange={(e) => set('headerAlign', e.target.value as Settings['headerAlign'])}
-            >
-              <option value="follow">未指定(align)</option>
-              <option value="left">left</option>
-              <option value="center">center</option>
-              <option value="right">right</option>
-            </select>
-          </label>
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">columnDragMotion</code>
-            <select
-              className={selectClass}
-              value={settings.columnDragMotion}
-              onChange={(e) => set('columnDragMotion', e.target.value as 'ghost' | 'live')}
-            >
-              <option value="ghost">ghost</option>
-              <option value="live">live</option>
-            </select>
-          </label>
-          <Toggle label="columnGroups(列のグループ)" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
-          <Toggle label="onCellClick ほか(ログ)" checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
-          <Toggle label="cellNote(メモ)" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
-          <Toggle label="conditionalFormat(条件付き書式)" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
-          <Toggle label="labelRow" checked={settings.labelRow} onChange={(v) => set('labelRow', v)} />
-          <label className={settings.labelRow ? '' : 'opacity-50'}>
-            <Toggle label="labelRow.sticky" checked={settings.labelRowSticky} onChange={(v) => set('labelRowSticky', v)} />
-          </label>
-          <Toggle label="treeData(ツリーデータ)" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
-          <Toggle label="totalRow(合計行)" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
-          <Toggle label="pinnedTopRows / pinnedBottomRows(固定行)" checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
-          <label className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm ${settings.pinnedRows && settings.totalRow ? '' : 'opacity-50'}`}>
-            <code className="text-xs">pinnedBottomRowsPlacement</code>
-            <select
-              className={selectClass}
-              value={settings.pinnedBottomRowsPlacement}
-              disabled={!settings.pinnedRows || !settings.totalRow}
-              onChange={(e) => set('pinnedBottomRowsPlacement', e.target.value as Settings['pinnedBottomRowsPlacement'])}
-            >
-              <option value="aboveTotal">aboveTotal</option>
-              <option value="belowTotal">belowTotal</option>
-            </select>
-          </label>
-          <Toggle label="scrollHint" checked={settings.scrollHint} onChange={(v) => set('scrollHint', v)} />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">scrollHint.minRows</code>
-            <select
-              className={selectClass}
-              value={settings.scrollHintMinRows}
-              onChange={(e) => set('scrollHintMinRows', Number(e.target.value))}
-              disabled={!settings.scrollHint}
-            >
-              <option value={0}>0(常時)</option>
-              <option value={1000}>1,000</option>
-              <option value={10000}>10,000</option>
-            </select>
-          </label>
+          <Toggle name="並べ替え" prop="enableSorting" checked={settings.enableSorting} onChange={(v) => set('enableSorting', v)} />
+          <Toggle name="列のフィルター" prop="enableColumnFilter" checked={settings.enableColumnFilter} onChange={(v) => set('enableColumnFilter', v)} />
+          <Toggle name="全体のフィルター" prop="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
+          <SelectField
+            name="全体のフィルターが見る文字"
+            prop="globalFilterMatch"
+            value={settings.globalFilterMatch}
+            disabled={!settings.enableGlobalFilter}
+            onChange={(v) => set('globalFilterMatch', v as GridGlobalFilterMatch)}
+          >
+            <option value="value">値(value)</option>
+            <option value="display">画面の文字(display)</option>
+            <option value="both">両方(both)</option>
+          </SelectField>
+          <Toggle name="手動のフィルター" prop="manualFiltering" checked={settings.manualFiltering} onChange={(v) => set('manualFiltering', v)} />
+          <Toggle name="手動の並べ替え" prop="manualSorting" checked={settings.manualSorting} onChange={(v) => set('manualSorting', v)} />
+          <Toggle name="候補を非同期に取る" prop="getFilterOptions" checked={settings.asyncFilterOptions} onChange={(v) => set('asyncFilterOptions', v)} />
+          <Toggle name="列のメニュー" prop="enableColumnMenu" checked={settings.enableColumnMenu} onChange={(v) => set('enableColumnMenu', v)} />
+          <Toggle name="範囲選択" prop="enableRangeSelection" checked={settings.enableRangeSelection} onChange={(v) => set('enableRangeSelection', v)} />
+          <Toggle name="元に戻す / やり直す" prop="enableUndoRedo" checked={settings.enableUndoRedo} onChange={(v) => set('enableUndoRedo', v)} />
+          <Toggle name="Delete で消す" prop="enableClearOnDelete" checked={settings.enableClearOnDelete} onChange={(v) => set('enableClearOnDelete', v)} />
+          <Toggle name="展開行" prop="detailRow" checked={settings.detailRow} onChange={(v) => set('detailRow', v)} />
+          <Toggle name="行ドラッグ並び替え" prop="enableRowDrag" checked={settings.enableRowDrag} onChange={(v) => set('enableRowDrag', v)} />
+          <SelectField
+            name="行ドラッグの見せ方"
+            prop="rowDragMotion"
+            value={settings.rowDragMotion}
+            disabled={!settings.enableRowDrag}
+            onChange={(v) => set('rowDragMotion', v as 'ghost' | 'live')}
+          >
+            <option value="ghost">ghost</option>
+            <option value="live">live</option>
+          </SelectField>
+          <Toggle name="行の高さを中身に" prop="autoHeight" checked={settings.autoHeight} onChange={(v) => set('autoHeight', v)} />
+          <SelectField
+            name="縦の揃え"
+            prop="verticalAlign"
+            value={settings.verticalAlign}
+            disabled={!settings.autoHeight}
+            onChange={(v) => set('verticalAlign', v as Settings['verticalAlign'])}
+          >
+            <option value="unset">未指定</option>
+            <option value="top">top</option>
+            <option value="center">center</option>
+          </SelectField>
+          <SelectField
+            name="商品名の複数行のエディタ"
+            prop="editor.multiline"
+            value={settings.multilineEditor}
+            onChange={(v) => set('multilineEditor', v as Settings['multilineEditor'])}
+          >
+            <option value="off">なし(1 行)</option>
+            <option value="commit">Enter で確定</option>
+            <option value="newline">Enter で改行</option>
+          </SelectField>
+          <SelectField
+            name="列見出しの寄せ"
+            prop="headerAlign"
+            value={settings.headerAlign}
+            onChange={(v) => set('headerAlign', v as Settings['headerAlign'])}
+          >
+            <option value="follow">未指定(align)</option>
+            <option value="left">left</option>
+            <option value="center">center</option>
+            <option value="right">right</option>
+          </SelectField>
+          <SelectField
+            name="列ドラッグの見せ方"
+            prop="columnDragMotion"
+            value={settings.columnDragMotion}
+            onChange={(v) => set('columnDragMotion', v as 'ghost' | 'live')}
+          >
+            <option value="ghost">ghost</option>
+            <option value="live">live</option>
+          </SelectField>
+          <Toggle name="列のグループ" prop="columnGroups" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
+          <Toggle name="セル操作の通知" prop="onCellClick ほか" checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
+          <Toggle name="セルのメモ" prop="cellNote" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
+          <Toggle name="条件付き書式" prop="conditionalFormat" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
+          <Toggle name="ラベル行" prop="labelRow" checked={settings.labelRow} onChange={(v) => set('labelRow', v)} />
+          <Toggle
+            name="ラベル行を上に留める"
+            prop="labelRow.sticky"
+            checked={settings.labelRowSticky}
+            disabled={!settings.labelRow}
+            onChange={(v) => set('labelRowSticky', v)}
+          />
+          <Toggle name="ツリーデータ" prop="treeData" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
+          <Toggle name="合計行" prop="totalRow" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
+          <Toggle name="固定行" prop="pinnedTopRows ほか" checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
+          <SelectField
+            name="下の固定行の位置"
+            prop="pinnedBottomRowsPlacement"
+            value={settings.pinnedBottomRowsPlacement}
+            disabled={!settings.pinnedRows || !settings.totalRow}
+            onChange={(v) => set('pinnedBottomRowsPlacement', v as Settings['pinnedBottomRowsPlacement'])}
+          >
+            <option value="aboveTotal">aboveTotal</option>
+            <option value="belowTotal">belowTotal</option>
+          </SelectField>
+          <Toggle name="スクロール位置" prop="scrollHint" checked={settings.scrollHint} onChange={(v) => set('scrollHint', v)} />
+          <SelectField
+            name="スクロール位置を出す行数"
+            prop="scrollHint.minRows"
+            value={settings.scrollHintMinRows}
+            disabled={!settings.scrollHint}
+            onChange={(v) => set('scrollHintMinRows', Number(v))}
+          >
+            <option value={0}>0(常時)</option>
+            <option value={1000}>1,000</option>
+            <option value={10000}>10,000</option>
+          </SelectField>
         </Group>
 
         <Group title="編集 / 検証">
-          <Toggle label="readOnly" checked={settings.readOnly} onChange={(v) => set('readOnly', v)} />
-          <Toggle label="dimReadOnlyCells" checked={settings.dimReadOnlyCells} onChange={(v) => set('dimReadOnlyCells', v)} />
-          <Toggle label="showValidationMarks" checked={settings.showValidationMarks} onChange={(v) => set('showValidationMarks', v)} />
-          <Toggle label="imeDirectInput" checked={settings.imeDirectInput} onChange={(v) => set('imeDirectInput', v)} />
+          <Toggle name="読み取り専用" prop="readOnly" checked={settings.readOnly} onChange={(v) => set('readOnly', v)} />
+          <Toggle name="編集できないセルを薄く" prop="dimReadOnlyCells" checked={settings.dimReadOnlyCells} onChange={(v) => set('dimReadOnlyCells', v)} />
+          <Toggle name="入力の検査の印" prop="showValidationMarks" checked={settings.showValidationMarks} onChange={(v) => set('showValidationMarks', v)} />
+          <Toggle name="IME の直接入力" prop="imeDirectInput" checked={settings.imeDirectInput} onChange={(v) => set('imeDirectInput', v)} />
           <Toggle
-            label="search(状態・カテゴリを打って絞る選択に)"
+            name="検索できる選択"
+            prop="search"
             checked={settings.selectSearch}
             onChange={(v) => set('selectSearch', v)}
           />
+          <Toggle name="変更の追跡" prop="trackChanges" checked={settings.trackChanges} onChange={(v) => set('trackChanges', v)} />
           <Toggle
-            label="trackChanges(変更の追跡)"
-            checked={settings.trackChanges}
-            onChange={(v) => set('trackChanges', v)}
+            name="行の追加と削除も追う"
+            prop="trackChanges.rows"
+            checked={settings.trackRowChanges}
+            disabled={!settings.trackChanges}
+            onChange={(v) => set('trackRowChanges', v)}
           />
-          <label className={settings.trackChanges ? '' : 'opacity-50'}>
-            <Toggle
-              label="trackChanges.rows(行の追加と削除も)"
-              checked={settings.trackRowChanges}
-              onChange={(v) => set('trackRowChanges', v)}
-            />
-          </label>
           <Toggle
-            label="trackChanges.baseline(差分の表示。ON にした時点の行と比べる)"
+            name="差分の表示"
+            prop="trackChanges.baseline"
             checked={settings.diffView}
             onChange={(v) => set('diffView', v)}
           />
-          <label className={settings.diffView ? '' : 'opacity-50'}>
-            <Toggle
-              label="changedOnly(変更のある行だけ)"
-              checked={settings.diffChangedOnly}
-              onChange={(v) => set('diffChangedOnly', v)}
-            />
-          </label>
-          <label className={settings.diffView ? '' : 'opacity-50'}>
-            <Toggle
-              label="showOriginal(前の値も並べる)"
-              checked={settings.diffShowOriginal}
-              onChange={(v) => set('diffShowOriginal', v)}
-            />
-          </label>
           <Toggle
-            label="rangeDecorations(範囲の飾り・名札つきの枠)"
-            checked={settings.rangeDecorations}
-            onChange={(v) => set('rangeDecorations', v)}
+            name="変更のある行だけ"
+            prop="changedOnly"
+            checked={settings.diffChangedOnly}
+            disabled={!settings.diffView}
+            onChange={(v) => set('diffChangedOnly', v)}
           />
           <Toggle
-            label="AI エージェントの道具(/ai。表の下に道具を呼ぶ操作盤)"
+            name="前の値も並べる"
+            prop="showOriginal"
+            checked={settings.diffShowOriginal}
+            disabled={!settings.diffView}
+            onChange={(v) => set('diffShowOriginal', v)}
+          />
+          <Toggle name="範囲の飾り" prop="rangeDecorations" checked={settings.rangeDecorations} onChange={(v) => set('rangeDecorations', v)} />
+          <Toggle
+            name="AI エージェントの道具"
+            prop="useGridAgentTools"
             checked={settings.agentTools}
             onChange={(v) => set('agentTools', v)}
           />
           <Toggle
-            label="時刻・日時・カレンダー(登録日をカレンダーに、出荷時刻・確認日時の列を足す)"
+            name="時刻・日時・カレンダー"
+            prop="type: 'time' ほか"
             checked={settings.dateTimeEditors}
             onChange={(v) => set('dateTimeEditors', v)}
           />
+          <Toggle name="複数選択(タグ)" prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
+          <Toggle name="入力行" prop="newRow" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
+          <Toggle name="Excel のキー" prop="excelShortcuts" checked={settings.excelShortcuts} onChange={(v) => set('excelShortcuts', v)} />
+          <Toggle name="セル内検索(Ctrl+F)" prop="find" checked={settings.find} onChange={(v) => set('find', v)} />
+          <Toggle name="検索と置換(Ctrl+H)" prop="find.replace" checked={settings.findReplace} onChange={(v) => set('findReplace', v)} />
+          <Toggle name="書式つきのコピー" prop='copyFormat="rich"' checked={settings.richCopy} onChange={(v) => set('richCopy', v)} />
+          <Toggle name="列の名前の行もコピー" prop="copyHeaders" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
+          <Toggle name="フィルハンドル" prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle
-            label="multiple(タグの列 = 複数選択を足す)"
-            checked={settings.multiSelect}
-            onChange={(v) => set('multiSelect', v)}
-          />
-          <Toggle label="newRow(入力行)" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
-          <Toggle
-            label="excelShortcuts(Excel のキー 7 つ)"
-            checked={settings.excelShortcuts}
-            onChange={(v) => set('excelShortcuts', v)}
-          />
-          <Toggle label="find(Ctrl+F)" checked={settings.find} onChange={(v) => set('find', v)} />
-          <Toggle
-            label="find.replace(検索と置換・Ctrl+H)"
-            checked={settings.findReplace}
-            onChange={(v) => set('findReplace', v)}
-          />
-          <Toggle
-            label='copyFormat="rich"(書式つきのコピー)'
-            checked={settings.richCopy}
-            onChange={(v) => set('richCopy', v)}
-          />
-          <Toggle label="copyHeaders(列の名前の行もコピー)" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
-          <Toggle label="fillHandle(フィルハンドル)" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
-          <Toggle
-            label="pasteFillsSelection(1 セルのコピーで範囲を埋める)"
+            name="範囲いっぱいに貼る"
+            prop="pasteFillsSelection"
             checked={settings.pasteFillsSelection}
             onChange={(v) => set('pasteFillsSelection', v)}
           />
-          <Toggle
-            label="strict(登録日の読めない日付に印)"
-            checked={settings.strictEditors}
-            onChange={(v) => set('strictEditors', v)}
-          />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">activeCellFollows</code>
-            <select
-              className={selectClass}
-              value={settings.activeCellFollows}
-              onChange={(e) => set('activeCellFollows', e.target.value as Settings['activeCellFollows'])}
-            >
-              <option value="position">position</option>
-              <option value="row">row</option>
-            </select>
-          </label>
-          <Toggle label="ライブの更新(1 秒ごとに数量を書き換え)" checked={settings.liveUpdates} onChange={(v) => set('liveUpdates', v)} />
+          <Toggle name="読めない日付に印" prop="strict" checked={settings.strictEditors} onChange={(v) => set('strictEditors', v)} />
+          <SelectField
+            name="並びが変わったときのアクティブセル"
+            prop="activeCellFollows"
+            value={settings.activeCellFollows}
+            onChange={(v) => set('activeCellFollows', v as Settings['activeCellFollows'])}
+          >
+            <option value="position">表示位置(position)</option>
+            <option value="row">押した行(row)</option>
+          </SelectField>
+          <Toggle name="ライブの更新" prop="applyRows" checked={settings.liveUpdates} onChange={(v) => set('liveUpdates', v)} />
           <p className="m-0 text-xs text-fd-muted-foreground">
             数量で並べ替えてセルを押し、ライブの更新を入れると、activeCellFollows の position(表示位置に残る)と row(押した行に付いていく)を比べられます。
           </p>
         </Group>
 
         <Group title="ダイアログ(popupContainer)">
-          <Toggle label="ダイアログの中に置く" checked={settings.inDialog} onChange={(v) => set('inDialog', v)} />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">popupContainer</code>
-            <select
-              className={selectClass}
-              value={settings.popupContainer}
-              onChange={(e) => set('popupContainer', e.target.value as 'auto' | 'body')}
-            >
-              <option value="auto">auto</option>
-              <option value="body">body</option>
-            </select>
-          </label>
+          <Toggle name="ダイアログの中に置く" prop="<dialog>" checked={settings.inDialog} onChange={(v) => set('inDialog', v)} />
+          <SelectField
+            name="ポップアップの置き場所"
+            prop="popupContainer"
+            value={settings.popupContainer}
+            onChange={(v) => set('popupContainer', v as 'auto' | 'body')}
+          >
+            <option value="auto">auto</option>
+            <option value="body">body</option>
+          </SelectField>
         </Group>
 
         <Group title="行選択(チェックボックス)">
-          <Toggle label="enableRowSelection" checked={settings.enableRowSelection} onChange={(v) => set('enableRowSelection', v)} />
-          <label className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
-            <code className="text-xs">rowSelectionMode</code>
-            <select
-              className={selectClass}
-              value={settings.rowSelectionMode}
-              onChange={(e) => set('rowSelectionMode', e.target.value as RowSelectionMode)}
-              disabled={!settings.enableRowSelection}
-            >
-              <option value="multiple">multiple</option>
-              <option value="single">single</option>
-            </select>
-          </label>
-          <label className={settings.enableRowSelection ? '' : 'opacity-50'}>
-            <Toggle label="enableSelectAllRows" checked={settings.enableSelectAllRows} onChange={(v) => set('enableSelectAllRows', v)} />
-          </label>
+          <Toggle name="行選択" prop="enableRowSelection" checked={settings.enableRowSelection} onChange={(v) => set('enableRowSelection', v)} />
+          <SelectField
+            name="選び方"
+            prop="rowSelectionMode"
+            value={settings.rowSelectionMode}
+            disabled={!settings.enableRowSelection}
+            onChange={(v) => set('rowSelectionMode', v as RowSelectionMode)}
+          >
+            <option value="multiple">いくつでも(multiple)</option>
+            <option value="single">1 行だけ(single)</option>
+          </SelectField>
+          <Toggle
+            name="すべて選ぶのチェック"
+            prop="enableSelectAllRows"
+            checked={settings.enableSelectAllRows}
+            disabled={!settings.enableRowSelection}
+            onChange={(v) => set('enableSelectAllRows', v)}
+          />
         </Group>
 
+        {/* 変更(2026-12-04): 「リセット」は最後に押したプリセットへ戻す(表も作り直す)。素の表へはプリセットの「標準」で */}
         <button
           type="button"
           className="rounded-md border px-3 py-1.5 text-sm hover:bg-fd-accent"
-          onClick={() => setSettings(DEFAULTS)}
+          onClick={() => applyPreset(basePreset.id)}
         >
-          リセット
+          「{basePreset.label}」に戻す
         </button>
       </aside>
 
-      {/* グリッド + スニペット */}
-      <div className="flex min-w-0 flex-1 flex-col gap-4">
-        <PlaygroundGrid
-          key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}`}
-          settings={settings}
-        />
-        <div className="rounded-lg border border-fd-border">
+      {/* グリッド + スニペット。変更(2026-12-04): lg より狭い画面(スマホ)では「表 → スイッチ → コード」の順にする
+          (スイッチの下だと表が約 4 画面ぶん下になり、変えた結果が見えないため)。狭い画面ではこの箱を contents にして、表とコードを外側の並びへ出す */}
+      <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
+        <div className="order-first min-w-0 lg:order-none">
+          <PlaygroundGrid
+            key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${presetRun}`}
+            settings={settings}
+          />
+        </div>
+        <div className="order-last min-w-0 rounded-lg border border-fd-border lg:order-none">
           <div className="flex items-center justify-between border-b border-fd-border px-3 py-1.5">
             <span className="text-xs font-semibold text-fd-muted-foreground">
               この設定を再現するコード
@@ -1643,6 +1761,7 @@ export function Playground() {
             <code>{snippet}</code>
           </pre>
         </div>
+      </div>
       </div>
     </div>
   );
