@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { HeroGridDemo } from '@/components/demo/hero-grid-demo';
+import { HeroShowcase } from '@/components/demo/hero-showcase';
 import { HeroActions } from '@/components/hero-actions';
 import { homeJsonLd, homeShareTitle, homeTitle, siteDescription, siteOpenGraph } from '@/lib/seo';
 
@@ -149,8 +149,10 @@ export default function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd).replace(/</g, '\\u003c') }}
       />
-      <div className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-6 py-12 lg:grid-cols-[5fr_7fr] lg:py-16">
-        <div>
+      {/* 変更(2026-12-04 デモの見直し): ヒーローを 2 段に。上の段は文章(左)とチップ・箇条書き(右、下端をそろえる)、
+            下の段は横いっぱいの表(上のタブで場面ごとの表を切り替える)。lg より狭い画面は 文章 → チップと箇条書き → 表 の順。 */}
+      <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-7 px-6 py-12 lg:grid-cols-[7fr_5fr] lg:items-end lg:py-16">
+        <div className="min-w-0">
           <p className="text-xs font-bold tracking-widest text-emerald-600 dark:text-emerald-400">
             MIT LICENSE / REACT · SOLID / TYPESCRIPT
           </p>
@@ -160,12 +162,13 @@ export default function HomePage() {
           </h1>
           <p className="mt-4 text-fd-muted-foreground">
             サーバーサイド行モデル、行グルーピングと集計、Master/Detail、範囲選択とクリップボード。AG Grid なら
-            Enterprise の機能が、ライセンス不要で使えます。React と Solid のどちらでも、同じ props・同じ見た目・同じ機能です。
-            <span className="lg:hidden">下</span>
-            <span className="hidden lg:inline">右</span>
-            のグリッドは実物です — セルをダブルクリック(タッチはダブルタップ)して編集してみてください。
+            Enterprise の機能が、ライセンス不要で使えます。React と Solid のどちらでも、同じ props・同じ見た目・同じ機能です。下のグリッドは実物です。上のタブで表を切り替えて、触ってみてください。
           </p>
-          <ul className="mt-4 flex flex-wrap gap-1.5" aria-label="MIT で使える有料級の機能">
+          {/* 変更(Solid を対等に): React / Solid を選ぶと StackBlitz とインストールのコマンドがそのフレームワークになる */}
+          <HeroActions />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <ul className="flex flex-wrap gap-1.5" aria-label="MIT で使える有料級の機能">
             {PROOF_CHIPS.map((text) => (
               <li
                 key={text}
@@ -175,7 +178,7 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-          <ul className="mt-5 space-y-1.5 text-sm">
+          <ul className="space-y-1.5 text-sm">
             {BULLETS.map((text) => (
               <li key={text} className="flex items-start gap-2">
                 <span
@@ -188,10 +191,8 @@ export default function HomePage() {
               </li>
             ))}
           </ul>
-          {/* 変更(Solid を対等に): React / Solid を選ぶと StackBlitz とインストールのコマンドがそのフレームワークになる */}
-          <HeroActions />
         </div>
-        <HeroGridDemo />
+        <HeroShowcase />
       </div>
 
       {/* 他にない 7 つ */}
