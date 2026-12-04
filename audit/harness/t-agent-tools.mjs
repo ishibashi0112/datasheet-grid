@@ -9,9 +9,11 @@
 //   - set_cells: 貼り付けと同じ規則(全角の数・候補の名前・読み取り専用・候補に無い値・reject の検査・見せない列)→ 表の文字と
 //     未保存の印・onRowsChange は 1 回・本物の Ctrl+Z 1 回で全部戻る。confirm(false / Promise の true)・表ごとの readOnly。
 //   - WebMCP: 模擬の document.modelContext へ登録 → 道具を呼ぶ → abort で外れる。WebMCP の無いページでは false。
+//     Chromium では本物の WebMCP(--enable-features=WebMCP の document.modelContext)にも登録し、getTools() の一覧と注釈・
+//     executeTool で読む / 書く(表に入る)・同じ名前を登録し直すと警告して false・abort で外れることを見る。
 //   - 壊れた入力・無い道具・表が無いときは { ok: false }(throw しない)。ページのエラーが無いこと。
 //   Solid 版は SSG_AUDIT_FRAMEWORK=solid HARNESS_BASE=http://127.0.0.1:5179/。スクリーンショットは .out/agent-tools-<版>-<ブラウザ>.png。
-import { open, check, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
+import { open, check, skip, summary, waitIdle, unexpectedPageErrors, cell, events, clearEvents, BROWSER, FRAMEWORK, OUT } from './pw.mjs';
 
 const modifier = 'Control';
 
@@ -345,4 +347,69 @@ check('onToolCall は道具を呼ぶたびに呼ばれる(無い道具の名前�
 const unexpected = unexpectedPageErrors(pageErrors);
 check('ページのエラーが無い', unexpected.length === 0, unexpected);
 await close();
+
+// ───────────────────────── 本物の WebMCP(Chromium の --enable-features=WebMCP)─────────────────────────
+if (BROWSER === 'chromium') {
+  const real = await open('basic', { query: 'n=20&tc=1', args: ['--enable-features=WebMCP'] });
+  const result = await real.page.evaluate(async () => {
+    const context = document.modelContext;
+    if (!context) return { missing: true };
+    const tools = window.__agent.createGridAgentTools({
+      grid: () => window.__grid,
+      columns: window.__columns(),
+      name: 'audit',
+      readRows: true,
+      editCells: true,
+    });
+    const controller = new AbortController();
+    const registered = await window.__agent.registerGridAgentTools(tools, { signal: controller.signal });
+    const listed = await context.getTools();
+    const byName = Object.fromEntries(listed.map((tool) => [tool.name, tool]));
+    const readOutput = await context.executeTool(byName.audit_read_rows, { start: 0, count: 2, columns: ['name'] });
+    const writeOutput = await context.executeTool(byName.audit_set_cells, { edits: [{ rowKey: 1, column: 'name', value: 'WebMCP から' }] });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const again = await window.__agent.registerGridAgentTools(tools);
+    controller.abort();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const left = (await context.getTools()).map((tool) => tool.name);
+    return {
+      registered,
+      names: listed.map((tool) => tool.name).sort(),
+      readAnnotations: byName.audit_read_rows?.annotations,
+      writeAnnotations: byName.audit_set_cells?.annotations,
+      schema: typeof byName.audit_set_cells?.inputSchema,
+      read: typeof readOutput === 'string' ? JSON.parse(readOutput) : readOutput,
+      write: typeof writeOutput === 'string' ? JSON.parse(writeOutput) : writeOutput,
+      row1: window.__rows()[0].name,
+      cell: document.querySelector('.ssg-body-row[data-row-key="1"] .ssg-body-cell[data-ssg-col-key="name"]')?.textContent.trim(),
+      again,
+      left,
+    };
+  });
+  if (result.missing) {
+    skip('本物の WebMCP', 'この Chromium には document.modelContext が無い');
+  } else {
+    check(
+      '本物の WebMCP: 5 つの道具を登録し、getTools() に名前と注釈(read_rows は readOnlyHint と untrustedContentHint)',
+      result.registered === true &&
+        result.names.length === 5 &&
+        result.readAnnotations?.readOnlyHint === true &&
+        result.readAnnotations?.untrustedContentHint === true &&
+        result.writeAnnotations?.readOnlyHint === false,
+      result,
+    );
+    check(
+      '本物の WebMCP: executeTool で行を読み、セルに書くと表に入る',
+      result.read?.ok === true && result.read.rows?.[0]?.cells?.[0] === 'item-000001' && result.write?.ok === true && result.write.written === 1 && result.row1 === 'WebMCP から' && result.cell === 'WebMCP から',
+      { read: result.read?.rows, write: result.write, row1: result.row1, cell: result.cell },
+    );
+    check('本物の WebMCP: 同じ名前の登録し直しは false(開発時に警告)・abort で外れる', result.again === false && result.left.length === 0, { again: result.again, left: result.left });
+  }
+  const expectedWarnings = ['registerGridAgentTools'];
+  const realUnexpected = unexpectedPageErrors(real.pageErrors, expectedWarnings);
+  check('本物の WebMCP: 同じ名前の警告のほかにページのエラーが無い', realUnexpected.length === 0 && real.pageErrors.some((line) => line.includes('registerGridAgentTools')), realUnexpected);
+  await real.close();
+} else {
+  skip('本物の WebMCP', 'Chromium の --enable-features=WebMCP だけで見る');
+}
 summary();

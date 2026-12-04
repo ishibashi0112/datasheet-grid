@@ -238,6 +238,7 @@ onCleanup(() => controller.abort()); // abort で登録を外す
 ```
 
 - 読む道具には `readOnlyHint`、行の文字を返す道具には `untrustedContentHint`(利用者が書いた文字が入る)の注釈を付けて登録します。
+- 手元で試すときは、Chromium を `--enable-features=WebMCP` で起動すると `document.modelContext` が使えます(`getTools()` で登録した道具の一覧、`executeTool(tool, input)` で呼び出し。2026 年 12 月の Chromium 158 で確かめました)。
 - 1 つのページに表が 2 つあるときは、`name` を表ごとに変えてください(同じ名前の道具は登録できず、開発時に警告が出ます)。
 
 ## 読ませる・書かせるときに守ること
