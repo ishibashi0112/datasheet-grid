@@ -9,10 +9,10 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 0 | 見た目のプレビュー(選ぶ所 A〜D)をユーザーに見せる | 済み(2026-12-03 に「全ておすすめでお願いします」) |
-| 1 | core: 範囲の飾りの位置の計算(`logic/rangeDecorations`)・行の突き合わせ(`logic/rowDiff`・`controllers/rowDiffer`)・変更の追跡の baseline・削除の行を差し込む段(`engine/diffStage`)・変更を回る(`logic/changeNavigation`) | 済み(テストの残り = diffView の文字・diffStage・changeNavigation は段 2 の後) |
-| 2 | React 版・Solid 版: 飾りの層・削除の行・色・下部バーのチップと ▲▼・ハンドル `goToNextChange` / `goToPrevChange`・`/lite` の部品・文言 | 作業中(配線と CSS・テーマ・API リファレンスは済み。テストを書いている) |
-| 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG・トップの紹介)・サイトのデモとプレイグラウンド | まだ |
-| 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | まだ |
+| 1 | core: 範囲の飾りの位置の計算(`logic/rangeDecorations`)・行の突き合わせ(`logic/rowDiff`・`controllers/rowDiffer`)・変更の追跡の baseline・削除の行を差し込む段(`engine/diffStage`)・変更を回る(`logic/changeNavigation`) | 済み |
+| 2 | React 版・Solid 版: 飾りの層・削除の行・色・下部バーのチップと ▲▼・ハンドル `goToNextChange` / `goToPrevChange`・`/lite` の部品・文言 | 済み(React 版の結合テスト・機能の 2 構成・Solid 版の比較テスト 2 本・開発時の警告の比較・型テスト) |
+| 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG・トップの紹介)・サイトのデモとプレイグラウンド | 済み(ガイド `guides/range-decorations` / `guides/diff-view`、トップの「他にない 7 つ」、プレイグラウンドに 4 つのトグル) |
+| 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 作業中(`t-range-diff.mjs` 81 項目。Chromium は React 版・Solid 版とも 81 / 81、WebKitGTK は両版とも 80 / 80(ハイコントラストは SKIP)、Firefox 161 は React 版 80 / 80(Solid 版は 1 項目のテストの許容を直す前の結果なので回し直す)。`audit:test` 全体はレビューの修正の後) |
 | 5 | 別視点のレビュー 2 回・実アプリ 6 本の点検(`audit/dogfood/2026-12-03-range-diff/`) | まだ |
 | 6 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
 
