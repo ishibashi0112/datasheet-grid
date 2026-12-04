@@ -233,6 +233,14 @@ export type {
   GridNewRowOptions,
   // 追加(1.1.0 / AP-14): 命令的 API の applyRows のオプション(undoable: false = 履歴を消さず積みもしない)。
   GridApplyRowsOptions,
+  // 追加(1.14.0 / エージェントの道具): 命令的 API の setCellValues の入力と結果、getRowCounts の結果。
+  GridCellValueEdit,
+  GridCellValueSkip,
+  GridCellValueSkipReason,
+  GridCellValueMarked,
+  GridSetCellValuesOptions,
+  GridSetCellValuesResult,
+  GridRowCounts,
   // 追加(1.1.0 / 固定行): 固定行の位置(ctx.pinned)。
   GridPinnedRowPosition,
   // 追加(F-2): セル内検索のオプションと通知引数。

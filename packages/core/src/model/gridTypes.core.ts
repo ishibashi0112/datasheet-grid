@@ -1461,6 +1461,72 @@ export type GridApplyRowsOptions = {
   asSaved?: boolean | undefined;
 };
 
+// 追加(1.14.0 / エージェントの道具): 命令的 API の setCellValues に渡す 1 セルぶんの書き込みです(行のキー × 列のキー)。
+/** `setCellValues` に渡す 1 セルぶんの書き込み。 */
+export type GridCellValueEdit = {
+  /** 書く行のキー(`rowKeyGetter` の値。無いときは元の `rows` の位置)。 */
+  rowKey: GridRowKey;
+  /** 書く列のキー。 */
+  columnKey: string;
+  /**
+   * 書く値。文字列は貼り付けと同じく列のパーサで読む(select の列は候補の値か名前、数の列は数の表記)。`null` は値を消す
+   * (`Delete` と同じ)。文字列でない値は、組み込みのエディタの列では打った文字として読む(数・真偽は文字にして列のパーサへ。
+   * 配列は複数選択の列では値の並び、ほかの列では区切りでつないだ文字)。ただし数の列の有限の数と、`Date` などの
+   * オブジェクトはそのまま。`custom` エディタの列はそのまま書く(`ctx.commit` と同じ)。
+   */
+  value: unknown;
+};
+
+// 追加(1.14.0): setCellValues で書かなかったセルの理由です。
+/**
+ * `setCellValues` で書かなかった理由。`notShown` = 今の表示に無い行(無いキー・絞り込みで外れた・閉じた親やグループの中・
+ * serverSide で未ロード)、`noColumn` = 表示していない列(無いキー・隠した列)、`readOnly` = 編集できないセル(`readOnly` /
+ * `editable: false` / `canEditCell` / 計算列 / `onRowsChange` が無い)、`notOption` = select の列で候補に無い値
+ * (`allowFreeText` の列は書く)、`invalid` = 入力の検査(`validationMode: 'reject'`)で断られた値、`unchanged` = 今と同じ値。
+ */
+export type GridCellValueSkipReason = 'notShown' | 'noColumn' | 'readOnly' | 'notOption' | 'invalid' | 'unchanged';
+
+/** `setCellValues` で書かなかったセル 1 つ。`message` は `invalid` のときの検査のメッセージ。 */
+export type GridCellValueSkip = {
+  rowKey: GridRowKey;
+  columnKey: string;
+  reason: GridCellValueSkipReason;
+  message?: string | undefined;
+};
+
+/** `setCellValues` で書いたが、入力の検査(`validationMode: 'mark'`)に掛かったセル 1 つ(画面ではセルに印)。 */
+export type GridCellValueMarked = {
+  rowKey: GridRowKey;
+  columnKey: string;
+  message: string;
+};
+
+/** `setCellValues` の 2 つ目の引数。`dryRun: true` は書かずに、書くセルの数・書かないセルと理由・印の付くセルだけを返す(確認の前に)。 */
+export type GridSetCellValuesOptions = {
+  dryRun?: boolean | undefined;
+};
+
+/**
+ * `setCellValues` の結果。`written` は書いたセルの数、`skipped` は書かなかったセルと理由、`marked` は書いたセルのうち入力の検査
+ * (`validationMode: 'mark'`)に掛かったセルとメッセージ。`saved` は serverSide でサーバーへ書き戻したときだけあり、書き戻しの
+ * 決着で解決する(`true` = 保存できた、`false` = 失敗して表の値を元に戻した)。
+ */
+export type GridSetCellValuesResult = {
+  written: number;
+  skipped: GridCellValueSkip[];
+  marked: GridCellValueMarked[];
+  saved?: Promise<boolean> | undefined;
+};
+
+// 追加(1.14.0): getRowCounts の結果です(下部バーの「行 3 / 12」と同じ数)。
+/**
+ * `getRowCounts` の結果。`shown` は今の表示のデータの行の数(絞り込みの後。グループ行・ラベル行・入力行は数えない。
+ * ツリーデータは当たった行の数)、`total` はすべてのデータの行の数(ラベル行は数えない。serverSide はサーバーが返した件数 =
+ * `shown` と同じ)。`loading` は serverSide でサーバーから読んでいる間(条件を変えて取り直すのを待つ間を含む)`true` で、
+ * その間の件数は前の条件のもの。clientSide はいつも `false`。
+ */
+export type GridRowCounts = { shown: number; total: number; loading: boolean };
+
 // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(onChangesChange の引数)と、getChanges() の結果です。
 /** 未保存の変更の件数(`onChangesChange` の引数)。`rowCount` は未保存のセルがある行の数、`cellCount` はセルの数。 */
 export type GridChangesSummary = {
@@ -3465,6 +3531,12 @@ export type GridExportOptions = {
   includeGroupRows?: boolean | undefined;
   // 追加(1.6.0 / 列見出しの多段化): 列のグループ(columnGroups)の段を GridExportData.columnGroups に入れるか(既定 false)。
   includeColumnGroups?: boolean | undefined;
+  // 追加(1.14.0 / エージェントの道具): 出すデータの行を絞る(scope が出すデータの行のうち start 番目(0 始まり)から count 行)。
+  //   指定したときはデータの行だけを出す(ラベル行・グループの小計の行・合計行・固定行は数えず、出さない)。大きな表から一部の
+  //   行だけを読むときに使います。
+  rows?: { start: number; count: number } | undefined;
+  // 追加(1.14.0): GridExportData.rowKeys に各行の行キーを入れるか(既定 false)。
+  includeRowKeys?: boolean | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
@@ -3497,6 +3569,11 @@ export type GridExportData = {
   // 追加(1.9.0 / ツリーデータ): rows と同じ長さの、木の深さ(一番上 = 0)。ツリーデータのときだけ。データの行でない行(ラベル行・
   //   合計行・固定行)は null。
   treeLevels?: (number | null)[] | undefined;
+  // 追加(1.14.0): rows と同じ長さの行キー(includeRowKeys のときだけ)。データの行でない行(ラベル行・小計の行・合計行・固定行)は null。
+  rowKeys?: (GridRowKey | null)[] | undefined;
+  // 追加(1.14.0 / エージェントの道具の実アプリの点検 AT2-02): serverSide で読み込んでいないために出さなかった行の数(1 つ以上の
+  //   ときだけ)。rows を指定したときは、範囲の中で最初の読み込んでいない行で止める(start と count は表示の位置で数える)。
+  unloadedRows?: number | undefined;
 };
 
 // 追加(state v2): 列メタのシリアライズ単位です(getState / applyState の GridState.columns 要素)。
@@ -3713,6 +3790,25 @@ export type SpreadsheetGridHandle<T> = {
    * 利用者が画面で見る行番号でメッセージを出すときに使う。
    */
   getRowNumber: (rowKey: GridRowKey) => number | null;
+  // 追加(1.14.0 / エージェントの道具): getViewRowIndex の逆(表示位置 → 行キー)。アクティブセルや選択の行を行キーで知るのに使う。
+  /**
+   * 表示位置(`viewRowIndex`)から行キーを返す(`getViewRowIndex` の逆。1.14.0 から)。
+   * アクティブセル(`getActiveCell()`)や選択の行を行キーで知るのに使う。ラベル行は `rowKeyGetter`
+   * の値。範囲外・整数でない位置・グループ行・入力行(`newRow`)・serverSide
+   * でまだ読み込んでいない行は `null`。
+   */
+  getRowKey: (viewRowIndex: number) => GridRowKey | null;
+  // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(絞り込みの後の行の数 / すべての行の数)。
+  /**
+   * 下部バーの「行 3 / 12」と同じ数 `{ shown, total, loading }`(`GridRowCounts`。1.14.0 から)。
+   * `shown`
+   * は絞り込みの後のデータの行の数(行グルーピングで閉じたグループの中の行・ツリーデータで閉じた親の下の当たった行も数える)、
+   * `total` はすべてのデータの行の数(ラベル行は数えない)。serverSide はどちらもサーバーの件数。
+   * `loading` は serverSide でサーバーから読んでいる間
+   * `true`(条件を変えてから取り直しを始めるまでの待ち・見えている範囲の取得・保存を待つ間。
+   * 行がそろっていれば `false`。clientSide はいつも `false`)。
+   */
+  getRowCounts: () => GridRowCounts;
 
   // ── フォーカス / 編集の開始 ──
   // 追加(dogfood DU-02): モーダルを閉じた後などにキーをグリッドへ戻す / 行を足してすぐ打てるように編集を始める。
@@ -3886,9 +3982,46 @@ export type SpreadsheetGridHandle<T> = {
    * はサーバーの値として扱わない(返った行だけを今の行に重ねて渡せる。1.10.0 から)。
    * 履歴には積まない(`undoable: false` と同じ。`trackChanges` が効いていないときも
    * `undoable: false` と同じ)。保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。
-   * `onRowsChange` が無いとき・serverSide では何もしない(開発時に警告)。
+   * `onRowsChange` が無いとき・serverSide では何もしない(開発時に警告)。関数の形で同じ配列(`prev`)
+   * を返したときは何もしない(履歴に積まず `onRowsChange` も呼ばない。1.14.0 から。
+   * それまでは何も変わらない 1 回が履歴に積まれた)。
    */
   applyRows: (nextRows: T[] | ((prev: T[]) => T[]), options?: GridApplyRowsOptions | undefined) => void;
+  // 追加(1.14.0 / エージェントの道具): 行のキー × 列のキーでセルの値をまとめて書きます(貼り付けと同じ規則。履歴は 1 回)。
+  /**
+   * 行キー × 列キーでセルの値をまとめて書く(1.14.0 から。AI エージェントの道具 `set_cells`
+   * が使う)。`edits` は `GridCellValueEdit[]` = `{ rowKey, columnKey, value }[]`。
+   * 規則は貼り付けと同じ: 書けないセル(`readOnly` / 列の `readOnly` / `editable: false` /
+   * `canEditCell` / 計算列)は書かない。文字は列のパーサで読む(`'１,２００'` → `1200`。
+   * 日付の列の読めない文字は貼り付けと同じく文字のまま書くので、断るには `strict: true` と
+   * `validationMode: 'reject'`)。文字でない値は、
+   * 組み込みのエディタの列では打った文字として読む(数・真偽は文字にして列のパーサへ、
+   * 配列は複数選択の列では値の並び・ほかの列では「、」でつないだ文字)。ただし数の列の有限の数と
+   * `Date` などのオブジェクトはそのまま、`custom` エディタの列はそのまま書く(`ctx.commit` と同じ)。
+   * `null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` /
+   * `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、
+   * 複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'`
+   * の列で検査に通らない値・今と同じ値は書かない。
+   * 書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は
+   * `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide
+   * はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、
+   * serverSide は書き戻し(`dataSource.updateRows`。元に戻すは無い)。返り値
+   * `GridSetCellValuesResult` = `{ written, skipped, marked, saved? }`、`skipped`
+   * は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` /
+   * `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` =
+   * 検査で断られた(`message` に理由)/ `'unchanged'`)、`marked`
+   * は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの
+   * `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide
+   * で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら
+   * `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)
+   * を返す(確認の前に。serverSide も送らない)。1 つも書かなければ履歴にも積まない。`onRowsChange`
+   * が無い表(serverSide は `updateRows` が無い表)はすべて `'readOnly'`。
+   * 続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。
+   */
+  setCellValues: (
+    edits: readonly GridCellValueEdit[],
+    options?: GridSetCellValuesOptions | undefined,
+  ) => GridSetCellValuesResult;
 
   // ── 行グルーピング ──
   // 追加(grouping ④): 指定グループの開閉を設定します(collapsed: true = 折りたたみ)。
@@ -4113,7 +4246,8 @@ export type SpreadsheetGridHandle<T> = {
    * 絞り込みで外れた行・無いキーのときは何もしない。差分の表示の削除の行(`showRemoved`)のキーでは、
    * その行までスクロールして目印(`.ssg-body-row--change-target`)を付けるだけで、
    * セルは選ばない(1.13.0 から)。ツリーデータでない表でも、見えている行ならスクロールする。
-   * 開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell`
+   * 行グルーピングで閉じたグループの中の行は、そのグループ(と上のグループ)を開いて見せる(1.14.0
+   * から)。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell`
    * を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。
    */
   revealRow: (rowKey: GridRowKey, options?: GridRevealRowOptions | undefined) => void;

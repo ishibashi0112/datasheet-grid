@@ -1,0 +1,25 @@
+const { chromium } = require('playwright');
+const J = (x) => JSON.stringify(x);
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 });
+  const logs = []; page.on('console', (m) => logs.push(m.type() + ' ' + m.text())); page.on('pageerror', (e) => logs.push('pageerror ' + e.message));
+  await page.goto('http://localhost:5682/min.html');
+  await page.waitForFunction(() => document.querySelectorAll('[data-row-key]').length > 5);
+  const x = (name, input) => page.evaluate(([n, i]) => window.exec(n, i), [name, input]);
+  console.log('1 getRowKey(150) (unloaded):', await page.evaluate(() => window.grid().getRowKey(150)));
+  console.log('2 go_to_row index 150:', J(await x('grid_go_to_row', { rowKey: null, index: 150, column: null })), 'active', J(await page.evaluate(() => window.grid().getActiveCell())));
+  const sv = await x('grid_set_view', { mode: 'replace', filters: [{ column: 'qty', op: '=', value: '3', values: null, to: null }], sort: null, search: null, hide: [], show: [] });
+  const rr = await x('grid_read_rows', { start: 0, count: 3, columns: null });
+  console.log('3 set_view', J(sv.rowCounts), 'read right after', J(rr.rows), J(rr.rowCounts));
+  const sc = await x('grid_set_cells', { edits: rr.rows.map((r) => ({ rowKey: r.key, column: 'name', value: 'qty is 3' })) });
+  await page.waitForTimeout(1200);
+  console.log('4 set_cells', J(sc), 'saved to server', J(await page.evaluate(() => window.saved)));
+  console.log('5 read after load', J((await x('grid_read_rows', { start: 0, count: 3, columns: null })).rows));
+  await page.evaluate(() => { window.failWrites = true; });
+  console.log('6 failing write', J(await x('grid_set_cells', { edits: [{ rowKey: 4, column: 'name', value: 'lost' }] })));
+  await page.waitForTimeout(800);
+  console.log('  after failure read', J((await x('grid_read_rows', { start: 0, count: 1, columns: ['name'] })).rows));
+  console.log('logs', J(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools'))).slice(0, 500));
+  await browser.close();
+})();

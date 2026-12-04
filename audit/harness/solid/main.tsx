@@ -13,6 +13,8 @@ import {
   type SpreadsheetGridHandle,
   type SpreadsheetGridProps,
 } from '@ishibashi0112/spreadsheet-grid-solid';
+// 追加(1.14.0): AI エージェントの道具(t-agent-tools が window.__agent から作って呼ぶ)。
+import { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-solid/ai';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import shadowCss from '@ishibashi0112/spreadsheet-grid/style.css?inline';
 import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColumns, customEditorBlur, lang, log, makeDataSource, makeRows, mountPoint, n, params, scenario, type Row, wide, withWideColumns } from '../shared';
@@ -21,6 +23,7 @@ import { HARNESS_COLUMN_GROUPS, harnessTreeParent, baseColumns as sharedBaseColu
 import gridTypesSource from '../../../packages/core/src/model/gridTypes.core.ts?raw';
 
 type Props = SpreadsheetGridProps<Row>;
+window.__agent = { createGridAgentTools, registerGridAgentTools };
 const PROP_KEYS = [
   ...(/export type SpreadsheetGridProps<[^\n]*= \{\n([\s\S]*?)\n\};/.exec(gridTypesSource)?.[1] ?? '').matchAll(/^ {2}(\w+)\??:/gm),
 ].map((match) => match[1]!);

@@ -1,0 +1,62 @@
+{
+ "chat": [
+  "AI: 選んだ 5 行の年間売上の合計は 176,570,000 円です。"
+ ],
+ "bar": [
+  "平均:",
+  "データの個数:",
+  "合計:"
+ ],
+ "expected": 176570000,
+ "sel": {
+  "ok": true,
+  "activeCell": {
+   "rowKey": "C-0001",
+   "column": "sales"
+  },
+  "selection": {
+   "rows": 5,
+   "firstRowKey": "C-0001",
+   "lastRowKey": "C-0005",
+   "columns": [
+    "sales"
+   ]
+  },
+  "columns": [
+   "sales"
+  ],
+  "rows": [
+   {
+    "key": "C-0001",
+    "cells": [
+     "28860000"
+    ]
+   },
+   {
+    "key": "C-0002",
+    "cells": [
+     "43070000"
+    ]
+   },
+   {
+    "key": "C-0003",
+    "cells": [
+     "47160000"
+    ]
+   },
+   {
+    "key": "C-0004",
+    "cells": [
+     "19040000"
+    ]
+   },
+   {
+    "key": "C-0005",
+    "cells": [
+     "38440000"
+    ]
+   }
+  ],
+  "truncated": false
+ }
+}

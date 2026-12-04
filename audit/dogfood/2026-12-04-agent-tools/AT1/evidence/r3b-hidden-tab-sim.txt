@@ -1,0 +1,6 @@
+grid_get_view {"r":{"ok":true,"today":"2026-12-04 (Fri)","columns":["- name \"品名\": no ops.","- qty \"数量\": no ops.","- status \"状態\": choice (one value). values: \"open\" (未処理), \"done\" (処理済み). ops: equals, clear 4ms
+grid_set_view {"timeout":"10s"} 10004ms
+grid_set_cells {"timeout":"10s"} 10004ms
+grid_read_rows {"r":{"ok":true,"rowCounts":{"shown":5,"total":5},"start":0,"columns":["name"],"rows":[{"key":5,"cells":["なし"]},{"key":4,"cells":["もも"]}],"more":true}} 4ms
+grid_go_to_row {"timeout":"10s"} 10004ms
+queued rAF callbacks: 4

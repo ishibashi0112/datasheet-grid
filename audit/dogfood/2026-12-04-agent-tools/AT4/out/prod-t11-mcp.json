@@ -1,0 +1,245 @@
+[
+ {
+  "step": "annotations",
+  "tools": [
+   {
+    "n": "act",
+    "a": {
+     "consequentialHint": true,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_get_view",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_go_to_row",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_read_rows",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_read_selection",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_set_cells",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "customers_set_view",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "inquiries_get_view",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "inquiries_go_to_row",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "inquiries_read_rows",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   },
+   {
+    "n": "inquiries_set_cells",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "inquiries_set_view",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": false
+    },
+    "keys": []
+   },
+   {
+    "n": "query",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": false,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   },
+   {
+    "n": "snapshot",
+    "a": {
+     "consequentialHint": false,
+     "debugging": false,
+     "readOnlyHint": true,
+     "untrustedContentHint": true
+    },
+    "keys": []
+   }
+  ]
+ },
+ {
+  "step": "mcp-snapshot-raw",
+  "type": "string",
+  "head": "{\"raw\":\"[{\\\"ref\\\":\\\"c1\\\",\\\"component\\\":\\\"menu\\\",\\\"actions\\\":[\\\"setOpen\\\",\\\"press\\\"],\\\"label\\\":\\\"操作\\\",\\\"open\\\":false},{\\\"ref\\\":\\\"c2\\\",\\\"component\\\":\\\"dialog\\\",\\\"actions\\\":[\\\"setOpen\\\",\\\"press\\\"],\\\"label\\\":\\\"顧客の一覧を開く\\\",\\\"open\\\":false},{\\\"ref\\\":\\\"c3\\\",\\\"component\\\":\\\"tabs\\\",\\\"actions\\\":[\\\"setValue\\\"],\\\"label\\\":\\\"画面\\\",\\\"value\\\":\\\"dashboard\\\",\\\"items\\\":[{\\\"value\\\":\\\"dashboard\\\",\\\"label\\\":\\\"ダッシュボード\\\"},{\\\"value\\\":\\\"register\\\",\\\"label\\\":\\\"顧客を登録\\\"},{\\\"value\\\":\\\"settings\\\",\\\"label\\\":\\\"設定\\\"}]},{\\\"ref\\\":\\\"closed\\\",\\\"component\\\":\\\"closed\\\",\\\"closed\\\":[\\\"顧客を登録\\\",\\\"設定\\\"],\\\"note\\\":\\\"act finds a component in t"
+ },
+ {
+  "step": "trigger",
+  "trig": {
+   "ref": "c2",
+   "component": "dialog",
+   "actions": [
+    "setOpen",
+    "press"
+   ],
+   "label": "顧客の一覧を開く",
+   "open": false
+  }
+ },
+ {
+  "step": "mcp-act-open",
+  "r": "{\"raw\":\"{\\\"ok\\\":true,\\\"steps\\\":[{\\\"step\\\":0,\\\"ref\\\":\\\"c2\\\",\\\"result\\\":\\\"Pressed \\\\\\\"顧客の一覧を開く\\\\\\\".\\\",\\\"changes\\\":[{\\\"component\\\":\\\"dialog\\\",\\\"label\\\":\\\"顧客の一覧\\\",\\\"key\\\":\\\"open\\\",\\\"value\\\":true}]}],\\\"open\\\":[{\\\"ref\\\":\\\"c2\\\",\\\"component\\\":\\\"dialog\\\",\\\"actions\\\":[\\\"setOpen\\\",\\\"press\\\"],\\\"label\\\":\\\"顧客の一覧\\\",\\\"open\\\":true,\\\"text\\\":[\\\"顧客の一覧\\\",\\\"1,000 社。ダブルクリックか文字の入力で編集できます。\\\",\\\"行 1000 / 1000 列 10 / 10 並び替え: なし # 顧客ID 1 C-0001 2 C-0002 3 C-0003 4 C-0004 5 C-0005 6 C-0006 7 C-0007 8 C-0008 9 C-0009 10 C-0010 11 C-0011 12 C-0012 13 C-0013 14 C-0014 15 C-0015 16 C-0016 17 C-0017 18 C-0018 19 C-0019 20 C-00"
+ },
+ {
+  "step": "mcp-get-view",
+  "type": "string",
+  "head": "{\"raw\":\"{\\\"ok\\\":true,\\\"today\\\":\\\"2026-12-04 (Fri)\\\",\\\"columns\\\":[\\\"- id \\\\\\\"顧客ID\\\\\\\": text. ops: contains, clear\\\",\\\"- company \\\\\\\"会社名\\\\\\\": text. ops: contains, clear\\\",\\\"- contact \\\\\\\"担当者\\\\\\\": text. ops: contains, clear\\\",\\\"- region \\\\\\\"地域\\\\\\\": choice. values: \\\\\\\"北海道\\\\\\\", \\\\\\\"東北\\\\\\\", \\\\\\\"関東\\\\\\\", \\\\\\\"中部\\\\\\\", \\\\\\\"近畿\\\\\\\", \\\\\\\"中国\\\\\\\", \\\\\\\"四国\\\\\\\", \\\\\\\"九州\\\\\\\". ops: in, notIn, clear\\\",\\\"- rank \\\\\\\"ランク\\"
+ },
+ {
+  "step": "mcp-set-view",
+  "r": "{\"raw\":\"{\\\"ok\\\":true,\\\"changed\\\":true,\\\"dropped\\\":[],\\\"rowCounts\\\":{\\\"shown\\\":130,\\\"total\\\":1000}}\"}",
+  "counts": {
+   "shown": 130,
+   "total": 1000
+  }
+ },
+ {
+  "step": "mcp-string-input",
+  "svStr": "threw TypeError: Failed to execute 'executeTool' on 'ModelContext': parameter 2 is not of type 'object'."
+ },
+ {
+  "step": "mcp-confirm",
+  "confirmShown": true,
+  "text": "AI が表に書き込みます\n\n1 セルを書き換えます(「状態」)\n\nやめる\n書く"
+ },
+ {
+  "step": "mcp-set-cells",
+  "r": "{\"ok\":true,\"written\":0,\"skipped\":[{\"rowKey\":\"C-0010\",\"column\":\"status\",\"reason\":\"notShown\"}]}",
+  "c10": "取引中"
+ },
+ {
+  "step": "close-script",
+  "closeLog": [
+   {
+    "n": "snapshot",
+    "out": "[{\"ref\":\"c1\",\"component\":\"menu\",\"actions\":[],\"label\":\"操作\",\"open\":false,\"disabled\":true},{\"ref\":\"c2\",\"component\":\"dialog\",\"actions\":[\"setOpen\",\"press\"],\"label\":\"顧客の一覧\",\"open\":true,\"text\":[\"顧客の一覧\",\"1,00"
+   },
+   {
+    "n": "act",
+    "out": "{\"ok\":true,\"steps\":[{\"step\":0,\"ref\":\"c2\",\"result\":\"Pressed \\\"閉じる\\\". c2 is closed now.\",\"changes\":[{\"component\":\"dialog\",\"label\":\"顧客の一覧\",\"key\":\"open\",\"value\":false}],\"gone\":[\"c4 変更を保存\"]}],\"appeared\":[]"
+   },
+   {
+    "n": "customers_get_view",
+    "out": "{\"ok\":true,\"today\":\"2026-12-04 (Fri)\",\"columns\":[\"- id \\\"顧客ID\\\": text. ops: contains, clear\",\"- company \\\"会社名\\\": text. ops: contains, clear\",\"- contact \\\"担当者\\\": text. ops: contains, clear\",\"- region \\"
+   }
+  ]
+ },
+ {
+  "step": "after-close",
+  "dialogOpen": false,
+  "gridInDom": false,
+  "gv": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}"
+ },
+ {
+  "step": "closed-write",
+  "shown": false,
+  "confirmVisible": null,
+  "r": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}"
+ },
+ {
+  "step": "closed-read",
+  "r": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}"
+ },
+ {
+  "step": "reopen",
+  "changes": {
+   "rowCount": 0,
+   "keys": []
+  },
+  "view": {
+   "filters": [],
+   "sort": [],
+   "search": null
+  },
+  "counts": {
+   "shown": 1000,
+   "total": 1000
+  }
+ }
+]

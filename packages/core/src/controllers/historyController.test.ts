@@ -183,6 +183,17 @@ describe('historyController', () => {
       expect(render()).toBe(first);
     });
 
+    // 追加(1.14.0): 関数の形で同じ配列を返したら何もしない(空の元に戻すを積まない)。配列の形は今までどおり。
+    it('関数の形で同じ配列を返したら履歴に積まず onRowsChange も呼ばない', () => {
+      const { c, onRowsChange, base } = makeLive();
+      c.applyRows((prev) => prev);
+      expect(onRowsChange).not.toHaveBeenCalled();
+      expect(c.canUndo()).toBe(false);
+      c.applyRows(base.rows);
+      expect(onRowsChange).toHaveBeenCalledTimes(1);
+      expect(c.canUndo()).toBe(true);
+    });
+
     it('undoable: false は履歴を消さず積みもせず、元に戻すは編集だけを取り消す(外の更新は残る)', () => {
       const { c, render } = makeLive();
       // グリッドでの編集(memo)。

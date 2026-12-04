@@ -74,6 +74,8 @@ import { GridAskBar } from '@ishibashi0112/spreadsheet-grid/ai'
 <GridAskBar grid={gridRef} columns={columns} ask={ask} />
 ```
 
+The same entry has `useGridAgentTools` (1.14.0+; `createGridAgentTools` outside components): tools an AI agent can call to read and change the view, jump to a row and, when you allow it, read rows and write cells (one undo step). Pass `definitions` to your own chat and run calls with `execute(name, input)`, or register them with a browser agent (WebMCP) with `registerGridAgentTools`. See the [guide](https://datasheet-grid.vercel.app/docs/guides/ai-agent) and `API_REFERENCE.md` (「AI エージェントの道具」).
+
 ## Documentation in this package
 
 Everything below ships inside the npm package, so it is available offline (for example to coding agents reading `node_modules`).

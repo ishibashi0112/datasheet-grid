@@ -336,6 +336,11 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     const prevRows = pendingRows ?? args.rows;
     const nextRows = Array.isArray(next) ? next : next(prevRows);
     if (options?.undoable !== false) {
+      // 修正(1.14.0): 関数の形で同じ配列を返したとき(何も変えなかった)は、履歴に空の変更を積まず、onRowsChange も呼びません
+      //   (元に戻すを押しても何も起きない 1 回ができていた。命令的 API の setCellValues もこれで「書かなかった」を表す)。
+      if (!Array.isArray(next) && nextRows === prevRows) {
+        return;
+      }
       pushAndEmit(prevRows, nextRows);
       return;
     }

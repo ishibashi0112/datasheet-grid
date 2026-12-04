@@ -1,0 +1,136 @@
+[
+ {
+  "step": "before",
+  "v": 1,
+  "names": 14
+ },
+ {
+  "step": "after-toggle",
+  "v": 2,
+  "count": 14,
+  "dup": [],
+  "names": [
+   "act",
+   "customers_get_view",
+   "customers_go_to_row",
+   "customers_read_rows",
+   "customers_read_selection",
+   "customers_set_cells",
+   "customers_set_view",
+   "inquiries_get_view",
+   "inquiries_go_to_row",
+   "inquiries_read_rows",
+   "inquiries_set_cells",
+   "inquiries_set_view",
+   "query",
+   "snapshot"
+  ],
+  "newLogs": []
+ },
+ {
+  "step": "inquiry-hidden-tab",
+  "mounted": false
+ },
+ {
+  "step": "hidden-tab-tools",
+  "get_view": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}",
+  "set_cells": {
+   "ok": false,
+   "error": "The table is not on the page now."
+  },
+  "before5005": "完了",
+  "after5005": "完了",
+  "go": {
+   "ok": false,
+   "error": "The table is not on the page now."
+  },
+  "activeEl": "BUTTON."
+ },
+ {
+  "step": "snapshot",
+  "comps": [
+   {
+    "c": "menu",
+    "l": "操作"
+   },
+   {
+    "c": "dialog",
+    "l": "顧客の一覧を開く"
+   },
+   {
+    "c": "tabs",
+    "l": "画面",
+    "v": "settings"
+   },
+   {
+    "c": "checkbox",
+    "l": "AI が表に書く前に確かめる"
+   },
+   {
+    "c": "closed",
+    "closed": [
+     "ダッシュボード",
+     "顧客を登録"
+    ]
+   }
+  ]
+ },
+ {
+  "step": "closed-keep",
+  "mounted": true,
+  "visible": false,
+  "w": 0
+ },
+ {
+  "step": "closed-keep-tools",
+  "w": {
+   "ok": true,
+   "written": 1,
+   "skipped": [
+    {
+     "rowKey": "C-0124",
+     "column": "sales",
+     "reason": "invalid",
+     "message": "0 以上の数で入力してください"
+    }
+   ]
+  },
+  "go": {
+   "ok": true,
+   "rowKey": "C-0500",
+   "column": "status",
+   "index": 499
+  },
+  "gvOk": true,
+  "activeCell": {
+   "rowKey": "C-0500",
+   "column": "status"
+  },
+  "rowCounts": {
+   "shown": 1000,
+   "total": 1000
+  },
+  "c123": "休眠",
+  "activeEl": "BUTTON.btn btn-primary"
+ },
+ {
+  "step": "reopen-keep",
+  "changes": {
+   "rowCount": 1,
+   "keys": [
+    "C-0123"
+   ]
+  },
+  "marks": 0,
+  "active": {
+   "row": 499,
+   "col": 6
+  },
+  "scrollTop": null
+ },
+ {
+  "step": "undo-keep",
+  "c123": "見込み",
+  "changes": 0
+ }
+]

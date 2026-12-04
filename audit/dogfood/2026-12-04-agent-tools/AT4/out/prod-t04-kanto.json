@@ -1,0 +1,415 @@
+{
+ "log": [
+  {
+   "id": 1796367010241,
+   "name": "customers_get_view",
+   "input": {},
+   "output": {
+    "ok": false,
+    "error": "The table is not on the page now."
+   },
+   "ms": 28
+  },
+  {
+   "id": 1796367010265,
+   "name": "snapshot",
+   "input": {},
+   "output": [
+    {
+     "ref": "c1",
+     "component": "menu",
+     "actions": [
+      "setOpen",
+      "press"
+     ],
+     "label": "操作",
+     "open": false
+    },
+    {
+     "ref": "c2",
+     "component": "dialog",
+     "actions": [
+      "setOpen",
+      "press"
+     ],
+     "label": "顧客の一覧を開く",
+     "open": false
+    },
+    {
+     "ref": "c3",
+     "component": "tabs",
+     "actions": [
+      "setValue"
+     ],
+     "label": "画面",
+     "value": "dashboard",
+     "items": [
+      {
+       "value": "dashboard",
+       "label": "ダッシュボード"
+      },
+      {
+       "value": "register",
+       "label": "顧客を登録"
+      },
+      {
+       "value": "settings",
+       "label": "設定"
+      }
+     ]
+    },
+    {
+     "ref": "closed",
+     "component": "closed",
+     "closed": [
+      "顧客を登録",
+      "設定"
+     ],
+     "note": "act finds a component in these by its label and opens the tab or section itself, so one act can hold every step. query with closed: true lists what they hold.",
+     "actions": []
+    }
+   ],
+   "ms": 9
+  },
+  {
+   "id": 1796367010485,
+   "name": "act",
+   "input": {
+    "steps": [
+     {
+      "ref": "c2",
+      "action": "press",
+      "args": []
+     }
+    ]
+   },
+   "output": {
+    "ok": true,
+    "steps": [
+     {
+      "step": 0,
+      "ref": "c2",
+      "result": "Pressed \"顧客の一覧を開く\".",
+      "changes": [
+       {
+        "component": "dialog",
+        "label": "顧客の一覧",
+        "key": "open",
+        "value": true
+       }
+      ]
+     }
+    ],
+    "open": [
+     {
+      "ref": "c2",
+      "component": "dialog",
+      "actions": [
+       "setOpen",
+       "press"
+      ],
+      "label": "顧客の一覧",
+      "open": true,
+      "text": [
+       "顧客の一覧",
+       "1,000 社。ダブルクリックか文字の入力で編集できます。",
+       "行 1000 / 1000 列 10 / 10 並び替え: なし # 顧客ID 1 C-0001 2 C-0002 3 C-0003 4 C-0004 5 C-0005 6 C-0006 7 C-0007 8 C-0008 9 C-0009 10 C-0010 11 C-0011 12 C-0012 13 C-0013 14 C-0014 15 C-0015 16 C-0016 17 C-0017 18 C-0018 19 C-0019 20 C-0020 21 C-0021 22 C-0022 23 C-0023 24 C-0024 25 C-0025 26 C-0026 27 C-0027 28 C-0028 29 C-0029 30 C-0030 31 C-0031 32 C-0032 33 C-0033 34 C-0034 35 C-0035 36 C-0036 37 C-0037 38 C-0038 39 C-0039 40 C-0040 会社名 担当者 地域 ランク 年間売上 状態 最終接触日 与信メモ(社外秘) 備考 高橋物産 山田 陽菜 北海道 ブロンズ 28,860,000 見込み 2026-03-03 与信枠 868 万円(社外秘) 小林商事 鈴木 さくら 九州 ブロンズ 43,070,000 休眠 2026-06-18 与信枠 262 万円(社外秘) 松本製作所 松本 陽菜 北海道 ゴールド 47,160,000 休眠 2026-07-08 与信枠 847 万円(社外秘) 小林食品 吉田 拓海 九州 シルバー 19,040,000 取引中 2026-10-20 与信枠 272 万円(社外秘) 小林システムズ 伊藤 健一 関東 ゴールド 38,440,000 取引中 2026-05-04 与信枠 401 万円(社外秘) 井上建設 伊藤 美咲 東北 ブロンズ 9,630,000 取引中 2026-10-27 与信枠 929 万円(社外秘) 田中製作所 中村 花子 東北 シルバー 35,500,000 見込み 2026-09-13 支払い遅延あり(社外秘 C-0007) 吉田システムズ 松本 拓海 四国 シルバー 11,370,000 取引中 2026-06-06 与信枠 214 万円(社外秘) 渡辺運輸 渡辺 太郎 北海道 ブロンズ 49,390,000 見込み 2026-06-19 与信枠 820 万円(社外秘) 中村システムズ 井上 健一 関東 シルバー 14,160,000 取引中 2026-02-11 与信枠 463 万円(社外秘) 中村工業 小林 拓海 近畿 シルバー 18,330,000 取引中 2026-01-19 与信枠 442 万円(社外秘) 井上化学 小林 さくら 北海道 ゴールド 11,770,000 休眠 2026-05-27 与信枠 552 万円(社外秘) 松本物産 小林 拓海 北海道 シルバー 35,380,000 休眠 2026-11-28 与信枠 790 万円(社外秘) 田中食品 吉田 陽菜 関東 ブロンズ 28,780,000 休眠 2026-11-02 支払い遅延あり(社外秘 C-0014) 井上運輸 小林 さくら 九州 シルバー 36,570,000 見込み 2026-01-24 与信枠 149 万円(社外秘) 山本商事 木村 陽菜 関東 シルバー 12,480,000 休眠 2026-06-18 与信枠 128 万円(社外秘) 鈴木製作所 高橋 美咲 近畿 シルバー 3,480,000 見…"
+      ],
+      "buttons": [
+       "変更を保存",
+       "閉じる",
+       "絞り込み: なし",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮",
+       "⋮"
+      ]
+     }
+    ],
+    "appeared": [
+     {
+      "ref": "c4",
+      "component": "button",
+      "actions": [
+       "press"
+      ],
+      "label": "変更を保存"
+     }
+    ],
+    "values": {
+     "c3 画面": "dashboard"
+    }
+   },
+   "ms": 209
+  },
+  {
+   "id": 1796367010488,
+   "name": "customers_get_view",
+   "input": {},
+   "output": {
+    "ok": true,
+    "today": "2026-12-04 (Fri)",
+    "columns": [
+     "- id \"顧客ID\": text. ops: contains, clear",
+     "- company \"会社名\": text. ops: contains, clear",
+     "- contact \"担当者\": text. ops: contains, clear",
+     "- region \"地域\": choice. values: \"北海道\", \"東北\", \"関東\", \"中部\", \"近畿\", \"中国\", \"四国\", \"九州\". ops: in, notIn, clear",
+     "- rank \"ランク\": choice. values: \"gold\" (ゴールド), \"silver\" (シルバー), \"bronze\" (ブロンズ). ops: in, notIn, clear",
+     "- sales \"年間売上\" (円・年間): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear",
+     "- status \"状態\": choice. values: \"取引中\", \"休眠\", \"見込み\". ops: in, notIn, clear",
+     "- lastContact \"最終接触日\": date. ops: between, onOrAfter, onOrBefore, equals, notEquals, preset (today = 今日, thisMonth = 今月, last30days = 過去 30 日), blank, notBlank, in, notIn, clear",
+     "- note \"備考\": text. ops: contains, clear"
+    ],
+    "allowed": [
+     "Filters: allowed (by each column's ops).",
+     "Sort: allowed (any column above).",
+     "Search: allowed.",
+     "Hide or show columns: not allowed."
+    ],
+    "view": {
+     "filters": [],
+     "sort": [],
+     "search": null
+    },
+    "rowCounts": {
+     "shown": 1000,
+     "total": 1000
+    },
+    "activeCell": null,
+    "selection": null,
+    "editableColumns": [
+     "- company \"会社名\": text",
+     "- contact \"担当者\": text",
+     "- region \"地域\": choice; values: \"北海道\", \"東北\", \"関東\", \"中部\", \"近畿\", \"中国\", \"四国\", \"九州\"",
+     "- rank \"ランク\": choice; values: \"gold\" (ゴールド), \"silver\" (シルバー), \"bronze\" (ブロンズ)",
+     "- sales \"年間売上\": number",
+     "- status \"状態\": choice; values: \"取引中\", \"休眠\", \"見込み\"",
+     "- lastContact \"最終接触日\": date (YYYY-MM-DD)",
+     "- note \"備考\": text"
+    ]
+   },
+   "ms": 2
+  },
+  {
+   "id": 1796367010639,
+   "name": "customers_set_view",
+   "input": {
+    "mode": "replace",
+    "filters": [
+     {
+      "column": "region",
+      "op": "in",
+      "value": null,
+      "values": [
+       "関東"
+      ],
+      "to": null
+     },
+     {
+      "column": "rank",
+      "op": "in",
+      "value": null,
+      "values": [
+       "ゴールド"
+      ],
+      "to": null
+     }
+    ],
+    "sort": [
+     {
+      "column": "sales",
+      "direction": "desc"
+     }
+    ],
+    "search": null,
+    "hide": [],
+    "show": []
+   },
+   "output": {
+    "ok": true,
+    "changed": true,
+    "dropped": [],
+    "rowCounts": {
+     "shown": 40,
+     "total": 1000
+    }
+   },
+   "ms": 149
+  },
+  {
+   "id": 1796367010642,
+   "name": "customers_read_rows",
+   "input": {
+    "start": 0,
+    "count": 5,
+    "columns": null
+   },
+   "output": {
+    "ok": true,
+    "rowCounts": {
+     "shown": 40,
+     "total": 1000
+    },
+    "start": 0,
+    "columns": [
+     "id",
+     "company",
+     "contact",
+     "region",
+     "rank",
+     "sales",
+     "status",
+     "lastContact",
+     "note"
+    ],
+    "rows": [
+     {
+      "key": "C-0195",
+      "cells": [
+       "C-0195",
+       "吉田食品",
+       "中村 太郎",
+       "関東",
+       "ゴールド",
+       "48390000",
+       "休眠",
+       "2026-08-14",
+       ""
+      ]
+     },
+     {
+      "key": "C-0352",
+      "cells": [
+       "C-0352",
+       "渡辺化学",
+       "松本 美咲",
+       "関東",
+       "ゴールド",
+       "47310000",
+       "休眠",
+       "2026-03-14",
+       ""
+      ]
+     },
+     {
+      "key": "C-0765",
+      "cells": [
+       "C-0765",
+       "鈴木工業",
+       "伊藤 太郎",
+       "関東",
+       "ゴールド",
+       "46350000",
+       "取引中",
+       "2026-05-17",
+       ""
+      ]
+     },
+     {
+      "key": "C-0981",
+      "cells": [
+       "C-0981",
+       "松本システムズ",
+       "吉田 大輔",
+       "関東",
+       "ゴールド",
+       "45930000",
+       "休眠",
+       "2026-11-17",
+       ""
+      ]
+     },
+     {
+      "key": "C-0958",
+      "cells": [
+       "C-0958",
+       "中村工業",
+       "高橋 結衣",
+       "関東",
+       "ゴールド",
+       "45470000",
+       "見込み",
+       "2026-01-26",
+       ""
+      ]
+     }
+    ],
+    "more": true
+   },
+   "ms": 2
+  }
+ ],
+ "chat": [
+  "あなた: 顧客の一覧を開いて、関東のゴールドの顧客を売上の多い順に 5 件",
+  "AI: 関東のゴールドは 40 社です。売上の多い順に: C-0195 吉田食品 / C-0352 渡辺化学 / C-0765 鈴木工業 / C-0981 松本システムズ / C-0958 中村工業"
+ ],
+ "state": {
+  "version": 2,
+  "columnWidths": {},
+  "filters": {
+   "globalText": "",
+   "columnFilters": {
+    "region": {
+     "kind": "set",
+     "mode": "include",
+     "values": [
+      "関東"
+     ]
+    },
+    "rank": {
+     "kind": "set",
+     "mode": "include",
+     "values": [
+      "gold"
+     ]
+    }
+   }
+  },
+  "sort": [
+   {
+    "columnKey": "sales",
+    "direction": "desc"
+   }
+  ],
+  "columns": [
+   {
+    "key": "id",
+    "pinned": "left"
+   },
+   {
+    "key": "company"
+   },
+   {
+    "key": "contact"
+   },
+   {
+    "key": "region"
+   },
+   {
+    "key": "rank"
+   },
+   {
+    "key": "sales"
+   },
+   {
+    "key": "status"
+   },
+   {
+    "key": "lastContact"
+   },
+   {
+    "key": "creditNote"
+   },
+   {
+    "key": "note"
+   }
+  ]
+ },
+ "dialogOpen": true
+}

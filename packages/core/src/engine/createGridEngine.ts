@@ -293,8 +293,13 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
   // 追加(1.10.0 / 入力行): 範囲の選択を入力行の外へ寄せます(入力行にはアクティブセルだけが入る)。
   const newRow = init.features.newRow?.createNewRowController<T>() ?? createInertNewRowController<T>();
-  const reducer = (state: GridUiState, action: GridUiAction): GridUiState =>
-    newRow.confineSelection(followingReducer(state, action));
+  // 木の開閉の後の表示の行の数(入力行の位置。followingReducer が開閉のときだけ書く)。
+  let treeAfterRows: number | null = null;
+  const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
+    treeAfterRows = null;
+    const next = followingReducer(state, action);
+    return newRow.confineSelection(next, treeAfterRows === null ? undefined : { afterRows: treeAfterRows, previous: state });
+  };
   const followingReducer = (state: GridUiState, action: GridUiAction): GridUiState => {
     const next = gridUiReducer(state, action);
     // 追加(1.9.0 / ツリーデータ): 木の開閉が変わったら、開閉の前と後の表示の順で、アクティブセルと選択を行で付け替えます(閉じて
@@ -303,6 +308,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
       const before = rowPipeline.previewTreeDisplay(state.treeOpen);
       const after = rowPipeline.previewTreeDisplay(next.treeOpen);
       const followed = before && after ? init.features.treeData.followTreeRowsAfterToggle(next, before, after) : next;
+      treeAfterRows = after ? after.order.length : null;
       // 追加(1.9.0 の実アプリの点検 T2-01〜03): 付いていって動いたアクティブセルへはスクロールしない('row' でも付いていき直さない)。
       if (followed.activeCell !== null && followed.activeCell !== next.activeCell) {
         activeRowFollow.noteFollowMove(followed.activeCell);
@@ -350,7 +356,11 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
         ? resolveRelativeDateKey(init.columnInputs.columns, initialUiState.filters.columnFilters, dateRollover.getSnapshot())
         : undefined,
   });
-  const serverSideQueryStore = createDebouncedValueStore(initialServerSideQuery, SERVER_SIDE_QUERY_DEBOUNCE_MS);
+  const serverSideQueryStore = createDebouncedValueStore(
+    initialServerSideQuery,
+    SERVER_SIDE_QUERY_DEBOUNCE_MS,
+    (a, b) => a.queryKey === b.queryKey,
+  );
 
   // 変更(差し込み式 段階 4): 機能セットに autoHeight が無ければ代役(測らない)。
   const autoHeightMeasurer = (init.features.autoHeight?.createAutoHeightMeasurer ?? createInertAutoHeightMeasurer)<T>();
@@ -378,7 +388,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     resolveVerticalLayout,
     columnCommands: createColumnCommands<T>(),
     rowSelectionCommands: createRowSelectionCommands<T>(),
-    gridApi: createGridApi<T>(init.features),
+    gridApi: createGridApi<T>(init.features, serverSideQueryStore.isPending),
     hoverRowNotifier: createHoverRowNotifier(),
     detailKeysNotifier: createDetailKeysNotifier(),
     stateChangeNotifier: createStateChangeNotifier<T>(),

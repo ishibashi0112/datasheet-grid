@@ -28,8 +28,10 @@ export type UseServerSideRowModelResult<T> = {
   refresh: () => void;
   loadError: ServerSideLoadErrorState | null;
   retryFailedBlocks: () => void;
+  // 追加(1.14.0): サーバーから読んでいる間か(getRowCounts の loading)。
+  isLoading: () => boolean;
   canUpdateRows: boolean;
-  applyCellEdits: (edits: ServerSideCellEditInput<T>[]) => number;
+  applyCellEdits: (edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number;
   writeError: ServerSideWriteErrorState | null;
   // 追加(1.5.0 / serverSideRefetch="keep"): 取り直しの間、前の行を見せているか。
   refetching: boolean;
@@ -55,6 +57,7 @@ export function useServerSideRowModel<T>(
     refresh: controller.refresh,
     loadError: snapshot.loadError,
     retryFailedBlocks: controller.retryFailedBlocks,
+    isLoading: controller.isLoading,
     canUpdateRows: params.dataSource?.updateRows !== undefined,
     applyCellEdits: controller.applyCellEdits,
     writeError: snapshot.writeError,

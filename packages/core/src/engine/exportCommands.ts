@@ -9,6 +9,7 @@ import type {
   GridGroupRow,
   GridExportData,
   GridExportOptions,
+  GridRowKey,
   SpreadsheetGridHandle,
 } from '../model/gridTypes.unbound';
 import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../model/gridSelectors';
@@ -54,6 +55,8 @@ type ExportResolution<T> = {
   };
   // 追加(1.9.0 / ツリーデータ): 木の行の深さと集計値(getRow と同じ index 空間)。
   getTreeCell?: (rowIndex: number) => TreeExportCell | undefined;
+  // 追加(1.14.0 / エージェントの道具): データの行の行のキー(getRow と同じ index 空間。includeRowKeys のとき使う)。
+  getRowKey: (rowIndex: number) => GridRowKey | null;
 };
 
 // エクスポート用の「全展開」開閉状態(行グルーピングの 'view' 出力で使用)。
@@ -94,6 +97,7 @@ export const createExportCommands = <T,>(
       return null;
     }
     const getViewRow = (index: number) => s.rowModel.getRow(index);
+    const getViewRowKey = (index: number): GridRowKey | null => s.rowModel.getRowKey(index) ?? null;
     // 追加(1.9.0 / ツリーデータ): ビューの行の深さと集計値。
     const tree = s.treeData;
     const getViewTreeCell =
@@ -152,6 +156,7 @@ export const createExportCommands = <T,>(
         }
         return {
           getRow: getViewRow,
+          getRowKey: getViewRowKey,
           startRow: 0,
           endRow: s.viewRowCount,
           columns: s.orderedColumns,
@@ -164,6 +169,7 @@ export const createExportCommands = <T,>(
         labelExport !== undefined && s.rows[index] !== undefined && labelExport.isLabelRow(s.rows[index], index);
       return {
         getRow: (index: number) => (isRawLabel(index) ? (undefined as unknown as T) : s.rows[index]),
+        getRowKey: (index: number) => (s.rows[index] === undefined ? null : s.resolvedRowKeyGetter(s.rows[index], index)),
         startRow: 0,
         endRow: s.rows.length,
         columns: withGroupColumns(s.orderedColumns),
@@ -184,6 +190,7 @@ export const createExportCommands = <T,>(
     if (scope === 'rendered') {
       return {
         getRow: getViewRow,
+        getRowKey: getViewRowKey,
         startRow: s.windowFirstRow,
         endRow: s.windowLastRow >= s.windowFirstRow ? s.windowLastRow + 1 : s.windowFirstRow,
         columns: withGroupColumns(s.orderedColumns),
@@ -203,6 +210,7 @@ export const createExportCommands = <T,>(
         const r = normalizeCellRange(sel.range);
         return {
           getRow: getViewRow,
+          getRowKey: getViewRowKey,
           startRow: r.start.row,
           endRow: r.end.row + 1,
           columns: s.orderedColumns.slice(r.start.col, r.end.col + 1),
@@ -215,6 +223,7 @@ export const createExportCommands = <T,>(
         const r = normalizeRowRange(sel.startRow, sel.endRow);
         return {
           getRow: getViewRow,
+          getRowKey: getViewRowKey,
           startRow: r.startRow,
           endRow: r.endRow + 1,
           columns: withGroupColumns(s.orderedColumns),
@@ -226,6 +235,7 @@ export const createExportCommands = <T,>(
       const r = normalizeColumnRange(sel.startCol, sel.endCol);
       return {
         getRow: getViewRow,
+        getRowKey: getViewRowKey,
         startRow: 0,
         endRow: s.viewRowCount,
         columns: s.orderedColumns.slice(r.startCol, r.endCol + 1),
@@ -248,6 +258,10 @@ export const createExportCommands = <T,>(
       const aggregates = tree.stage.aggregates;
       return {
         getRow: (index: number) => s.rows[order[index]],
+        getRowKey: (index: number) => {
+          const sourceIndex = order[index];
+          return sourceIndex === undefined ? null : (structure.keys[sourceIndex] ?? null);
+        },
         startRow: 0,
         endRow: order.length,
         columns: s.orderedColumns,
@@ -319,6 +333,12 @@ export const createExportCommands = <T,>(
       };
       return {
         getRow: getExpandedRow,
+        getRowKey: (index: number) => {
+          const sourceIndex = order[index];
+          return sourceIndex === undefined || isGroupOrderValue(sourceIndex)
+            ? null
+            : s.resolvedRowKeyGetter(s.rows[sourceIndex], sourceIndex);
+        },
         startRow: 0,
         endRow: order.length,
         columns: withGroupColumns(s.orderedColumns),
@@ -333,6 +353,7 @@ export const createExportCommands = <T,>(
     }
     return {
       getRow: getViewRow,
+      getRowKey: getViewRowKey,
       startRow: 0,
       endRow: s.viewRowCount,
       columns: s.orderedColumns,
@@ -438,6 +459,15 @@ export const createExportCommands = <T,>(
     });
   };
 
+  // 追加(1.14.0 / 実アプリの点検 AT2-02): serverSide の表の位置の行を読み込んでいないか('raw' も serverSide では表の行を読む)。
+  const resolveUnloaded = (scope: CsvExportScope): ((rowIndex: number) => boolean) | undefined => {
+    const s = getArgs();
+    if (!s?.isServerSide || scope === 'rendered') {
+      return undefined;
+    }
+    return (rowIndex) => s.rowModel.getRow(rowIndex) == null && s.rowModel.getLabelRow?.(rowIndex) === undefined;
+  };
+
   const buildExportData = (options?: GridExportOptions): GridExportData => {
     const scope = toKnownExportScope(options?.scope);
     const resolved = resolveExportScope(scope, options?.includeLabelRows === true, options?.includeGroupRows === true);
@@ -445,7 +475,9 @@ export const createExportCommands = <T,>(
       return { columns: [], rows: [] };
     }
     const exportColumns = stripSyntheticColumns(resolved.columns);
-    const pinned = resolvePinned(scope, options?.includePinnedRows);
+    // 追加(1.14.0 / エージェントの道具): rows を指定したときはデータの行だけを出します(ラベル行・小計の行・合計行・固定行は出さない)。
+    const rowSlice = options?.rows;
+    const pinned = rowSlice ? undefined : resolvePinned(scope, options?.includePinnedRows);
     const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
     const data = buildGridExportData({
       getRow: resolved.getRow,
@@ -453,14 +485,17 @@ export const createExportCommands = <T,>(
       endRow: resolved.endRow,
       columns: exportColumns,
       isRowIncluded: resolved.isRowIncluded,
-      getLabelLine: resolved.getLabelLine,
-      totalLine: resolveTotalLine(scope, options?.includeTotalRow, exportColumns),
-      getGroupLine: resolveGroupLine(resolved, options?.includeGroupRows, exportColumns),
+      getLabelLine: rowSlice ? undefined : resolved.getLabelLine,
+      totalLine: rowSlice ? undefined : resolveTotalLine(scope, options?.includeTotalRow, exportColumns),
+      getGroupLine: rowSlice ? undefined : resolveGroupLine(resolved, options?.includeGroupRows, exportColumns),
       pinnedTop: pinned?.top,
       pinnedBottom: pinned?.bottom,
       pinnedBottomAfterTotal: pinned?.bottomAfterTotal,
       getTreeCell: resolved.getTreeCell,
       separator: getArgs()?.localeTexts?.multiSelectSeparator,
+      getRowKey: options?.includeRowKeys === true ? resolved.getRowKey : undefined,
+      rowSlice,
+      isRowUnloaded: resolveUnloaded(scope),
     });
     return groupRows ? { ...data, columnGroups: groupRows } : data;
   };

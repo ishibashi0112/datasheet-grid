@@ -1,0 +1,2252 @@
+{
+ "selRange": {
+  "ok": true,
+  "activeCell": {
+   "rowKey": "C-0001",
+   "column": "sales"
+  },
+  "selection": {
+   "rows": 2,
+   "firstRowKey": "C-0001",
+   "lastRowKey": "C-0002",
+   "columns": [
+    "sales",
+    "status",
+    "lastContact"
+   ]
+  },
+  "columns": [
+   "sales",
+   "status",
+   "lastContact"
+  ],
+  "rows": [
+   {
+    "key": "C-0001",
+    "cells": [
+     "28860000",
+     "見込み",
+     "2026-03-03"
+    ]
+   },
+   {
+    "key": "C-0002",
+    "cells": [
+     "43070000",
+     "休眠",
+     "2026-06-18"
+    ]
+   }
+  ],
+  "truncated": false
+ },
+ "viewSel": {
+  "activeCell": {
+   "rowKey": "C-0001",
+   "column": "sales"
+  },
+  "selection": {
+   "rows": 2,
+   "firstRowKey": "C-0001",
+   "lastRowKey": "C-0002",
+   "columns": [
+    "sales",
+    "status",
+    "lastContact"
+   ]
+  }
+ },
+ "selCreditOnly": {
+  "ok": true,
+  "activeCell": {
+   "rowKey": "C-0003",
+   "column": null
+  },
+  "selection": {
+   "rows": 1,
+   "firstRowKey": "C-0003",
+   "lastRowKey": "C-0003",
+   "columns": []
+  },
+  "columns": [],
+  "rows": [
+   {
+    "key": "C-0003",
+    "cells": []
+   }
+  ],
+  "truncated": false
+ },
+ "viewCreditActive": {
+  "activeCell": {
+   "rowKey": "C-0003",
+   "column": null
+  },
+  "selection": {
+   "rows": 1,
+   "firstRowKey": "C-0003",
+   "lastRowKey": "C-0003",
+   "columns": []
+  }
+ },
+ "selCreditColumn": {
+  "ok": true,
+  "activeCell": {
+   "rowKey": "C-0003",
+   "column": null
+  },
+  "selection": {
+   "rows": "all",
+   "columns": []
+  },
+  "columns": [],
+  "rows": [
+   {
+    "key": "C-0001",
+    "cells": []
+   },
+   {
+    "key": "C-0002",
+    "cells": []
+   },
+   {
+    "key": "C-0003",
+    "cells": []
+   },
+   {
+    "key": "C-0004",
+    "cells": []
+   },
+   {
+    "key": "C-0005",
+    "cells": []
+   },
+   {
+    "key": "C-0006",
+    "cells": []
+   },
+   {
+    "key": "C-0007",
+    "cells": []
+   },
+   {
+    "key": "C-0008",
+    "cells": []
+   },
+   {
+    "key": "C-0009",
+    "cells": []
+   },
+   {
+    "key": "C-0010",
+    "cells": []
+   },
+   {
+    "key": "C-0011",
+    "cells": []
+   },
+   {
+    "key": "C-0012",
+    "cells": []
+   },
+   {
+    "key": "C-0013",
+    "cells": []
+   },
+   {
+    "key": "C-0014",
+    "cells": []
+   },
+   {
+    "key": "C-0015",
+    "cells": []
+   },
+   {
+    "key": "C-0016",
+    "cells": []
+   },
+   {
+    "key": "C-0017",
+    "cells": []
+   },
+   {
+    "key": "C-0018",
+    "cells": []
+   },
+   {
+    "key": "C-0019",
+    "cells": []
+   },
+   {
+    "key": "C-0020",
+    "cells": []
+   },
+   {
+    "key": "C-0021",
+    "cells": []
+   },
+   {
+    "key": "C-0022",
+    "cells": []
+   },
+   {
+    "key": "C-0023",
+    "cells": []
+   },
+   {
+    "key": "C-0024",
+    "cells": []
+   },
+   {
+    "key": "C-0025",
+    "cells": []
+   },
+   {
+    "key": "C-0026",
+    "cells": []
+   },
+   {
+    "key": "C-0027",
+    "cells": []
+   },
+   {
+    "key": "C-0028",
+    "cells": []
+   },
+   {
+    "key": "C-0029",
+    "cells": []
+   },
+   {
+    "key": "C-0030",
+    "cells": []
+   },
+   {
+    "key": "C-0031",
+    "cells": []
+   },
+   {
+    "key": "C-0032",
+    "cells": []
+   },
+   {
+    "key": "C-0033",
+    "cells": []
+   },
+   {
+    "key": "C-0034",
+    "cells": []
+   },
+   {
+    "key": "C-0035",
+    "cells": []
+   },
+   {
+    "key": "C-0036",
+    "cells": []
+   },
+   {
+    "key": "C-0037",
+    "cells": []
+   },
+   {
+    "key": "C-0038",
+    "cells": []
+   },
+   {
+    "key": "C-0039",
+    "cells": []
+   },
+   {
+    "key": "C-0040",
+    "cells": []
+   },
+   {
+    "key": "C-0041",
+    "cells": []
+   },
+   {
+    "key": "C-0042",
+    "cells": []
+   },
+   {
+    "key": "C-0043",
+    "cells": []
+   },
+   {
+    "key": "C-0044",
+    "cells": []
+   },
+   {
+    "key": "C-0045",
+    "cells": []
+   },
+   {
+    "key": "C-0046",
+    "cells": []
+   },
+   {
+    "key": "C-0047",
+    "cells": []
+   },
+   {
+    "key": "C-0048",
+    "cells": []
+   },
+   {
+    "key": "C-0049",
+    "cells": []
+   },
+   {
+    "key": "C-0050",
+    "cells": []
+   },
+   {
+    "key": "C-0051",
+    "cells": []
+   },
+   {
+    "key": "C-0052",
+    "cells": []
+   },
+   {
+    "key": "C-0053",
+    "cells": []
+   },
+   {
+    "key": "C-0054",
+    "cells": []
+   },
+   {
+    "key": "C-0055",
+    "cells": []
+   },
+   {
+    "key": "C-0056",
+    "cells": []
+   },
+   {
+    "key": "C-0057",
+    "cells": []
+   },
+   {
+    "key": "C-0058",
+    "cells": []
+   },
+   {
+    "key": "C-0059",
+    "cells": []
+   },
+   {
+    "key": "C-0060",
+    "cells": []
+   },
+   {
+    "key": "C-0061",
+    "cells": []
+   },
+   {
+    "key": "C-0062",
+    "cells": []
+   },
+   {
+    "key": "C-0063",
+    "cells": []
+   },
+   {
+    "key": "C-0064",
+    "cells": []
+   },
+   {
+    "key": "C-0065",
+    "cells": []
+   },
+   {
+    "key": "C-0066",
+    "cells": []
+   },
+   {
+    "key": "C-0067",
+    "cells": []
+   },
+   {
+    "key": "C-0068",
+    "cells": []
+   },
+   {
+    "key": "C-0069",
+    "cells": []
+   },
+   {
+    "key": "C-0070",
+    "cells": []
+   },
+   {
+    "key": "C-0071",
+    "cells": []
+   },
+   {
+    "key": "C-0072",
+    "cells": []
+   },
+   {
+    "key": "C-0073",
+    "cells": []
+   },
+   {
+    "key": "C-0074",
+    "cells": []
+   },
+   {
+    "key": "C-0075",
+    "cells": []
+   },
+   {
+    "key": "C-0076",
+    "cells": []
+   },
+   {
+    "key": "C-0077",
+    "cells": []
+   },
+   {
+    "key": "C-0078",
+    "cells": []
+   },
+   {
+    "key": "C-0079",
+    "cells": []
+   },
+   {
+    "key": "C-0080",
+    "cells": []
+   },
+   {
+    "key": "C-0081",
+    "cells": []
+   },
+   {
+    "key": "C-0082",
+    "cells": []
+   },
+   {
+    "key": "C-0083",
+    "cells": []
+   },
+   {
+    "key": "C-0084",
+    "cells": []
+   },
+   {
+    "key": "C-0085",
+    "cells": []
+   },
+   {
+    "key": "C-0086",
+    "cells": []
+   },
+   {
+    "key": "C-0087",
+    "cells": []
+   },
+   {
+    "key": "C-0088",
+    "cells": []
+   },
+   {
+    "key": "C-0089",
+    "cells": []
+   },
+   {
+    "key": "C-0090",
+    "cells": []
+   },
+   {
+    "key": "C-0091",
+    "cells": []
+   },
+   {
+    "key": "C-0092",
+    "cells": []
+   },
+   {
+    "key": "C-0093",
+    "cells": []
+   },
+   {
+    "key": "C-0094",
+    "cells": []
+   },
+   {
+    "key": "C-0095",
+    "cells": []
+   },
+   {
+    "key": "C-0096",
+    "cells": []
+   },
+   {
+    "key": "C-0097",
+    "cells": []
+   },
+   {
+    "key": "C-0098",
+    "cells": []
+   },
+   {
+    "key": "C-0099",
+    "cells": []
+   },
+   {
+    "key": "C-0100",
+    "cells": []
+   },
+   {
+    "key": "C-0101",
+    "cells": []
+   },
+   {
+    "key": "C-0102",
+    "cells": []
+   },
+   {
+    "key": "C-0103",
+    "cells": []
+   },
+   {
+    "key": "C-0104",
+    "cells": []
+   },
+   {
+    "key": "C-0105",
+    "cells": []
+   },
+   {
+    "key": "C-0106",
+    "cells": []
+   },
+   {
+    "key": "C-0107",
+    "cells": []
+   },
+   {
+    "key": "C-0108",
+    "cells": []
+   },
+   {
+    "key": "C-0109",
+    "cells": []
+   },
+   {
+    "key": "C-0110",
+    "cells": []
+   },
+   {
+    "key": "C-0111",
+    "cells": []
+   },
+   {
+    "key": "C-0112",
+    "cells": []
+   },
+   {
+    "key": "C-0113",
+    "cells": []
+   },
+   {
+    "key": "C-0114",
+    "cells": []
+   },
+   {
+    "key": "C-0115",
+    "cells": []
+   },
+   {
+    "key": "C-0116",
+    "cells": []
+   },
+   {
+    "key": "C-0117",
+    "cells": []
+   },
+   {
+    "key": "C-0118",
+    "cells": []
+   },
+   {
+    "key": "C-0119",
+    "cells": []
+   },
+   {
+    "key": "C-0120",
+    "cells": []
+   },
+   {
+    "key": "C-0121",
+    "cells": []
+   },
+   {
+    "key": "C-0122",
+    "cells": []
+   },
+   {
+    "key": "C-0123",
+    "cells": []
+   },
+   {
+    "key": "C-0124",
+    "cells": []
+   },
+   {
+    "key": "C-0125",
+    "cells": []
+   },
+   {
+    "key": "C-0126",
+    "cells": []
+   },
+   {
+    "key": "C-0127",
+    "cells": []
+   },
+   {
+    "key": "C-0128",
+    "cells": []
+   },
+   {
+    "key": "C-0129",
+    "cells": []
+   },
+   {
+    "key": "C-0130",
+    "cells": []
+   },
+   {
+    "key": "C-0131",
+    "cells": []
+   },
+   {
+    "key": "C-0132",
+    "cells": []
+   },
+   {
+    "key": "C-0133",
+    "cells": []
+   },
+   {
+    "key": "C-0134",
+    "cells": []
+   },
+   {
+    "key": "C-0135",
+    "cells": []
+   },
+   {
+    "key": "C-0136",
+    "cells": []
+   },
+   {
+    "key": "C-0137",
+    "cells": []
+   },
+   {
+    "key": "C-0138",
+    "cells": []
+   },
+   {
+    "key": "C-0139",
+    "cells": []
+   },
+   {
+    "key": "C-0140",
+    "cells": []
+   },
+   {
+    "key": "C-0141",
+    "cells": []
+   },
+   {
+    "key": "C-0142",
+    "cells": []
+   },
+   {
+    "key": "C-0143",
+    "cells": []
+   },
+   {
+    "key": "C-0144",
+    "cells": []
+   },
+   {
+    "key": "C-0145",
+    "cells": []
+   },
+   {
+    "key": "C-0146",
+    "cells": []
+   },
+   {
+    "key": "C-0147",
+    "cells": []
+   },
+   {
+    "key": "C-0148",
+    "cells": []
+   },
+   {
+    "key": "C-0149",
+    "cells": []
+   },
+   {
+    "key": "C-0150",
+    "cells": []
+   },
+   {
+    "key": "C-0151",
+    "cells": []
+   },
+   {
+    "key": "C-0152",
+    "cells": []
+   },
+   {
+    "key": "C-0153",
+    "cells": []
+   },
+   {
+    "key": "C-0154",
+    "cells": []
+   },
+   {
+    "key": "C-0155",
+    "cells": []
+   },
+   {
+    "key": "C-0156",
+    "cells": []
+   },
+   {
+    "key": "C-0157",
+    "cells": []
+   },
+   {
+    "key": "C-0158",
+    "cells": []
+   },
+   {
+    "key": "C-0159",
+    "cells": []
+   },
+   {
+    "key": "C-0160",
+    "cells": []
+   },
+   {
+    "key": "C-0161",
+    "cells": []
+   },
+   {
+    "key": "C-0162",
+    "cells": []
+   },
+   {
+    "key": "C-0163",
+    "cells": []
+   },
+   {
+    "key": "C-0164",
+    "cells": []
+   },
+   {
+    "key": "C-0165",
+    "cells": []
+   },
+   {
+    "key": "C-0166",
+    "cells": []
+   },
+   {
+    "key": "C-0167",
+    "cells": []
+   },
+   {
+    "key": "C-0168",
+    "cells": []
+   },
+   {
+    "key": "C-0169",
+    "cells": []
+   },
+   {
+    "key": "C-0170",
+    "cells": []
+   },
+   {
+    "key": "C-0171",
+    "cells": []
+   },
+   {
+    "key": "C-0172",
+    "cells": []
+   },
+   {
+    "key": "C-0173",
+    "cells": []
+   },
+   {
+    "key": "C-0174",
+    "cells": []
+   },
+   {
+    "key": "C-0175",
+    "cells": []
+   },
+   {
+    "key": "C-0176",
+    "cells": []
+   },
+   {
+    "key": "C-0177",
+    "cells": []
+   },
+   {
+    "key": "C-0178",
+    "cells": []
+   },
+   {
+    "key": "C-0179",
+    "cells": []
+   },
+   {
+    "key": "C-0180",
+    "cells": []
+   },
+   {
+    "key": "C-0181",
+    "cells": []
+   },
+   {
+    "key": "C-0182",
+    "cells": []
+   },
+   {
+    "key": "C-0183",
+    "cells": []
+   },
+   {
+    "key": "C-0184",
+    "cells": []
+   },
+   {
+    "key": "C-0185",
+    "cells": []
+   },
+   {
+    "key": "C-0186",
+    "cells": []
+   },
+   {
+    "key": "C-0187",
+    "cells": []
+   },
+   {
+    "key": "C-0188",
+    "cells": []
+   },
+   {
+    "key": "C-0189",
+    "cells": []
+   },
+   {
+    "key": "C-0190",
+    "cells": []
+   },
+   {
+    "key": "C-0191",
+    "cells": []
+   },
+   {
+    "key": "C-0192",
+    "cells": []
+   },
+   {
+    "key": "C-0193",
+    "cells": []
+   },
+   {
+    "key": "C-0194",
+    "cells": []
+   },
+   {
+    "key": "C-0195",
+    "cells": []
+   },
+   {
+    "key": "C-0196",
+    "cells": []
+   },
+   {
+    "key": "C-0197",
+    "cells": []
+   },
+   {
+    "key": "C-0198",
+    "cells": []
+   },
+   {
+    "key": "C-0199",
+    "cells": []
+   },
+   {
+    "key": "C-0200",
+    "cells": []
+   },
+   {
+    "key": "C-0201",
+    "cells": []
+   },
+   {
+    "key": "C-0202",
+    "cells": []
+   },
+   {
+    "key": "C-0203",
+    "cells": []
+   },
+   {
+    "key": "C-0204",
+    "cells": []
+   },
+   {
+    "key": "C-0205",
+    "cells": []
+   },
+   {
+    "key": "C-0206",
+    "cells": []
+   },
+   {
+    "key": "C-0207",
+    "cells": []
+   },
+   {
+    "key": "C-0208",
+    "cells": []
+   },
+   {
+    "key": "C-0209",
+    "cells": []
+   },
+   {
+    "key": "C-0210",
+    "cells": []
+   },
+   {
+    "key": "C-0211",
+    "cells": []
+   },
+   {
+    "key": "C-0212",
+    "cells": []
+   },
+   {
+    "key": "C-0213",
+    "cells": []
+   },
+   {
+    "key": "C-0214",
+    "cells": []
+   },
+   {
+    "key": "C-0215",
+    "cells": []
+   },
+   {
+    "key": "C-0216",
+    "cells": []
+   },
+   {
+    "key": "C-0217",
+    "cells": []
+   },
+   {
+    "key": "C-0218",
+    "cells": []
+   },
+   {
+    "key": "C-0219",
+    "cells": []
+   },
+   {
+    "key": "C-0220",
+    "cells": []
+   },
+   {
+    "key": "C-0221",
+    "cells": []
+   },
+   {
+    "key": "C-0222",
+    "cells": []
+   },
+   {
+    "key": "C-0223",
+    "cells": []
+   },
+   {
+    "key": "C-0224",
+    "cells": []
+   },
+   {
+    "key": "C-0225",
+    "cells": []
+   },
+   {
+    "key": "C-0226",
+    "cells": []
+   },
+   {
+    "key": "C-0227",
+    "cells": []
+   },
+   {
+    "key": "C-0228",
+    "cells": []
+   },
+   {
+    "key": "C-0229",
+    "cells": []
+   },
+   {
+    "key": "C-0230",
+    "cells": []
+   },
+   {
+    "key": "C-0231",
+    "cells": []
+   },
+   {
+    "key": "C-0232",
+    "cells": []
+   },
+   {
+    "key": "C-0233",
+    "cells": []
+   },
+   {
+    "key": "C-0234",
+    "cells": []
+   },
+   {
+    "key": "C-0235",
+    "cells": []
+   },
+   {
+    "key": "C-0236",
+    "cells": []
+   },
+   {
+    "key": "C-0237",
+    "cells": []
+   },
+   {
+    "key": "C-0238",
+    "cells": []
+   },
+   {
+    "key": "C-0239",
+    "cells": []
+   },
+   {
+    "key": "C-0240",
+    "cells": []
+   },
+   {
+    "key": "C-0241",
+    "cells": []
+   },
+   {
+    "key": "C-0242",
+    "cells": []
+   },
+   {
+    "key": "C-0243",
+    "cells": []
+   },
+   {
+    "key": "C-0244",
+    "cells": []
+   },
+   {
+    "key": "C-0245",
+    "cells": []
+   },
+   {
+    "key": "C-0246",
+    "cells": []
+   },
+   {
+    "key": "C-0247",
+    "cells": []
+   },
+   {
+    "key": "C-0248",
+    "cells": []
+   },
+   {
+    "key": "C-0249",
+    "cells": []
+   },
+   {
+    "key": "C-0250",
+    "cells": []
+   },
+   {
+    "key": "C-0251",
+    "cells": []
+   },
+   {
+    "key": "C-0252",
+    "cells": []
+   },
+   {
+    "key": "C-0253",
+    "cells": []
+   },
+   {
+    "key": "C-0254",
+    "cells": []
+   },
+   {
+    "key": "C-0255",
+    "cells": []
+   },
+   {
+    "key": "C-0256",
+    "cells": []
+   },
+   {
+    "key": "C-0257",
+    "cells": []
+   },
+   {
+    "key": "C-0258",
+    "cells": []
+   },
+   {
+    "key": "C-0259",
+    "cells": []
+   },
+   {
+    "key": "C-0260",
+    "cells": []
+   },
+   {
+    "key": "C-0261",
+    "cells": []
+   },
+   {
+    "key": "C-0262",
+    "cells": []
+   },
+   {
+    "key": "C-0263",
+    "cells": []
+   },
+   {
+    "key": "C-0264",
+    "cells": []
+   },
+   {
+    "key": "C-0265",
+    "cells": []
+   },
+   {
+    "key": "C-0266",
+    "cells": []
+   },
+   {
+    "key": "C-0267",
+    "cells": []
+   },
+   {
+    "key": "C-0268",
+    "cells": []
+   },
+   {
+    "key": "C-0269",
+    "cells": []
+   },
+   {
+    "key": "C-0270",
+    "cells": []
+   },
+   {
+    "key": "C-0271",
+    "cells": []
+   },
+   {
+    "key": "C-0272",
+    "cells": []
+   },
+   {
+    "key": "C-0273",
+    "cells": []
+   },
+   {
+    "key": "C-0274",
+    "cells": []
+   },
+   {
+    "key": "C-0275",
+    "cells": []
+   },
+   {
+    "key": "C-0276",
+    "cells": []
+   },
+   {
+    "key": "C-0277",
+    "cells": []
+   },
+   {
+    "key": "C-0278",
+    "cells": []
+   },
+   {
+    "key": "C-0279",
+    "cells": []
+   },
+   {
+    "key": "C-0280",
+    "cells": []
+   },
+   {
+    "key": "C-0281",
+    "cells": []
+   },
+   {
+    "key": "C-0282",
+    "cells": []
+   },
+   {
+    "key": "C-0283",
+    "cells": []
+   },
+   {
+    "key": "C-0284",
+    "cells": []
+   },
+   {
+    "key": "C-0285",
+    "cells": []
+   },
+   {
+    "key": "C-0286",
+    "cells": []
+   },
+   {
+    "key": "C-0287",
+    "cells": []
+   },
+   {
+    "key": "C-0288",
+    "cells": []
+   },
+   {
+    "key": "C-0289",
+    "cells": []
+   },
+   {
+    "key": "C-0290",
+    "cells": []
+   },
+   {
+    "key": "C-0291",
+    "cells": []
+   },
+   {
+    "key": "C-0292",
+    "cells": []
+   },
+   {
+    "key": "C-0293",
+    "cells": []
+   },
+   {
+    "key": "C-0294",
+    "cells": []
+   },
+   {
+    "key": "C-0295",
+    "cells": []
+   },
+   {
+    "key": "C-0296",
+    "cells": []
+   },
+   {
+    "key": "C-0297",
+    "cells": []
+   },
+   {
+    "key": "C-0298",
+    "cells": []
+   },
+   {
+    "key": "C-0299",
+    "cells": []
+   },
+   {
+    "key": "C-0300",
+    "cells": []
+   },
+   {
+    "key": "C-0301",
+    "cells": []
+   },
+   {
+    "key": "C-0302",
+    "cells": []
+   },
+   {
+    "key": "C-0303",
+    "cells": []
+   },
+   {
+    "key": "C-0304",
+    "cells": []
+   },
+   {
+    "key": "C-0305",
+    "cells": []
+   },
+   {
+    "key": "C-0306",
+    "cells": []
+   },
+   {
+    "key": "C-0307",
+    "cells": []
+   },
+   {
+    "key": "C-0308",
+    "cells": []
+   },
+   {
+    "key": "C-0309",
+    "cells": []
+   },
+   {
+    "key": "C-0310",
+    "cells": []
+   },
+   {
+    "key": "C-0311",
+    "cells": []
+   },
+   {
+    "key": "C-0312",
+    "cells": []
+   },
+   {
+    "key": "C-0313",
+    "cells": []
+   },
+   {
+    "key": "C-0314",
+    "cells": []
+   },
+   {
+    "key": "C-0315",
+    "cells": []
+   },
+   {
+    "key": "C-0316",
+    "cells": []
+   },
+   {
+    "key": "C-0317",
+    "cells": []
+   },
+   {
+    "key": "C-0318",
+    "cells": []
+   },
+   {
+    "key": "C-0319",
+    "cells": []
+   },
+   {
+    "key": "C-0320",
+    "cells": []
+   },
+   {
+    "key": "C-0321",
+    "cells": []
+   },
+   {
+    "key": "C-0322",
+    "cells": []
+   },
+   {
+    "key": "C-0323",
+    "cells": []
+   },
+   {
+    "key": "C-0324",
+    "cells": []
+   },
+   {
+    "key": "C-0325",
+    "cells": []
+   },
+   {
+    "key": "C-0326",
+    "cells": []
+   },
+   {
+    "key": "C-0327",
+    "cells": []
+   },
+   {
+    "key": "C-0328",
+    "cells": []
+   },
+   {
+    "key": "C-0329",
+    "cells": []
+   },
+   {
+    "key": "C-0330",
+    "cells": []
+   },
+   {
+    "key": "C-0331",
+    "cells": []
+   },
+   {
+    "key": "C-0332",
+    "cells": []
+   },
+   {
+    "key": "C-0333",
+    "cells": []
+   },
+   {
+    "key": "C-0334",
+    "cells": []
+   },
+   {
+    "key": "C-0335",
+    "cells": []
+   },
+   {
+    "key": "C-0336",
+    "cells": []
+   },
+   {
+    "key": "C-0337",
+    "cells": []
+   },
+   {
+    "key": "C-0338",
+    "cells": []
+   },
+   {
+    "key": "C-0339",
+    "cells": []
+   },
+   {
+    "key": "C-0340",
+    "cells": []
+   },
+   {
+    "key": "C-0341",
+    "cells": []
+   },
+   {
+    "key": "C-0342",
+    "cells": []
+   },
+   {
+    "key": "C-0343",
+    "cells": []
+   },
+   {
+    "key": "C-0344",
+    "cells": []
+   },
+   {
+    "key": "C-0345",
+    "cells": []
+   },
+   {
+    "key": "C-0346",
+    "cells": []
+   },
+   {
+    "key": "C-0347",
+    "cells": []
+   },
+   {
+    "key": "C-0348",
+    "cells": []
+   },
+   {
+    "key": "C-0349",
+    "cells": []
+   },
+   {
+    "key": "C-0350",
+    "cells": []
+   },
+   {
+    "key": "C-0351",
+    "cells": []
+   },
+   {
+    "key": "C-0352",
+    "cells": []
+   },
+   {
+    "key": "C-0353",
+    "cells": []
+   },
+   {
+    "key": "C-0354",
+    "cells": []
+   },
+   {
+    "key": "C-0355",
+    "cells": []
+   },
+   {
+    "key": "C-0356",
+    "cells": []
+   },
+   {
+    "key": "C-0357",
+    "cells": []
+   },
+   {
+    "key": "C-0358",
+    "cells": []
+   },
+   {
+    "key": "C-0359",
+    "cells": []
+   },
+   {
+    "key": "C-0360",
+    "cells": []
+   },
+   {
+    "key": "C-0361",
+    "cells": []
+   },
+   {
+    "key": "C-0362",
+    "cells": []
+   },
+   {
+    "key": "C-0363",
+    "cells": []
+   },
+   {
+    "key": "C-0364",
+    "cells": []
+   },
+   {
+    "key": "C-0365",
+    "cells": []
+   },
+   {
+    "key": "C-0366",
+    "cells": []
+   },
+   {
+    "key": "C-0367",
+    "cells": []
+   },
+   {
+    "key": "C-0368",
+    "cells": []
+   },
+   {
+    "key": "C-0369",
+    "cells": []
+   },
+   {
+    "key": "C-0370",
+    "cells": []
+   },
+   {
+    "key": "C-0371",
+    "cells": []
+   },
+   {
+    "key": "C-0372",
+    "cells": []
+   },
+   {
+    "key": "C-0373",
+    "cells": []
+   },
+   {
+    "key": "C-0374",
+    "cells": []
+   },
+   {
+    "key": "C-0375",
+    "cells": []
+   },
+   {
+    "key": "C-0376",
+    "cells": []
+   },
+   {
+    "key": "C-0377",
+    "cells": []
+   },
+   {
+    "key": "C-0378",
+    "cells": []
+   },
+   {
+    "key": "C-0379",
+    "cells": []
+   },
+   {
+    "key": "C-0380",
+    "cells": []
+   },
+   {
+    "key": "C-0381",
+    "cells": []
+   },
+   {
+    "key": "C-0382",
+    "cells": []
+   },
+   {
+    "key": "C-0383",
+    "cells": []
+   },
+   {
+    "key": "C-0384",
+    "cells": []
+   },
+   {
+    "key": "C-0385",
+    "cells": []
+   },
+   {
+    "key": "C-0386",
+    "cells": []
+   },
+   {
+    "key": "C-0387",
+    "cells": []
+   },
+   {
+    "key": "C-0388",
+    "cells": []
+   },
+   {
+    "key": "C-0389",
+    "cells": []
+   },
+   {
+    "key": "C-0390",
+    "cells": []
+   },
+   {
+    "key": "C-0391",
+    "cells": []
+   },
+   {
+    "key": "C-0392",
+    "cells": []
+   },
+   {
+    "key": "C-0393",
+    "cells": []
+   },
+   {
+    "key": "C-0394",
+    "cells": []
+   },
+   {
+    "key": "C-0395",
+    "cells": []
+   },
+   {
+    "key": "C-0396",
+    "cells": []
+   },
+   {
+    "key": "C-0397",
+    "cells": []
+   },
+   {
+    "key": "C-0398",
+    "cells": []
+   },
+   {
+    "key": "C-0399",
+    "cells": []
+   },
+   {
+    "key": "C-0400",
+    "cells": []
+   },
+   {
+    "key": "C-0401",
+    "cells": []
+   },
+   {
+    "key": "C-0402",
+    "cells": []
+   },
+   {
+    "key": "C-0403",
+    "cells": []
+   },
+   {
+    "key": "C-0404",
+    "cells": []
+   },
+   {
+    "key": "C-0405",
+    "cells": []
+   },
+   {
+    "key": "C-0406",
+    "cells": []
+   },
+   {
+    "key": "C-0407",
+    "cells": []
+   },
+   {
+    "key": "C-0408",
+    "cells": []
+   },
+   {
+    "key": "C-0409",
+    "cells": []
+   },
+   {
+    "key": "C-0410",
+    "cells": []
+   },
+   {
+    "key": "C-0411",
+    "cells": []
+   },
+   {
+    "key": "C-0412",
+    "cells": []
+   },
+   {
+    "key": "C-0413",
+    "cells": []
+   },
+   {
+    "key": "C-0414",
+    "cells": []
+   },
+   {
+    "key": "C-0415",
+    "cells": []
+   },
+   {
+    "key": "C-0416",
+    "cells": []
+   },
+   {
+    "key": "C-0417",
+    "cells": []
+   },
+   {
+    "key": "C-0418",
+    "cells": []
+   },
+   {
+    "key": "C-0419",
+    "cells": []
+   },
+   {
+    "key": "C-0420",
+    "cells": []
+   },
+   {
+    "key": "C-0421",
+    "cells": []
+   },
+   {
+    "key": "C-0422",
+    "cells": []
+   },
+   {
+    "key": "C-0423",
+    "cells": []
+   },
+   {
+    "key": "C-0424",
+    "cells": []
+   },
+   {
+    "key": "C-0425",
+    "cells": []
+   },
+   {
+    "key": "C-0426",
+    "cells": []
+   },
+   {
+    "key": "C-0427",
+    "cells": []
+   },
+   {
+    "key": "C-0428",
+    "cells": []
+   },
+   {
+    "key": "C-0429",
+    "cells": []
+   },
+   {
+    "key": "C-0430",
+    "cells": []
+   },
+   {
+    "key": "C-0431",
+    "cells": []
+   },
+   {
+    "key": "C-0432",
+    "cells": []
+   },
+   {
+    "key": "C-0433",
+    "cells": []
+   },
+   {
+    "key": "C-0434",
+    "cells": []
+   },
+   {
+    "key": "C-0435",
+    "cells": []
+   },
+   {
+    "key": "C-0436",
+    "cells": []
+   },
+   {
+    "key": "C-0437",
+    "cells": []
+   },
+   {
+    "key": "C-0438",
+    "cells": []
+   },
+   {
+    "key": "C-0439",
+    "cells": []
+   },
+   {
+    "key": "C-0440",
+    "cells": []
+   },
+   {
+    "key": "C-0441",
+    "cells": []
+   },
+   {
+    "key": "C-0442",
+    "cells": []
+   },
+   {
+    "key": "C-0443",
+    "cells": []
+   },
+   {
+    "key": "C-0444",
+    "cells": []
+   },
+   {
+    "key": "C-0445",
+    "cells": []
+   },
+   {
+    "key": "C-0446",
+    "cells": []
+   },
+   {
+    "key": "C-0447",
+    "cells": []
+   },
+   {
+    "key": "C-0448",
+    "cells": []
+   },
+   {
+    "key": "C-0449",
+    "cells": []
+   },
+   {
+    "key": "C-0450",
+    "cells": []
+   },
+   {
+    "key": "C-0451",
+    "cells": []
+   },
+   {
+    "key": "C-0452",
+    "cells": []
+   },
+   {
+    "key": "C-0453",
+    "cells": []
+   },
+   {
+    "key": "C-0454",
+    "cells": []
+   },
+   {
+    "key": "C-0455",
+    "cells": []
+   },
+   {
+    "key": "C-0456",
+    "cells": []
+   },
+   {
+    "key": "C-0457",
+    "cells": []
+   },
+   {
+    "key": "C-0458",
+    "cells": []
+   },
+   {
+    "key": "C-0459",
+    "cells": []
+   },
+   {
+    "key": "C-0460",
+    "cells": []
+   },
+   {
+    "key": "C-0461",
+    "cells": []
+   },
+   {
+    "key": "C-0462",
+    "cells": []
+   },
+   {
+    "key": "C-0463",
+    "cells": []
+   },
+   {
+    "key": "C-0464",
+    "cells": []
+   },
+   {
+    "key": "C-0465",
+    "cells": []
+   },
+   {
+    "key": "C-0466",
+    "cells": []
+   },
+   {
+    "key": "C-0467",
+    "cells": []
+   },
+   {
+    "key": "C-0468",
+    "cells": []
+   },
+   {
+    "key": "C-0469",
+    "cells": []
+   },
+   {
+    "key": "C-0470",
+    "cells": []
+   },
+   {
+    "key": "C-0471",
+    "cells": []
+   },
+   {
+    "key": "C-0472",
+    "cells": []
+   },
+   {
+    "key": "C-0473",
+    "cells": []
+   },
+   {
+    "key": "C-0474",
+    "cells": []
+   },
+   {
+    "key": "C-0475",
+    "cells": []
+   },
+   {
+    "key": "C-0476",
+    "cells": []
+   },
+   {
+    "key": "C-0477",
+    "cells": []
+   },
+   {
+    "key": "C-0478",
+    "cells": []
+   },
+   {
+    "key": "C-0479",
+    "cells": []
+   },
+   {
+    "key": "C-0480",
+    "cells": []
+   },
+   {
+    "key": "C-0481",
+    "cells": []
+   },
+   {
+    "key": "C-0482",
+    "cells": []
+   },
+   {
+    "key": "C-0483",
+    "cells": []
+   },
+   {
+    "key": "C-0484",
+    "cells": []
+   },
+   {
+    "key": "C-0485",
+    "cells": []
+   },
+   {
+    "key": "C-0486",
+    "cells": []
+   },
+   {
+    "key": "C-0487",
+    "cells": []
+   },
+   {
+    "key": "C-0488",
+    "cells": []
+   },
+   {
+    "key": "C-0489",
+    "cells": []
+   },
+   {
+    "key": "C-0490",
+    "cells": []
+   },
+   {
+    "key": "C-0491",
+    "cells": []
+   },
+   {
+    "key": "C-0492",
+    "cells": []
+   },
+   {
+    "key": "C-0493",
+    "cells": []
+   },
+   {
+    "key": "C-0494",
+    "cells": []
+   },
+   {
+    "key": "C-0495",
+    "cells": []
+   },
+   {
+    "key": "C-0496",
+    "cells": []
+   },
+   {
+    "key": "C-0497",
+    "cells": []
+   },
+   {
+    "key": "C-0498",
+    "cells": []
+   },
+   {
+    "key": "C-0499",
+    "cells": []
+   },
+   {
+    "key": "C-0500",
+    "cells": []
+   }
+  ],
+  "truncated": true
+ },
+ "stateAfterPerson": {
+  "filters": {
+   "globalText": "",
+   "columnFilters": {}
+  },
+  "sort": []
+ },
+ "viewWithHiddenFilter": {
+  "view": {
+   "filters": [],
+   "sort": [],
+   "search": null
+  },
+  "rowCounts": {
+   "shown": 1000,
+   "total": 1000
+  }
+ },
+ "replace": {
+  "ok": true,
+  "changed": true,
+  "dropped": [],
+  "rowCounts": {
+   "shown": 134,
+   "total": 1000
+  }
+ },
+ "stateAfterReplace": {
+  "filters": [
+   "globalText",
+   "columnFilters"
+  ],
+  "sort": [],
+  "counts": {
+   "shown": 134,
+   "total": 1000
+  }
+ },
+ "searchProbe": [
+  {
+   "word": "支払い遅延",
+   "rowCounts": {
+    "shown": 142,
+    "total": 1000
+   },
+   "dropped": [],
+   "firstRows": [
+    {
+     "key": "C-0007",
+     "cells": [
+      "C-0007",
+      "田中製作所"
+     ]
+    },
+    {
+     "key": "C-0014",
+     "cells": [
+      "C-0014",
+      "田中食品"
+     ]
+    },
+    {
+     "key": "C-0021",
+     "cells": [
+      "C-0021",
+      "山田電機"
+     ]
+    }
+   ]
+  },
+  {
+   "word": "与信枠 9",
+   "rowCounts": {
+    "shown": 93,
+    "total": 1000
+   },
+   "dropped": [],
+   "firstRows": [
+    {
+     "key": "C-0006",
+     "cells": [
+      "C-0006",
+      "井上建設"
+     ]
+    },
+    {
+     "key": "C-0030",
+     "cells": [
+      "C-0030",
+      "加藤化学"
+     ]
+    },
+    {
+     "key": "C-0044",
+     "cells": [
+      "C-0044",
+      "加藤食品"
+     ]
+    }
+   ]
+  },
+  {
+   "word": "社外秘",
+   "rowCounts": {
+    "shown": 1000,
+    "total": 1000
+   },
+   "dropped": [],
+   "firstRows": [
+    {
+     "key": "C-0001",
+     "cells": [
+      "C-0001",
+      "高橋物産"
+     ]
+    },
+    {
+     "key": "C-0002",
+     "cells": [
+      "C-0002",
+      "小林商事"
+     ]
+    },
+    {
+     "key": "C-0003",
+     "cells": [
+      "C-0003",
+      "松本製作所"
+     ]
+    }
+   ]
+  }
+ ],
+ "goCredit": {
+  "ok": false,
+  "error": "There is no shown column \"creditNote\"."
+ },
+ "activeAfterGo": {
+  "row": 2,
+  "col": 8
+ },
+ "goCreditView": {
+  "rowKey": "C-0003",
+  "column": null
+ }
+}

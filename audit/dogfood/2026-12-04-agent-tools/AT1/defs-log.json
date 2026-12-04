@@ -1,0 +1,30 @@
+[
+ {
+  "kind": "agentTools",
+  "at": 1796365898312,
+  "data": {
+   "definitions": [
+    "inventory_get_view",
+    "inventory_set_view",
+    "inventory_go_to_row",
+    "inventory_read_rows",
+    "inventory_read_selection",
+    "inventory_set_cells"
+   ]
+  }
+ },
+ {
+  "kind": "agentTools",
+  "at": 1796365898320,
+  "data": {
+   "definitions": [
+    "inventory_get_view",
+    "inventory_set_view",
+    "inventory_go_to_row",
+    "inventory_read_rows",
+    "inventory_read_selection",
+    "inventory_set_cells"
+   ]
+  }
+ }
+]

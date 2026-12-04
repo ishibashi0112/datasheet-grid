@@ -50,13 +50,14 @@ export const SUPPORTS = {
 let announced = false;
 
 // beforeGoto(page): ページを開く前に呼ぶ(page.clock.install で時計を差し替える等。監査 L-15 の確認で使う)。
-export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto } = {}) {
+// 追加(1.14.0): args はブラウザの起動の引数(Playwright のときだけ。t-agent-tools の本物の WebMCP = --enable-features=WebMCP)。
+export async function open(scenario, { query = '', viewport = { width: 1400, height: 800 }, headless = true, beforeGoto, args } = {}) {
   let page;
   let closeBrowser;
   let version;
   if (viaPlaywright) {
     const executablePath = BROWSER === 'chromium' ? CHROME : viaBidi ? process.env.SSG_AUDIT_FIREFOX : undefined;
-    const browser = await PLAYWRIGHT_BROWSERS[BROWSER].launch({ ...(executablePath ? { executablePath } : {}), headless });
+    const browser = await PLAYWRIGHT_BROWSERS[BROWSER].launch({ ...(executablePath ? { executablePath } : {}), ...(args ? { args } : {}), headless });
     // クリップボードの権限は Chromium だけが持つ(Firefox / WebKit は名前を知らず例外になる)。
     const context = await browser.newContext({ viewport, ...(BROWSER === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : {}) });
     // Playwright は window の error のうち例外でないもの(ResizeObserver のループの通知など)を pageerror にも console にも

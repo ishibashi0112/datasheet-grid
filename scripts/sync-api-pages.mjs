@@ -68,10 +68,10 @@ export const PAGES = [
   },
   {
     file: 'ai.mdx',
-    title: '/ai(ことばで絞り込み)',
+    title: '/ai(ことばで絞り込み・エージェントの道具)',
     description:
-      'GridAskBar / useGridAsk と、頼みの組み立て・答えの検査(createGridAskRequest / readGridAskAnswer)',
-    sections: ['ことばで絞り込み'],
+      'GridAskBar / useGridAsk と、頼みの組み立て・答えの検査(createGridAskRequest / readGridAskAnswer)、AI エージェントの道具(createGridAgentTools / registerGridAgentTools)',
+    sections: ['ことばで絞り込み', 'AI エージェントの道具'],
   },
   {
     file: 'utilities.mdx',

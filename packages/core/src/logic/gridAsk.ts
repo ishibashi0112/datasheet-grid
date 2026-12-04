@@ -389,11 +389,8 @@ const hiddenKeysOf = (columns: GridColumnState[] | undefined): string[] =>
 
 // ── 頼みの組み立て ──
 
-/**
- * ask の system に渡す文です(いつも同じ文)。`createGridAskRequest` の結果の `system` と同じです。
- */
-export const gridAskSystemPrompt = [
-  'You set how a data table is viewed, from one request by its user. You choose filters (which rows to show), the sort order, a quick text search and hidden columns. You never see or change the data.',
+// 追加(1.14.0 / エージェントの道具): 条件の書き方の決まり(system の文の真ん中。エージェントの道具 set_view の説明にも使う)。
+export const gridAskViewRules: readonly string[] = [
   '- Use only the listed columns (by key) and, for each column, only its listed ops. A column without ops cannot be filtered.',
   '- A filter is {column, op, value, values, to}. Comparison ops (=, !=, >, >=, <, <=) and contains, equals, startsWith, endsWith, onOrAfter, onOrBefore, notEquals use "value". "between" uses "value" (from) and "to"; both ends are included. "in" (show only these values) and "notIn" (hide these values) use "values"; pick from the column\'s listed values when it has them (a list ending in "more (not listed)" is cut short). "" in values stands for blank cells. "preset" puts one of the column\'s preset ids in "value". blank, notBlank and clear use none of them. Unused fields are null.',
   '- "values" is always the whole list after the change: in refine mode, repeat the current values you keep. A current list with "more": N shows only part of its values; in refine mode the rest stay while the column keeps the same op (in or notIn). To replace such a list, put op "clear" for the column before the new in or notIn.',
@@ -402,6 +399,14 @@ export const gridAskSystemPrompt = [
   '- Use at most one filter per column, except that a column whose ops include in/notIn may have one in/notIn and one other op.',
   '- mode "replace" starts from an empty view (no filters, sort or search; hidden columns stay). mode "refine" keeps the current view and changes only what the request mentions; op "clear" removes a column\'s filter. Use refine only when the request clearly builds on what is shown now (for example: also, too, さらに, それと, そのうえで, その中で, 〜も). A request that describes on its own the rows it wants uses replace, even when it is short.',
   '- sort lists columns in priority order; null keeps the current sort in refine mode. search is a word to find in any column; use it only when no column fits. In refine mode null keeps the current search; "" clears it.',
+];
+
+/**
+ * ask の system に渡す文です(いつも同じ文)。`createGridAskRequest` の結果の `system` と同じです。
+ */
+export const gridAskSystemPrompt = [
+  'You set how a data table is viewed, from one request by its user. You choose filters (which rows to show), the sort order, a quick text search and hidden columns. You never see or change the data.',
+  ...gridAskViewRules,
   '- Change filters, the sort, the search and hidden columns only when the prompt says it is allowed. hide and show list column keys.',
   '- If any part of the request cannot be done with these columns and ops, do the rest and say briefly what you could not do in "unsupported", in the language of the request. Otherwise unsupported is null. Never invent a column.',
 ].join('\n');
@@ -440,14 +445,16 @@ const describeColumnLine = <T,>(column: AskColumn<T>): string => {
 // 答えの形(JSON Schema)です。列の key だけが列定義で変わり、ほかはいつも同じです(構造化出力のスキーマの
 //   キャッシュが効くように、条件の一覧は列ごとに絞らず全部を並べ、列ごとの制限はプロンプトと検査で守ります)。
 //   列の key の enum は 4 か所に入るので、列が多い表では enum を外します(無い列は検査で捨てる)。
-const buildSchema = (keys: string[]): Record<string, unknown> => {
+//   追加(1.14.0 / エージェントの道具): withUnsupported: false は unsupported の欄を外した形(道具の set_view。できなかったことは
+//   エージェントが利用者へ直接言う)。
+export const buildGridAskSchema = (keys: string[], withUnsupported = true): Record<string, unknown> => {
   const columnKey =
     keys.length > 0 && keys.length <= COLUMN_ENUM_LIMIT ? { type: 'string', enum: keys } : { type: 'string' };
   const nullableString = { anyOf: [{ type: 'string' }, { type: 'null' }] };
   return {
     type: 'object',
     additionalProperties: false,
-    required: ['mode', 'filters', 'sort', 'search', 'hide', 'show', 'unsupported'],
+    required: ['mode', 'filters', 'sort', 'search', 'hide', 'show', ...(withUnsupported ? ['unsupported'] : [])],
     properties: {
       mode: { type: 'string', enum: ['replace', 'refine'] },
       filters: {
@@ -485,19 +492,22 @@ const buildSchema = (keys: string[]): Record<string, unknown> => {
       search: nullableString,
       hide: { type: 'array', items: columnKey },
       show: { type: 'array', items: columnKey },
-      unsupported: nullableString,
+      ...(withUnsupported ? { unsupported: nullableString } : {}),
     },
   };
 };
 
-/**
- * 利用者の文と今の状態(`getState()`)から、ask に渡す頼みを組み立てます。行のデータは入りません。
- */
-export const createGridAskRequest = <T,>(
-  text: string,
-  state: GridState,
-  options: GridAskOptions<T>,
-): GridAskRequest => {
+// 追加(1.14.0 / エージェントの道具): 頼みの文の部品(列の説明の行・許すこと・今の条件)。createGridAskRequest とエージェントの道具の
+//   get_view が同じ書き方を使います。
+export type GridAskPromptParts = {
+  today: string;
+  columnKeys: string[];
+  columnLines: string[];
+  permissions: string[];
+  current: Record<string, unknown>;
+};
+
+export const describeGridAskPromptParts = <T,>(state: GridState, options: GridAskOptions<T>): GridAskPromptParts => {
   const columns = resolveAskColumns(options, state);
   const allowFilter = isAllowed(options.allowFilter, true);
   const allowSort = isAllowed(options.allowSort, true);
@@ -526,22 +536,42 @@ export const createGridAskRequest = <T,>(
     current.hidden = hiddenKeysOf(state.columns).filter((key) => visibleKeys.has(key));
   }
 
+  return {
+    today: `${formatDateKey(now)} (${WEEKDAYS[now.getDay()]})`,
+    columnKeys: columns.map((column) => column.key),
+    columnLines: columns.map(describeColumnLine),
+    permissions: [
+      `Filters: ${allowFilter ? 'allowed (by each column\'s ops)' : 'not allowed'}.`,
+      `Sort: ${allowSort ? 'allowed (any column above)' : 'not allowed'}.`,
+      `Search: ${allowSearch ? 'allowed' : 'not allowed'}.`,
+      `Hide or show columns: ${allowColumnVisibility ? 'allowed' : 'not allowed'}.`,
+    ],
+    current,
+  };
+};
+
+/**
+ * 利用者の文と今の状態(`getState()`)から、ask に渡す頼みを組み立てます。行のデータは入りません。
+ */
+export const createGridAskRequest = <T,>(
+  text: string,
+  state: GridState,
+  options: GridAskOptions<T>,
+): GridAskRequest => {
+  const parts = describeGridAskPromptParts(state, options);
   const prompt = [
-    `Today: ${formatDateKey(now)} (${WEEKDAYS[now.getDay()]})`,
+    `Today: ${parts.today}`,
     'Columns:',
-    ...columns.map(describeColumnLine),
-    `Filters: ${allowFilter ? 'allowed (by each column\'s ops)' : 'not allowed'}.`,
-    `Sort: ${allowSort ? 'allowed (any column above)' : 'not allowed'}.`,
-    `Search: ${allowSearch ? 'allowed' : 'not allowed'}.`,
-    `Hide or show columns: ${allowColumnVisibility ? 'allowed' : 'not allowed'}.`,
-    `Current view: ${JSON.stringify(current)}`,
+    ...parts.columnLines,
+    ...parts.permissions,
+    `Current view: ${JSON.stringify(parts.current)}`,
     `Request: ${text.trim()}`,
   ].join('\n');
 
   return {
     system: gridAskSystemPrompt,
     prompt,
-    schema: buildSchema(columns.map((column) => column.key)),
+    schema: buildGridAskSchema(parts.columnKeys),
     text: text.trim(),
   };
 };

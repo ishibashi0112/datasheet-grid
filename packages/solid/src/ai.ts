@@ -34,5 +34,19 @@ export type {
   GridAskResult,
   GridAskSort,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAsk';
+// 追加(1.14.0 / エージェントの道具): AI エージェントがグリッドを操作する道具(定義・実行・WebMCP への登録)。
+export { createGridAgentTools, registerGridAgentTools } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
+export type {
+  GridAgentConfirmRequest,
+  GridAgentExecuteOptions,
+  GridAgentTarget,
+  GridAgentTool,
+  GridAgentToolAnnotations,
+  GridAgentToolCall,
+  GridAgentToolDefinition,
+  GridAgentToolOutput,
+  GridAgentTools,
+  GridAgentToolsOptions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAgentTools';
 // バーの文言(GridAskBar / createGridAsk の localeText)の型。英語は入口 /locales/en の gridAskLocaleTextEn。
 export type { GridAskLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridAskLocaleText';

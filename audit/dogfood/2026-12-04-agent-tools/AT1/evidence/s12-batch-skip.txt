@@ -1,0 +1,8 @@
+filter low: {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":401,"total":3000}}
+round 1: start 0 read 50 more true shown 401 -> written 50
+round 2: start 50 read 50 more true shown 351 -> written 50
+round 3: start 100 read 50 more true shown 301 -> written 50
+round 4: start 150 read 50 more true shown 251 -> written 50
+round 5: start 200 read 1 more false shown 201 -> written 1
+written total 201 still low (shown): 200
+

@@ -60,6 +60,8 @@ export function createServerSide<T>(args: () => ServerSideRowModelArgs<T>) {
     requestRange,
     refresh: controller.refresh,
     retryFailedBlocks: controller.retryFailedBlocks,
+    // 追加(1.14.0): サーバーから読んでいる間か(getRowCounts の loading)。
+    isLoading: controller.isLoading,
     // 書き戻し先(dataSource.updateRows)があるか。無い間はシェルがすべてのセルを編集できないようにする。
     canUpdateRows: createMemo(() => args().dataSource?.updateRows !== undefined),
     applyCellEdits: controller.applyCellEdits,

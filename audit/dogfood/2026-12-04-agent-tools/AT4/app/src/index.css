@@ -1,0 +1,142 @@
+@import '@ui-sdk/core/layer.css';
+
+body {
+  margin: 0;
+  font: 14px/1.5 system-ui, sans-serif;
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  min-height: 100vh;
+}
+
+.main {
+  padding: 16px 24px;
+  min-width: 0;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.topbar h1 {
+  margin: 0 auto 0 0;
+  font-size: 20px;
+}
+
+.btn-primary {
+  font-weight: 600;
+}
+
+.dialog {
+  width: min(1100px, calc(100vw - 48px));
+  height: min(720px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dialog-small {
+  width: 420px;
+  height: auto;
+}
+
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.grid-box {
+  flex: 1;
+  min-height: 0;
+}
+
+.inquiry-box {
+  max-width: 640px;
+}
+
+.panel {
+  padding: 12px 0;
+}
+
+.form {
+  display: grid;
+  gap: 12px;
+  max-width: 320px;
+}
+
+.assistant {
+  border-left: 1px solid var(--ui-border);
+  padding: 16px;
+  overflow: auto;
+  max-height: 100vh;
+  box-sizing: border-box;
+}
+
+.assistant h2 {
+  font-size: 16px;
+  margin: 0 0 8px;
+}
+
+.script-buttons {
+  display: grid;
+  gap: 6px;
+}
+
+.script-buttons .btn {
+  text-align: left;
+}
+
+.chat {
+  padding-left: 18px;
+}
+
+.chat-ai {
+  color: var(--ui-muted-foreground);
+}
+
+.tool-log pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 11px;
+  max-height: 160px;
+  overflow: auto;
+}
+
+.hint {
+  color: var(--ui-muted-foreground);
+  font-size: 12px;
+}
+
+.check {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.dialog {
+  box-shadow: 0 12px 48px rgb(0 0 0 / 0.25), 0 0 0 1px var(--ui-border);
+}
+
+/* 一覧のダイアログは左に寄せ、右のアシスタントを隠さない */
+.dialog:not(.dialog-small) {
+  inset: 24px auto 24px 24px;
+  margin: 0;
+  width: min(1060px, calc(100vw - 440px));
+  height: auto;
+  max-height: none;
+  overflow: hidden;
+}
