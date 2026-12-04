@@ -5092,7 +5092,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * **範囲の飾り**(1.13.0 から)。行のキーと列のキーで決めた範囲に枠と名札を描く(見せるだけ。
    * 選択・編集・コピー・エクスポートには関わらない)。`GridRangeDecoration` =
-   * `{ id, rowKeys, columnKeys, color?, label?, fill?, lineStyle?: 'solid' | 'dashed' }`。
+   * `{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle?: 'solid' | 'dashed' }`。
    * 並べ替えや絞り込みの後も今の表示の位置に描き、同じ `id` の範囲が変わると枠が滑る。
    * 詳細は「範囲の飾り(`rangeDecorations`)」節。
    */

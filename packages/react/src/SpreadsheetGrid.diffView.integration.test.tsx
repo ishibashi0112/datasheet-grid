@@ -369,4 +369,49 @@ describe('trackChanges の baseline(差分の表示)', () => {
     });
     expect(utils.container.querySelector('.ssg-body-row--change-target')?.getAttribute('data-row-key')).toBe('P3');
   });
+
+  // 追加(1.13.0 の実アプリでの点検 RD6-02): ツリーデータの表で changedOnly が効かず、全部の行が出ていた。
+  it('ツリーデータの表の changedOnly は、変更のある行とその上の親だけを出す', () => {
+    type Node = { id: string; parent: string | null; name: string; qty: number };
+    const base: Node[] = [
+      { id: 'A', parent: null, name: '親 A', qty: 0 },
+      { id: 'a1', parent: 'A', name: '子 a1', qty: 1 },
+      { id: 'a2', parent: 'A', name: '子 a2', qty: 2 },
+      { id: 'B', parent: null, name: '親 B', qty: 0 },
+      { id: 'b1', parent: 'B', name: '子 b1', qty: 3 },
+      { id: 'b2', parent: 'B', name: '子 b2', qty: 4 },
+    ];
+    const now = base.map((row) => (row.id === 'b1' ? { ...row, qty: 30 } : row));
+    const treeColumns: GridColumn<Node>[] = [
+      { key: 'name', title: '名前', width: 160 },
+      { key: 'qty', title: '数', width: 80, editor: { type: 'number' } },
+    ];
+    const { container } = render(
+      <SpreadsheetGrid
+        columns={treeColumns}
+        rows={now}
+        rowKeyGetter={(row) => row.id}
+        treeData={{ getParentKey: (row) => row.parent, column: 'name' }}
+        trackChanges={{ baseline: base, changedOnly: true }}
+      />,
+    );
+    const keys = Array.from(container.querySelectorAll('.ssg-body-row[data-row-key]'))
+      .filter((el) => el.querySelector('[data-ssg-col-key="qty"]') !== null)
+      .map((el) => el.getAttribute('data-row-key'));
+    expect(keys).toEqual(['B', 'b1']);
+  });
+
+  // 追加(1.13.0 の実アプリでの点検 RD6-01): 削除の行を戻すと、戻した行と比べ直す前の削除の行が同じキーで重なっていた。
+  it('showRemoved の表の revertChanges() で同じキーの行が重ならない(入力行があっても)', () => {
+    const error = vi.spyOn(console, 'error');
+    const utils = setup({ newRow: true, createRow: () => ({ code: 'NEW', name: '', price: 0 }) });
+    act(() => {
+      utils.ref.current!.revertChanges();
+    });
+    const keys = Array.from(utils.container.querySelectorAll('.ssg-body-row[data-row-key]'))
+      .filter((el) => el.querySelector('[data-ssg-col-key="name"]') !== null)
+      .map((el) => el.getAttribute('data-row-key'));
+    expect(keys).toEqual(['P1', 'P2', 'P3', 'P4', '__ssg_new_row__']);
+    expect(error.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+  });
 });

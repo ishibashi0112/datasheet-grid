@@ -181,6 +181,55 @@ describe('React 版と同じ差分の表示', () => {
     });
   });
 
+  // 追加(1.13.0 の実アプリでの点検 RD6-02 / RD6-01)
+  it('ツリーデータの changedOnly(変更のある行と上の親だけ)・showRemoved の revertChanges() で行が重ならない', async () => {
+    type Node = { id: string; parent: string | null; name: string; qty: number };
+    const base: Node[] = [
+      { id: 'A', parent: null, name: '親 A', qty: 0 },
+      { id: 'a1', parent: 'A', name: '子 a1', qty: 1 },
+      { id: 'B', parent: null, name: '親 B', qty: 0 },
+      { id: 'b1', parent: 'B', name: '子 b1', qty: 3 },
+      { id: 'b2', parent: 'B', name: '子 b2', qty: 4 },
+    ];
+    await expectParity({
+      features: ['changeTracking', 'diffView', 'treeData'],
+      props: () => ({
+        rows: base.map((row) => (row.id === 'b1' ? { ...row, qty: 30 } : row)),
+        columns: [
+          { key: 'name', title: '名前', width: 160 },
+          { key: 'qty', title: '数', width: 80, editor: { type: 'number' } },
+        ],
+        rowKeyGetter: (row: Node) => row.id,
+        treeData: { getParentKey: (row: Node) => row.parent, column: 'name' },
+        trackChanges: { baseline: base, changedOnly: true },
+        height: 300,
+      }),
+      steps: async (ctx) => {
+        if (ctx.container.querySelectorAll('.ssg-body-row[data-row-key="a1"]').length !== 0) {
+          throw new Error(`[${ctx.framework}] 変更の無い行が出ています`);
+        }
+        ctx.snapshot('変更のある行と上の親');
+      },
+    });
+    await expectParity({
+      features: ['changeTracking', 'diffView'],
+      props: props(),
+      watch: ['onRowsChange'],
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'revertChanges');
+        });
+        const keys = Array.from(ctx.container.querySelectorAll('.ssg-body-row[data-row-key]'))
+          .filter((el) => el.querySelector('[data-ssg-col-key="name"]') !== null)
+          .map((el) => el.getAttribute('data-row-key'));
+        if (new Set(keys).size !== keys.length) {
+          throw new Error(`[${ctx.framework}] 同じキーの行が重なっています: ${keys.join(',')}`);
+        }
+        ctx.snapshot('すべて取り消した');
+      },
+    });
+  });
+
   it('changedOnly と showOriginal・並べ替えと絞り込みの中の削除の行', async () => {
     await expectParity({
       features: ['changeTracking', 'diffView', 'filtering'],

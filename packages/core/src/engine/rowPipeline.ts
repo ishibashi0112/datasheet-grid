@@ -393,6 +393,8 @@ export const createRowPipelineResolver = <T,>(features: RowPipelineFeatures) => 
       columnFilters: Record<string, ColumnFilterValue>;
       relativeDateKey?: string | undefined;
       pending?: boolean | undefined;
+      // 追加(1.13.0): 差分の表示の changedOnly(変更のある行だけ = 絞り込みとして扱う)。
+      changedOnly?: boolean | undefined;
     }): string | null => treeStage?.resolveFilterSignature(inputs) ?? null,
     // 最後に解決したツリーデータの段(無効なら null)。
     getTreeStage: (): TreeStageResolution<T> | null => treeStage?.getStage() ?? null,

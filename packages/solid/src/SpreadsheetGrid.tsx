@@ -863,6 +863,7 @@ function GridShellBody<T extends object>(
           columnFilters: columnFilters(),
           relativeDateKey: relativeDateKey(),
           pending: globalFilterStatus() === 'filtering',
+          changedOnly: diffChangedOnly(),
         })
       : null,
   );

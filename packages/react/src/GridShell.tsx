@@ -1569,11 +1569,13 @@ export function useGridShell<T extends object>({
             columnFilters: deferredColumnFilters,
             relativeDateKey,
             pending: globalFilterStatus === 'filtering',
+            changedOnly: diffChangedOnly,
           })
         : null,
     [
       rowPipeline,
       treeDataActive,
+      diffChangedOnly,
       manualFiltering,
       filteringAvailable,
       globalFilterEnabled,
