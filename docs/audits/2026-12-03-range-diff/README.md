@@ -12,9 +12,9 @@
 | 1 | core: 範囲の飾りの位置の計算(`logic/rangeDecorations`)・行の突き合わせ(`logic/rowDiff`・`controllers/rowDiffer`)・変更の追跡の baseline・削除の行を差し込む段(`engine/diffStage`)・変更を回る(`logic/changeNavigation`) | 済み |
 | 2 | React 版・Solid 版: 飾りの層・削除の行・色・下部バーのチップと ▲▼・ハンドル `goToNextChange` / `goToPrevChange`・`/lite` の部品・文言 | 済み(React 版の結合テスト・機能の 2 構成・Solid 版の比較テスト 2 本・開発時の警告の比較・型テスト) |
 | 3 | ドキュメント(ガイド・API リファレンス・Skill・README・CHANGELOG・トップの紹介)・サイトのデモとプレイグラウンド | 済み(ガイド `guides/range-decorations` / `guides/diff-view`、トップの「他にない 7 つ」、プレイグラウンドに 4 つのトグル) |
-| 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 作業中(`t-range-diff.mjs` 81 項目は段 5 の修正の前に Chromium 両版 81 / 81・WebKitGTK 両版 80 / 80・Firefox React 版 80 / 80。段 5 の修正の後に 3 つのブラウザで回し直し、`audit:test` 全体も回す) |
+| 4 | 実ブラウザのハーネス(React 版・Solid 版 × Chromium / Firefox / WebKitGTK)と `audit:test` 全体 | 済み(段 5 の修正の後に回し直した。`t-range-diff.mjs` 83 項目 = 名札の新しい置き方と色・スクロールで隠れた範囲の名札・▲ ▼ の読み上げを足した。React 版・Solid 版とも Chromium 83 / 83、Firefox 161 と WebKitGTK 82 / 82(ハイコントラストの 1 項目は SKIP)。`audit:test` 全体は Chromium で React 版・Solid 版とも 1,526 / 1,526) |
 | 5 | 別視点のレビュー 2 回(DA / DB)・実アプリ 6 本の点検(RD1〜RD6。`audit/dogfood/2026-12-03-range-diff/`) | 済み(所見と対応は下の「別視点のレビュー」「実アプリでの点検」。直したものはコミット 2b412920 / 875d5b35 / ec26f392) |
-| 6 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | まだ |
+| 6 | 大きさ(上限は実測 + 0.5KB をユーザーに聞く)・全ゲート・サイトのビルド・PR | 作業中(実測 full 226.30 / lite 112.80 / standard 138.24 / solid-full 246.58 / solid-lite 120.42 / solid-standard 149.63KB、上限は実測 + 0.5KB に書き直してマージのカードで聞く。ゲートは全部緑: `vp test` 3,647 本・Solid 版 500 本 / SSR 13 本・types:check 21 通り・examples:check 4 つ・サイトの本番ビルド。types:check で 1.12 の書き方の `GridTrackChangesOptions` が型エラーになるのを見つけ、型引数の既定を `never` にした。サイトのプレビューは差分の表示のガイドの `{cells}` を MDX が式として読んで落ちていた = 75132683 で直した) |
 
 ## 決まったこと(引き継ぎの仕様)
 
