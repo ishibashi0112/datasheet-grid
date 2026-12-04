@@ -97,7 +97,7 @@ const setup = (extra?: Partial<SpreadsheetGridProps<Row>>) => {
 describe('getRowCounts / getRowKey', () => {
   it('件数は下部バーと同じ(見えている行 / 全部の行)、getRowKey は getViewRowIndex の逆', () => {
     const { ref } = setup();
-    expect(ref.current!.getRowCounts()).toEqual({ shown: 3, total: 3 });
+    expect(ref.current!.getRowCounts()).toEqual({ shown: 3, total: 3, loading: false });
     expect(ref.current!.getRowKey(0)).toBe(1);
     expect(ref.current!.getRowKey(2)).toBe(3);
     expect(ref.current!.getRowKey(3)).toBeNull();
@@ -125,7 +125,7 @@ describe('getRowCounts / getRowKey', () => {
         labelRow={{ isLabelRow: (row) => row.kind === 'label', getLabel: (row) => row.name }}
       />,
     );
-    expect(ref.current!.getRowCounts()).toEqual({ shown: 1, total: 3 });
+    expect(ref.current!.getRowCounts()).toEqual({ shown: 1, total: 3, loading: false });
   });
 });
 
@@ -143,7 +143,7 @@ describe('setCellValues', () => {
         { rowKey: 3, columnKey: 'tags', value: 'B、A' },
       ]);
     });
-    expect(result).toEqual({ written: 6, skipped: [] });
+    expect(result).toEqual({ written: 6, skipped: [], marked: [] });
     expect(currentRows.map((row) => [row.name, row.qty, row.status, row.tags])).toEqual([
       ['ALPHA', 1200, 'open', ['a', 'b']],
       ['beta', 12, 'open', ['a']],
@@ -218,6 +218,7 @@ describe('setCellValues', () => {
       expect(ref.current!.setCellValues([{ rowKey: 1, columnKey: 'status', value: 'blocked' }])).toEqual({
         written: 1,
         skipped: [],
+        marked: [],
       });
     });
     expect(currentRows[0]?.status).toBe('blocked');
@@ -235,6 +236,7 @@ describe('setCellValues', () => {
       expect(ref2.current!.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'x' }])).toEqual({
         written: 0,
         skipped: [{ rowKey: 1, columnKey: 'name', reason: 'readOnly' }],
+        marked: [],
       });
     });
   });
@@ -266,8 +268,156 @@ describe('setCellValues', () => {
     const { ref, unmount } = setup();
     const handle = ref.current!;
     unmount();
-    expect(handle.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'x' }])).toEqual({ written: 0, skipped: [] });
+    expect(handle.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'x' }])).toEqual({
+      written: 0,
+      skipped: [],
+      marked: [],
+    });
     expect(currentRows).toEqual(initialRows());
+  });
+});
+
+// 追加(1.14.0 の別視点のレビュー): 文字でない値(H-1)・loadOptions の select(M-6)・'mark' の検査(M-5)・getRowKey の
+//   グループ行と入力行(L-2)・revealRow が閉じたグループを開く(M-1)。
+describe('setCellValues の値の読み方と、レビューの修正', () => {
+  type Extra = { id: number; name: string; qty: number; done: string; city: string; data: unknown; memo: string };
+  const extraRows = (): Extra[] => [
+    { id: 1, name: 'alpha', qty: 5, done: 'no', city: 'tokyo', data: null, memo: 'x' },
+    { id: 2, name: 'beta', qty: 12, done: 'yes', city: 'osaka', data: null, memo: 'y' },
+  ];
+  const extraColumns: GridColumn<Extra>[] = [
+    { key: 'name', title: '名前', width: 120, editable: true },
+    // strict: 数でない値に検査の印(既定の数の列は貼り付けと同じく読めない文字をそのまま書く)。
+    { key: 'qty', title: '数量', width: 80, editable: true, editor: { type: 'number', strict: true } },
+    {
+      key: 'done',
+      title: '済み',
+      width: 60,
+      editable: true,
+      editor: { type: 'checkbox', checkedValue: 'yes', uncheckedValue: 'no' },
+    },
+    {
+      key: 'city',
+      title: '都市',
+      width: 100,
+      editable: true,
+      editor: { type: 'select', options: [{ value: 'tokyo', label: '東京' }], loadOptions: async () => [] },
+    },
+    { key: 'data', title: 'データ', width: 80, editable: true, editor: { type: 'custom', render: () => null } },
+    {
+      key: 'memo',
+      title: 'メモ',
+      width: 100,
+      editable: true,
+      validate: ({ value }) => (value === '' ? '必須です' : true),
+    },
+  ];
+  let extraCurrent: Extra[] = [];
+  function ExtraHarness({ gridRef }: { gridRef: Ref<SpreadsheetGridHandle<Extra>> }) {
+    const [rows, setRows] = useState<Extra[]>(extraRows);
+    useEffect(() => {
+      extraCurrent = rows;
+    }, [rows]);
+    return (
+      <SpreadsheetGrid ref={gridRef} columns={extraColumns} rows={rows} onRowsChange={setRows} rowKeyGetter={(row) => row.id} />
+    );
+  }
+
+  it('H-1: 文字でない値は、組み込みのエディタの列では打った文字として読む(数の列の数・custom はそのまま)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Extra>>();
+    render(<ExtraHarness gridRef={ref} />);
+    let result: ReturnType<SpreadsheetGridHandle<Extra>['setCellValues']> | undefined;
+    act(() => {
+      result = ref.current!.setCellValues([
+        { rowKey: 1, columnKey: 'name', value: 42 },
+        { rowKey: 2, columnKey: 'name', value: ['a', 'b'] },
+        { rowKey: 1, columnKey: 'qty', value: 7 },
+        { rowKey: 2, columnKey: 'qty', value: true },
+        { rowKey: 1, columnKey: 'done', value: true },
+        { rowKey: 2, columnKey: 'done', value: false },
+        { rowKey: 2, columnKey: 'city', value: ['東京'] },
+        { rowKey: 1, columnKey: 'data', value: { a: 1 } },
+      ]);
+    });
+    expect(result!.skipped).toEqual([]);
+    expect(extraCurrent.map((row) => [row.name, row.qty, row.done, row.city, row.data])).toEqual([
+      ['42', 7, 'yes', 'tokyo', { a: 1 }],
+      // 数の列の true は数でない文字(strict の列では検査の印)。
+      ['a、b', 'true', 'no', 'tokyo', null],
+    ]);
+    expect(result!.marked).toEqual([{ rowKey: 2, columnKey: 'qty', message: expect.any(String) as string }]);
+  });
+
+  it('M-6: loadOptions の select は列定義の候補に無い値もそのまま書く(候補の名前は値に読み替える)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Extra>>();
+    render(<ExtraHarness gridRef={ref} />);
+    act(() => {
+      expect(
+        ref.current!.setCellValues([
+          { rowKey: 1, columnKey: 'city', value: 'nagoya' },
+          { rowKey: 2, columnKey: 'city', value: '東京' },
+        ]),
+      ).toEqual({ written: 2, skipped: [], marked: [] });
+    });
+    expect(extraCurrent.map((row) => row.city)).toEqual(['nagoya', 'tokyo']);
+  });
+
+  it("M-5: 'mark' の列で検査に掛かる値は書いて marked で返す", () => {
+    const ref = createRef<SpreadsheetGridHandle<Extra>>();
+    render(<ExtraHarness gridRef={ref} />);
+    act(() => {
+      expect(ref.current!.setCellValues([{ rowKey: 1, columnKey: 'memo', value: '' }])).toEqual({
+        written: 1,
+        skipped: [],
+        marked: [{ rowKey: 1, columnKey: 'memo', message: '必須です' }],
+      });
+    });
+    expect(extraCurrent[0]?.memo).toBe('');
+  });
+
+  it('L-2: getRowKey はグループ行と入力行で null', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns.map((column) => (column.key === 'status' ? { ...column, rowGroup: true } : column))}
+        rows={initialRows()}
+        onRowsChange={() => {}}
+        rowKeyGetter={(row) => row.id}
+        newRow
+      />,
+    );
+    const keys = Array.from({ length: 8 }, (_, index) => ref.current!.getRowKey(index));
+    // グループ行(done / open)と末尾の入力行は null、データの行は行のキー。
+    expect(keys.filter((key) => key !== null).sort()).toEqual([1, 2, 3]);
+    expect(keys.some((key) => typeof key === 'string')).toBe(false);
+  });
+
+  it('M-1: revealRow は閉じたグループ(と上のグループ)を開いてから見せる', async () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns.map((column) => (column.key === 'status' ? { ...column, rowGroup: true } : column))}
+        rows={initialRows()}
+        rowKeyGetter={(row) => row.id}
+      />,
+    );
+    act(() => {
+      ref.current!.collapseAllGroups();
+    });
+    expect(ref.current!.getViewRowIndex(3)).toBe(-1);
+    await act(async () => {
+      ref.current!.revealRow(3, { columnKey: 'name' });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const index = ref.current!.getViewRowIndex(3);
+    expect(index).toBeGreaterThanOrEqual(0);
+    expect(ref.current!.getActiveCell()).toEqual({ row: index, col: ref.current!.getColIndex('name') });
+    // 開いたのは行 3 のグループだけ。
+    expect(ref.current!.getGroupRows().map((group) => group.collapsed)).toEqual(
+      ref.current!.getGroupRows().map((group) => !group.groupKey.includes('open')),
+    );
   });
 });
 

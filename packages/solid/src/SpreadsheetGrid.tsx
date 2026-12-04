@@ -3398,6 +3398,7 @@ function GridShellBody<T extends object>(
     isServerSide: isServerSide(),
     serverSideRefresh: serverSide?.refresh ?? noop,
     serverSideRetryFailed: serverSide?.retryFailedBlocks ?? noop,
+    serverSideLoading: serverSide?.isLoading,
     resolvedRowKeyGetter: resolvedRowKeyGetter(),
     isRowExportable: props.isRowExportable,
     labelRowExport: labelRowExport(),

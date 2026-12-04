@@ -1,0 +1,15 @@
+{
+  "name": "v6check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/e0a72bf8-ddf4-52f6-93ef-661182088b2d/scratchpad/dogfood-at/pack/ishibashi0112-spreadsheet-grid-1.13.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/e0a72bf8-ddf4-52f6-93ef-661182088b2d/scratchpad/dogfood-at/pack/ishibashi0112-spreadsheet-grid-core-1.13.0.tgz",
+    "ai": "6.0.342",
+    "@ai-sdk/react": "3.0.345",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": { "typescript": "5.9.3", "@types/react": "^19", "@types/react-dom": "^19" },
+  "overrides": { "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core" }
+}

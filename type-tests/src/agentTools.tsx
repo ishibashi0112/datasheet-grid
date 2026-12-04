@@ -3,9 +3,11 @@
 import { useEffect, useRef } from 'react';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import type {
+  GridCellValueMarked,
   GridCellValueSkipReason,
   GridColumn,
   GridRowCounts,
+  GridSetCellValuesOptions,
   GridSetCellValuesResult,
   SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
@@ -77,6 +79,7 @@ export const run = async (agent: GridAgentTools, signal: AbortSignal) => {
 export const handleMethods = (handle: SpreadsheetGridHandle<Row>) => {
   const counts = handle.getRowCounts();
   assertType<Equal<typeof counts, GridRowCounts>>();
+  const loading: boolean = counts.loading;
   const key = handle.getRowKey(0);
   assertType<Equal<typeof key, string | number | null>>();
   const result = handle.setCellValues([
@@ -85,8 +88,16 @@ export const handleMethods = (handle: SpreadsheetGridHandle<Row>) => {
   ]);
   assertType<Equal<typeof result, GridSetCellValuesResult>>();
   const reason: GridCellValueSkipReason | undefined = result.skipped[0]?.reason;
+  const marked: GridCellValueMarked | undefined = result.marked[0];
+  const saved: Promise<boolean> | undefined = result.saved;
+  const options: GridSetCellValuesOptions = { dryRun: true };
+  const preview = handle.setCellValues([{ rowKey: 'A-1', columnKey: 'qty', value: 3 }], options);
+  handle.setCellValues([{ rowKey: 'A-1', columnKey: 'qty', value: 3 }], { dryRun: undefined });
+  // @ts-expect-error dryRun は真偽
+  handle.setCellValues([{ rowKey: 'A-1', columnKey: 'qty', value: 3 }], { dryRun: 'yes' });
   // @ts-expect-error columnKey は必須
   handle.setCellValues([{ rowKey: 'A-1', value: 1 }]);
   const data = handle.getExportData({ rows: { start: 10, count: 20 }, includeRowKeys: true });
-  return [reason, data.rowKeys];
+  const unloaded: number | undefined = data.unloadedRows;
+  return [reason, marked, saved, preview.written, loading, data.rowKeys, unloaded];
 };

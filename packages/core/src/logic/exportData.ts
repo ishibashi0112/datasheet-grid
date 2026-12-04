@@ -51,6 +51,9 @@ export type BuildGridExportDataParams<T> = {
   // 追加(1.14.0 / エージェントの道具): 出すデータの行を、出す順の番号 start から count 行に絞ります(ラベル行・小計の行・
   //   合計行・固定行は呼び出し側が渡さない)。見つけた count 行で走査をやめます。
   rowSlice?: { start: number; count: number } | undefined;
+  // 追加(1.14.0 / 実アプリの点検 AT2-02): serverSide の読み込んでいない行か(getRow が undefined の行のうち)。数えて
+  //   unloadedRows に返し、rowSlice では位置として数えて、範囲の中で出会ったら止めます。
+  isRowUnloaded?: ((rowIndex: number) => boolean) | undefined;
 };
 
 // 行レンジ × 列集合から、列メタ(key / title)と 2 次元セル(value / text)を生成します。
@@ -70,6 +73,7 @@ export const buildGridExportData = <T,>({
   separator,
   getRowKey,
   rowSlice,
+  isRowUnloaded,
 }: BuildGridExportDataParams<T>): GridExportData => {
   // 列メタは key(オブジェクト系ライブラリ用)と title(ヘッダー表示用)の双方を持たせます。
   const exportColumns = columns.map((column) => ({
@@ -92,6 +96,7 @@ export const buildGridExportData = <T,>({
   const toCount = (value: number): number => (Number.isNaN(value) ? 0 : Math.max(0, Math.floor(value)));
   let skip = rowSlice ? toCount(rowSlice.start) : 0;
   let remaining = rowSlice ? toCount(rowSlice.count) : Number.POSITIVE_INFINITY;
+  let unloadedRows = 0;
   const dataCells = (row: T, tree?: TreeExportCell) =>
     columns.map((column) => {
       const value = tree ? treeExportCellValue(row, column, tree) : getCellValue(row, column);
@@ -112,6 +117,17 @@ export const buildGridExportData = <T,>({
     // SSRM 未ロード行(undefined)はスキップします。clientSide では常に行が存在します。
     // 追加(label-row ④): ラベル行(getRow が undefined)は getLabelLine が値を返せば 1 行として出力します。
     if (!row) {
+      if (isRowUnloaded?.(rowIndex)) {
+        if (rowSlice && skip > 0) {
+          skip -= 1;
+          continue;
+        }
+        unloadedRows += 1;
+        if (rowSlice) {
+          break;
+        }
+        continue;
+      }
       const groupLine = getGroupLine?.(rowIndex);
       if (groupLine) {
         rows.push(
@@ -178,5 +194,6 @@ export const buildGridExportData = <T,>({
 
   const data: GridExportData = rowKinds ? { columns: exportColumns, rows, rowKinds } : { columns: exportColumns, rows };
   const withTree = treeLevels ? { ...data, treeLevels } : data;
-  return rowKeys ? { ...withTree, rowKeys } : withTree;
+  const withKeys = rowKeys ? { ...withTree, rowKeys } : withTree;
+  return unloadedRows > 0 ? { ...withKeys, unloadedRows } : withKeys;
 };

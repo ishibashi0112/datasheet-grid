@@ -385,3 +385,25 @@ export const collectAllGroupRows = <T,>(tree: GroupTree<T>): GridGroupRow[] => {
 // ツリー内の全 groupKey を DFS 順で返します(「すべて折りたたむ」等の一括開閉操作用)。
 export const collectAllGroupKeys = <T,>(tree: GroupTree<T>): string[] =>
   collectAllGroupRows(tree).map((groupRow) => groupRow.groupKey);
+
+// 追加(1.14.0 / エージェントの道具の別視点のレビュー M-1): 元の行の位置を含むグループの groupKey を上から順に返します
+//   (どのグループにも無ければ空 = 絞り込みで外れた行)。revealRow が閉じたグループを開くのに使います。
+export const findGroupKeyPath = <T,>(tree: GroupTree<T>, sourceIndex: number): string[] => {
+  const walk = (nodes: GroupTreeNode<T>[], path: string[]): string[] | null => {
+    for (const node of nodes) {
+      const next = [...path, node.groupRow.groupKey];
+      if (node.children.length === 0) {
+        if (node.leafSourceIndexes.includes(sourceIndex)) {
+          return next;
+        }
+      } else {
+        const found = walk(node.children, next);
+        if (found) {
+          return found;
+        }
+      }
+    }
+    return null;
+  };
+  return walk(tree.roots, []) ?? [];
+};

@@ -91,7 +91,11 @@ export type ServerSideRowModelController<T> = {
   requestRange: (startIndex: number, endIndex: number) => void;
   refresh: () => void;
   retryFailedBlocks: () => void;
-  applyCellEdits: (edits: ServerSideCellEditInput<T>[]) => number;
+  // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): ブロックを読んでいる間か('keep' の取り直しで前の行を見せている間を含む)。
+  isLoading: () => boolean;
+  // 変更(1.14.0 / エージェントの道具の実アプリの点検 AT2-04): onSettled は書き戻しの決着(true = 保存できた、false = 失敗して
+  //   元に戻した / 外した)。命令的 API の setCellValues が saved で返す。
+  applyCellEdits: (edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number;
   dispose: () => void;
 };
 
@@ -452,7 +456,7 @@ export const createServerSideRowModel = <T,>(
     }
   };
 
-  const applyCellEdits = (edits: ServerSideCellEditInput<T>[]): number => {
+  const applyCellEdits = (edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void): number => {
     const updateRows = args.dataSource?.updateRows;
     // 追加(1.5.0): 前の行を見せている間は書きません(シェルは編集を止めている。行の位置が新しい取得と合わないため)。
     if (updateRows === undefined || edits.length === 0 || stale !== null) {
@@ -507,6 +511,7 @@ export const createServerSideRowModel = <T,>(
       .then((result) => {
         if (disposeEpoch !== lifetime) {
           notifyWriteState('cleared');
+          onSettled?.(false);
           return;
         }
         // 変更(dogfood DF-07): 取り直した後に決着したとき(detached)は、行の位置が変わっているのでキャッシュへは書きません
@@ -540,10 +545,12 @@ export const createServerSideRowModel = <T,>(
           refetchLoadedBlocks();
         }
         notifyWriteState('ok', settledCells);
+        onSettled?.(true);
       })
       .catch((error: unknown) => {
         if (disposeEpoch !== lifetime) {
           notifyWriteState('cleared');
+          onSettled?.(false);
           return;
         }
         const detached = writeEpoch !== epoch;
@@ -592,6 +599,7 @@ export const createServerSideRowModel = <T,>(
           bumpVersion();
         }
         notifyWriteState('failed', settledCells);
+        onSettled?.(false);
       })
       .finally(() => {
         settleWriteToken(token);
@@ -691,6 +699,20 @@ export const createServerSideRowModel = <T,>(
     requestRange,
     refresh,
     retryFailedBlocks,
+    // 変更(1.14.0 の実アプリの点検): 待っている取得は、見えている範囲にまだ無いブロックがあるときだけ数えます(スクロールの
+    //   たびに張る取得のタイマーで、行がそろっていても loading になっていた)。
+    isLoading: () => {
+      if (inFlight.size > 0 || stale !== null || waitingWrites !== null) {
+        return true;
+      }
+      if (timer === null) {
+        return false;
+      }
+      return computeBlockIndexes(latestRange.start, latestRange.end, blockSize, rowCount).some(
+        (blockIndex) =>
+          !failedBlocks.has(blockIndex) && (!cache.hasBlock(blockIndex) || staleBlocks.has(blockIndex)),
+      );
+    },
     applyCellEdits,
     dispose: () => {
       abortAll();

@@ -239,6 +239,7 @@ const INERT_SERVER_SIDE: ServerSideFeatureResult<unknown> = {
   refresh: noop,
   loadError: null,
   retryFailedBlocks: noop,
+  isLoading: () => false,
   canUpdateRows: false,
   applyCellEdits: () => 0,
   writeError: null,

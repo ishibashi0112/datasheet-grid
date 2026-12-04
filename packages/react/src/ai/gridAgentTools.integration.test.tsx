@@ -167,7 +167,7 @@ describe('createGridAgentTools', () => {
       readOnlyHint: true,
       untrustedContentHint: true,
     });
-    expect(all.tools.find((tool) => tool.name.endsWith('set_cells'))?.annotations).toEqual({ readOnlyHint: false });
+    expect(all.tools.find((tool) => tool.name.endsWith('set_cells'))?.annotations).toEqual({ readOnlyHint: false, consequentialHint: true });
   });
 
   it('get_view は列・今の条件・件数・選択を返し、行のデータは返さない', async () => {
@@ -177,7 +177,7 @@ describe('createGridAgentTools', () => {
     });
     const output = await call('inventory_get_view');
     expect(output.ok).toBe(true);
-    expect(output.rowCounts).toEqual({ shown: 4, total: 4 });
+    expect(output.rowCounts).toEqual({ shown: 4, total: 4, loading: false });
     expect(output.activeCell).toEqual({ rowKey: 'P-002', column: 'name' });
     const text = JSON.stringify(output);
     expect(text).toContain('warehouse');
@@ -207,7 +207,7 @@ describe('createGridAgentTools', () => {
     );
     expect(output.ok).toBe(true);
     expect(output.changed).toBe(true);
-    expect(output.rowCounts).toEqual({ shown: 2, total: 4 });
+    expect(output.rowCounts).toEqual({ shown: 2, total: 4, loading: false });
     expect((output.dropped as string[]).join()).toContain('nope');
     expect(grid.current!.getState().sort).toEqual([{ columnKey: 'stock', direction: 'desc' }]);
     // 読めない答えは失敗(表は変えない)。
@@ -217,9 +217,9 @@ describe('createGridAgentTools', () => {
   });
 
   it('go_to_row は行のキーか位置でその行のセルを選ぶ(数のキーを文字で書いても、無い行は失敗)', async () => {
-    const { call, grid } = setup();
+    const { call, grid } = setup({ readRows: true });
     const byKey = await call('inventory_go_to_row', { rowKey: 'P-003', index: null, column: 'stock' });
-    expect(byKey).toMatchObject({ ok: true, rowKey: 'P-003', column: 'stock', index: 2 });
+    expect(byKey).toEqual({ ok: true, rowKey: 'P-003', column: 'stock' });
     expect(grid.current!.getActiveCell()).toEqual({ row: 2, col: grid.current!.getColIndex('stock') });
     const byIndex = await call('inventory_go_to_row', { rowKey: null, index: 3, column: null });
     expect(byIndex).toMatchObject({ ok: true, rowKey: 'P-004', column: 'stock' });
@@ -287,9 +287,9 @@ describe('createGridAgentTools', () => {
     expect(output.ok).toBe(true);
     expect(output.written).toBe(2);
     expect((output.skipped as { rowKey: unknown; column: string; reason: string }[]).map((skip) => `${String(skip.rowKey)}.${skip.column}:${skip.reason}`)).toEqual([
+      'P-001.id:readOnly',
       'P-004.cost:noColumn',
       'P-404.name:notShown',
-      'P-001.id:readOnly',
       'P-004.status:notOption',
       'P-004.stock:invalid',
     ]);
@@ -330,7 +330,10 @@ describe('createGridAgentTools', () => {
 
   it('無い道具・グリッドが無いとき・壊れた入力は { ok: false }(throw しない)', async () => {
     const empty = createGridAgentTools<Row>({ grid: () => null, columns, editCells: true });
-    expect(await empty.execute('grid_get_view', {})).toEqual({ ok: false, error: 'The table is not on the page now.' });
+    expect(await empty.execute('grid_get_view', {})).toEqual({
+      ok: false,
+      error: 'The table is not on the page now (or the grid handle is not connected to the tools).',
+    });
     expect((await empty.execute('grid_nope', {})).ok).toBe(false);
     const { call } = setup({ editCells: true });
     expect((await call('inventory_set_cells', '{broken')).ok).toBe(false);
@@ -339,11 +342,12 @@ describe('createGridAgentTools', () => {
 });
 
 describe('useGridAgentTools', () => {
-  type HookProps = { gridColumns: GridColumn<Row>[]; confirmAnswer: boolean; name?: string };
+  type HookProps = { gridColumns: GridColumn<Row>[]; confirmAnswer: boolean; name?: string; summaryText?: string };
   const seen: GridAgentTools[] = [];
   const confirmCalls: boolean[] = [];
+  const summaries: string[] = [];
 
-  function HookHarness({ gridColumns, confirmAnswer, name = 'inventory' }: HookProps) {
+  function HookHarness({ gridColumns, confirmAnswer, name = 'inventory', summaryText }: HookProps) {
     const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
     const [rows, setRows] = useState(initialRows);
     // その場で書いたオブジェクトと関数(描画のたびに新しい)を渡す。
@@ -354,10 +358,12 @@ describe('useGridAgentTools', () => {
       columnHints: { stock: '個' },
       readRows: { maxRows: 2 },
       editCells: true,
-      confirm: () => {
+      confirm: (request) => {
         confirmCalls.push(confirmAnswer);
+        summaries.push(request.summary);
         return confirmAnswer;
       },
+      localeText: summaryText === undefined ? undefined : { agentEditSummary: summaryText },
     });
     useEffect(() => {
       seen.push(agent);
@@ -406,5 +412,183 @@ describe('useGridAgentTools', () => {
     });
     expect(written).toMatchObject({ ok: true, written: 1 });
     expect(currentRows[1]?.stock).toBe(3);
+  });
+  it('localeText は作り直さずに、確認の時点の最新の文言を使う(別視点のレビュー L-5)', async () => {
+    seen.length = 0;
+    summaries.length = 0;
+    const { rerender } = render(<HookHarness gridColumns={columns} confirmAnswer={false} summaryText="A {count}" />);
+    rerender(<HookHarness gridColumns={columns} confirmAnswer={false} summaryText="B {count}" />);
+    expect(seen.at(-1)).toBe(seen[0]);
+    await act(async () => {
+      await seen.at(-1)?.execute('inventory_set_cells', { edits: [{ rowKey: 'P-002', column: 'stock', value: 3 }] });
+    });
+    expect(summaries).toEqual(['B 1']);
+  });
+});
+
+describe('実アプリの点検の修正(1.14.0)', () => {
+  it('AT4-04: 確認は書けるセルだけで聞き、1 つも書けないときは聞かない', async () => {
+    const confirm = vi.fn(() => true);
+    const { call } = setup({ editCells: true, confirm });
+    const output = await call('inventory_set_cells', {
+      edits: [
+        { rowKey: 'P-001', column: 'id', value: 'X' },
+        { rowKey: 'P-001', column: 'status', value: 'ok' },
+        { rowKey: 'P-002', column: 'status', value: 'lost' },
+        { rowKey: 'P-003', column: 'stock', value: -5 },
+        { rowKey: 'P-404', column: 'name', value: 'x' },
+        { rowKey: 'P-004', column: 'status', value: 'ordered' },
+      ],
+    });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: '1 セルを書き換えます(「状態」)',
+        edits: [{ rowKey: 'P-004', columnKey: 'status', value: 'ordered' }],
+      }),
+    );
+    expect(output).toMatchObject({ ok: true, written: 1, undoable: true, rowCounts: { shown: 4, total: 4, loading: false } });
+    expect((output.skipped as { reason: string }[]).map((skip) => skip.reason).sort()).toEqual([
+      'invalid',
+      'notOption',
+      'notShown',
+      'readOnly',
+      'unchanged',
+    ]);
+    confirm.mockClear();
+    const none = await call('inventory_set_cells', { edits: [{ rowKey: 'P-001', column: 'id', value: 'X' }] });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(none).toMatchObject({ ok: true, written: 0 });
+  });
+
+  it('AT1-13: rowKey か column の無い edit は形の誤り', async () => {
+    const { call } = setup({ editCells: true });
+    expect((await call('inventory_set_cells', { edits: [{ rowKey: 'P-001', value: 'x' }] })).ok).toBe(false);
+  });
+
+  it('AT3-01 / AT4-02: AI に見せない列がある表では検索を使わない(件数から中身が分かるため)', async () => {
+    const { call, grid } = setup({ columnHints: { cost: false } });
+    const view = await call('inventory_get_view');
+    expect(view.allowed).toContain('Search: not allowed.');
+    const output = await call('inventory_set_view', { mode: 'replace', filters: [], sort: [], search: '9000', hide: null, show: null });
+    expect(output.ok).toBe(true);
+    expect(grid.current!.getState().filters.globalText).toBe('');
+    expect(grid.current!.getRowCounts().shown).toBe(4);
+  });
+
+  it('AT4-03: AI が見られない列の並びと、人が入れた検索(使えないとき)は数だけ伝える', async () => {
+    const { call, grid } = setup({ columnHints: { cost: false } });
+    act(() => {
+      grid.current!.applyState({ sort: [{ columnKey: 'cost', direction: 'desc' }], filters: { globalText: 'ノート', columnFilters: {} } });
+    });
+    const view = await call('inventory_get_view');
+    expect(view.otherConditions).toMatchObject({ filters: 0, sorts: 1, search: true });
+    const plain = setup();
+    expect((await plain.call('inventory_get_view')).otherConditions).toBeUndefined();
+  });
+
+  it('AT4-09: 見せない列だけを選んでいるときの read_selection は空で短い', async () => {
+    const { call, grid } = setup({ readSelection: true, columnHints: { cost: false } });
+    const col = grid.current!.getColIndex('cost');
+    act(() => {
+      grid.current!.selectRange({ start: { row: 0, col }, end: { row: 3, col } });
+    });
+    const output = await call('inventory_read_selection');
+    expect(output).toMatchObject({ ok: true, columns: [], rows: [], truncated: false });
+    expect(typeof output.note).toBe('string');
+  });
+
+  it('AT3-09: JSON の文字で渡した input は onToolCall に読んだ形で渡る', async () => {
+    const onToolCall = vi.fn();
+    const { call } = setup({ onToolCall });
+    await call('inventory_go_to_row', '{"rowKey":null,"index":1,"column":null}');
+    expect(onToolCall).toHaveBeenCalledWith(
+      expect.objectContaining({ input: { rowKey: null, index: 1, column: null } }),
+    );
+  });
+
+  it('AT1-01: columnHints の打ち間違いは開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const grid = createRef<SpreadsheetGridHandle<Row>>();
+      createGridAgentTools<Row>({ grid, columns, columnHints: { costt: false } });
+      createGridAgentTools<Row>({ grid, columns, columnHints: { costt: false } });
+      const calls = warn.mock.calls.filter((args) => String(args[0]).includes('costt'));
+      expect(calls).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+type TreeRow = { id: string; parent: string | null; name: string; hours: number };
+
+const treeColumns: GridColumn<TreeRow>[] = [
+  { key: 'name', title: '名前', width: 160 },
+  { key: 'hours', title: '工数', width: 80, editor: { type: 'number' } },
+];
+
+const treeRows: TreeRow[] = [
+  { id: 'a', parent: null, name: 'A', hours: 1 },
+  { id: 'a1', parent: 'a', name: 'A1', hours: 2 },
+  { id: 'a2', parent: 'a', name: 'A2', hours: 3 },
+  { id: 'b', parent: null, name: 'B', hours: 4 },
+  { id: 'b1', parent: 'b', name: 'B1', hours: 5 },
+  { id: 'b2', parent: 'b', name: 'B2', hours: 6 },
+];
+
+let currentTreeRows: TreeRow[] = [];
+
+function TreeHarness({ gridRef }: { gridRef: RefObject<SpreadsheetGridHandle<TreeRow> | null> }) {
+  const [rows, setRows] = useState(treeRows);
+  useEffect(() => {
+    currentTreeRows = rows;
+  }, [rows]);
+  return (
+    <SpreadsheetGrid
+      ref={gridRef}
+      columns={treeColumns}
+      rows={rows}
+      onRowsChange={setRows}
+      rowKeyGetter={(row) => row.id}
+      treeData={{ getParentKey: (row) => row.parent, column: 'name', defaultOpenDepth: 0 }}
+    />
+  );
+}
+
+describe('ツリーデータの閉じた親(実アプリの点検 AT3-02 / AT3-03)', () => {
+  const setupTree = () => {
+    const grid = createRef<SpreadsheetGridHandle<TreeRow>>();
+    render(<TreeHarness gridRef={grid} />);
+    const agent = createGridAgentTools<TreeRow>({ grid, columns: treeColumns, name: 'tasks', readRows: true, editCells: true });
+    const call = async (name: string, input: unknown = {}): Promise<GridAgentToolOutput & Record<string, unknown>> => {
+      let output: GridAgentToolOutput | undefined;
+      await act(async () => {
+        output = await agent.execute(name, input);
+      });
+      return output as GridAgentToolOutput & Record<string, unknown>;
+    };
+    return { grid, call };
+  };
+
+  it('read_rows の位置と go_to_row の index は同じ行を指し、閉じた親は開いて移る', async () => {
+    const { grid, call } = setupTree();
+    const read = await call('tasks_read_rows', { start: 0, count: 6, columns: null });
+    const keys = (read.rows as { key: unknown }[]).map((row) => row.key);
+    expect(keys).toEqual(['a', 'a1', 'a2', 'b', 'b1', 'b2']);
+    const moved = await call('tasks_go_to_row', { rowKey: null, index: 4, column: null });
+    expect(moved).toMatchObject({ ok: true, rowKey: 'b1' });
+    expect(grid.current!.getViewRowIndex('b1')).toBeGreaterThan(0);
+    const byKey = await call('tasks_go_to_row', { rowKey: 'a2', index: null, column: 'hours' });
+    expect(byKey).toMatchObject({ ok: true, rowKey: 'a2', column: 'hours' });
+    const active = grid.current!.getActiveCell();
+    expect(active?.row).toBe(grid.current!.getViewRowIndex('a2'));
+  });
+
+  it('set_cells は閉じた親の下の行にも書く', async () => {
+    const { call } = setupTree();
+    const output = await call('tasks_set_cells', { edits: [{ rowKey: 'b2', column: 'hours', value: 9 }] });
+    expect(output).toMatchObject({ ok: true, written: 1 });
+    expect(currentTreeRows.find((row) => row.id === 'b2')?.hours).toBe(9);
   });
 });

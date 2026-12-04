@@ -1,0 +1,167 @@
+{
+ "results": [
+  {
+   "step": "colmenu-open",
+   "info": {
+    "inDialog": true,
+    "parentTag": "DIV.dialog",
+    "rect": [
+     339,
+     175,
+     220,
+     427
+    ],
+    "hitInside": true,
+    "role": "menu"
+   },
+   "dialog": true
+  },
+  {
+   "step": "colmenu-items",
+   "items": [
+    "フィルター…",
+    "↑昇順で並び替え",
+    "↓降順で並び替え",
+    "並び替えを管理…",
+    "フィルターを管理…",
+    "列の固定›",
+    "この列の幅を自動調整",
+    "すべての列の幅を自動調整",
+    "列の表示",
+    "列のリセット",
+    "閉じる"
+   ]
+  },
+  {
+   "step": "colmenu-esc",
+   "menu": null,
+   "dialog": true
+  },
+  {
+   "step": "filter-item",
+   "count": 1
+  },
+  {
+   "step": "filter-open",
+   "info": {
+    "inDialog": true,
+    "parentTag": "DIV.dialog",
+    "rect": [
+     326,
+     187,
+     240,
+     330
+    ],
+    "hitInside": true,
+    "role": "dialog"
+   },
+   "dialog": true
+  },
+  {
+   "step": "filter-labels",
+   "labels": {
+    "cls": "ssg-filter-popover",
+    "text": "列フィルター: 地域\n（すべて選択）\n関東\n近畿\n九州\n四国\n中国\n中部\n東北\n北海道\n選択中: 8 / 8 件\nクリア\n閉じる"
+   }
+  },
+  {
+   "step": "filter-after-click",
+   "counts": {
+    "shown": 866,
+    "total": 1000
+   },
+   "dialog": true
+  },
+  {
+   "step": "filter-esc",
+   "info": null,
+   "dialog": true
+  },
+  {
+   "step": "select-open",
+   "cellText": "九州",
+   "info": {
+    "inDialog": true,
+    "parentTag": "DIV.dialog",
+    "rect": [
+     476,
+     253,
+     180,
+     234
+    ],
+    "hitInside": true,
+    "role": "listbox"
+   },
+   "dialog": true
+  },
+  {
+   "step": "select-picked",
+   "cellText": "四国",
+   "dialog": true
+  },
+  {
+   "step": "select-esc",
+   "list": null,
+   "cellText": "四国",
+   "dialog": true
+  },
+  {
+   "step": "ctx-open",
+   "info": {
+    "inDialog": true,
+    "parentTag": "DIV.dialog",
+    "rect": [
+     521,
+     233,
+     220,
+     91
+    ],
+    "hitInside": true,
+    "role": "menu"
+   },
+   "dialog": true
+  },
+  {
+   "step": "ctx-esc",
+   "menu": null,
+   "dialog": true
+  },
+  {
+   "step": "edit-esc",
+   "dialog": true
+  },
+  {
+   "step": "find-open",
+   "bar": {
+    "inDialog": true,
+    "parentTag": "DIV.ssg-shell",
+    "rect": [
+     729,
+     185,
+     319,
+     33
+    ],
+    "hitInside": true,
+    "role": "search"
+   },
+   "dialog": true
+  },
+  {
+   "step": "find-esc",
+   "bar": null,
+   "dialog": true
+  },
+  {
+   "step": "range-esc1",
+   "dialog": true
+  },
+  {
+   "step": "range-esc2",
+   "dialog": false
+  }
+ ],
+ "logs": [
+  "[spreadsheet-grid] registerGridAgentTools: customers_get_view を登録できませんでした(同じ名前の道具があるかもしれません。name で頭を変えてください)。\n[spreadsheet-grid] registerGridAgentTools: couldn't register customers_get_view (a tool with the same name may exist; change the prefix with name). AbortError: signal is aborted without reas",
+  "[spreadsheet-grid] registerGridAgentTools: inquiries_get_view を登録できませんでした(同じ名前の道具があるかもしれません。name で頭を変えてください)。\n[spreadsheet-grid] registerGridAgentTools: couldn't register inquiries_get_view (a tool with the same name may exist; change the prefix with name). AbortError: signal is aborted without reas"
+ ]
+}

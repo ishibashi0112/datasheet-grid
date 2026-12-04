@@ -1,0 +1,6 @@
+ set_cells -> {"ok":true,"written":6,"skipped":[]}
+ summary -> ["6 セルを書き換えます(「品名」「数量」「状態」「列A」「列B」)"]
+ only unchanged -> {"ok":true,"written":0,"skipped":[{"rowKey":2,"column":"name","reason":"unchanged"}]}
+ summary -> ["6 セルを書き換えます(「品名」「数量」「状態」「列A」「列B」)","1 セルを書き換えます(「品名」)"]
+ missing row -> {"ok":true,"written":0,"skipped":[{"rowKey":77,"column":"name","reason":"notShown"}]}
+ go_to missing -> {"ok":false,"error":"Row 77 is not in the current view (it may be filtered out, or the key is wrong)."}

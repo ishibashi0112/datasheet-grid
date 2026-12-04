@@ -413,7 +413,7 @@ const GRID_ASK_LOCALE_TEXT_EN = {
   columnsLocked: 'Column visibility is locked',
   unreadableColumns: 'Unreadable column changes ({count}) can\'t be used',
   cannotHideAll: 'All columns can\'t be hidden',
-  agentEditSummary: 'Change {count} cells ({columns})',
+  agentEditSummary: 'Cells to change: {count} ({columns})',
   operatorLabels: {
     '=': 'equals',
     '!=': 'does not equal',

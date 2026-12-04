@@ -16,17 +16,20 @@
 ### 追加
 
 - AI エージェントの道具。入口 `/ai` の `useGridAgentTools({ grid, columns, ... })`(React 版のフック)/ `createGridAgentTools`(Solid 版・コンポーネントの外・サーバー)で、AI エージェントがグリッドを操作する道具(ツール)を作れます。道具は名前・説明・入力の JSON Schema(strict の制約に合わせた形)と、グリッドのハンドルで動かす `execute` の組で、`registerGridAgentTools(agentTools, { signal })` でブラウザのエージェント(WebMCP の `document.modelContext.registerTool`)へ登録するか、`definitions` を自分のチャットの AI(Vercel AI SDK のクライアント側の道具・Claude / OpenAI のツール呼び出し)に渡して `execute(name, input)` で動かします。グリッドは AI を呼びません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/ai-agent))。
-  - 道具は `<name>_get_view`(列・今の条件・件数・選択。行のデータは返さない)/ `<name>_set_view`(見え方。`/ai` の答えと同じ形と検査)/ `<name>_go_to_row`(その行へ移ってセルを選ぶ)の 3 つと、許したときだけの `<name>_read_rows`(`readRows`。今の並びの行を文字で読む、既定 50 行まで)/ `<name>_read_selection`(`readSelection`。選んだセルを読む、既定 500 セルまで)/ `<name>_set_cells`(`editCells`。セルに書く、既定 500 セルまで)。
-  - 書く規則は貼り付けと同じで(読み取り専用・`canEditCell`・候補に無い値・`validationMode: 'reject'` の検査を守る)、書いたセルは 1 回の変更として `Ctrl/Cmd+Z` で戻せ、`trackChanges` なら未保存の印が付きます。書く前に聞くときは `confirm`(`summary` は文言のキー `agentEditSummary`)。`columnHints` で `false` の列はどの道具にも見せません。失敗は throw せず `{ ok: false, error }` を返します。
+  - 道具は `<name>_get_view`(列・今の条件・件数・選択。行のデータは返さない。道具で表せない条件 = 見せない列や道具の外の条件が掛かっていれば `otherConditions` で伝える)/ `<name>_set_view`(見え方。`/ai` の答えと同じ形と検査)/ `<name>_go_to_row`(その行へ移ってセルを選ぶ)の 3 つと、許したときだけの `<name>_read_rows`(`readRows`。今の並びの行を文字で読む、既定 50 行まで)/ `<name>_read_selection`(`readSelection`。選んだセルを読む、既定 500 セルまで)/ `<name>_set_cells`(`editCells`。セルに書く、既定 500 セルまで)。
+  - 書く規則は貼り付けと同じで(読み取り専用・`canEditCell`・候補に無い値・`validationMode: 'reject'` の検査を守る)、書いたセルは 1 回の変更として `Ctrl/Cmd+Z` で戻せ、`trackChanges` なら未保存の印が付きます。serverSide の表は書き戻しで、保存の決着を待って結果を返します(失敗したら表は元の値)。書く前に聞くときは `confirm`(書けるセルだけを渡し、書けるセルが無ければ聞かない。`summary` は文言のキー `agentEditSummary`)。`columnHints` で `false` の列はどの道具にも見せず、見せない列がある表では `set_view` の検索(`search`)を使わせません(検索は見せない列の中身にも当たるため)。行の位置(`read_rows` の `start`・`go_to_row` の `index`)は今の並びのデータの行で数え、閉じたツリーの親・閉じたグループの中の行も数えます。serverSide で読み込み中のときは読み終わるまで待ちます。失敗は throw せず `{ ok: false, error }` を返します。
+  - WebMCP の道具には `annotations`(`readOnlyHint`、書く道具は `consequentialHint`)が付きます。`registerGridAgentTools` は 1 つでも登録に失敗したら(同じ名前の表がもう登録しているなど)それまでに登録した道具も外して `false` を返します(`signal` で止めたときは警告しない)。
   - React 版の `useGridAgentTools` は列定義と設定が変わったときだけ新しい道具を返し、`grid` / `confirm` / `onToolCall` は実行した時点の最新を使います(型 `UseGridAgentToolsOptions`)。
   - 型 `GridAgentTools` / `GridAgentTool` / `GridAgentToolDefinition` / `GridAgentToolsOptions` / `GridAgentTarget` / `GridAgentToolOutput` / `GridAgentToolCall` / `GridAgentConfirmRequest` / `GridAgentExecuteOptions` / `GridAgentToolAnnotations`。core の入口からも使えます。
-- ハンドルの `setCellValues(edits)`。行キー × 列キーでセルの値をまとめて書きます(貼り付けと同じ規則。clientSide は 1 回の `onRowsChange` = 元に戻すも 1 回、serverSide は書き戻し)。返り値は `{ written, skipped }` で、書かなかったセルは理由(`notShown` / `noColumn` / `readOnly` / `notOption` / `invalid` / `unchanged`)つきです。型 `GridCellValueEdit` / `GridSetCellValuesResult` / `GridCellValueSkip` / `GridCellValueSkipReason`。
-- ハンドルの `getRowKey(viewRowIndex)`(表示位置 → 行キー。`getViewRowIndex` の逆)と `getRowCounts()`(下部バーと同じ `{ shown, total }`。型 `GridRowCounts`)。
-- `getExportData` の `rows: { start, count }`(出すデータの行を絞る。大きな表から一部の行だけを読む)と `includeRowKeys`(`rowKeys` に各行の行キー)。
+- ハンドルの `setCellValues(edits, options?)`。行キー × 列キーでセルの値をまとめて書きます(貼り付けと同じ規則。文字でない値は、組み込みのエディタの列では打った文字として読む。clientSide は 1 回の `onRowsChange` = 元に戻すも 1 回、serverSide は書き戻し)。返り値は `{ written, skipped, marked, saved? }` で、書かなかったセルは理由(`notShown` / `noColumn` / `readOnly` / `notOption` / `invalid` / `unchanged`)つき、`marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセル、`saved` は serverSide の書き戻しの決着(`Promise<boolean>`)です。`options.dryRun: true` は書かずに同じ結果を返します(確認の前に)。型 `GridCellValueEdit` / `GridSetCellValuesOptions` / `GridSetCellValuesResult` / `GridCellValueSkip` / `GridCellValueSkipReason` / `GridCellValueMarked`。
+- ハンドルの `getRowKey(viewRowIndex)`(表示位置 → 行キー。`getViewRowIndex` の逆。グループ行・入力行・serverSide の読み込んでいない行は `null`)と `getRowCounts()`(下部バーと同じ `{ shown, total }` と、serverSide で読み込み中か の `loading`。型 `GridRowCounts`)。
+- `getExportData` の `rows: { start, count }`(出すデータの行を絞る。大きな表から一部の行だけを読む)と `includeRowKeys`(`rowKeys` に各行の行キー)。serverSide で読み込んでいない行は出さずに数を `unloadedRows` に返します。
+- ハンドルの `revealRow(rowKey)` が、行グルーピングで閉じたグループの中の行もそのグループ(と上のグループ)を開いて見せます(これまでは何もしませんでした)。
 
 ### 修正
 
 - ハンドルの `applyRows` に関数の形で同じ配列(`prev`)を返したとき、何も変わらない 1 回が元に戻すの履歴に積まれ、`onRowsChange` も呼ばれていました(1.1.0 から)。何もしないようにしました。
+- ツリーデータと入力行(`newRow`)を一緒に使う表で、入力行にいるときに「すべて開く」(`expandAllTreeRows()` など木の開閉)をすると、アクティブセルが入力行から外れて途中の行へ移っていました(1.10.0 から)。開閉の後の入力行に付いていくようにしました。
 
 ## 1.13.0 — 2026-12-04
 

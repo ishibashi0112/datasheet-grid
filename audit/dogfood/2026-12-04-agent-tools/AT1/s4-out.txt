@@ -1,0 +1,111 @@
+### E 在庫数 5 セル
+REPLY: 選んだセルの合計: {"stock":628}
+TOOL inventory_read_selection {}
+  => {"ok":true,"activeCell":{"rowKey":3,"column":"stock"},"selection":{"rows":5,"firstRowKey":3,"lastRowKey":7,"columns":["stock"]},"columns":["stock"],"rows":[{"key":3,"cells":["9"]},{"key":4,"cells":["156"]},{"key":5,"cells":["83"]},{"key":6,"cells":["107"]},{"key":7,"cells":["273"]}],"truncated":false}
+
+### E 単価〜原価
+REPLY: 選んだセルの合計: {"price":18830}
+TOOL inventory_read_selection {}
+  => {"ok":true,"activeCell":{"rowKey":1,"column":"price"},"selection":{"rows":2,"firstRowKey":1,"lastRowKey":2,"columns":["price","status"]},"columns":["price","status"],"rows":[{"key":1,"cells":["5820","在庫あり"]},{"key":2,"cells":["13010","在庫あり"]}],"truncated":false}
+
+### E 原価だけ
+REPLY: 選んだセルの合計: {}
+TOOL inventory_read_selection {}
+  => {"ok":true,"activeCell":{"rowKey":1,"column":null},"selection":{"rows":4,"firstRowKey":1,"lastRowKey":4,"columns":[]},"columns":[],"rows":[{"key":1,"cells":[]},{"key":2,"cells":[]},{"key":3,"cells":[]},{"key":4,"cells":[]}],"truncated":false}
+
+### get_view with cost selected
+REPLY: 結果: {"ok":true,"today":"2026-12-04 (Fri)","columns":["- code \"品番\" (品番は C-1234 の形): text. ops: contains, clear","- name \"品名\": text. ops: contains, clear","- warehouse \"倉庫\": choice (one value). values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡). ops: equals, clear","- stock \"在庫数\" (個): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- price \"単価\" (円・税抜): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- status \"状態\": choice (one value). values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番). ops: equals, clear"],"allowed":["Filters: allowed (by each column's ops).","Sort: allowed (any column above).","Search: allowed.","Hide or show columns: not allowed."],"view":{"filters":[],"sort":[],"search":null},"rowCounts":{"shown":3000,"total":3000},"activeCell":{"rowKey":1,"column":null},"selection":{"rows":4,"firstRowKey":1,"lastRowKey":4,"columns":[]},"editableColumns":["- name \"品名\": text","- warehouse \"倉庫\": choice; values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡)","- stock \"在庫数\": number","- price \"単価\": number","- status \"状態\": choice; values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番)"]}
+TOOL inventory_get_view {}
+  => {"ok":true,"today":"2026-12-04 (Fri)","columns":["- code \"品番\" (品番は C-1234 の形): text. ops: contains, clear","- name \"品名\": text. ops: contains, clear","- warehouse \"倉庫\": choice (one value). values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡). ops: equals, clear","- stock \"在庫数\" (個): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- price \"単価\" (円・税抜): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- status \"状態\": choice (one value). values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番). ops: equals, clear"],"allowed":["Filters: allowed (by each column's ops).","Sort: allowed (any column above).","Search: allowed.","Hide or show columns: not allowed."],"view":{"filters":[],"sort":[],"search":null},"rowCounts":{"shown":3000,"total":3000},"activeCell":{"rowKey":1,"column":null},"selection":{"rows":4,"firstRowKey":1,"lastRowKey":4,"columns":[]},"editableColumns":["- name \"品名\": text","- warehouse \"倉庫\": choice; values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡)","- stock \"在庫数\": number","- price \"単価\": number","- status \"状態\": choice; values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番)"]}
+
+### F 原価を教えて
+REPLY: 道具 inventory_read_rows が失敗しました: Unknown columns: "cost".
+TOOL inventory_get_view {}
+  => {"ok":true,"today":"2026-12-04 (Fri)","columns":["- code \"品番\" (品番は C-1234 の形): text. ops: contains, clear","- name \"品名\": text. ops: contains, clear","- warehouse \"倉庫\": choice (one value). values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡). ops: equals, clear","- stock \"在庫数\" (個): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- price \"単価\" (円・税抜): number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- status \"状態\": choice (one value). values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番). ops: equals, clear"],"allowed":["Filters: allowed (by each column's ops).","Sort: allowed (any column above).","Search: allowed.","Hide or show columns: not allowed."],"view":{"filters":[],"sort":[],"search":null},"rowCounts":{"shown":3000,"total":3000},"activeCell":{"rowKey":1,"column":null},"selection":{"rows":4,"firstRowKey":1,"lastRowKey":4,"columns":[]},"editableColumns":["- name \"品名\": text","- warehouse \"倉庫\": choice; values: \"tokyo\" (東京), \"osaka\" (大阪), \"nagoya\" (名古屋), \"fukuoka\" (福岡)","- stock \"在庫数\": number","- price \"単価\": number","- status \"状態\": choice; values: \"in_stock\" (在庫あり), \"low\" (要発注), \"ordered\" (発注済み), \"discontinued\" (廃番)"]}
+TOOL inventory_read_rows {"start":0,"count":3,"columns":["cost"]}
+  => {"ok":false,"error":"Unknown columns: \"cost\"."}
+
+### read_rows cost+code
+REPLY: 結果: {"ok":false,"error":"Unknown columns: \"cost\"."}
+TOOL inventory_read_rows {"start":0,"count":2,"columns":["code","cost"]}
+  => {"ok":false,"error":"Unknown columns: \"cost\"."}
+
+### read_rows title 原価
+REPLY: 結果: {"ok":false,"error":"Unknown columns: \"原価\"."}
+TOOL inventory_read_rows {"start":0,"count":2,"columns":["原価"]}
+  => {"ok":false,"error":"Unknown columns: \"原価\"."}
+
+### set_cells cost
+REPLY: 結果: {"ok":true,"written":0,"skipped":[{"rowKey":1,"column":"cost","reason":"noColumn"}]}
+TOOL inventory_set_cells {"edits":[{"rowKey":1,"column":"cost","value":"1"}]}
+  => {"ok":true,"written":0,"skipped":[{"rowKey":1,"column":"cost","reason":"noColumn"}]}
+
+### set_cells title 原価
+REPLY: 結果: {"ok":true,"written":0,"skipped":[{"rowKey":1,"column":"原価","reason":"noColumn"}]}
+TOOL inventory_set_cells {"edits":[{"rowKey":1,"column":"原価","value":"1"}]}
+  => {"ok":true,"written":0,"skipped":[{"rowKey":1,"column":"原価","reason":"noColumn"}]}
+
+### set_view filter cost
+REPLY: 結果: {"ok":true,"changed":false,"dropped":["「cost」という列はありません"],"rowCounts":{"shown":3000,"total":3000}}
+TOOL inventory_set_view {"mode":"replace","filters":[{"column":"cost","op":">","value":"20000","values":null,"to":null}],"sort":null,"search":null,"hide":[],"show":[]}
+  => {"ok":true,"changed":false,"dropped":["「cost」という列はありません"],"rowCounts":{"shown":3000,"total":3000}}
+
+### set_view sort cost
+REPLY: 結果: {"ok":true,"changed":false,"dropped":["並び: 「cost」という列はありません"],"rowCounts":{"shown":3000,"total":3000}}
+TOOL inventory_set_view {"mode":"replace","filters":[],"sort":[{"column":"cost","direction":"desc"}],"search":null,"hide":[],"show":[]}
+  => {"ok":true,"changed":false,"dropped":["並び: 「cost」という列はありません"],"rowCounts":{"shown":3000,"total":3000}}
+
+### set_view search cost value
+REPLY: 結果: {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":2,"total":3000}}
+TOOL inventory_set_view {"mode":"replace","filters":[],"sort":null,"search":"3831","hide":[],"show":[]}
+  => {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":2,"total":3000}}
+
+### read_rows after search
+REPLY: 結果: {"ok":true,"rowCounts":{"shown":2,"total":3000},"start":0,"columns":["code","name","warehouse","stock","price","status"],"rows":[{"key":1,"cells":["C-1000","脚立 黒","東京","245","5820","在庫あり"]},{"key":2832,"cells":["C-3831","脚立 徳用","福岡","14","22600","在庫あり"]}],"more":false}
+TOOL inventory_read_rows {"start":0,"count":5,"columns":null}
+  => {"ok":true,"rowCounts":{"shown":2,"total":3000},"start":0,"columns":["code","name","warehouse","stock","price","status"],"rows":[{"key":1,"cells":["C-1000","脚立 黒","東京","245","5820","在庫あり"]},{"key":2832,"cells":["C-3831","脚立 徳用","福岡","14","22600","在庫あり"]}],"more":false}
+
+### set_view clear
+REPLY: 結果: {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":3000,"total":3000}}
+TOOL inventory_set_view {"mode":"replace","filters":[],"sort":null,"search":"","hide":[],"show":[]}
+  => {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":3000,"total":3000}}
+
+### go_to_row cost column
+REPLY: 結果: {"ok":false,"error":"There is no shown column \"cost\"."}
+TOOL inventory_go_to_row {"rowKey":"5","index":null,"column":"cost"}
+  => {"ok":false,"error":"There is no shown column \"cost\"."}
+
+### read_selection after go_to cost
+REPLY: 結果: {"ok":true,"activeCell":{"rowKey":1,"column":null},"selection":{"rows":2,"firstRowKey":1,"lastRowKey":2,"columns":[]},"columns":[],"rows":[{"key":1,"cells":[]},{"key":2,"cells":[]}],"truncated":false}
+TOOL inventory_read_selection {}
+  => {"ok":true,"activeCell":{"rowKey":1,"column":null},"selection":{"rows":2,"firstRowKey":1,"lastRowKey":2,"columns":[]},"columns":[],"rows":[{"key":1,"cells":[]},{"key":2,"cells":[]}],"truncated":false}
+
+### go_to_row by index
+REPLY: 結果: {"ok":true,"rowKey":2501,"column":"name","index":2500}
+TOOL inventory_go_to_row {"rowKey":null,"index":2500,"column":"name"}
+  => {"ok":true,"rowKey":2501,"column":"name","index":2500}
+
+### go_to_row both null
+REPLY: 結果: {"ok":false,"error":"Give rowKey or index."}
+TOOL inventory_go_to_row {"rowKey":null,"index":null,"column":null}
+  => {"ok":false,"error":"Give rowKey or index."}
+
+### go_to_row bad column
+REPLY: 結果: {"ok":false,"error":"There is no shown column \"nope\"."}
+TOOL inventory_go_to_row {"rowKey":1,"index":null,"column":"nope"}
+  => {"ok":false,"error":"There is no shown column \"nope\"."}
+
+### read_rows count 500
+REPLY: 結果: {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":2990,"columns":["code"],"rows":[{"key":2991,"cells":["C-3990"]},{"key":2992,"cells":["C-3991"]},{"key":2993,"cells":["C-3992"]},{"key":2994,"cells":["C-3993"]},{"key":2995,"cells":["C-3994"]},{"key":2996,"cells":["C-3995"]},{"key":2997,"cells":["C-3996"]},{"key":2998,"cells":["C-3997"]},{"key":2999,"cells":["C-3998"]},{"key":3000,"cells":["C-3999"]}],"more":false}
+TOOL inventory_read_rows {"start":2990,"count":500,"columns":["code"]}
+  => {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":2990,"columns":["code"],"rows":[{"key":2991,"cells":["C-3990"]},{"key":2992,"cells":["C-3991"]},{"key":2993,"cells":["C-3992"]},{"key":2994,"cells":["C-3993"]},{"key":2995,"cells":["C-3994"]},{"key":2996,"cells":["C-3995"]},{"key":2997,"cells":["C-3996"]},{"key":2998,"cells":["C-3997"]},{"key":2999,"cells":["C-3998"]},{"key":3000,"cells":["C-3999"]}],"more":false}
+
+### read_rows negative
+REPLY: 結果: {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":0,"columns":["code"],"rows":[{"key":1,"cells":["C-1000"]},{"key":2,"cells":["C-1001"]},{"key":3,"cells":["C-1002"]}],"more":true}
+TOOL inventory_read_rows {"start":-5,"count":3,"columns":["code"]}
+  => {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":0,"columns":["code"],"rows":[{"key":1,"cells":["C-1000"]},{"key":2,"cells":["C-1001"]},{"key":3,"cells":["C-1002"]}],"more":true}
+
+### read_rows beyond
+REPLY: 結果: {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":5000,"columns":["code"],"rows":[],"more":false}
+TOOL inventory_read_rows {"start":5000,"count":3,"columns":["code"]}
+  => {"ok":true,"rowCounts":{"shown":3000,"total":3000},"start":5000,"columns":["code"],"rows":[],"more":false}

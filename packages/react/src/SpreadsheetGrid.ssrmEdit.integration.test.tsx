@@ -413,7 +413,7 @@ describe('SpreadsheetGrid SSRM セル編集書き戻し(結合)', () => {
   // 追加(1.14.0 / エージェントの道具): 命令的 API の setCellValues も書き戻しへ届き、件数は読めた行の数。
   it('setCellValues: 読めた行のセルは updateRows へまとめて届き、updateRows が無ければ書かない', async () => {
     const { ref, updateCalls } = await renderSsrmGrid();
-    expect(ref.current!.getRowCounts()).toEqual({ shown: 3, total: 3 });
+    expect(ref.current!.getRowCounts()).toEqual({ shown: 3, total: 3, loading: false });
     let result: ReturnType<SpreadsheetGridHandle<Row>['setCellValues']> | undefined;
     act(() => {
       result = ref.current!.setCellValues([
@@ -422,9 +422,24 @@ describe('SpreadsheetGrid SSRM セル編集書き戻し(結合)', () => {
         { rowKey: 9, columnKey: 'name', value: 'x' },
       ]);
     });
-    expect(result).toEqual({ written: 2, skipped: [{ rowKey: 9, columnKey: 'name', reason: 'notShown' }] });
+    expect(result).toMatchObject({ written: 2, skipped: [{ rowKey: 9, columnKey: 'name', reason: 'notShown' }], marked: [] });
     expect(updateCalls).toHaveLength(1);
     expect(updateCalls[0].updates[0]?.row).toEqual({ id: 2, name: 'BETA', qty: 25, active: false });
+    // 書き戻しの決着(1.14.0 の実アプリの点検 AT2-04)。
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await result!.saved;
+    });
+    expect(saved).toBe(true);
+    // 書かずに確かめる(dryRun)は updateRows を呼ばない。
+    act(() => {
+      expect(ref.current!.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'x' }], { dryRun: true })).toEqual({
+        written: 1,
+        skipped: [],
+        marked: [],
+      });
+    });
+    expect(updateCalls).toHaveLength(1);
     cleanup();
 
     const readOnlyGrid = await renderSsrmGrid({ withUpdateRows: false });
@@ -433,5 +448,71 @@ describe('SpreadsheetGrid SSRM セル編集書き戻し(結合)', () => {
         'readOnly',
       );
     });
+  });
+  it('setCellValues の saved は書き戻しが失敗すると false(表の値は元に戻る)', async () => {
+    const dataSource: ServerSideDataSource<Row> = {
+      getRows: (params) =>
+        Promise.resolve({ rows: serverRows.slice(params.startIndex, params.endIndex), totalRowCount: serverRows.length }),
+      updateRows: () => Promise.reject(new Error('NG')),
+    };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <SpreadsheetGrid ref={ref} columns={columns} dataSource={dataSource} rowKeyGetter={(row) => row.id} />,
+    );
+    await flushMicrotasks();
+    let result: ReturnType<SpreadsheetGridHandle<Row>['setCellValues']> | undefined;
+    act(() => {
+      result = ref.current!.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'X' }]);
+    });
+    expect(result?.written).toBe(1);
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await result!.saved;
+    });
+    expect(saved).toBe(false);
+    expect(ref.current!.getExportData({ rows: { start: 0, count: 1 } }).rows[0]?.[1]?.value).toBe('alpha');
+  });
+
+  it('getRowCounts の loading は条件を変えてサーバーから読み直す間だけ true(行がそろっていてスクロールしただけでは false)', async () => {
+    let resolveRows: (() => void) | null = null;
+    const dataSource: ServerSideDataSource<Row> = {
+      getRows: (params) =>
+        new Promise((resolve) => {
+          const done = () =>
+            resolve({ rows: serverRows.slice(params.startIndex, params.endIndex), totalRowCount: serverRows.length });
+          if (params.query.globalText === 'a') {
+            resolveRows = done;
+          } else {
+            done();
+          }
+        }),
+    };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    render(
+      <SpreadsheetGrid
+        ref={ref}
+        columns={columns}
+        dataSource={dataSource}
+        rowKeyGetter={(row) => row.id}
+        enableGlobalFilter
+      />,
+    );
+    await flushMicrotasks();
+    expect(ref.current!.getRowCounts().loading).toBe(false);
+    act(() => {
+      ref.current!.applyState({ filters: { globalText: 'a', columnFilters: {} } });
+    });
+    // 条件の反映を待つ間(300ms)も読み込み中。
+    expect(ref.current!.getRowCounts().loading).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    expect(ref.current!.getRowCounts().loading).toBe(true);
+    await act(async () => {
+      resolveRows?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(ref.current!.getRowCounts().loading).toBe(false);
   });
 });

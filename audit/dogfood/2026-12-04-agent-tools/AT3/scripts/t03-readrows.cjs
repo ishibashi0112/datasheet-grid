@@ -1,0 +1,27 @@
+const { open, shot, save } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, consoleLog } = await open()
+  const out = {}
+  const ex = (name, input) => page.evaluate(([n, i]) => window.__at3.agentTools.execute(n, i), [name, input])
+  // 初期(プロジェクトだけ開いている = 見える行は 100)
+  out.visibleRows = await page.evaluate(() => { const g = window.__at3.grid(); let n = 0; while (g.getRowKey(n) !== null) n++; return n })
+  out.counts = await page.evaluate(() => window.__at3.grid().getRowCounts())
+  out.r0 = await ex('tasks_read_rows', { start: 0, count: 12, columns: null })
+  out.r95 = await ex('tasks_read_rows', { start: 95, count: 10, columns: null })
+  out.r500 = await ex('tasks_read_rows', { start: 500, count: 10, columns: null })
+  out.r_neg = await ex('tasks_read_rows', { start: -5, count: 3, columns: null })
+  out.r_big = await ex('tasks_read_rows', { start: 0, count: 200, columns: ['name'] })
+  out.r_secret = await ex('tasks_read_rows', { start: 0, count: 3, columns: ['secretMemo'] })
+  out.r_mixed = await ex('tasks_read_rows', { start: 0, count: 3, columns: ['name', 'secretMemo', 'nope'] })
+  // すべて開いた後
+  await page.getByRole('button', { name: 'すべて開く' }).click()
+  await page.waitForTimeout(300)
+  out.visibleRowsAll = await page.evaluate(() => { const g = window.__at3.grid(); let n = 0; while (g.getRowKey(n) !== null) n++; return n })
+  out.a0 = await ex('tasks_read_rows', { start: 0, count: 8, columns: null })
+  out.a40 = await ex('tasks_read_rows', { start: 40, count: 10, columns: ['name', 'assignees', 'progress', 'startDate', 'hours'] })
+  out.aLast = await ex('tasks_read_rows', { start: 1995, count: 10, columns: null })
+  out.console = consoleLog
+  save('t03-readrows', out)
+  console.log(JSON.stringify(out, null, 1).slice(0, 14000))
+  await browser.close()
+})()

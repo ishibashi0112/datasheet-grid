@@ -1,0 +1,3 @@
+{"ok":true,"rowCounts":{"shown":5,"total":5},"start":0,"columns":["cost"],"rows":[{"key":1,"cells":["3831"]}],"more":true}
+console: [warning] [spreadsheet-grid] GridAskBar / useGridAsk の columnHints に列に無いキーがあります: cots。列の key と同じ名前にしてください(この補足や `false` は効いていません)。
+[spreadsheet-grid] columnHints of GridAskBar / useGridAsk has keys that are not columns: cots. Use the column keys (these hints and `false` have no effect).

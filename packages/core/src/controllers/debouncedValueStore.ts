@@ -10,10 +10,17 @@ export type DebouncedValueStore<V> = {
   update: (args: DebouncedValueArgs<V>) => void;
   getSnapshot: () => V;
   subscribe: (listener: () => void) => () => void;
+  // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): 反映を待っている間(タイマーがある)か。
+  isPending: () => boolean;
   dispose: () => void;
 };
 
-export const createDebouncedValueStore = <V,>(initial: V, delayMs: number): DebouncedValueStore<V> => {
+export const createDebouncedValueStore = <V,>(
+  initial: V,
+  delayMs: number,
+  // isPending で「反映する値が今と同じ」とみなす比べ方(既定 Object.is)。同じ値を待つ間は待っていないことにします。
+  isSame: (a: V, b: V) => boolean = Object.is,
+): DebouncedValueStore<V> => {
   const store = createValueStore(initial);
   let timer: ReturnType<typeof setTimeout> | null = null;
   let last: DebouncedValueArgs<V> | null = null;
@@ -40,6 +47,9 @@ export const createDebouncedValueStore = <V,>(initial: V, delayMs: number): Debo
     },
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
+    // 変更(1.14.0 の実アプリの点検): 付けた直後の 1 回目(今と同じ条件)は待っていないことにします(これまでは付けてから
+    //   300ms の間 getRowCounts().loading が true だった)。
+    isPending: () => timer !== null && last !== null && !isSame(last.value, store.getSnapshot()),
     dispose: clear,
   };
 };

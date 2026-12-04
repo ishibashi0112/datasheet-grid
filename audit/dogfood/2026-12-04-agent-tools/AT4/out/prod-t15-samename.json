@@ -1,0 +1,27 @@
+{
+ "registered": {
+  "customers": true,
+  "inquiries": true
+ },
+ "names": [
+  "act",
+  "customers_get_view",
+  "customers_go_to_row",
+  "customers_read_rows",
+  "customers_read_selection",
+  "customers_set_cells",
+  "customers_set_view",
+  "query",
+  "snapshot"
+ ],
+ "hint": "道具 14 個(UI SDK 3 / 表 11) 名前の衝突: customers_get_view, customers_set_view, customers_go_to_row, customers_read_rows, customers_set_cells",
+ "collisions": [
+  "customers_get_view",
+  "customers_set_view",
+  "customers_go_to_row",
+  "customers_read_rows",
+  "customers_set_cells"
+ ],
+ "mcpGetViewColumns": "{\"ok\":false,\"error\":\"The table is not on the page now.\"}",
+ "logs": []
+}

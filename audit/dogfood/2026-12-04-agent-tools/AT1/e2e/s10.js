@@ -1,0 +1,40 @@
+const { open } = require('./lib');
+const valueOf = (page, key, col) => page.evaluate(([key, col]) => { const i = window.__grid.getViewRowIndex(key); const d = window.__grid.getExportData({ rows: { start: i, count: 1 } }); const ci = d.columns.findIndex((c) => c.key === col); return d.rows[0][ci].value; }, [key, col]);
+const editorValue = (page) => page.evaluate(() => { const i = document.querySelector('.ssg-root input:not([type=checkbox]), .ssg-root textarea'); return i && i.offsetParent ? i.value : null; });
+(async () => {
+  const { browser, page, logs } = await open();
+  // (a)
+  await page.locator('[role="gridcell"]').filter({ hasText: '脚立 黒' }).first().dblclick();
+  await page.waitForTimeout(200);
+  console.log('(a) editor', await editorValue(page));
+  console.log('(a) setCellValues', JSON.stringify(await page.evaluate(() => window.__grid.setCellValues([{ rowKey: 1, columnKey: 'name', value: 'AI の値' }]))));
+  await page.waitForTimeout(200);
+  console.log('(a) editor after AI', await editorValue(page), 'cell', await valueOf(page, 1, 'name'));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('(a) after Enter', await valueOf(page, 1, 'name'));
+  // (b)
+  await page.locator('[role="gridcell"]').filter({ hasText: '電動ドリル M10' }).first().dblclick();
+  await page.waitForTimeout(200);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('人の値');
+  console.log('(b) setCellValues', JSON.stringify(await page.evaluate(() => window.__grid.setCellValues([{ rowKey: 2, columnKey: 'name', value: 'AI2' }]))));
+  await page.waitForTimeout(200);
+  console.log('(b) editor after AI', await editorValue(page), 'cell', await valueOf(page, 2, 'name'));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('(b) after Enter', await valueOf(page, 2, 'name'));
+  const ch = await page.evaluate(() => window.__grid.getChanges().rows.map((r) => [r.rowKey, r.row.name, r.original.name]));
+  console.log('changes', JSON.stringify(ch));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after 1 undo', await valueOf(page, 2, 'name'), await valueOf(page, 1, 'name'));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after 2 undo', await valueOf(page, 2, 'name'), await valueOf(page, 1, 'name'));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(200);
+  console.log('after 3 undo', await valueOf(page, 2, 'name'), await valueOf(page, 1, 'name'));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

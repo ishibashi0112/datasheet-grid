@@ -280,6 +280,8 @@ export type {
   GridCellValueEdit,
   GridCellValueSkip,
   GridCellValueSkipReason,
+  GridCellValueMarked,
+  GridSetCellValuesOptions,
   GridSetCellValuesResult,
   GridRowCounts,
   // 追加(1.1.0 / 固定行): 固定行の位置(ctx.pinned)。

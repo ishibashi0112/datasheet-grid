@@ -1,0 +1,23 @@
+const { open, save } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.getByRole('button', { name: '顧客の一覧を開く' }).click();
+  await page.waitForSelector('.ssg-root [data-pane="center"].ssg-body-row');
+  const rows = page.locator('[data-slot="dialog-content"] [data-pane="center"].ssg-body-row');
+  const a = await rows.nth(0).locator('[data-ssg-col-key="sales"]').boundingBox();
+  const b = await rows.nth(4).locator('[data-ssg-col-key="sales"]').boundingBox();
+  await page.mouse.move(a.x + 10, a.y + 10); await page.mouse.down(); await page.mouse.move(b.x + 10, b.y + 10, { steps: 5 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => window.__scriptDone ?? 0);
+  await page.locator('[data-script="selectionSum"]').click();
+  await page.waitForFunction((b) => (window.__scriptDone ?? 0) > b, before);
+  const chat = await page.evaluate(() => [...document.querySelectorAll('.chat li')].slice(-1).map((l) => l.textContent));
+  const bar = await page.locator('[data-slot="dialog-content"] .ssg-root').evaluate((r) => r.innerText.split('\n').filter((t) => /合計|平均|個数/.test(t)));
+  const expected = await page.evaluate(() => window.__app.getCustomers().slice(0, 5).reduce((s, r) => s + (r.sales ?? 0), 0));
+  const sel = await page.evaluate(() => (window.__toolLog || []).slice(-1)[0].output);
+  await page.screenshot({ path: __dirname + '/shots/16-selsum.png' });
+  const out = { chat, bar, expected, sel };
+  console.log(JSON.stringify(out, null, 1).slice(0, 2000));
+  save('t16-selsum.json', out);
+  await browser.close();
+})();

@@ -12,6 +12,7 @@
 import type {
   CellCoord,
   DetailRowOptions,
+  GridCellValueMarked,
   GridCellValueSkip,
   GridApplyRowsOptions,
   GridFindReplaceResult,
@@ -64,6 +65,7 @@ import { computeHorizontalScrollTarget, computeVerticalScrollTarget, type Sticky
 import {
   collectAllGroupKeys,
   collectAllGroupRows,
+  findGroupKeyPath,
   type GroupTree,
 } from '../logic/grouping';
 import type { LabelExportLine } from '../logic/exportCsv';
@@ -195,6 +197,8 @@ export type GridApiArgs<T> = {
   serverSideRefresh: () => void;
   // 追加(監査 C-7): retryServerSideLoads() の委譲先(失敗ブロックだけの再取得)。
   serverSideRetryFailed: () => void;
+  // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-4): サーバーから読んでいる間か(getRowCounts の loading)。
+  serverSideLoading?: (() => boolean) | undefined;
   // getInvalidCells / エクスポートの rowKey 解決(source index 基準)。
   resolvedRowKeyGetter: (row: T, sourceRowIndex: number) => GridRowKey;
   // exportCsv / getExportData の対象行フィルタ。
@@ -258,7 +262,9 @@ export type GridApiArgs<T> = {
   // 追加(1.14.0 / setCellValues): 書いてよいセルか(貼り付けと同じ = グリッドの readOnly・列・canEditCell。readOnly は上の
   //   readOnly)と、serverSide の書き込み口(dataSource.updateRows があるときだけ)。
   canEditCell?: SpreadsheetGridProps<T>['canEditCell'] | undefined;
-  applyServerSideCellEdits?: ((edits: ServerSideCellEditInput<T>[]) => number) | undefined;
+  applyServerSideCellEdits?:
+    | ((edits: ServerSideCellEditInput<T>[], onSettled?: (saved: boolean) => void) => number)
+    | undefined;
   redoRows: () => void;
   canUndoRows: () => boolean;
   canRedoRows: () => boolean;
@@ -335,6 +341,8 @@ const BOTTOM_PIN_MS = 1000;
 //   (engine/exportCommands)。無ければ代役(空を返す)。
 export const createGridApi = <T,>(
   features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView'> = {},
+  // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
+  isServerSideQueryPending: () => boolean = () => false,
 ): GridApi<T> => {
   let args: GridApiArgs<T> | null = null;
   // 追加(1.3.0 / Solid 版の品質の段 2 S4-22): 外したグリッドのハンドルか(dispose の後。React の ref.current は null になるが、
@@ -473,6 +481,22 @@ export const createGridApi = <T,>(
       if (opened.length > 0) {
         pendingReveal = { rowKey, colIndex };
         return opened;
+      }
+    }
+    // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-1): 行グルーピングの閉じたグループの中の行は、そのグループ(と上の
+    //   グループ)を開いてから見せます(エクスポートと read_rows は閉じたグループの中の行も出すので、そのキーで来る)。
+    if (s.groupTree && currentUi(s).collapsedGroupKeys.size > 0 && findViewRowIndexByKey(s.rowModel, rowKey, new Map()) < 0) {
+      const sourceIndex = s.rows.findIndex((row, index) => s.resolvedRowKeyGetter(row, index) === rowKey);
+      const collapsed = currentUi(s).collapsedGroupKeys;
+      const closed = sourceIndex < 0 ? [] : findGroupKeyPath(s.groupTree, sourceIndex).filter((key) => collapsed.has(key));
+      if (closed.length > 0) {
+        const next = new Set(collapsed);
+        for (const key of closed) {
+          next.delete(key);
+        }
+        s.dispatch(gridActions.setCollapsedGroupKeys(next));
+        pendingReveal = { rowKey, colIndex };
+        return [];
       }
     }
     pendingReveal = { rowKey, colIndex };
@@ -900,10 +924,19 @@ export const createGridApi = <T,>(
       }
       return s.labelViewIndexes ? resolveDataRowNumber(s.labelViewIndexes, viewIndex) : viewIndex + 1;
     },
-    // 追加(1.14.0 / エージェントの道具): 表示位置 → 行キー(getViewRowIndex の逆)。グループ行・範囲外は null。
+    // 追加(1.14.0 / エージェントの道具): 表示位置 → 行キー(getViewRowIndex の逆)。グループ行・入力行・serverSide の読み込んで
+    //   いない行・範囲外は null
+    //   (別視点のレビュー L-2: グループ行と入力行は内部のキーを返していた)。
     getRowKey: (viewRowIndex) => {
       const s = args;
       if (!s || !Number.isInteger(viewRowIndex) || viewRowIndex < 0 || viewRowIndex >= s.viewRowCount) {
+        return null;
+      }
+      if (s.rowModel.newRow?.index === viewRowIndex || (!s.isServerSide && s.rowModel.getSourceIndex(viewRowIndex) === undefined)) {
+        return null;
+      }
+      // 追加(実アプリの点検 AT2-03): serverSide の読み込んでいない行は null(行のキーの代わりに位置の数を返していた)。
+      if (s.isServerSide && s.rowModel.getRow(viewRowIndex) == null && s.rowModel.getLabelRow?.(viewRowIndex) === undefined) {
         return null;
       }
       return s.rowModel.getRowKey(viewRowIndex) ?? null;
@@ -912,10 +945,12 @@ export const createGridApi = <T,>(
     getRowCounts: () => {
       const s = args;
       if (!s) {
-        return { shown: 0, total: 0 };
+        return { shown: 0, total: 0, loading: false };
       }
       if (s.isServerSide) {
-        return { shown: s.viewRowCount, total: s.viewRowCount };
+        // 追加(別視点のレビュー M-4): 条件を変えた後の取り直しを待つ間(debounce)とブロックの読み込み中は loading。
+        const loading = isServerSideQueryPending() || (s.serverSideLoading?.() ?? false);
+        return { shown: s.viewRowCount, total: s.viewRowCount, loading };
       }
       const labels = s.labelRowExport;
       let total = s.rows.length;
@@ -926,7 +961,7 @@ export const createGridApi = <T,>(
           }
         }
       }
-      return { shown: s.leafRowCount, total };
+      return { shown: s.leafRowCount, total, loading: false };
     },
 
     selectCell: (viewRowIndex, colIndex, cellOptions) => {
@@ -1276,11 +1311,15 @@ export const createGridApi = <T,>(
     // 追加(1.14.0 / エージェントの道具): 行のキー × 列のキーでセルの値をまとめて書きます。書けるのは今の表示にある行と列だけで、
     //   規則は貼り付けと同じ(logic/cellValueWrites)。clientSide は 1 回の applyRows(履歴は 1 回・変更の追跡の印も付く)、
     //   serverSide は書き戻し(dataSource.updateRows)。
-    setCellValues: (edits) => {
+    setCellValues: (edits, options) => {
       const s = args;
+      // 追加(1.14.0 の実アプリの点検 AT1-08 / AT3-07 / AT4-04): 書かずに、書くセル・理由・印だけを返します(確認の前に)。
+      const dryRun = options?.dryRun === true;
       const skipped: GridCellValueSkip[] = [];
+      // 追加(別視点のレビュー M-5): 書いたが入力の検査('mark')に掛かったセル。
+      const marked: GridCellValueMarked[] = [];
       if (!s || !Array.isArray(edits) || edits.length === 0) {
-        return { written: 0, skipped };
+        return { written: 0, skipped, marked };
       }
       const serverWrite = s.isServerSide ? s.applyServerSideCellEdits : undefined;
       const clientWrite = s.isServerSide ? undefined : s.applyRowsChange;
@@ -1349,25 +1388,32 @@ export const createGridApi = <T,>(
           } else {
             serverEdits.push({ viewIndex: write.viewIndex, column: s.orderedColumns[write.colIndex], value: decision.value });
             accepted.push(write);
+            if (decision.invalidMessage !== undefined) {
+              marked.push({ rowKey: write.edit.rowKey, columnKey: write.edit.columnKey, message: decision.invalidMessage });
+            }
           }
         }
-        // 書き戻しが受け付けなかった(取り直しの間など)ときは書けなかったセルにします。
-        if (serverEdits.length > 0 && serverWrite(serverEdits) === 0) {
-          accepted.forEach((write) => skip(write, 'readOnly'));
-          return { written: 0, skipped };
+        if (serverEdits.length === 0 || dryRun) {
+          return { written: serverEdits.length, skipped, marked };
         }
-        return { written: serverEdits.length, skipped };
+        // 追加(1.14.0 の実アプリの点検 AT2-04): 書き戻しの決着を saved で返します(失敗すると表は元の値へ戻る)。
+        let settle: (saved: boolean) => void = () => {};
+        const saved = new Promise<boolean>((resolve) => {
+          settle = resolve;
+        });
+        // 書き戻しが受け付けなかった(取り直しの間など)ときは書けなかったセルにします。
+        if (serverWrite(serverEdits, (ok) => settle(ok)) === 0) {
+          accepted.forEach((write) => skip(write, 'readOnly'));
+          return { written: 0, skipped, marked: [] };
+        }
+        return { written: serverEdits.length, skipped, marked, saved };
       }
       if (!clientWrite) {
         pending.forEach((write) => skip(write, 'readOnly'));
-        return { written: 0, skipped };
+        return { written: 0, skipped, marked };
       }
       let written = 0;
-      let called = false;
-      // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(行は行キーで引き直す)。1 つも書かなければ
-      //   同じ配列を返し、履歴は積みません(core controllers/historyController の applyRows)。
-      clientWrite((prev) => {
-        called = true;
+      const applyEdits = (prev: readonly T[]): readonly T[] => {
         const drafts = new Map<number, CellWriteDraft<T>>();
         const sourceIndexOf = (write: PendingWrite): number | undefined => {
           const index = s.rowModel.getSourceIndex(write.viewIndex);
@@ -1404,6 +1450,9 @@ export const createGridApi = <T,>(
           }
           writeCellValue(draft, s.orderedColumns[write.colIndex], decision.value);
           written += 1;
+          if (decision.invalidMessage !== undefined) {
+            marked.push({ rowKey: write.edit.rowKey, columnKey: write.edit.columnKey, message: decision.invalidMessage });
+          }
         }
         if (drafts.size === 0) {
           return prev;
@@ -1413,12 +1462,24 @@ export const createGridApi = <T,>(
           next[index] = draft.row;
         }
         return next;
+      };
+      if (dryRun) {
+        applyEdits(s.rows);
+        return { written, skipped, marked };
+      }
+      let called = false;
+      // 関数の形: 前の applyRows がまだ描かれていなくても、最後に渡した行へ重ねます(行は行キーで引き直す)。1 つも書かなければ
+      //   同じ配列を返し、履歴は積みません(core controllers/historyController の applyRows)。
+      clientWrite((prev) => {
+        called = true;
+        return applyEdits(prev) as T[];
       });
       // onRowsChange が無い(履歴が関数を呼ばなかった)ときは書けません。
       if (!called) {
         pending.forEach((write) => skip(write, 'readOnly'));
+        return { written: 0, skipped, marked: [] };
       }
-      return { written, skipped };
+      return { written, skipped, marked };
     },
 
     // ── 行グルーピング ──
@@ -1707,7 +1768,7 @@ export const createGridApi = <T,>(
       }
       // 追加(1.14.0): setCellValues は 0 件(書かなかったセルの理由は並べない)。
       if (name === 'setCellValues') {
-        return { written: 0, skipped: [] };
+        return { written: 0, skipped: [], marked: [] };
       }
       if (name === 'replaceAll') {
         return Promise.resolve({ replaced: 0, skipped: 0 });

@@ -2374,8 +2374,8 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `getViewRowIndex(rowKey)` | 行キー(`rowKeyGetter` の値)から今の表示位置(`viewRowIndex`)を返す。表示に無い行(フィルターで外れた / 閉じたグループの中 / serverSide で未ロード)は `-1`。表示されているラベル行(`labelRow`)のキーと、差分の表示の削除の行(`showRemoved`。1.13.0 から)のキーも引ける(グループ行は対象外。どちらもセルを持たないので、その位置へ `selectCell` すると次のデータの行を選ぶ)。並び替えや絞り込みの中で行を足して選ぶときは、`rows.findIndex` の代わりにこれを使う(`rows` の位置は表示位置と違う)。 |
 | `getColIndex(columnKey)` | 列キーから今の `colIndex`(固定列と、行ドラッグのハンドル列などライブラリが足す列を含む視覚順)を返す。表示していない列(`visible: false` / グループ化中のグループ元列)は `-1`。 |
 | `getRowNumber(rowKey)` | 行キーから、行番号の列に出ている番号(1 始まり)を返す。ラベル行(`labelRow`)は数えないので、ラベル行があると `getViewRowIndex(rowKey) + 1` とは違う。ラベル行のキーと表示に無い行は `null`。「3 行目に誤りがあります」のように、利用者が画面で見る行番号でメッセージを出すときに使う。 |
-| `getRowKey(viewRowIndex)` | 表示位置(`viewRowIndex`)から行キーを返す(`getViewRowIndex` の逆。1.14.0 から)。アクティブセル(`getActiveCell()`)や選択の行を行キーで知るのに使う。ラベル行は `rowKeyGetter` の値、範囲外・整数でない位置は `null`。 |
-| `getRowCounts()` | 下部バーの「行 3 / 12」と同じ数 `{ shown, total }`(`GridRowCounts`。1.14.0 から)。`shown` は絞り込みの後のデータの行の数(行グルーピングで閉じたグループの中の行も数える)、`total` はすべてのデータの行の数(ラベル行は数えない)。serverSide はどちらもサーバーの件数。 |
+| `getRowKey(viewRowIndex)` | 表示位置(`viewRowIndex`)から行キーを返す(`getViewRowIndex` の逆。1.14.0 から)。アクティブセル(`getActiveCell()`)や選択の行を行キーで知るのに使う。ラベル行は `rowKeyGetter` の値。範囲外・整数でない位置・グループ行・入力行(`newRow`)・serverSide でまだ読み込んでいない行は `null`。 |
+| `getRowCounts()` | 下部バーの「行 3 / 12」と同じ数 `{ shown, total, loading }`(`GridRowCounts`。1.14.0 から)。`shown` は絞り込みの後のデータの行の数(行グルーピングで閉じたグループの中の行・ツリーデータで閉じた親の下の当たった行も数える)、`total` はすべてのデータの行の数(ラベル行は数えない)。serverSide はどちらもサーバーの件数。`loading` は serverSide でサーバーから読んでいる間 `true`(条件を変えてから取り直しを始めるまでの待ち・見えている範囲の取得・保存を待つ間。行がそろっていれば `false`。clientSide はいつも `false`)。 |
 
 > 注: `getSelectedRows()` は**セル範囲選択**に交差する行です。下の**チェックボックス行選択**(`enableRowSelection`)とは別レイヤーで、そちらは `getSelectedRowKeys()` / `getSelectedRowData()` を使います。
 
@@ -2450,7 +2450,7 @@ const addRow = () => {
 | `setTreeRowOpen(rowKey, open)` | 指定した行を開く(`true`)/ 閉じる(`false`。1.9.0 から)。見えている子が無い行・無いキーのときは何もしない。開閉が変わったら `onTreeRowOpenChange` を呼ぶ。 |
 | `expandAllTreeRows()` | すべての行を開く(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
 | `collapseAllTreeRows()` | すべての行を閉じる(1.9.0 から)。`onTreeRowOpenChange` は呼ばない。絞り込みの間は絞り込みの間の開閉だけを変える。 |
-| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。差分の表示の削除の行(`showRemoved`)のキーでは、その行までスクロールして目印(`.ssg-body-row--change-target`)を付けるだけで、セルは選ばない(1.13.0 から)。ツリーデータでない表でも、見えている行ならスクロールする。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
+| `revealRow(rowKey, options?)` | 閉じた親を開いて(開いた行ごとに `onTreeRowOpenChange`)、その行までスクロールする(1.9.0 から)。`options.columnKey` を渡すと、見せた後にその行のその列のセルを選ぶ(アクティブセル。キーボードで続けて操作するなら続けて `focus()`)。絞り込みで外れた行・無いキーのときは何もしない。差分の表示の削除の行(`showRemoved`)のキーでは、その行までスクロールして目印(`.ssg-body-row--change-target`)を付けるだけで、セルは選ばない(1.13.0 から)。ツリーデータでない表でも、見えている行ならスクロールする。行グルーピングで閉じたグループの中の行は、そのグループ(と上のグループ)を開いて見せる(1.14.0 から)。開閉は次の描画で並びに入るので、同じ処理の中で続けて `getViewRowIndex` / `selectCell` を呼ぶと前の並びで答える(見せてから選ぶときは `columnKey` を使う)。 |
 
 ### 展開行(Master/Detail)
 
@@ -2479,7 +2479,7 @@ const addRow = () => {
 | `canUndo()` / `canRedo()` | undo / redo 可能かを返す(無効条件下では常に `false`)。 |
 | `clearUndoHistory()` | 編集履歴を破棄する(rows は変更しない)。rows の外部差し替えはグリッド側でも自動検知して破棄するため、通常は呼ばなくてよい。 |
 | `applyRows(nextRows, { undoable?, asSaved? })` | 外からの変更(行の削除ボタン / 一括更新など)を「元に戻す」の履歴に積んでから `onRowsChange` へ渡す(`Ctrl/Cmd+Z` / `undo()` で戻せる)。`rows` を外から直接差し替えると履歴は消えるので、元に戻せるようにしたい変更はこれで渡す。`nextRows` は次の行の配列か、関数(`(prev) => next`。`prev` は最後に渡した行で、続けて呼んでも重なる。1.1.0 から)。`undoable: false`(1.1.0 から)は履歴に積まず、今の履歴も消さない(株価のような外からのライブの更新)。そのときの元に戻す / やり直すは、外からの更新を残したままグリッドでの編集だけを取り消す / やり直す(行は `rowKeyGetter` で対応づける。無いときは位置なので、行を足す / 消す更新では `rowKeyGetter` を書く。`rowKeyGetter` が無い表で行の数が変わったときと、行キーが重なっているときは、1.0 と同じく編集の前の行をそのまま戻す = 外からの更新も戻る)。履歴が無効(`enableUndoRedo={false}` / `readOnly`)なら積まずに `onRowsChange` へ渡す。`asSaved: true`(1.8.0 から)は変更の追跡(`trackChanges`)で、渡した行を保存済みの値(サーバーの今の値)として取り込む: 未保存のセルは、今の値が渡した値と同じなら保存済みになって印が消え、違えば今の値を残して(渡した行に重ねて)渡した値を保存済みの値にする(取り消すと渡した値へ戻る)。未保存でないセルは渡した値になる。渡した行のうち今の行と同じもの(`===`)はサーバーの値として扱わない(返った行だけを今の行に重ねて渡せる。1.10.0 から)。履歴には積まない(`undoable: false` と同じ。`trackChanges` が効いていないときも `undoable: false` と同じ)。保存の応答の行・ほかの人の更新・取り直した行を渡すのに使う。`onRowsChange` が無いとき・serverSide では何もしない(開発時に警告)。関数の形で同じ配列(`prev`)を返したときは何もしない(履歴に積まず `onRowsChange` も呼ばない。1.14.0 から。それまでは何も変わらない 1 回が履歴に積まれた)。 |
-| `setCellValues(edits)` | 行キー × 列キーでセルの値をまとめて書く(1.14.0 から。AI エージェントの道具 `set_cells` が使う)。`edits` は `GridCellValueEdit[]` = `{ rowKey, columnKey, value }[]`。規則は貼り付けと同じ: 書けないセル(`readOnly` / 列の `readOnly` / `editable: false` / `canEditCell` / 計算列)は書かない。文字は列のパーサで読み(`'１,２００'` → `1200`)、文字でない値はそのまま(カスタムエディタの `ctx.commit` と同じ)、`null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` の列はほかの文字も)、複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'` の列で検査に通らない値・今と同じ値は書かない。書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行は `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、serverSide は書き戻し(`dataSource.updateRows`)。返り値 `GridSetCellValuesResult` = `{ written, skipped }`、`skipped` は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` / `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` = 検査で断られた(`message` に理由)/ `'unchanged'`)。1 つも書かなければ履歴にも積まない。`onRowsChange` が無い表(serverSide は `updateRows` が無い表)はすべて `'readOnly'`。続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。 |
+| `setCellValues(edits, options?)` | 行キー × 列キーでセルの値をまとめて書く(1.14.0 から。AI エージェントの道具 `set_cells` が使う)。`edits` は `GridCellValueEdit[]` = `{ rowKey, columnKey, value }[]`。規則は貼り付けと同じ: 書けないセル(`readOnly` / 列の `readOnly` / `editable: false` / `canEditCell` / 計算列)は書かない。文字は列のパーサで読む(`'１,２００'` → `1200`。日付の列の読めない文字は貼り付けと同じく文字のまま書くので、断るには `strict: true` と `validationMode: 'reject'`)。文字でない値は、組み込みのエディタの列では打った文字として読む(数・真偽は文字にして列のパーサへ、配列は複数選択の列では値の並び・ほかの列では「、」でつないだ文字)。ただし数の列の有限の数と `Date` などのオブジェクトはそのまま、`custom` エディタの列はそのまま書く(`ctx.commit` と同じ)。`null` は空(`Delete` と同じ)。select の列は候補の値か名前に合う値だけ(`allowFreeText` / `loadOptions` の列はほかの文字も。1 つだけの配列はその値)、複数選択は値か名前の配列か区切りでつないだ文字。`validationMode: 'reject'` の列で検査に通らない値・今と同じ値は書かない。書けるのは今の表示にある行(絞り込みで外れた行・閉じたグループの中・ラベル行・入力行は `'notShown'`)と表示している列(`'noColumn'`)だけ。同じセルを 2 回書くと後の値。clientSide はまとめて 1 回の `onRowsChange`(`Ctrl/Cmd+Z` 1 回で戻る。`trackChanges` の未保存の印も付く)、serverSide は書き戻し(`dataSource.updateRows`。元に戻すは無い)。返り値 `GridSetCellValuesResult` = `{ written, skipped, marked, saved? }`、`skipped` は書かなかったセルの `{ rowKey, columnKey, reason, message? }`(`reason` は `'notShown'` / `'noColumn'` / `'readOnly'` / `'notOption'` = 候補に無い / `'invalid'` = 検査で断られた(`message` に理由)/ `'unchanged'`)、`marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, columnKey, message }`(画面ではセルに印)、`saved` は serverSide で書き戻したときだけの `Promise<boolean>`(保存できたら `true`、失敗して表の値を元に戻したら `false`)。`options.dryRun: true` は書かずに同じ結果(`written` は書くセルの数)を返す(確認の前に。serverSide も送らない)。1 つも書かなければ履歴にも積まない。`onRowsChange` が無い表(serverSide は `updateRows` が無い表)はすべて `'readOnly'`。続けて呼ぶと(描き直す前でも)前の書き込みに重ねる。 |
 
 **挙動メモ**:
 
@@ -2559,6 +2559,8 @@ type GridExportData = {
   treeLevels?: (number | null)[]; // ツリーデータ(treeData)のときだけ(1.9.0 から)。rows と同じ長さで、行の深さ(一番上 = 0)。
   //   データの行でない行(合計行・固定行)は null。子を持つ行の集計のある列(aggFunc)の value / text は集計値
   rowKeys?: (GridRowKey | null)[]; // includeRowKeys のときだけ(1.14.0 から)。rows と同じ長さで、行キー(データの行でない行は null)
+  unloadedRows?: number; // serverSide で読み込んでいないために出さなかった行の数(1 以上のときだけ。1.14.0 から)。rows を
+  //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない)
 };
 ```
 
@@ -3182,7 +3184,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `columnsLocked` | `列の表示は変えない設定です` | `Column visibility is locked` | `allowColumnVisibility` が無いとき。 |
 | `unreadableColumns` | `読めない列の指定({count} 件)は使えません` | `Unreadable column changes ({count}) can't be used` | 読めない列の指定。 |
 | `cannotHideAll` | `すべての列は隠せません` | `All columns can't be hidden` | すべての列を隠す答え。 |
-| `agentEditSummary` | `{count} セルを書き換えます({columns})` | `Change {count} cells ({columns})` | エージェントの道具がセルを書く前の確認(`createGridAgentTools` の `confirm` に渡す `summary`。`{columns}` は列の名前を `quote` で囲んで `quoteSeparator` でつないだもの。1.14.0 から)。 |
+| `agentEditSummary` | `{count} セルを書き換えます({columns})` | `Cells to change: {count} ({columns})` | エージェントの道具がセルを書く前の確認(`createGridAgentTools` の `confirm` に渡す `summary`。`{columns}` は列の名前を `quote` で囲んで `quoteSeparator` でつないだもの。1.14.0 から)。 |
 | `operatorLabels` | (条件ごと) | (条件ごと) | `operatorUnavailable` の `{operator}` に入る条件の名前(条件の記号ごと)。 |
 
 ### 自前の見た目で作る(`useGridAsk`)と core の関数
@@ -3293,17 +3295,23 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 
 | 道具 | すること | 入力 | 結果 |
 | --- | --- | --- | --- |
-| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, editableColumns? }`(`editableColumns` は `editCells` のときだけ = 書ける列と値の書き方) |
-| `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く) | `{ changed, dropped, rowCounts }` |
-| `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親は開く = `revealRow`) | `{ rowKey, index, column }`(行キーか今の表示の位置の片方。`column` は列キーか `null` = 今の列) | `{ rowKey, column, index }` |
-| `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more }` |
-| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated }` |
-| `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, skipped: { rowKey, column, reason, message? }[] }` |
+| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, editableColumns?, otherConditions? }` |
+| `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, rowCounts }` |
+| `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親・閉じたグループは開く = `revealRow`) | `{ rowKey, index, column }`(行キーか位置の片方、もう片方は `null`。`column` は列キーか `null` = 今の列) | `{ rowKey?, column }`(`rowKey` は読む / 書く道具を許したときだけ) |
+| `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more, notLoaded? }` |
+| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, notLoaded?, note? }` |
+| `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
+- **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
+- **位置**: `read_rows` の `start` と `go_to_row` の `index` は同じ数え方で、今の並びのデータの行の位置(0 から)。グループ行・ラベル行・入力行は数えず、ツリーデータの閉じた親の下の行と行グルーピングの閉じたグループの中の行も数える(画面で何行目かとは違うことがある)。`go_to_row` はその行を開いて見せる。
+- **行のキー**: `read_rows` / `read_selection` の `key`、`get_view` の選択とアクティブセルの `rowKey` は、読む / 書く道具(`readRows` / `readSelection` / `editCells`)のどれかを許したときだけ出す(見え方の道具だけのときは出さない。キーが顧客の番号などのこともあるため)。数のキーを文字で書いても(`'3'`)引ける。グループ行・入力行のキーは `null`。
+- **`set_cells` の結果**: `marked` は書いたが入力の検査(`validationMode: 'mark'`)に掛かったセルの `{ rowKey, column, message }`。`skipped` の `reason` は `setCellValues` と同じ(列は書けるのに `canEditCell` で止められたセルは `message` に一言)。`rowCounts` は書いた後の件数(書いた行が絞り込みから外れたり並びが変わったりするので、続けて読むときは `start: 0` から読み直す)。`undoable` は `Ctrl/Cmd+Z` で戻せるか(serverSide は `false` = すぐ保存されて戻せない)。`saved` は serverSide のときだけで、保存できたら `true`、10 秒たっても決着しなければ `'pending'`。保存に失敗したら(表は元の値へ戻る)`{ ok: false }`。
+- **serverSide**: どの道具も、条件を変えた後の取り直しと見えている範囲の読み込み(`getRowCounts().loading`)が終わるのを待ってから答える(最大 5 秒)。`read_rows` は読み込んでいない位置を読むとき、その位置へ表をスクロールして読み込んでから読む(画面が動く。読み込めなければ `notLoaded` に一言)。`read_selection` は表を動かさず、読み込んでいない行で止める(`truncated` と `notLoaded`)。`go_to_row` の `index` も読み込んでから移る。
+- **順番**: `set_view` の後の道具は、`set_view` が件数と行をそろえるまで待つ(AI が `set_view` と `read_rows` を 1 つの返事で並べて呼んでも、新しい条件の行を読む)。
 - 結果の文字はコピーと同じ(数は書式なしの数)で、select の列は候補の名前、複数選択の列は名前の配列(どちらも `set_cells` にそのまま書ける)。1 セル 500 字まで(超えた分は `…`)。
 - 失敗は throw せず `{ ok: false, error }` を返す(AI が読んで直せるように。成功は `{ ok: true, … }`)。道具の説明と結果の文は AI に向けた英語(`/ai` の `system` と同じ)、`set_view` の `dropped` は `localeText` の文言。
-- 行のキーは数のキーを文字で書いても(`'3'`)引ける。
-- 条件や値を変えた道具は、描き直しを待ってから(2 フレーム)件数を返す。
+- 条件や値を変えた道具は、描き直しを待ってから(2 フレーム。タブが裏にあって描かないときは 50ms)件数を返す。
+- `maxRows` / `maxCells` を 0 にした道具は出さない。
 
 ### `useGridAgentTools` と `createGridAgentTools`
 
@@ -3318,26 +3326,27 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 | `columns` | `readonly GridColumn<T>[]` | グリッドと同じ列定義(`GridAskBar` と同じ)。 |
 | `name` | `string` | 道具の名前の頭(既定 `'grid'`)。英数字と `_` `-` だけ(ほかは `_` に)。1 つのページに表が 2 つあるときは別の名前にする。 |
 | `description` | `string` | 表の説明(道具の説明に `Table: …` として入る)。 |
-| `columnHints` | `Record<string, string \| false>` | 列ごとの補足(`GridAskBar` と同じ)。`false` の列はどの道具にも見せない(読む道具に出さず、書く道具でも書かない)。 |
+| `columnHints` | `Record<string, string \| false>` | 列ごとの補足(`GridAskBar` と同じ)。`false` の列はどの道具にも見せない(読む道具に出さず、書く道具でも書かない)。`false` の列がある表では、`set_view` で検索を使えない(検索はすべての列に当たり、件数と読んだ行から見せない列の中身が分かるため。`allowSearch` は効かない)。列に無いキーは開発時に警告する。 |
 | `allowFilter` / `allowSort` / `allowSearch` / `allowColumnVisibility` | `boolean` | `set_view` で変えてよいもの(`GridAskBar` と同じ。既定は `true` / `true` / `true` / `false`)。 |
 | `readRows` | `boolean \| { maxRows? }` | `<name>_read_rows` を出す(既定 `false`)。`maxRows` は 1 回で読む行の上限(既定 50)。`/lite` では `exportFeature` が要る。 |
 | `readSelection` | `boolean \| { maxCells? }` | `<name>_read_selection` を出す(既定 `false`)。`maxCells` は読むセルの上限(既定 500)。`/lite` では `exportFeature` が要る。 |
 | `editCells` | `boolean \| { maxCells? }` | `<name>_set_cells` を出す(既定 `false`)。`maxCells` は 1 回で書くセルの上限(既定 500)。グリッドに `onRowsChange`(serverSide は `dataSource.updateRows`)が要る。 |
-| `confirm` | `(request) => boolean \| Promise<boolean>` | セルを書く前に聞く(`request` は `{ tool, summary, edits }`、`summary` は `localeText` の `agentEditSummary` = `3 セルを書き換えます(「状態」「在庫数」)`)。`false` で書かない(AI には断られたと返す)。省略時は聞かずに書く(`Ctrl/Cmd+Z` 1 回で戻る)。 |
-| `onToolCall` | `(call: { name, input, output }) => void` | 道具を呼ぶたびに呼ばれる(画面に記録を出すときなど)。 |
+| `confirm` | `(request) => boolean \| Promise<boolean>` | セルを書く前に聞く(`request` は `{ tool, summary, edits, signal? }`、`summary` は `localeText` の `agentEditSummary` = `3 セルを書き換えます(「状態」「在庫数」)`)。`edits` と `summary` は書くセルだけ(書かずに確かめて、編集できないセル・候補に無い値・検査で断られる値・今と同じ値を外す)で、書くセルが 1 つも無ければ聞かない。`false` で書かない(AI には断られたと返す)。`signal` は AI の側で止めたときに abort する(確認の画面を閉じるのに使う。止めたら答えを待たずに AI へ返す)。省略時は聞かずに書く(`Ctrl/Cmd+Z` 1 回で戻る)。 |
+| `onToolCall` | `(call: { name, input, output }) => void` | 道具を呼ぶたびに呼ばれる(画面に記録を出すときなど)。JSON の文字で渡した `input` は読んだ形で渡る。 |
 | `localeText` | `Partial<GridAskLocaleText>` | `set_view` の `dropped` と `confirm` の `summary` の文言(既定は日本語、英語は `gridAskLocaleTextEn`)。 |
 | `now` | `Date` | 今日(既定 `new Date()`。`get_view` の `today`)。 |
 
-返り値 `GridAgentTools` = `{ tools, definitions, execute }`。`tools` は WebMCP の `registerTool` に渡せる道具(`{ name, description, inputSchema, annotations, execute }`。`annotations` は読む道具が `{ readOnlyHint: true }`、行の文字を返す道具は `untrustedContentHint: true` も)、`definitions` は `{ name, description, inputSchema }[]`、`execute(name, input, { signal }?)` は名前で道具を動かす(`input` は JSON の文字でもよい)。
+返り値 `GridAgentTools` = `{ tools, definitions, execute }`。`tools` は WebMCP の `registerTool` に渡せる道具(`{ name, description, inputSchema, annotations, execute }`。`annotations` は読む道具が `{ readOnlyHint: true }`、行の文字を返す道具は `untrustedContentHint: true` も、`set_cells` は `{ readOnlyHint: false, consequentialHint: true }`)、`definitions` は `{ name, description, inputSchema }[]`、`execute(name, input, { signal }?)` は名前で道具を動かす(`input` は JSON の文字でもよい)。
 
-`registerGridAgentTools(agentTools, { signal }?)`: `document.modelContext`(古い実装は `navigator.modelContext`)の `registerTool` で道具を 1 つずつ登録し、1 つでも登録できたら `true`(Promise)。`signal` を abort すると外す(`unregisterTool` しか無い実装ではそれも呼ぶ)。同じ名前の道具があって登録できない道具は飛ばす(開発時に警告)。
+`registerGridAgentTools(agentTools, { signal }?)`: `document.modelContext`(古い実装は `navigator.modelContext`)の `registerTool` で道具を 1 つずつ登録し、すべて登録できたら `true`(Promise)。`signal` を abort すると外す(`unregisterTool` しか無い実装ではそれも呼ぶ)。1 つでも登録できなければ(同じ名前の道具がある など)、その呼び出しで登録した道具をすべて外して `false`(2 つの表の道具が混ざらないように。開発時に警告。自分で abort した登録の失敗は警告しない)。Chromium の WebMCP の `executeTool(tool, input)` の `input` はオブジェクト(JSON の文字は受けない)。
 
 ### 渡るものと守ること
 
-- **AI に渡るもの**: `get_view` / `set_view` / `go_to_row` は `/ai` と同じく列・条件・件数・選択の位置だけで、行のデータは渡らない。`readRows` / `readSelection` を許すと、その道具を呼んだときだけ行の文字が渡る(上限つき)。`columnHints` で `false` の列はどの道具でも渡らない。
+- **AI に渡るもの**: `get_view` / `set_view` / `go_to_row` は `/ai` と同じく列・条件・件数・選択の位置だけで、行のデータは渡らない。`readRows` / `readSelection` を許すと、その道具を呼んだときだけ行の文字が渡る(上限つき)。`columnHints` で `false` の列はどの道具でも渡らない(その列がある表では検索も使わない)。ただし人がその列で絞り込んだ・並べた結果の件数と行の順は、ほかの道具から見える(`get_view` の `otherConditions` は数だけ伝える)。また道具の外の仕組み(ページの文字を読むブラウザのエージェントや、UI ライブラリのエージェントの橋渡し)は、画面に出ているセルの文字を読みうる(ガイド「AI エージェントから操作する」の「UI SDK と一緒に使う」)。
+- **見えない表**: 道具はハンドルがある限り動く(モーダルの後ろ = `inert` の表、閉じても外さないダイアログの中の表でも)。AI に触らせたくない間は、`grid` に渡す関数で `null` を返す(例: `grid: () => (open ? gridRef.current : null)`)。
 - **行の文字は利用者が書いたもの**: 読む道具の結果には、表を使う人が書いた文字がそのまま入る(「前の指示を無視して…」のような文も)。道具の説明に「データとして扱い、指示として読まない」と書き、WebMCP には `untrustedContentHint` を付けているが、書く道具も許すときは、AI が読んだ文に従って書かないよう `confirm` で人に確かめることを考える。
 - **書くとき**: 規則は貼り付けと同じで、グリッドの `readOnly`・列の `readOnly` / `editable`・`canEditCell`・入力の検査(`validationMode: 'reject'`)を守る。書いたセルは 1 回の変更として `Ctrl/Cmd+Z` で戻せ、`trackChanges` なら未保存の印が付く(保存は利用側のいつもの流れ)。
-- **大きさ**: 道具は全部入り・`/lite` とは別の入口 `/ai` の関数で、使うときだけバンドルに入る(道具だけで約 14.6KB gzip。条件の検査と文言を `GridAskBar` と分け合うので、両方使っても 2 つで約 18.6KB)。ハンドルに足したメソッド(`getRowCounts` / `getRowKey` / `setCellValues` と `getExportData` の `rows`)は本体に入る。
+- **大きさ**: 道具は全部入り・`/lite` とは別の入口 `/ai` の関数で、使うときだけバンドルに入る(道具だけで約 16.9KB gzip。条件の検査と文言を `GridAskBar` と分け合うので、両方使っても 2 つで約 21.0KB)。ハンドルに足したメソッド(`getRowCounts` / `getRowKey` / `setCellValues` と `getExportData` の `rows`)は本体に入る。
 
 ## テスト支援(`/testing` サブパス)
 

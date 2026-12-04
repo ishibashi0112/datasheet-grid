@@ -37,5 +37,7 @@ export const handleMethods = (handle: SpreadsheetGridHandle<Row>) => {
   assertType<Equal<typeof counts, GridRowCounts>>();
   const result = handle.setCellValues([{ rowKey: 'A-1', columnKey: 'qty', value: 3 }]);
   assertType<Equal<typeof result, GridSetCellValuesResult>>();
-  return handle.getRowKey(0);
+  const preview = handle.setCellValues([{ rowKey: 'A-1', columnKey: 'qty', value: 3 }], { dryRun: true });
+  const loading: boolean = counts.loading;
+  return [handle.getRowKey(0), preview.marked, result.saved, loading];
 };

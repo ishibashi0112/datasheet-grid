@@ -2,13 +2,15 @@
 //   列の定義はハーネスの既定 = ID は左に固定、状態は右に固定、非表示の列あり。window.__agent から道具を作る)。
 //   - 道具の一覧(既定は見え方の 3 つ、許すと 6 つ)と注釈(読む道具は readOnlyHint、行の文字を返す道具は untrustedContentHint)。
 //   - get_view: 列・今の条件・件数・選択。行のデータは返さない・columnHints で false の列は出さない。
-//   - set_view: 絞り込み・並び・列を隠す → 表の行と見出し・getState()・件数。使えない条件は dropped。
+//   - set_view: 絞り込み・並び・列を隠す → 表の行と見出し・getState()・件数。使えない条件は dropped。見せない列がある表では
+//     search を入れない(見せない列の中身に当たるため)。
 //   - read_rows: 今の並びの行・select の列は候補の名前・上限・more・行のキーが表の data-row-key と同じ。
 //   - go_to_row: 遠くの行へスクロールしてそのセルがアクティブ(画面の中)・文字で書いた数のキー・絞り込みで隠れた行は失敗。
 //   - read_selection: マウスで選んだ範囲・多すぎると truncated。
 //   - set_cells: 貼り付けと同じ規則(全角の数・候補の名前・読み取り専用・候補に無い値・reject の検査・見せない列)→ 表の文字と
-//     未保存の印・onRowsChange は 1 回・本物の Ctrl+Z 1 回で全部戻る。confirm(false / Promise の true)・表ごとの readOnly。
-//   - WebMCP: 模擬の document.modelContext へ登録 → 道具を呼ぶ → abort で外れる。WebMCP の無いページでは false。
+//     未保存の印・onRowsChange は 1 回・結果に件数と undoable・本物の Ctrl+Z 1 回で全部戻る。confirm(false / Promise の true)・表ごとの readOnly。
+//   - WebMCP: 模擬の document.modelContext へ登録 → 道具を呼ぶ → abort で外れる。WebMCP の無いページでは false。同じ名前の
+//     道具があると、この呼び出しで登録した道具をまとめて外して false。書く道具の注釈は consequentialHint。
 //     Chromium では本物の WebMCP(--enable-features=WebMCP の document.modelContext)にも登録し、getTools() の一覧と注釈・
 //     executeTool で読む / 書く(表に入る)・同じ名前を登録し直すと警告して false・abort で外れることを見る。
 //   - 壊れた入力・無い道具・表が無いときは { ok: false }(throw しない)。ページのエラーが無いこと。
@@ -90,6 +92,7 @@ check(
     annotations.audit_read_rows.untrustedContentHint === true &&
     annotations.audit_read_selection.untrustedContentHint === true &&
     annotations.audit_set_cells.readOnlyHint === false &&
+    annotations.audit_set_cells.consequentialHint === true &&
     annotations.audit_set_view.readOnlyHint === false,
   annotations,
 );
@@ -171,12 +174,21 @@ const reset = await run(page, 'audit_set_view', { mode: 'replace', filters: [], 
 await waitIdle(page, 300);
 check('set_view: replace の空で条件を外し、show で列を戻す', reset.ok === true && reset.rowCounts?.shown === 60 && (await page.locator('.ssg-header-cell[data-ssg-col-key="note"]').count()) === 1, reset.rowCounts);
 
+// 見せない列(columnHints で false)がある表では検索を使わせない(見せない列の中身に当たるため)。
+const searchLocked = await run(page, 'audit_set_view', { mode: 'refine', filters: [], sort: [], search: 'item-000001', hide: [], show: [] });
+await waitIdle(page, 200);
+const globalText = await page.evaluate(() => window.__grid.getState().filters.globalText);
+check('set_view: 見せない列がある表では search を入れず dropped で伝える', searchLocked.ok === true && globalText === '' && Array.isArray(searchLocked.dropped) && searchLocked.dropped.length === 1 && searchLocked.rowCounts?.shown === 60, {
+  searchLocked,
+  globalText,
+});
+
 // ───────────────────────── go_to_row ─────────────────────────
 const go = await run(page, 'audit_go_to_row', { rowKey: '55', index: null, column: 'status' });
 await waitIdle(page, 300);
 const target55 = await cellByKey(page, 55, 'status');
 const active = await page.evaluate(() => window.__grid.getActiveCell());
-check('go_to_row: 文字で書いた数のキー "55" で行 55 の状態へ', go.ok === true && go.rowKey === 55 && go.column === 'status' && go.index === 54, go);
+check('go_to_row: 文字で書いた数のキー "55" で行 55 の状態へ', go.ok === true && go.rowKey === 55 && go.column === 'status', go);
 check('go_to_row: 行 55 の状態のセルが画面の中でアクティブ', target55?.inView === true && active?.row === 54, { target55, active });
 const goIndex = await run(page, 'audit_go_to_row', { rowKey: null, index: 2, column: null });
 check('go_to_row: index 2 と column: null(今の列)', goIndex.ok === true && goIndex.rowKey === 3 && goIndex.column === 'status', goIndex);
@@ -237,6 +249,10 @@ const written = await run(page, 'audit_set_cells', {
 await waitIdle(page, 250);
 const reasons = Object.fromEntries((written.skipped ?? []).map((skip) => [`${skip.rowKey}/${skip.column}`, skip.reason]));
 check('set_cells: 4 つ書いて 4 つ飛ばす', written.ok === true && written.written === 4 && written.skipped?.length === 4, written);
+check('set_cells: 結果に書いた後の件数と元に戻せること(undoable)', written.rowCounts?.shown === 60 && written.rowCounts?.loading === false && written.undoable === true, {
+  rowCounts: written.rowCounts,
+  undoable: written.undoable,
+});
 check(
   'set_cells: 飛ばした理由(reject の検査 = invalid・候補に無い = notOption・見せない列 = noColumn・無い行 = notShown)',
   reasons['4/qty'] === 'invalid' && reasons['5/category'] === 'notOption' && reasons['6/secret'] === 'noColumn' && reasons['9999/name'] === 'notShown',
@@ -318,12 +334,20 @@ const webMcp = await page.evaluate(async () => {
   const viaAgent = await registry.get('audit_get_view').execute({}, { signal: new AbortController().signal });
   controller.abort();
   const left = registry.size;
+  // 同じ名前の道具が 1 つでもあれば、この呼び出しで登録した道具をまとめて外して false(別の表の道具が混ざらない)。
+  registry.set('audit_set_view', { name: 'audit_set_view', other: true });
+  const rolledBack = await window.__agent.registerGridAgentTools(window.__agentTools, { signal: new AbortController().signal });
+  const afterRollback = [...registry.keys()];
   delete document.modelContext;
-  return { none, ok, registered, annotations, viaAgent: { ok: viaAgent.ok, shown: viaAgent.rowCounts?.shown }, left };
+  return { none, ok, registered, annotations, viaAgent: { ok: viaAgent.ok, shown: viaAgent.rowCounts?.shown }, left, rolledBack, afterRollback };
 });
 check('WebMCP: document.modelContext の無いページでは false', webMcp.none === false, webMcp.none);
 check('WebMCP: 6 つの道具を登録して true・注釈つき', webMcp.ok === true && webMcp.registered.length === 6 && webMcp.annotations?.untrustedContentHint === true, webMcp);
 check('WebMCP: エージェントから呼んだ道具が表を読む・abort で外れる', webMcp.viaAgent.ok === true && webMcp.viaAgent.shown === 60 && webMcp.left === 0, webMcp);
+check('WebMCP: 同じ名前の道具があると、登録した道具をまとめて外して false', webMcp.rolledBack === false && JSON.stringify(webMcp.afterRollback) === JSON.stringify(['audit_set_view']), {
+  rolledBack: webMcp.rolledBack,
+  afterRollback: webMcp.afterRollback,
+});
 
 // ───────────────────────── 失敗の形 ─────────────────────────
 const failures = await page.evaluate(async () => {
@@ -344,7 +368,8 @@ check(
 const calls = await page.evaluate(() => window.__agentCalls);
 check('onToolCall は道具を呼ぶたびに呼ばれる(無い道具の名前は呼ばない)', Array.isArray(calls) && calls.includes('audit_get_view') && calls.includes('audit_set_cells') && !calls.includes('audit_nope'), calls);
 
-const unexpected = unexpectedPageErrors(pageErrors);
+// 同じ名前の登録の失敗(上のまとめて外す確かめ)は開発時に警告する。
+const unexpected = unexpectedPageErrors(pageErrors, ['registerGridAgentTools']);
 check('ページのエラーが無い', unexpected.length === 0, unexpected);
 await close();
 

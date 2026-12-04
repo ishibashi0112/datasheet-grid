@@ -156,7 +156,7 @@ export const createExportCommands = <T,>(
         }
         return {
           getRow: getViewRow,
-        getRowKey: getViewRowKey,
+          getRowKey: getViewRowKey,
           startRow: 0,
           endRow: s.viewRowCount,
           columns: s.orderedColumns,
@@ -210,7 +210,7 @@ export const createExportCommands = <T,>(
         const r = normalizeCellRange(sel.range);
         return {
           getRow: getViewRow,
-        getRowKey: getViewRowKey,
+          getRowKey: getViewRowKey,
           startRow: r.start.row,
           endRow: r.end.row + 1,
           columns: s.orderedColumns.slice(r.start.col, r.end.col + 1),
@@ -223,7 +223,7 @@ export const createExportCommands = <T,>(
         const r = normalizeRowRange(sel.startRow, sel.endRow);
         return {
           getRow: getViewRow,
-        getRowKey: getViewRowKey,
+          getRowKey: getViewRowKey,
           startRow: r.startRow,
           endRow: r.endRow + 1,
           columns: withGroupColumns(s.orderedColumns),
@@ -353,7 +353,7 @@ export const createExportCommands = <T,>(
     }
     return {
       getRow: getViewRow,
-        getRowKey: getViewRowKey,
+      getRowKey: getViewRowKey,
       startRow: 0,
       endRow: s.viewRowCount,
       columns: s.orderedColumns,
@@ -459,6 +459,15 @@ export const createExportCommands = <T,>(
     });
   };
 
+  // 追加(1.14.0 / 実アプリの点検 AT2-02): serverSide の表の位置の行を読み込んでいないか('raw' も serverSide では表の行を読む)。
+  const resolveUnloaded = (scope: CsvExportScope): ((rowIndex: number) => boolean) | undefined => {
+    const s = getArgs();
+    if (!s?.isServerSide || scope === 'rendered') {
+      return undefined;
+    }
+    return (rowIndex) => s.rowModel.getRow(rowIndex) == null && s.rowModel.getLabelRow?.(rowIndex) === undefined;
+  };
+
   const buildExportData = (options?: GridExportOptions): GridExportData => {
     const scope = toKnownExportScope(options?.scope);
     const resolved = resolveExportScope(scope, options?.includeLabelRows === true, options?.includeGroupRows === true);
@@ -486,6 +495,7 @@ export const createExportCommands = <T,>(
       separator: getArgs()?.localeTexts?.multiSelectSeparator,
       getRowKey: options?.includeRowKeys === true ? resolved.getRowKey : undefined,
       rowSlice,
+      isRowUnloaded: resolveUnloaded(scope),
     });
     return groupRows ? { ...data, columnGroups: groupRows } : data;
   };

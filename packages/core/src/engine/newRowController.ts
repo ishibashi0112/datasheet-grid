@@ -41,8 +41,12 @@ export type NewRowController<T> = {
   // 入力行を足した行モデル(active でなければ base のまま)。描くたびに呼びます(最初の描画は update の前なので、出すかは
   //   引数で受ける)。
   wrapRowModel: (base: RowModel<T>, active: boolean) => RowModel<T>;
-  // reducer の包みから: 範囲の選択を入力行の外へ寄せます。
-  confineSelection: (state: GridUiState) => GridUiState;
+  // reducer の包みから: 範囲の選択を入力行の外へ寄せます。treeToggle は木の開閉の後(afterRows = 開閉の後の表示の行の数、
+  //   previous = 開閉の前の状態)。
+  confineSelection: (
+    state: GridUiState,
+    treeToggle?: { afterRows: number; previous: GridUiState } | undefined,
+  ) => GridUiState;
   // 編集していない入力行の Escape。下書きを捨てたら true。
   discardAt: (cell: CellCoord) => boolean;
   // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に、下書きがあれば行にします(履歴の beforeRestore)。
@@ -229,8 +233,27 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     };
   };
 
-  const confineSelection = (state: GridUiState): GridUiState =>
-    wrappedIndex < 0 ? state : confineSelectionToDataRows(state, wrappedIndex + pendingAppend);
+  const confineSelection = (
+    state: GridUiState,
+    treeToggle?: { afterRows: number; previous: GridUiState } | undefined,
+  ): GridUiState => {
+    if (wrappedIndex < 0) {
+      return state;
+    }
+    if (!treeToggle) {
+      return confineSelectionToDataRows(state, wrappedIndex + pendingAppend);
+    }
+    // 追加(1.14.0 の実アプリの点検 AT3-04): 木の開閉の後は、入力行の位置を開閉の後の表示の行の数で決めます(これまでは開閉の前の
+    //   位置で寄せ、すべて開くと選んでいた行が入力行へ飛んでいた)。開閉の前に入力行にいたら、開閉の後も入力行に(付け替えは表示の
+    //   行だけを見るので、最後の行へ寄せて下書きを行にしていた)。
+    const entry = treeToggle.afterRows + pendingAppend;
+    const before = treeToggle.previous.activeCell;
+    if (before !== null && before.row >= wrappedIndex + pendingAppend) {
+      const cell = { row: entry, col: before.col };
+      return { ...state, activeCell: cell, selection: { type: 'cell', range: { start: cell, end: cell } } };
+    }
+    return confineSelectionToDataRows(state, entry);
+  };
 
   let notifiedDraft: unknown = null;
   const notifyDraft = (onDraftChange: ((draft: T | null) => void) | undefined) => {

@@ -5522,6 +5522,7 @@ export function useGridShell<T extends object>({
     isServerSide,
     serverSideRefresh: serverSide.refresh,
     serverSideRetryFailed: serverSide.retryFailedBlocks,
+    serverSideLoading: serverSide.isLoading,
     resolvedRowKeyGetter,
     isRowExportable,
     // 追加(label-row ④): ラベル行のエクスポート設定(scope 'raw' の除外 / includeLabelRows の出力値)。

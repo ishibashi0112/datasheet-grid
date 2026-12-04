@@ -1,7 +1,8 @@
 // 追加(1.14.0 / エージェントの道具): React で AI エージェントの道具を作るフックです(中身は core の createGridAgentTools)。
 //   描画中に ref を関数へ渡すと React Compiler の lint(react-hooks/refs)に引っかかるので、React の利用者は
-//   createGridAgentTools を useMemo で包む代わりにこれを使います(フックは ref を受け取れる)。grid / confirm / onToolCall は
-//   道具を実行した時点の最新を読み、道具(定義)は列定義と設定が変わったときだけ作り直します(WebMCP の登録し直しを減らす)。
+//   createGridAgentTools を useMemo で包む代わりにこれを使います(フックは ref を受け取れる)。grid / confirm / onToolCall /
+//   localeText は道具を実行した時点の最新を読み、道具(定義)は列定義と設定が変わったときだけ作り直します(WebMCP の登録し直しを
+//   減らす。localeText をその場で書いても作り直さない = 別視点のレビュー L-5)。
 //   本体のモジュールは import しない(/ai は index とチャンクを共有しないため。useGridAsk と同じ)。
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -32,6 +33,7 @@ const createLatestOptions = <T,>(initial: GridAgentToolsOptions<T>) => {
     onToolCall: (call: GridAgentToolCall) => {
       latest.onToolCall?.(call);
     },
+    localeText: () => latest.localeText,
   };
 };
 
@@ -50,7 +52,7 @@ export const useGridAgentTools = <T,>(options: UseGridAgentToolsOptions<T>): Gri
   useEffect(() => {
     latest.update(options);
   });
-  const { columns, name, description, allowFilter, allowSort, allowSearch, allowColumnVisibility, localeText } = options;
+  const { columns, name, description, allowFilter, allowSort, allowSearch, allowColumnVisibility } = options;
   // その場で書いたオブジェクト(columnHints / 上限 / now)は中身で比べます。
   const hintsKey = options.columnHints === undefined ? undefined : JSON.stringify(options.columnHints);
   const rowsKey = toLimitKey(options.readRows, 'maxRows');
@@ -70,7 +72,10 @@ export const useGridAgentTools = <T,>(options: UseGridAgentToolsOptions<T>): Gri
         allowSort,
         allowSearch,
         allowColumnVisibility,
-        localeText,
+        // 道具を実行した時点の最新(core は使うときに読む)。
+        get localeText() {
+          return latest.localeText();
+        },
         now: nowTime === undefined ? undefined : new Date(nowTime),
         readRows: fromLimitKey(rowsKey, 'maxRows'),
         readSelection: fromLimitKey(selectionKey, 'maxCells'),
@@ -88,7 +93,6 @@ export const useGridAgentTools = <T,>(options: UseGridAgentToolsOptions<T>): Gri
       allowSort,
       allowSearch,
       allowColumnVisibility,
-      localeText,
       nowTime,
       rowsKey,
       selectionKey,

@@ -174,7 +174,7 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   unreadableColumns: GridLocaleTextTemplate<{ count: number }>;
   /** すべての列を隠す答え。既定 `すべての列は隠せません`、英語 `All columns can't be hidden`。 */
   cannotHideAll: string;
-  /** エージェントの道具がセルを書く前の確認(`createGridAgentTools` の `confirm` に渡す `summary`。1.14.0 から)。既定 `{count} セルを書き換えます({columns})`、英語 `Change {count} cells ({columns})`。 */
+  /** エージェントの道具がセルを書く前の確認(`createGridAgentTools` の `confirm` に渡す `summary`。1.14.0 から)。既定 `{count} セルを書き換えます({columns})`、英語 `Cells to change: {count} ({columns})`。 */
   agentEditSummary: GridLocaleTextTemplate<{ count: number; columns: string }>;
   /** `operatorUnavailable` の `{operator}` に入る条件の名前(条件の記号ごと)。 */
   operatorLabels: Readonly<Record<GridAskOp, string>>;
