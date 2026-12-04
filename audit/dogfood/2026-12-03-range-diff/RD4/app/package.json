@@ -1,0 +1,28 @@
+{
+  "name": "rd4-contract-diff",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5674 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5674 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/2381fbf4-8146-5fa0-b73b-1ea35d75346b/scratchpad/dogfood-rd/pack/ishibashi0112-spreadsheet-grid-1.12.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/2381fbf4-8146-5fa0-b73b-1ea35d75346b/scratchpad/dogfood-rd/pack/ishibashi0112-spreadsheet-grid-core-1.12.0.tgz",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.10.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.7"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

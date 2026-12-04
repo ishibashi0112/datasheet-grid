@@ -1,0 +1,24 @@
+const { chromium } = require('playwright');
+const { sleep, clickCell } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 }, reducedMotion: 'reduce' });
+  const errs = [];
+  page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 80) + ' ' + m.args().length); });
+  const url = process.argv[2] || 'http://localhost:5676/?view=orders&diff=1&deco=1';
+  await page.goto(url);
+  await page.waitForSelector('.ssg-body-row');
+  await sleep(400);
+  const mark = (n) => { console.log(n, errs.length); };
+  await page.click('[data-testid="import"]'); await sleep(600); mark('import');
+  await page.evaluate(() => window.__rd6.handles.orders.current.applyState({ sort: [{ columnKey: 'qty', direction: 'desc' }] })); await sleep(500); mark('sort');
+  await page.evaluate(() => window.__rd6.handles.orders.current.applyState({ sort: [] })); await sleep(500); mark('unsort');
+  await page.click('[data-testid="opt-changed"]'); await sleep(600); mark('changedOnly on');
+  await clickCell(page, 'J-00024', 'qty', 'orders'); await page.keyboard.type('22'); await page.keyboard.press('Enter'); await sleep(400); mark('edit in changedOnly');
+  await page.click('[data-testid="opt-changed"]'); await sleep(400); mark('changedOnly off');
+  await page.click('[data-testid="opt-original"]'); await sleep(400); mark('original on');
+  await page.evaluate(() => window.__rd6.handles.orders.current.scrollToTop()); await sleep(300); mark('scrollTop');
+  await page.click('[data-testid="opt-original"]'); await sleep(400); mark('original off');
+  console.log(errs.slice(0, 3));
+  await browser.close();
+})();

@@ -1,0 +1,35 @@
+// 1.12 までの保存の流れのまま baseline を足したとき(markChangesSaved / applyRows asSaved の警告と動き)
+const { chromium } = require('playwright');
+const path = require('path');
+const { sleep, attachLogs, clickCell, dblCell, snapshot, takeLog, writeJson } = require('./lib.cjs');
+const out = path.join(__dirname, '..', 'out', 'diff-old-flow');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 800 }, reducedMotion: 'reduce' });
+  const logs = [];
+  attachLogs(page, logs);
+  const r = {};
+  await page.goto('http://localhost:5676/?view=orders&diff=1&flow=old');
+  await page.waitForSelector('.ssg-body-row');
+  await sleep(500);
+  r.initial = await snapshot(page, 'orders');
+  await page.click('[data-testid="import"]');
+  await sleep(800);
+  r.afterImport = await snapshot(page, 'orders');
+  await page.screenshot({ path: path.join(out, '01-import.png') });
+  await dblCell(page, 'J-00002', 'note', 'orders');
+  await page.keyboard.type('メモ');
+  await page.keyboard.press('Enter');
+  await sleep(200);
+  r.afterEdit = await snapshot(page, 'orders');
+  r.logEdit = await takeLog(page);
+  await page.click('[data-testid="save"]');
+  await page.waitForFunction(() => document.querySelector('[data-testid="message"]')?.textContent?.includes('保存'), null, { timeout: 5000 });
+  await sleep(400);
+  r.afterSave = await snapshot(page, 'orders');
+  r.logSave = await takeLog(page);
+  await page.screenshot({ path: path.join(out, '02-after-save.png') });
+  r.console = logs;
+  writeJson(path.join(out, 'results.json'), r);
+  await browser.close();
+})();

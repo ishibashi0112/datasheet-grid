@@ -1,0 +1,43 @@
+:root {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: #1f2937;
+  background: #f8fafc;
+}
+body {
+  margin: 0;
+}
+.app {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toolbar h1 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+.buttons,
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.status {
+  min-height: 1.4em;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+.hint {
+  font-size: 12px;
+  color: #64748b;
+}
+.dialog {
+  width: min(1100px, 92vw);
+  padding: 16px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+}
+.dialog::backdrop {
+  background: rgb(15 23 42 / 0.4);
+}

@@ -1,0 +1,20 @@
+const { open } = require('./common');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+(async () => {
+  const { browser, page, logs } = await open('/');
+  await page.evaluate(() => window.__rd2.grid().setScrollPosition({ top: 5 * 36 }));
+  await sleep(500);
+  const cell = page.locator(`[data-row-key="SKU-0016"] [data-ssg-col-key="qty"]`).first();
+  const b = await cell.boundingBox();
+  console.log('cell box', JSON.stringify(b));
+  await page.mouse.move(b.x + 20, b.y + 10);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up({ button: 'right' });
+  await sleep(600);
+  console.log('items', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => e.textContent.trim()))));
+  await page.screenshot({ path: '../shots/ctxmenu2.png' });
+  await page.getByRole('menuitem', { name: 'Revert this cell' }).click();
+  await sleep(300);
+  console.log('SKU-0016 qty now', await page.evaluate(() => window.__rd2.rows().find((r) => r.sku === 'SKU-0016').qty), logs.join(' '));
+  await browser.close();
+})();
