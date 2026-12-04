@@ -29,11 +29,13 @@ A high-performance, virtualized spreadsheet / data grid for **React 18.3 / 19** 
 | Range selection + copy / paste | MIT | Enterprise | Commercial | Premium |
 | Row grouping + aggregation | MIT | Enterprise | — | Premium |
 | Master / detail | MIT | Enterprise | — | Pro |
-| Server-side row model (+ write-back) | MIT | Enterprise | — | Pro |
-| Set filter (pick values from a list) | MIT | Enterprise | Commercial | — |
+| Tree data | MIT | Enterprise | Commercial | Pro |
+| Server-side row model (+ write-back) | MIT | Enterprise | Commercial | Pro (paged fetching is Community) |
+| Set filter (pick values from a list) | MIT | Enterprise | Commercial | Similar `isAnyOf` operator in Community |
+| Undo / redo | MIT | Community | Commercial | Premium |
 | IME-aware editing (composing Enter never commits) | MIT | — | — | — |
 
-Tiers reflect each vendor's public documentation as of 2026-10. Please open an issue if something is out of date.
+Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MUI X 9.19, Handsontable 19.0). Handsontable is free for non-commercial use only. Please open an issue if something is out of date.
 
 ---
 
@@ -486,11 +488,13 @@ Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japane
 | 範囲選択 + コピー / ペースト | MIT | Enterprise | 商用有料 | Premium |
 | 行グルーピング + 集計 | MIT | Enterprise | — | Premium |
 | Master/Detail(展開行) | MIT | Enterprise | — | Pro |
-| サーバーサイド行モデル(+ 書き戻し) | MIT | Enterprise | — | Pro |
-| set フィルター(値の一覧で絞り込み) | MIT | Enterprise | 商用有料 | — |
+| ツリーデータ | MIT | Enterprise | 商用有料 | Pro |
+| サーバーサイド行モデル(+ 書き戻し) | MIT | Enterprise | 商用有料 | Pro(ページ単位の取得は Community) |
+| set フィルター(値の一覧で絞り込み) | MIT | Enterprise | 商用有料 | 近い `isAnyOf` 演算子は Community |
+| 元に戻す / やり直す | MIT | Community | 商用有料 | Premium |
 | IME 対応の編集(変換中の Enter で確定しない) | MIT | — | — | — |
 
-各社の区分は 2026-10 時点の公式ドキュメントによるものです(価格は記載していません)。相違があれば Issue でお知らせください。
+各社の区分は 2026-12 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです(価格は記載していません)。Handsontable は非商用のみ無料です。相違があれば Issue でお知らせください。
 
 ### 特徴
 

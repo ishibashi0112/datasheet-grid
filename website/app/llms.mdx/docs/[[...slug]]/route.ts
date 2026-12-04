@@ -11,6 +11,8 @@ export async function GET(_req: Request, { params }: RouteContext<'/llms.mdx/doc
   return new Response(await getLLMText(page), {
     headers: {
       'Content-Type': 'text/markdown',
+      // 追加(SEO): AI 向けの Markdown 版(`/docs/….md`)は HTML のページと中身が同じなので、検索結果には HTML のページだけを出す。
+      'X-Robots-Tag': 'noindex',
     },
   });
 }
