@@ -23,26 +23,18 @@ const metas = import.meta.glob<string>('../../../website/content/docs/**/meta*.j
 const UNTRANSLATED = new Set([
   'guides/ai-agent',
   'guides/ai-filter',
-  'guides/column-drag',
-  'guides/column-groups',
   'guides/conditional-format',
   'guides/customization',
   'guides/design-systems',
-  'guides/detail-row',
-  'guides/export',
-  'guides/label-rows',
   'guides/large-data',
   'guides/lite',
   'guides/localization',
   'guides/motion',
-  'guides/pinned-rows',
   'guides/range-decorations',
   'guides/scroll-hint',
-  'guides/sizing',
   'guides/ssrm',
   'guides/testing',
   'guides/theming',
-  'guides/total-row',
 ]);
 
 const relative = (path: string) => path.slice(path.indexOf(DOCS) + DOCS.length);
