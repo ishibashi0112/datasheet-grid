@@ -7,8 +7,10 @@ import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
 import './shadcn-frame.css';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+import type { Lang } from '@/lib/i18n';
 import '@ishibashi0112/spreadsheet-grid/themes/shadcn.css';
-import { buildColumns, gridProps, initialRows, nextRow, type Row, type Status } from './shared';
+import { buildColumns, gridProps, nextRow, FRAME_TEXT, rowsFor, statusKey, useFrameLang, type Row, type Status } from './shared';
 
 const buttonBase =
   'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-all outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
@@ -43,33 +45,42 @@ function ShadcnBadge({ variant = 'default', children }: { variant?: keyof typeof
 const STATUS_VARIANT: Record<Status, keyof typeof badgeVariant> = { 有効: 'secondary', 保留: 'outline', 停止: 'destructive' };
 
 export function ShadcnFrame() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const lang = useFrameLang();
+  // 言語(iframe の URL の ?lang=en)が分かるまで(ハイドレーションまで)描かない。
+  if (lang === null) return null;
+  return <ShadcnFrameBody lang={lang} />;
+}
+
+function ShadcnFrameBody({ lang }: { lang: Lang }) {
+  const text = FRAME_TEXT[lang];
+  const [rows, setRows] = useState<Row[]>(() => rowsFor(lang));
   const [lastOpened, setLastOpened] = useState<string | null>(null);
 
   const columns = buildColumns({
-    status: (status) => <ShadcnBadge variant={STATUS_VARIANT[status]}>{status}</ShadcnBadge>,
+    status: (status) => <ShadcnBadge variant={STATUS_VARIANT[statusKey(status)]}>{status}</ShadcnBadge>,
     action: (row) => (
       <ShadcnButton variant="outline" size="xs" onClick={() => setLastOpened(row.name)}>
-        詳細
+        {text.details}
       </ShadcnButton>
     ),
-  });
+  }, lang);
 
   return (
     <div className="flex min-h-screen flex-col gap-3 bg-background p-3 text-foreground">
       <div className="flex flex-wrap items-center gap-2">
-        <ShadcnButton onClick={() => setRows((current) => [...current, nextRow(current)])}>行を追加</ShadcnButton>
-        <ShadcnButton variant="outline" onClick={() => setRows(initialRows)}>
-          元に戻す
+        <ShadcnButton onClick={() => setRows((current) => [...current, nextRow(current, lang)])}>{text.addRow}</ShadcnButton>
+        <ShadcnButton variant="outline" onClick={() => setRows(rowsFor(lang))}>
+          {text.reset}
         </ShadcnButton>
-        <ShadcnBadge variant="outline">{rows.length} 件</ShadcnBadge>
-        {lastOpened !== null && <span className="text-sm text-muted-foreground">「{lastOpened}」の詳細を押しました</span>}
+        <ShadcnBadge variant="outline">{text.count(rows.length)}</ShadcnBadge>
+        {lastOpened !== null && <span className="text-sm text-muted-foreground">{text.opened(lastOpened)}</span>}
       </div>
       <SpreadsheetGrid
         {...gridProps}
         rows={rows}
         columns={columns}
         onRowsChange={setRows}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         theme="class"
       />
     </div>

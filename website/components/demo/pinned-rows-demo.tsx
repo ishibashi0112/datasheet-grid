@@ -12,7 +12,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: string;
@@ -47,9 +50,45 @@ const lastYear: Row = { id: 'last-year', branch: '前年', region: '', apr: 1_02
 
 const thousand = numberFormatter<Row>({ maximumFractionDigits: 0 });
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '札幌': 'Sapporo',
+  '仙台': 'Sendai',
+  'さいたま': 'Saitama',
+  '千葉': 'Chiba',
+  '東京': 'Tokyo',
+  '横浜': 'Yokohama',
+  '新潟': 'Niigata',
+  '静岡': 'Shizuoka',
+  '名古屋': 'Nagoya',
+  '京都': 'Kyoto',
+  '大阪': 'Osaka',
+  '神戸': 'Kobe',
+  '岡山': 'Okayama',
+  '広島': 'Hiroshima',
+  '高松': 'Takamatsu',
+  '松山': 'Matsuyama',
+  '福岡': 'Fukuoka',
+  '熊本': 'Kumamoto',
+  '鹿児島': 'Kagoshima',
+  '那覇': 'Naha',
+  '東日本': 'East',
+  '西日本': 'West',
+  '目標': 'Target',
+  '前年': 'Last year',
+  '支店の平均': 'Branch average',
+  '支店': 'Branch',
+  '地域': 'Region',
+  '4月': 'Apr',
+  '5月': 'May',
+  '6月': 'Jun',
+  '7月': 'Jul',
+};
+
 export function PinnedRowsDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const [showTop, setShowTop] = useState(true);
   const [showBottom, setShowBottom] = useState(true);
   // 追加(1.2.0): 下の固定行を合計行の下に置く(pinnedBottomRowsPlacement)。
@@ -59,8 +98,8 @@ export function PinnedRowsDemo() {
   // 本体の行から作り直す固定行(支店の平均)。固定行は表示だけなので、値が変わったら配列を作り直して渡す。
   const average = useMemo<Row>(() => {
     const avg = (key: (typeof MONTHS)[number]) => Math.round(rows.reduce((sum, row) => sum + row[key], 0) / rows.length);
-    return { id: 'average', branch: '支店の平均', region: '', apr: avg('apr'), may: avg('may'), jun: avg('jun'), jul: avg('jul') };
-  }, [rows]);
+    return { id: 'average', branch: t('支店の平均', 'Branch average'), region: '', apr: avg('apr'), may: avg('may'), jun: avg('jun'), jul: avg('jul') };
+  }, [rows, t]);
 
   const columns = useMemo<GridColumn<Row>[]>(
     () => [
@@ -96,34 +135,35 @@ export function PinnedRowsDemo() {
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={showTop} onChange={(event) => setShowTop(event.target.checked)} />
-          上に固定(目標)
+          {t('上に固定(目標)', 'Pin to the top (target)')}
         </label>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={showBottom} onChange={(event) => setShowBottom(event.target.checked)} />
-          下に固定(前年 / 支店の平均)
+          {t('下に固定(前年 / 支店の平均)', 'Pin to the bottom (last year / branch average)')}
         </label>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={belowTotal} onChange={(event) => setBelowTotal(event.target.checked)} />
-          合計行の下に置く(<code className="text-xs">pinnedBottomRowsPlacement=&quot;belowTotal&quot;</code>)
+          {t('合計行の下に置く', 'Place below the total row')}(<code className="text-xs">pinnedBottomRowsPlacement=&quot;belowTotal&quot;</code>)
         </label>
         <button
           type="button"
           className="rounded border px-2 py-1"
           onClick={() => setCsv(gridRef.current?.exportCsv({ includePinnedRows: true, includeTotalRow: true }) ?? '')}
         >
-          CSV(固定行込み)を見る
+          {t('CSV(固定行込み)を見る', 'Show the CSV (with pinned rows)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={360}
-        pinnedTopRows={showTop ? [target] : undefined}
-        pinnedBottomRows={showBottom ? [lastYear, average] : undefined}
+        pinnedTopRows={showTop ? [trDeep(lang, target, EN_WORDS)] : undefined}
+        pinnedBottomRows={showBottom ? [trDeep(lang, lastYear, EN_WORDS), average] : undefined}
         pinnedBottomRowsPlacement={belowTotal ? 'belowTotal' : 'aboveTotal'}
         totalRow
       />

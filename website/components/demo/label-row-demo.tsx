@@ -10,7 +10,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: string;
@@ -74,9 +77,24 @@ const columns: GridColumn<Row>[] = [
   { key: 'status', title: '状態', width: 90, filterType: 'set' },
 ];
 
+// 追加(英語版): このデモの言葉の英語(共通の表に無いもの)。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  有効: 'Active',
+  保留: 'On hold',
+  ナット: 'Nut',
+  品番: 'Code',
+  品名: 'Item',
+  仕様: 'Spec',
+  数量: 'Qty',
+  販売単価: 'Unit price',
+  販売金額: 'Amount',
+  状態: 'Status',
+};
+
 export function LabelRowDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
-  const [data, setData] = useState<Row[]>(rows);
+  const [data, setData] = useState<Row[]>(() => trDeep(lang, rows, EN_WORDS));
   const [sticky, setSticky] = useState(true);
   const [csv, setCsv] = useState<string>('');
 
@@ -85,28 +103,29 @@ export function LabelRowDemo() {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={sticky} onChange={(event) => setSticky(event.target.checked)} />
-          見出しを縦固定(sticky)
+          {t('見出しを縦固定(sticky)', 'Keep headings on top (sticky)')}
         </label>
         <button
           type="button"
           className="rounded border px-2 py-1"
           onClick={() => setCsv(gridRef.current?.exportCsv({ includeLabelRows: true }) ?? '')}
         >
-          CSV(見出し込み)を見る
+          {t('CSV(見出し込み)を見る', 'Show CSV (with headings)')}
         </button>
         <button
           type="button"
           className="rounded border px-2 py-1"
           onClick={() => setCsv(gridRef.current?.exportCsv() ?? '')}
         >
-          CSV(見出しなし)を見る
+          {t('CSV(見出しなし)を見る', 'Show CSV (without headings)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={data}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setData}
         rowKeyGetter={(row) => row.id}
         height={360}
@@ -117,9 +136,9 @@ export function LabelRowDemo() {
           sticky,
           render: ({ label: text, sectionRowCount }) => (
             <>
-              <span className="rounded bg-blue-600 px-1.5 text-[11px] leading-[18px] text-white">工程</span>
+              <span className="rounded bg-blue-600 px-1.5 text-[11px] leading-[18px] text-white">{t('工程', 'Step')}</span>
               <span className="truncate">{text}</span>
-              <span className="text-xs font-normal text-gray-500">{sectionRowCount} 件</span>
+              <span className="text-xs font-normal text-gray-500">{t(`${sectionRowCount} 件`, `${sectionRowCount} items`)}</span>
             </>
           ),
         }}

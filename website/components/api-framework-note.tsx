@@ -6,9 +6,12 @@
 import Link from 'next/link';
 import { Callout } from 'fumadocs-ui/components/callout';
 import { useFramework } from '@/lib/framework';
+import { useLang } from '@/lib/use-lang';
 
 export function ApiFrameworkNote() {
   const framework = useFramework();
+  const lang = useLang();
+  if (lang === 'en') return framework === 'react' ? <ReactNoteEn /> : <SolidNoteEn />;
   if (framework === 'react') {
     return (
       <Callout title="React 版と Solid 版で共通のリファレンスです">
@@ -50,6 +53,57 @@ export function ApiFrameworkNote() {
         <li>
           Solid 版だけのこと(描く関数を呼び直す時機・書き込みの反映・テスト・SSR)は{' '}
           <Link href="/docs/solid/notes">Solid で気をつけること</Link>と <Link href="/docs/solid/ssr">SSR</Link> にあります。
+        </li>
+      </ul>
+    </Callout>
+  );
+}
+
+// 英語のページ(2026-12-05 英語版)。中身は上の日本語と同じ。
+function ReactNoteEn() {
+  return (
+    <Callout title="One reference for both the React and Solid versions">
+      Props, column definitions, handle methods, callbacks, and CSS classes and tokens are the same in both. The example code is written
+      for React. Pick Solid at the top of the sidebar to see how to read it for the Solid version here.
+    </Callout>
+  );
+}
+
+function SolidNoteEn() {
+  return (
+    <Callout title="Reading this for the Solid version (@ishibashi0112/spreadsheet-grid-solid)">
+      <p>Props, column definitions, handle methods, callbacks, and CSS classes and tokens are the same as in the React version. Read the example code like this:</p>
+      <ul>
+        <li>
+          Import from <code>@ishibashi0112/spreadsheet-grid-solid</code>. The <code>/lite</code> function{' '}
+          <code>createSpreadsheetGrid</code> and the feature parts are in the main entry too (there is no <code>/lite</code>).{' '}
+          <code>/ai</code> / <code>/locales/en</code> / <code>/testing</code> have the same names. In <code>/ai</code>,{' '}
+          <code>useGridAsk</code> is <code>createGridAsk</code> (the types <code>UseGridAskOptions</code> /{' '}
+          <code>UseGridAskResult</code> are <code>CreateGridAskOptions</code> / <code>CreateGridAskResult</code>), and{' '}
+          <code>grid</code> is a function that returns the handle (<code>{'grid={() => grid}'}</code>) or a signal.
+        </li>
+        <li>
+          <code>useState</code> is <code>createSignal</code> (<code>{'rows={rows}'}</code> becomes <code>{'rows={rows()}'}</code>),{' '}
+          <code>useMemo</code> is <code>createMemo</code>, <code>useRef</code> + <code>{'ref={gridRef}'}</code> is{' '}
+          <code>{'let grid!: SpreadsheetGridHandle<Row>'}</code> + <code>{'ref={grid}'}</code> (<code>gridRef.current</code> is{' '}
+          <code>grid</code>), and <code>flushSync</code> / <code>act()</code> in tests is <code>flush()</code> from <code>solid-js</code>.
+        </li>
+        <li>
+          The type <code>ReactNode</code> is <code>JSX.Element</code>, <code>useEffect</code> is <code>createEffect</code> /{' '}
+          <code>onSettled</code>, <code>Suspense</code> is <code>{'<Loading>'}</code>, and <code>createPortal</code> is{' '}
+          <code>{'<Portal>'}</code> (from <code>@solidjs/web</code>).
+        </li>
+        <li>
+          &ldquo;Since X.Y.Z&rdquo; refers to the React and core version. The Solid version shares the version number from 1.4.0, so
+          anything since 1.4.0 is available in the same Solid version (everything from 1.3.0 and earlier is in Solid 1.4.0).
+        </li>
+        <li>
+          Sizes (KB) are for the React version. The Solid version is about 244KB with everything, about 120KB with no features, and
+          about 149KB with <code>standardFeatures</code> (not counting solid-js).
+        </li>
+        <li>
+          Things only the Solid version has (when render functions run again, how writes show up, tests, SSR) are in{' '}
+          <Link href="/en/docs/solid/notes">Notes for Solid</Link> and <Link href="/en/docs/solid/ssr">SSR</Link>.
         </li>
       </ul>
     </Callout>

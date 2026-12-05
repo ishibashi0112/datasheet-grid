@@ -1,0 +1,75 @@
+---
+title: Introduction
+description: SpreadsheetGrid — a fast, virtualized spreadsheet / data grid for React 18.3 / 19 and Solid 2.0
+---
+
+**SpreadsheetGrid** is a virtualized data grid written in TypeScript for React 18.3 / 19 and Solid 2.0. The React version (`@ishibashi0112/spreadsheet-grid`) and the Solid version (`@ishibashi0112/spreadsheet-grid-solid`) are built on the same framework-agnostic core (`@ishibashi0112/spreadsheet-grid-core`). They share the props, column definitions, imperative handle, CSS, look and features, and they are released with the same version number. Features that other grids sell under a commercial license (a server-side row model with write-back, row grouping and aggregation, master/detail, range selection and the clipboard) are available under **MIT**. The scroll space is virtualized, so up to **about a million rows** stay smooth, and cell editing works like Excel and handles IME input (Japanese, Chinese, Korean) correctly.
+
+<BasicGridDemo />
+
+This demo runs the real library (the React version). Double-click a cell to edit it. A demo running the Solid version is in the [Solid quick start](/en/docs/solid/quick-start#see-it-in-action).
+
+## Pick a framework
+
+Pick React or Solid at the top of the sidebar. The installation, quick start and framework notes pages, and every code sample on the site, switch to that framework (this browser remembers your choice). The guides and the API reference are shared.
+
+| | React | Solid |
+| --- | --- | --- |
+| Package | `@ishibashi0112/spreadsheet-grid` | `@ishibashi0112/spreadsheet-grid-solid` |
+| Supported versions | react / react-dom `^18.3.0 \|\| ^19.0.0` | solid-js / @solidjs/web `^2.0.0` |
+| Get started | [Installation](/en/docs/react/installation) · [Quick start](/en/docs/react/quick-start) | [Installation](/en/docs/solid/installation) · [Quick start](/en/docs/solid/quick-start) |
+| Notes | [Notes for React](/en/docs/react/notes) · [Next.js and SSR](/en/docs/react/nextjs) | [Notes for Solid](/en/docs/solid/notes) · [SSR](/en/docs/solid/ssr) |
+| Try it in the browser | [StackBlitz (inventory table)](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) | [StackBlitz (inventory table)](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) |
+
+## Features
+
+- **Virtualization**: rows and columns are both virtualized, so up to a million rows scroll smoothly
+- **Three panes with pinned columns**: pin columns to the left or right (sticky based)
+- **Column groups (multi-level column headers)**: `columnGroups` adds group rows above the column headers. Groups can be opened and closed, dragged as a whole, selected at once, and resized while keeping their proportions ([guide](/en/docs/guides/column-groups))
+- **Sorting and filtering**: per-column filters (`text` / `number` / `date` / `select` / `set`, the condition-plus-value-list filters `textSet` / `numberSet` / `dateSet`, `auto`, which picks a kind from the values, and `custom`), a global filter, and a filter management panel
+- **Cell editing**: editor types (`text` / `number` / `select` / `date` / `checkbox` / `custom`), a select you can type to search (options can come from a server, and the chosen option can fill other columns), IME support (the Enter that confirms a conversion doesn't commit the cell), and validation (`mark` / `reject`)
+- **Clipboard**: range selection, copy and paste, and clearing with Delete / Backspace
+- **Fill handle**: with `fillHandle`, drag the square at the bottom right of the selection to fill a series (numbers / dates / weekdays / a trailing number) or copies. You can switch between the two after filling (like Excel's AutoFill)
+- **Undo / redo**: `Ctrl/Cmd+Z` style shortcuts and an imperative API
+- **Row grouping and aggregation**: `rowGroup` / `aggFunc`, an automatic group column, and open / close controls
+- **Total row**: `totalRow` pins a total row to the bottom of the table. It aggregates with each column's `aggFunc` and recalculates over the filtered rows
+- **Selection aggregates**: select two or more cells to see the average, count and sum in the bottom bar (like Excel's status bar)
+- **Expandable rows (master/detail)**: `detailRow` opens any UI (a sub-grid, a form) right below a row, as a full-width card that keeps the row order
+- **Label rows (headings / separators)**: `labelRow` draws heading rows mixed into `rows` as full-width bands. They are not counted as rows, sorting stays within each section, and `sticky` pins the heading right below the column header
+- **Row drag to reorder**: with `enableRowDrag`, grab the handle column (⋮⋮) to move rows up and down. `onRowsChange` receives the new array, and the move can be undone
+- **Server-side row model (SSRM)**: filters and sorting are sent to your server, soft refresh, a retry UI for load errors, and write-back with `updateRows` (optimistic updates, rolled back on failure)
+- **CSV / Excel export**: built-in CSV plus `getExportData()`, which works with any library
+- **Motion**: controlled in one place with the `motion` prop (respects the OS "reduce motion" setting). The active cell outline glides, popovers fade in, rows move when you sort or open / close groups, the copied range has marching ants, and SSRM write-back shows a save state per cell. Opt in to a crosshair, flashes on changed cells, and rows / columns that make room while you drag
+- **Filter with words (AI)**: `GridAskBar` from `/ai` turns a sentence such as "Tokyo stock of 10 or less, highest first" into filters, sorting and a search. You call the AI from your own server, and row data is never sent ([guide](/en/docs/guides/ai-filter))
+- **Find in cells**: `find` adds a `Ctrl/Cmd+F` search bar. Matches across all virtualized rows are highlighted and stepped through (rows are not hidden)
+- **Conditional formatting**: `column.conditionalFormat` adds data bars, color scales and status chips. min / max are computed from the rows in view
+- **Themes**: CSS custom properties (`--ssg-*`), dark themes (`light` / `dark` / `auto` / `class`), a [theme builder](/en/theme-builder) that writes out the CSS variables, and theme CSS that matches the colors of Astryx / Mantine / HeroUI / shadcn/ui
+- **English and other text**: every piece of text the grid shows comes from `localeText`, and an English table `localeTextEn` is included ([English and text](/en/docs/guides/localization))
+- **Accessibility**: the WAI-ARIA grid pattern, keyboard support where one `Tab` moves into and out of the grid, and names for screen readers ([accessibility](/en/docs/guides/accessibility))
+- **CSS designed to coexist**: no conflicts with Tailwind (v3 / v4), Mantine, HeroUI or StyleX
+- **TypeScript first**: complete type definitions and a controlled API
+- **Pick the features you ship**: `createSpreadsheetGrid` includes only the features you use, taking the JS loaded up front from about 226KB (React, everything included) / about 247KB (Solid) down to about 112-150KB ([reduce the bundle size](/en/docs/guides/lite))
+
+## Requirements
+
+- **React version**: react / react-dom `^18.3.0 || ^19.0.0` (peer dependencies). **Solid version**: solid-js / @solidjs/web `^2.0.0` (peer dependencies)
+- The only runtime dependencies are `@tanstack/virtual-core` and this grid's core, `@ishibashi0112/spreadsheet-grid-core` (both are installed automatically)
+- Renders without errors in SSR ([Next.js and SSR](/en/docs/react/nextjs) for React, [SSR](/en/docs/solid/ssr) for Solid)
+- Changes in each version are in the [changelog (CHANGELOG.md)](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md) (changes only in the Solid version are in the [Solid changelog](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/solid/CHANGELOG.md)). Both are written in Japanese.
+
+### Supported browsers
+
+| Browser | Versions |
+| --- | --- |
+| Chrome / Edge | 111 and later |
+| Firefox | 121 and later |
+| Safari | 16.4 and later |
+
+The same for React and Solid. The minimums come from CSS (`color-mix()` / `:has()`). Older browsers can still load the grid, but some colors (conditional formatting chips, save and error marks) and the focus outline for keyboard use may not show.
+
+<Cards>
+  <Card title="Use with React" href="/en/docs/react/installation" description="@ishibashi0112/spreadsheet-grid for React 18.3 / 19" />
+  <Card title="Use with Solid" href="/en/docs/solid/installation" description="@ishibashi0112/spreadsheet-grid-solid for Solid 2.0" />
+  <Card title="Loading the CSS and coexistence" href="/en/docs/css" description="Use with Tailwind CSS, Mantine, HeroUI and StyleX" />
+  <Card title="Use with AI assistants" href="/en/docs/ai-assistants" description="Give Claude Code or Cursor the right way to use the grid" />
+</Cards>

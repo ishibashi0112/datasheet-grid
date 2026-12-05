@@ -4,7 +4,10 @@
 //   状態 = 状態チップ。値を編集すると帯の長さ / 色 / min・max が追従する。
 import { useState } from 'react';
 import { SpreadsheetGrid, numberFormatter, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Item = {
   id: string;
@@ -67,15 +70,41 @@ const columns: GridColumn<Item>[] = [
   },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '六角ボルト M8': 'Hex bolt M8',
+  'ナイロンナット M8': 'Nylon nut M8',
+  'ステンレス座金': 'Stainless washer',
+  '電源ユニット 24V': 'Power supply 24V',
+  'リレー 12V': 'Relay 12V',
+  'ケーブルグランド': 'Cable gland',
+  '端子台 10P': 'Terminal block 10P',
+  '結束バンド 200mm': 'Cable tie 200mm',
+  'アルミフレーム 20角': 'Aluminum frame 20mm',
+  'ゴム脚 φ30': 'Rubber foot φ30',
+  '有効': 'Active',
+  '停止': 'Paused',
+  '廃番': 'Discontinued',
+  '一時停止': 'Paused',
+  '品番': 'Code',
+  '品名': 'Item',
+  '在庫数': 'Stock',
+  '前月比 %': 'MoM %',
+  '単価': 'Unit price',
+  '状態': 'Status',
+};
+
 export function ConditionalFormatDemo() {
-  const [items, setItems] = useState<Item[]>(initialItems);
+  const { lang, t } = useT();
+  const [items, setItems] = useState<Item[]>(() => trDeep(lang, initialItems, EN_WORDS));
 
   return (
     <div className="flex flex-col gap-2">
       <SpreadsheetGrid
         rows={items}
         onRowsChange={setItems}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={400}
         theme="class"
@@ -84,12 +113,12 @@ export function ConditionalFormatDemo() {
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
-          onClick={() => setItems(initialItems)}
+          onClick={() => setItems(trDeep(lang, initialItems, EN_WORDS))}
         >
-          リセット
+          {t('リセット', 'Reset')}
         </button>
         <span className="text-fd-muted-foreground">
-          在庫数・前月比・単価を書き換えると、帯の長さと色がその場で変わります(状態列はフィルターで絞っても min / max を取り直します)。
+          {t('在庫数・前月比・単価を書き換えると、帯の長さと色がその場で変わります(状態列はフィルターで絞っても min / max を取り直します)。', 'Change Stock, MoM or Unit price and the bar lengths and colors update right away (filter the Status column and min / max are recomputed).')}
         </span>
       </div>
     </div>

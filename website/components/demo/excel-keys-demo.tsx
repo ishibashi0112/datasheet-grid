@@ -4,7 +4,10 @@
 //   Shift+Space / Ctrl+Space / Ctrl+X)。切り取り(Ctrl+X)は excelShortcuts を書かなくても効く。
 import { useState } from 'react';
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; date: string; owner: string; task: string; hours: number | null; status: string };
 
@@ -27,12 +30,34 @@ const columns: GridColumn<Row>[] = [
   { key: 'status', title: '状態', width: 100, editable: true, editor: { type: 'select', options: STATUSES } },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '未着手': 'Not started',
+  '作業中': 'In progress',
+  '完了': 'Done',
+  '佐藤': 'Sato',
+  '鈴木': 'Suzuki',
+  '見積の作成': 'Write the quote',
+  '図面の確認': 'Check the drawings',
+  '部品の発注': 'Order parts',
+  '検品': 'Inspect',
+  '組み立て': 'Assemble',
+  '出荷の手配': 'Arrange shipping',
+  '日付': 'Date',
+  '担当': 'Owner',
+  '作業': 'Task',
+  '時間': 'Hours',
+  '状態': 'Status',
+};
+
 export function ExcelKeysDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   return (
     <SpreadsheetGrid
       rows={rows}
-      columns={columns}
+      columns={trDeep(lang, columns, EN_WORDS)}
+      localeText={lang === 'en' ? localeTextEn : undefined}
       theme="class"
       onRowsChange={setRows}
       rowKeyGetter={(row) => row.id}

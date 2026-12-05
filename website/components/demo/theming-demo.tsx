@@ -9,7 +9,10 @@ import {
   type GridDensity,
   type GridTheme,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; name: string; qty: number; status: string };
 
@@ -27,11 +30,27 @@ const initialRows: Row[] = [
   { id: 5, name: 'リベット', qty: 500, status: '廃番' },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '品目': 'Item',
+  '数量': 'Qty',
+  '状態': 'Status',
+  'ボルト M6': 'Bolt M6',
+  'ナット M6': 'Nut M6',
+  'ワッシャー': 'Washer',
+  'アングル材': 'Angle bar',
+  'リベット': 'Rivet',
+  '有効': 'Active',
+  '停止': 'Paused',
+  '廃番': 'Discontinued',
+};
+
 const selectClass =
   'rounded-md border bg-transparent px-2 py-1 text-sm';
 
 export function ThemingDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const [theme, setTheme] = useState<GridTheme>('class');
   const [density, setDensity] = useState<GridDensity>('standard');
 
@@ -66,7 +85,8 @@ export function ThemingDemo() {
       </div>
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={300}

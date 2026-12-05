@@ -2,6 +2,8 @@
 //   見本の答えは、この表と同じ列・同じ GridAskBar の設定で Claude に実際に聞いて記録したもの(記録した答えの JSON を
 //   そのまま置く。デモでも本物と同じく検査してから反映する)。
 import { numberFormatter, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { trDeep } from '@/lib/demo-text';
+import type { Lang } from '@/lib/i18n';
 
 export type Item = {
   code: string;
@@ -36,6 +38,50 @@ export const initialColumns: GridColumn<Item>[] = [
 /** GridAskBar に渡す列の補足(記録したときと同じにする)。 */
 export const columnHints = { stock: '個', price: '円・税抜' };
 
+// 追加(英語版 2026-12-05): 英語のページの表・例の文・見本の答えの言葉。英語の見本の答えは、日本語で記録した答えの
+//   値(倉庫・分類・検索の文字・知らせ)をここの英語に置き換えたもの(英語の文で聞き直して記録したものではない)。
+const EN_WORDS: Record<string, string> = {
+  品番: 'Code',
+  品名: 'Item',
+  分類: 'Category',
+  倉庫: 'Warehouse',
+  在庫数: 'Stock',
+  単価: 'Unit price',
+  入荷日: 'Arrived',
+  文具: 'Stationery',
+  家具: 'Furniture',
+  家電: 'Electronics',
+  消耗品: 'Supplies',
+  東京: 'Tokyo',
+  大阪: 'Osaka',
+  福岡: 'Fukuoka',
+  'ボールペン 黒 0.5': 'Ballpoint pen black 0.5',
+  'ノート A5': 'Notebook A5',
+  '付箋 75mm': 'Sticky notes 75mm',
+  オフィスチェア: 'Office chair',
+  昇降デスク: 'Standing desk',
+  書類キャビネット: 'File cabinet',
+  'モニター 27型': 'Monitor 27-inch',
+  'USB-C ハブ': 'USB-C hub',
+  ワイヤレスマウス: 'Wireless mouse',
+  'Web カメラ': 'Webcam',
+  'コピー用紙 A4': 'Copy paper A4',
+  'トナー 黒': 'Toner black',
+  '電池 単3': 'AA batteries',
+  ホッチキス: 'Stapler',
+  パーティション: 'Partition',
+  'ゴミ袋 45L': 'Trash bags 45L',
+  'ボールペン 赤 0.5': 'Ballpoint pen red 0.5',
+  赤: 'red',
+  '色の列がないため「赤」の文字で検索しています。': 'There is no color column, so this searches for the text "red".',
+};
+
+/** 言語ごとの列定義(英語のページは列の名前と候補を英語に)。 */
+export const columnsFor = (lang: Lang): GridColumn<Item>[] => trDeep(lang, initialColumns, EN_WORDS);
+
+/** 言語ごとの列の補足。 */
+export const columnHintsFor = (lang: Lang) => (lang === 'en' ? { stock: 'units', price: 'yen, before tax' } : columnHints);
+
 // 入荷日は「今日から何日前」で作る(今月・過去 30 日の例がいつ開いても意味を持つように)。
 const SOURCE: [string, string, string, string, number, number, number][] = [
   ['A-1001', 'ボールペン 黒 0.5', '文具', '東京', 240, 120, 25],
@@ -64,12 +110,12 @@ const daysAgo = (days: number): string => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-export const createRows = (): Item[] =>
+export const createRows = (lang: Lang = 'ja'): Item[] =>
   SOURCE.map(([code, name, category, warehouse, stock, price, days]) => ({
     code,
-    name,
-    category,
-    warehouse,
+    name: trDeep(lang, name, EN_WORDS),
+    category: trDeep(lang, category, EN_WORDS),
+    warehouse: trDeep(lang, warehouse, EN_WORDS),
     stock,
     price,
     arrived: daysAgo(days),
@@ -86,6 +132,19 @@ export const EXAMPLE_TEXTS = [
   '売り切れの品。値段と入荷日の列は隠して',
   '赤い文具を安い順に',
 ];
+
+// 英語の例の文(上の日本語の文と同じ順。言い換えも同じように入れてある)。
+export const EXAMPLE_TEXTS_EN = [
+  'Tokyo items with 10 or fewer in stock, highest unit price first',
+  'Writing supplies under 1,000 yen',
+  'Electronics in the western Japan warehouses',
+  'What came in over the last month',
+  'Only ¥10,000 and up from those',
+  'Sold-out items. Hide the price and arrival columns',
+  'Red stationery, cheapest first',
+];
+
+export const examplesFor = (lang: Lang) => (lang === 'en' ? EXAMPLE_TEXTS_EN : EXAMPLE_TEXTS);
 
 // 見本の答え: 例の文を上から順に Claude の速いモデル(Haiku 相当)へ聞き、返ってきた JSON をそのまま置いたもの
 //   (2026-10-28 に記録。行のデータは送っていない)。
@@ -182,7 +241,10 @@ const toUtc = (text: string) => Date.UTC(Number(text.slice(0, 4)), Number(text.s
  * (表の入荷日も「今日から何日前」で作っているので、いつ開いても記録したときと同じ行が出る)。
  */
 export const replayAnswer = (text: string, today: Date): unknown => {
-  const recorded = RECORDED_ANSWERS[text];
+  // 英語の例の文は、同じ順の日本語の文の答えを英語の値にして返す。
+  const englishIndex = EXAMPLE_TEXTS_EN.indexOf(text);
+  const japanese = RECORDED_ANSWERS[englishIndex >= 0 ? (EXAMPLE_TEXTS[englishIndex] ?? '') : text];
+  const recorded = englishIndex >= 0 && japanese !== undefined ? trDeep('en', japanese, EN_WORDS) : japanese;
   if (recorded === undefined) {
     return undefined;
   }

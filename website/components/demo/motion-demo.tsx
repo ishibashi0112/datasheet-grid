@@ -11,7 +11,10 @@ import {
   type GridSortState,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Stock = {
   id: string;
@@ -58,9 +61,34 @@ function randomUpdate(rows: Stock[]): Stock[] {
   return next;
 }
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '六角ボルト M8': 'Hex bolt M8',
+  'ナイロンナット M8': 'Nylon nut M8',
+  'ステンレス座金': 'Stainless washer',
+  '電源ユニット 24V': 'Power supply 24V',
+  'リレー 12V': 'Relay 12V',
+  'ケーブルグランド': 'Cable gland',
+  '端子台 10P': 'Terminal block 10P',
+  '結束バンド 200mm': 'Cable tie 200mm',
+  'アルミフレーム 20角': 'Aluminum frame 20mm',
+  'ゴム脚 φ30': 'Rubber foot φ30',
+  '関東': 'Kanto',
+  '関西': 'Kansai',
+  '九州': 'Kyushu',
+  '東北': 'Tohoku',
+  '中部': 'Chubu',
+  '品番': 'Code',
+  '品名': 'Item',
+  '拠点': 'Site',
+  '在庫数': 'Stock',
+  '単価': 'Unit price',
+};
+
 export function MotionDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Stock>>(null);
-  const [stocks, setStocks] = useState<Stock[]>(initialStocks);
+  const [stocks, setStocks] = useState<Stock[]>(() => trDeep(lang, initialStocks, EN_WORDS));
   const [motion, setMotion] = useState<GridMotion>('on');
   const [animateRows, setAnimateRows] = useState(true);
   const [showCopyRange, setShowCopyRange] = useState(true);
@@ -115,42 +143,43 @@ export function MotionDemo() {
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => applySort([{ columnKey: 'qty', direction: 'desc' }])}
         >
-          在庫数で降順ソート
+          {t('在庫数で降順ソート', 'Sort by stock, descending')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => applySort([])}
         >
-          ソート解除
+          {t('ソート解除', 'Clear the sort')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setStocks((current) => randomUpdate(current))}
         >
-          外部更新(3 セルを書き換え)
+          {t('外部更新(3 セルを書き換え)', 'Outside update (rewrite 3 cells)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setStocks((current) => current.slice().sort(() => Math.random() - 0.5))}
         >
-          rows をシャッフルして差し替え
+          {t('rows をシャッフルして差し替え', 'Shuffle rows and replace them')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
-          onClick={() => setStocks(initialStocks)}
+          onClick={() => setStocks(trDeep(lang, initialStocks, EN_WORDS))}
         >
-          リセット
+          {t('リセット', 'Reset')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={stocks}
         onRowsChange={setStocks}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={400}
         theme="class"

@@ -4,12 +4,12 @@ The framework-agnostic core of [`@ishibashi0112/spreadsheet-grid`](https://www.n
 
 **You normally do not install or import this package directly.** It is a regular dependency of the React package, which re-exports the public types. Use `@ishibashi0112/spreadsheet-grid` in React apps.
 
-Docs and live demos: [datasheet-grid.vercel.app](https://datasheet-grid.vercel.app) · Changelog: [CHANGELOG.md](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md)
+Docs and live demos: [datasheet-grid.vercel.app](https://datasheet-grid.vercel.app/en) · Changelog: [CHANGELOG.md](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md)
 
 ## What is in here
 
 - Public type definitions with JSDoc. The field docs of `SpreadsheetGridProps`, `GridColumn`, `SpreadsheetGridHandle` and the other option types are in `dist/model/gridTypes.core.d.ts`; they match the tables in `API_REFERENCE.md` of the React package.
-- Framework-agnostic modules under `@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>` (`model` / `logic` / `controllers` / `engine` / `utils`). They are internal building blocks for the framework adapters (the React and Solid packages use them, and depend on the core of exactly the same version), are not covered by `API_REFERENCE.md` or semver, and may change in any release. The old subpaths without `internal/` (`@ishibashi0112/spreadsheet-grid-core/<dir>/<module>`) were deprecated in 0.60.0 and removed in 0.61.0; import from the entry point `@ishibashi0112/spreadsheet-grid-core` instead. If you use the core directly alongside the React or Solid package, install the same version of both (a different version installs a second copy of the core). The public entry points are `@ishibashi0112/spreadsheet-grid-core` and `/testing` ([Versioning](https://datasheet-grid.vercel.app/docs/versioning), Japanese).
+- Framework-agnostic modules under `@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>` (`model` / `logic` / `controllers` / `engine` / `utils`). They are internal building blocks for the framework adapters (the React and Solid packages use them, and depend on the core of exactly the same version), are not covered by `API_REFERENCE.md` or semver, and may change in any release. The old subpaths without `internal/` (`@ishibashi0112/spreadsheet-grid-core/<dir>/<module>`) were deprecated in 0.60.0 and removed in 0.61.0; import from the entry point `@ishibashi0112/spreadsheet-grid-core` instead. If you use the core directly alongside the React or Solid package, install the same version of both (a different version installs a second copy of the core). The public entry points are `@ishibashi0112/spreadsheet-grid-core` and `/testing` ([Versioning](https://datasheet-grid.vercel.app/en/docs/versioning)).
 
 ## License
 

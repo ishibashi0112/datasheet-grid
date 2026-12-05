@@ -5,7 +5,9 @@
 //   読んでいる間は追いかけず、末尾へ戻すとまた追う。
 import { useEffect, useRef, useState } from 'react';
 import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useT } from '@/lib/use-lang';
 
 type LogRow = {
   id: number;
@@ -50,7 +52,12 @@ const columns: GridColumn<LogRow>[] = [
   { key: 'ms', title: '応答(ms)', width: 100, align: 'right' },
 ];
 
+// 英語の列の名前(英語版 2026-12-05)。
+const COLUMN_TITLES_EN: Record<string, string> = { time: 'Time', method: 'Method', path: 'Path', status: 'Status', ms: 'Response (ms)' };
+const COLUMNS_EN: GridColumn<LogRow>[] = columns.map((column) => ({ ...column, title: COLUMN_TITLES_EN[column.key] ?? column.title }));
+
 export function LogTailDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<LogRow>>(null);
   const [rows, setRows] = useState<LogRow[]>(() => Array.from({ length: 30 }, makeLog));
   const [running, setRunning] = useState(true);
@@ -78,21 +85,22 @@ export function LogTailDemo() {
     <div className="not-prose flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <button type="button" className="rounded-md border px-2 py-1 hover:bg-fd-accent" onClick={() => setRunning((value) => !value)}>
-          {running ? 'ログを止める' : 'ログを再開'}
+          {running ? t('ログを止める', 'Stop the log') : t('ログを再開', 'Resume the log')}
         </button>
         <button type="button" className="rounded-md border px-2 py-1 hover:bg-fd-accent" onClick={() => gridRef.current?.scrollToBottom()}>
-          末尾へ
+          {t('末尾へ', 'To the bottom')}
         </button>
         <span
           className={`rounded-full px-2 py-0.5 text-xs ${following ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100' : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-200'}`}
         >
-          {following ? '末尾を追っています' : '止めて読んでいます(末尾へ戻すと再開)'}
+          {following ? t('末尾を追っています', 'Following the bottom') : t('止めて読んでいます(末尾へ戻すと再開)', 'Paused to read (scroll to the bottom to resume)')}
         </span>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
-        columns={columns}
+        columns={lang === 'en' ? COLUMNS_EN : columns}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         readOnly
         height={320}

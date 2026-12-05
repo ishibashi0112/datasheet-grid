@@ -4,6 +4,8 @@ import type {
   ColumnFilterValue,
   ServerSideQuery,
 } from '@ishibashi0112/spreadsheet-grid';
+import type { Lang } from './i18n';
+import { tr } from './demo-text';
 
 export type OrderRow = {
   id: number;
@@ -40,29 +42,34 @@ function mulberry32(seed: number) {
 
 // ウォーム済みインスタンス内での再生成を避けるためのモジュールスコープキャッシュ。
 // (決定的生成のため、インスタンスが違っても内容は同一)
-let cache: OrderRow[] | null = null;
+// 変更(英語版): 英語のページの表は言葉を英語にした行(数と並びは日本語と同じ)。
+const cache: Partial<Record<Lang, OrderRow[]>> = {};
 
-export function getDataset(): OrderRow[] {
-  if (!cache) {
+export function getDataset(lang: Lang = 'ja'): OrderRow[] {
+  let rows = cache[lang];
+  if (!rows) {
+    const customers = CUSTOMERS.map((name) => tr(lang, name));
+    const categories = SSRM_CATEGORIES.map((name) => tr(lang, name));
+    const statuses = SSRM_STATUSES.map((name) => tr(lang, name));
     const rand = mulberry32(20260718);
-    const rows: OrderRow[] = new Array(ROW_COUNT);
+    rows = new Array<OrderRow>(ROW_COUNT);
     for (let i = 0; i < ROW_COUNT; i++) {
       const month = 1 + Math.floor(rand() * 12);
       const day = 1 + Math.floor(rand() * 28);
       rows[i] = {
         id: i + 1,
         code: `ORD-${String(1000000 + i)}`,
-        customer: CUSTOMERS[Math.floor(rand() * CUSTOMERS.length)],
-        category: SSRM_CATEGORIES[Math.floor(rand() * SSRM_CATEGORIES.length)],
-        status: SSRM_STATUSES[Math.floor(rand() * SSRM_STATUSES.length)],
+        customer: customers[Math.floor(rand() * customers.length)],
+        category: categories[Math.floor(rand() * categories.length)],
+        status: statuses[Math.floor(rand() * statuses.length)],
         qty: 1 + Math.floor(rand() * 200),
         price: (1 + Math.floor(rand() * 1000)) * 100,
         orderedAt: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       };
     }
-    cache = rows;
+    cache[lang] = rows;
   }
-  return cache;
+  return rows;
 }
 
 function matchFilter(value: unknown, filter: ColumnFilterValue): boolean {
