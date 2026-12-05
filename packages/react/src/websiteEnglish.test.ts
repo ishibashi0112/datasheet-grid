@@ -19,23 +19,8 @@ const metas = import.meta.glob<string>('../../../website/content/docs/**/meta*.j
   eager: true,
 });
 
-// 英語にしていないページ(2 回目の PR でガイドを英語にする。2026-12-05 時点)
-const UNTRANSLATED = new Set([
-  'guides/ai-agent',
-  'guides/ai-filter',
-  'guides/conditional-format',
-  'guides/customization',
-  'guides/design-systems',
-  'guides/large-data',
-  'guides/lite',
-  'guides/localization',
-  'guides/motion',
-  'guides/range-decorations',
-  'guides/scroll-hint',
-  'guides/ssrm',
-  'guides/testing',
-  'guides/theming',
-]);
+// 英語にしていないページ(2026-12-05 にすべて英語にした。ページを足して英語が間に合わないときだけ一時的に入れる)
+const UNTRANSLATED = new Set<string>([]);
 
 const relative = (path: string) => path.slice(path.indexOf(DOCS) + DOCS.length);
 const jaSlugs = Object.keys(pages)
