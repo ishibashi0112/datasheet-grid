@@ -11,10 +11,10 @@ A high-performance, virtualized spreadsheet / data grid for **React 18.3 / 19** 
 
 | Framework | Package | Docs |
 | --- | --- | --- |
-| React 18.3 / 19 | [`@ishibashi0112/spreadsheet-grid`](./packages/react) | [Getting started](https://datasheet-grid.vercel.app/docs/react/installation) |
-| Solid 2.0 | [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) | [Getting started](https://datasheet-grid.vercel.app/docs/solid/installation) |
+| React 18.3 / 19 | [`@ishibashi0112/spreadsheet-grid`](./packages/react) | [Getting started](https://datasheet-grid.vercel.app/en/docs/react/installation) |
+| Solid 2.0 | [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) | [Getting started](https://datasheet-grid.vercel.app/en/docs/solid/installation) |
 
-**[Docs & live demo](https://datasheet-grid.vercel.app)** · [Playground](https://datasheet-grid.vercel.app/playground) · [Theme builder](https://datasheet-grid.vercel.app/theme-builder) · [Changelog](./CHANGELOG.md)
+**[Docs & live demo](https://datasheet-grid.vercel.app/en)** · [Playground](https://datasheet-grid.vercel.app/en/playground) · [Theme builder](https://datasheet-grid.vercel.app/en/theme-builder) · [Changelog](./CHANGELOG.md)
 
 **English** | [日本語](#日本語)
 
@@ -70,7 +70,7 @@ Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MU
 - Built-in dark theme — `theme="light" | "dark" | "auto" | "class"` switches the grid, every popover / panel / menu, the drag ghost and tooltips through a single token preset. `"auto"` follows `prefers-color-scheme`; `"class"` follows an ancestor `class="dark"` / `data-theme="dark"` in CSS (Tailwind / next-themes / shadcn/ui / HeroUI), dark from the server render; with Mantine pass your resolved color scheme.
 - Toggle the top / bottom bars and their parts via props — whole bars (`showTopBar` / `showBottomBar`), the default top bar's summary chips and global-filter input, and the Rows/Columns counts in each bar.
 - Filter management panel — review every active column filter in one place (jump to the column & edit, clear one / all, add new), opened from the column menu, the default top bar's clickable Filters chip, or `openFilterManager()` on the imperative handle. An optional filter chip bar (`showFilterChipBar`) keeps active filters visible right below the top bar.
-- Built-in CSV export (`downloadCsv` / `exportCsv`), plus a library-agnostic `getExportData()` for Excel / XLSX / ODS — feed the shaped data (filter/sort/visible-order aware) to your own writer such as [hucre](https://github.com/productdevbook/hucre), ExcelJS, or SheetJS. No spreadsheet library is bundled; multi-sheet is composed on your side. See [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md).
+- Built-in CSV export (`downloadCsv` / `exportCsv`), plus a library-agnostic `getExportData()` for Excel / XLSX / ODS — feed the shaped data (filter/sort/visible-order aware) to your own writer such as [hucre](https://github.com/productdevbook/hucre), ExcelJS, or SheetJS. No spreadsheet library is bundled; multi-sheet is composed on your side. See [`API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md).
 - Export scopes: `'view'` (default — every filtered/sorted view row, scroll-independent), `'raw'` (every source row, ignoring filter & sort), `'rendered'` (only the rows currently rendered by virtualization — scroll-dependent), `'selection'`. The old aliases `'all'` / `'visible'` were removed in 1.0.0 (use `'view'` / `'rendered'`).
 - Touch-friendly basics — on touch devices a tap selects a cell, a double tap starts editing (works even where the browser never fires `dblclick`), and swipes scroll instead of starting a range selection. The column menu (`⋮`) is always visible on hover-less devices.
 - English or Japanese UI — every text the grid draws (bars, menus, filters, tool panel, find, ARIA labels, validation messages) comes from `localeText`. The default is Japanese; pass `localeTextEn` from `@ishibashi0112/spreadsheet-grid/locales/en` for English, or override single keys.
@@ -86,7 +86,7 @@ npm install @ishibashi0112/spreadsheet-grid
 
 Requires **react** and **react-dom** `^18.3.0 || ^19.0.0` as peer dependencies (install them in your app if you have not already). `@tanstack/virtual-core` (the framework-agnostic core of TanStack Virtual) and `@ishibashi0112/spreadsheet-grid-core` (the framework-agnostic core of this grid, split out in v0.39.0) are regular dependencies and are installed automatically; you never import them directly. The React adapter is this package.
 
-**Using Solid?** [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) is the Solid 2.0 version, with the same props, column options, handle, CSS and look ([docs](https://datasheet-grid.vercel.app/docs/solid/installation)).
+**Using Solid?** [`@ishibashi0112/spreadsheet-grid-solid`](./packages/solid) is the Solid 2.0 version, with the same props, column options, handle, CSS and look ([docs](https://datasheet-grid.vercel.app/en/docs/solid/installation)).
 
 Supported browsers: **Chrome / Edge 111+, Firefox 121+, Safari 16.4+**. The floor comes from CSS (`color-mix()`, `:has()`); in older browsers the grid still loads, but some colors (conditional-format chips, save and error marks) and keyboard focus styles may be missing.
 
@@ -124,7 +124,7 @@ The base styles are plain (unlayered) CSS scoped to `.ssg-*` classes, and all de
 - **StyleX** — works out of the box (no resets, `x`-prefixed atomic classes). Pass `stylex.props(...)` straight into `classNames.*`, `cellClassName`, `getRowClassName` or `detailRow.className` — every slot accepts `string | { className, style }`, so StyleX dynamic styles (delivered through the `style` object) reach the element. StyleX atomic classes and the grid's base classes share the same specificity, so load the grid CSS before StyleX's output, or use `style.layer.css` (required when StyleX's `useLayers` option is on). Bridge tokens with `stylex.create({ grid: { '--ssg-accent': vars.accent } })` on the `root` slot.
 - **Astryx** (Meta's design system, built on StyleX) — works out of the box: the grid's unlayered CSS is not affected by Astryx's `@layer reset` / `@layer astryx-base`, and Astryx components rendered inside cells look the same as outside.
 
-**Matching your design system's colors:** import its theme after `style.css` — `themes/astryx.css` (pages with Astryx's `<Theme>`), `themes/mantine.css` (pages with `MantineProvider`), `themes/heroui.css` (HeroUI v3) or `themes/shadcn.css` (shadcn/ui on Tailwind CSS v4). Each theme only maps the design system's color variables onto the grid tokens (`--ssg-*`), so the grid follows its theme and light / dark with no extra JS; also pass the resolved light / dark to the grid's `theme` prop. With Tailwind CSS alone there are no color variables to follow, so set the `--ssg-*` tokens directly (the theme builder generates them). [Guide and demo](https://datasheet-grid.vercel.app/docs/guides/design-systems).
+**Matching your design system's colors:** import its theme after `style.css` — `themes/astryx.css` (pages with Astryx's `<Theme>`), `themes/mantine.css` (pages with `MantineProvider`), `themes/heroui.css` (HeroUI v3) or `themes/shadcn.css` (shadcn/ui on Tailwind CSS v4). Each theme only maps the design system's color variables onto the grid tokens (`--ssg-*`), so the grid follows its theme and light / dark with no extra JS; also pass the resolved light / dark to the grid's `theme` prop. With Tailwind CSS alone there are no color variables to follow, so set the `--ssg-*` tokens directly (the theme builder generates them). [Guide and demo](https://datasheet-grid.vercel.app/en/docs/guides/design-systems).
 
 ```ts
 import '@ishibashi0112/spreadsheet-grid/style.css'
@@ -193,7 +193,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en'
 <SpreadsheetGrid localeText={{ ...localeTextEn, rowCount: 'Showing {shown} of {total}' }} /* … */ />
 ```
 
-Values are strings with `{name}` placeholders or functions (for plurals). Dates keep the `yyyy/mm/dd` format. The `/ai` bar takes `gridAskLocaleTextEn` from the same entry point. All keys: [API reference](./packages/react/API_REFERENCE.md) (“文言(`localeText`)と英語”).
+Values are strings with `{name}` placeholders or functions (for plurals). Dates keep the `yyyy/mm/dd` format. The `/ai` bar takes `gridAskLocaleTextEn` from the same entry point. All keys: [API reference](./packages/react/API_REFERENCE.en.md) (“Text (`localeText`) and English”).
 
 ## Cell editors & validation
 
@@ -241,7 +241,7 @@ const invalid = gridRef.current?.getInvalidCells()
 // -> [{ rowKey, sourceRowIndex, columnKey, message }, ...]
 ```
 
-Marks are shown in real time by default. For the classic "validate on submit" flow, keep the rules on the columns and toggle mark visibility from state — `showValidationMarks={showErrors}` (default `true`). `getInvalidCells()` and `'reject'` are unaffected by the toggle. See the recipe in [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md).
+Marks are shown in real time by default. For the classic "validate on submit" flow, keep the rules on the columns and toggle mark visibility from state — `showValidationMarks={showErrors}` (default `true`). `getInvalidCells()` and `'reject'` are unaffected by the toggle. See the recipe in [`API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md).
 
 ## Sizing
 
@@ -282,7 +282,7 @@ Rules for `%` values:
 
 ### Auto-height rows
 
-Variable row height needs **two switches, both required**: the grid prop `autoHeight` (the master switch, default `false`) **and** at least one column with `autoHeight: true` (that column wraps and drives the row height). A cell grows only when `grid autoHeight && column.autoHeight` are both true. Auto-height is active only up to **50,000 rows**; beyond that it falls back to uniform `rowHeight`. `estimateRowHeight` is the placeholder for off-screen (not-yet-measured) rows — not a cap. See [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md) for details.
+Variable row height needs **two switches, both required**: the grid prop `autoHeight` (the master switch, default `false`) **and** at least one column with `autoHeight: true` (that column wraps and drives the row height). A cell grows only when `grid autoHeight && column.autoHeight` are both true. Auto-height is active only up to **50,000 rows**; beyond that it falls back to uniform `rowHeight`. `estimateRowHeight` is the placeholder for off-screen (not-yet-measured) rows — not a cap. See [`API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md) for details.
 
 ```tsx
 <SpreadsheetGrid
@@ -301,7 +301,7 @@ Set `autoSizeColumns` to fit column widths to their content when data arrives �
 <SpreadsheetGrid rows={rows} columns={columns} autoSizeColumns="onDataChange" />
 ```
 
-`'onMount'` fits once on first data; `'onDataChange'` refits whenever the `rows` reference changes; `false` (default) does nothing. It reuses the same measurement as the column menu's "Autosize All Columns", so per-column opt-outs apply: columns with `suppressAutoSize: true` (and `autoHeight: true` columns) keep their `width`. The trigger only reacts to `rows` — filtering, sorting and column reordering do **not** refit — and it writes to internal widths without calling `onColumnsChange`, so it coexists with controlled `columns`. Server-side (`dataSource`) is not supported. See [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md) for details.
+`'onMount'` fits once on first data; `'onDataChange'` refits whenever the `rows` reference changes; `false` (default) does nothing. It reuses the same measurement as the column menu's "Autosize All Columns", so per-column opt-outs apply: columns with `suppressAutoSize: true` (and `autoHeight: true` columns) keep their `width`. The trigger only reacts to `rows` — filtering, sorting and column reordering do **not** refit — and it writes to internal widths without calling `onColumnsChange`, so it coexists with controlled `columns`. Server-side (`dataSource`) is not supported. See [`API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md) for details.
 
 ### Density
 
@@ -331,7 +331,7 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 | `/lite`, no features | ~113KB |
 | `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~138KB |
 
-Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス) for the 32 features and their sizes.
+Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 32 features and their sizes.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -350,7 +350,7 @@ const ask: GridAsk = async (request, { signal }) => {
 <SpreadsheetGrid ref={gridRef} columns={columns} rows={rows} />
 ```
 
-It is a separate entry (~14.0KB gzip), so `SpreadsheetGrid` and `/lite` do not grow. Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide with a live demo](https://datasheet-grid.vercel.app/docs/guides/ai-filter); the full API and the list of what the AI can change are in the [`/ai` section of the API reference](packages/react/API_REFERENCE.md#ことばで絞り込みai-サブパス).
+It is a separate entry (~14.0KB gzip), so `SpreadsheetGrid` and `/lite` do not grow. Server code for Claude, OpenAI, Gemini and the Vercel AI SDK (AI Gateway) is in the [guide with a live demo](https://datasheet-grid.vercel.app/en/docs/guides/ai-filter); the full API and the list of what the AI can change are in the [`/ai` section of the API reference](packages/react/API_REFERENCE.en.md#filter-with-words-the-ai-subpath).
 
 ## Tools for AI agents (`/ai`, 1.14.0+)
 
@@ -367,7 +367,7 @@ useEffect(() => {
 }, [agentTools]);
 ```
 
-Examples for each AI and a live demo are in the [guide](https://datasheet-grid.vercel.app/docs/guides/ai-agent) (Japanese); the API is in the [API reference](packages/react/API_REFERENCE.md#ai-エージェントの道具ai-サブパス).
+Examples for each AI and a live demo are in the [guide](https://datasheet-grid.vercel.app/en/docs/guides/ai-agent) (Japanese); the API is in the [API reference](packages/react/API_REFERENCE.en.md#ai-agent-tools-the-ai-subpath).
 
 ## Server-side mode (SSRM)
 
@@ -390,7 +390,7 @@ Pass a `dataSource` instead of `rows` to switch to server-side mode. The grid ke
 />
 ```
 
-Sorting, column filters, and the global filter stay enabled and are forwarded to the server through `query`. Cell edits (editor commit / paste / Delete-clear / checkbox) are written back through `updateRows` with optimistic updates — the grid rolls the cells back and shows a dismissible error bar if the write fails (`onServerSideWriteError` fires for toasts/logging). Without `updateRows`, server-side cells are read-only. Row add/remove has no write-back API; apply it on the server and call `refreshServerSide()`. See the [API reference](./packages/react/API_REFERENCE.md) for the full `getRows` / `updateRows` contracts, the filter wire format, and `serverSideRefreshToken`.
+Sorting, column filters, and the global filter stay enabled and are forwarded to the server through `query`. Cell edits (editor commit / paste / Delete-clear / checkbox) are written back through `updateRows` with optimistic updates — the grid rolls the cells back and shows a dismissible error bar if the write fails (`onServerSideWriteError` fires for toasts/logging). Without `updateRows`, server-side cells are read-only. Row add/remove has no write-back API; apply it on the server and call `refreshServerSide()`. See the [API reference](./packages/react/API_REFERENCE.en.md) for the full `getRows` / `updateRows` contracts, the filter wire format, and `serverSideRefreshToken`.
 
 ## Styling & theming
 
@@ -405,7 +405,7 @@ Sorting, column filters, and the global filter stay enabled and are forwarded to
 
   Popovers, menus, the tool panel, tooltips and drag ghosts are portalled to `document.body`, so they do not inherit from the grid. When one opens, the grid copies the token values resolved on its root to it, so the same rule (on `.ssg-root`, your `className`, or an ancestor) colors them too. Values you set on the popup itself (`classNames.popover` / `classNames.tooltip` style, `.ssg-menu-panel { … }`) are kept.
 
-- Try the **[theme builder](https://datasheet-grid.vercel.app/theme-builder)** on the docs site: adjust accent / backgrounds / lines / radius / density / font size on a live grid, pick a preset (default / Mantine-like / HeroUI-like / business gray / Excel-like / dark) and copy the generated CSS variables; the state lives in the URL so it can be shared.
+- Try the **[theme builder](https://datasheet-grid.vercel.app/en/theme-builder)** on the docs site: adjust accent / backgrounds / lines / radius / density / font size on a live grid, pick a preset (default / Mantine-like / HeroUI-like / business gray / Excel-like / dark) and copy the generated CSS variables; the state lives in the URL so it can be shared.
 - Use the `classNames` prop for per-part slots (root / toolbar / statusBar / header & body rows and cells / group & detail rows / popover / menuItem / tooltip / dragGhost / checkbox / cellEditor / emptyState / filterChipBar / errorBar / scrollHint / overlays), `cellClassName` per column, and `getRowClassName` per row. Each accepts a class string or `{ className, style }`; the root also takes a `style` prop. `getRowClassName` puts its class and style on the row, its `#` cell and every cell, so effects that compound (`opacity`, `filter`) belong on the row only: return a class and write `.ssg-body-row.my-class { opacity: 0.5 }` (an inline `opacity: 0.5` would end up at 0.25). Inline `style` is applied to the part's element while the grid keeps the last word on positioning (`left` / `top` / `width` / `height` / `transform`). Token overrides always apply (tokens are defined at zero specificity). For property overrides, chain with the base class (e.g. `.ssg-body-cell.my-class`) to win regardless of import order — see the Styles section above.
 
 ### Dark theme
@@ -447,11 +447,11 @@ Note: a plain `.ssg-root { --ssg-* }` override wins over **both** themes (theme 
 
 ## API reference
 
-The full prop and type reference lives in [`packages/react/API_REFERENCE.md`](./packages/react/API_REFERENCE.md). Guides with live demos are on the [docs site](https://datasheet-grid.vercel.app) (Japanese), and every release is listed in [`CHANGELOG.md`](./CHANGELOG.md).
+The full prop and type reference lives in [`packages/react/API_REFERENCE.en.md`](./packages/react/API_REFERENCE.en.md) (Japanese: [`API_REFERENCE.md`](./packages/react/API_REFERENCE.md), the one shipped in the npm package). Guides with live demos are on the [docs site](https://datasheet-grid.vercel.app/en) (the guides are being translated into English; untranslated pages show the Japanese text), and every release is listed in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ### Using with AI coding assistants
 
-AI coding assistants rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+) for tools that read `SKILL.md` (install it with `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://datasheet-grid.vercel.app/llms.txt). Details: [Using with AI assistants](https://datasheet-grid.vercel.app/docs/ai-assistants) (Japanese).
+AI coding assistants rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+) for tools that read `SKILL.md` (install it with `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://datasheet-grid.vercel.app/en/llms.txt). Details: [Using with AI assistants](https://datasheet-grid.vercel.app/en/docs/ai-assistants).
 
 ## Versioning
 
@@ -460,10 +460,10 @@ Releases follow [semver](https://semver.org). The React package, the Solid packa
 - **Since 1.0**, breaking changes ship only in major releases (**X**.0.0), and anything to be removed is deprecated in a minor release first (`@deprecated` in the types, a one-time console warning in development builds, a 「非推奨」 (deprecated) section in the [changelog](./CHANGELOG.md)). Minor releases (X.**Y**.0) add features and deprecations; patch releases (X.Y.**Z**) only fix bugs. Before moving to a new major, read its 「削除」 (removed), 「挙動の変化」 (behavior changes) and 「core の破壊的変更」 (core breaking changes) sections in the changelog.
 - **Before 1.0** (up to 0.65.0), breaking changes shipped in minor releases; they are listed in the changelog under 「挙動の変化」 or 「core の破壊的変更」.
 - **TypeScript:** 5.8 or later, with `moduleResolution` `bundler` or `nodenext` (ESM and CommonJS). Raising this minimum counts as a breaking change. Libraries built on this package can export inferred types (column definitions, feature sets) with `declaration: true`; the emitted `.d.ts` refers only to the public entry points. Such a library should list the React package and the core, at the same version, in `peerDependencies`.
-- **Public surface:** what you can import from the React package's entry points (`.` / `/lite` / `/ai` / `/locales/en` / `/testing`), its CSS files, the props, column options, handle methods and types in `API_REFERENCE.md`, the CSS tokens (`--ssg-*`) and the classes and attributes listed under 「スタイリング用の状態クラス(公開契約)」 there, and the core entry points (`@ishibashi0112/spreadsheet-grid-core` and `/testing`).
+- **Public surface:** what you can import from the React package's entry points (`.` / `/lite` / `/ai` / `/locales/en` / `/testing`), its CSS files, the props, column options, handle methods and types in `API_REFERENCE.md`, the CSS tokens (`--ssg-*`) and the classes and attributes listed under “Styling state classes (public contract)” there, and the core entry points (`@ishibashi0112/spreadsheet-grid-core` and `/testing`).
 - **Internal:** the core's building blocks under `@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>` (the React package uses them and depends on the core of exactly the same version; the old subpaths without `internal/` were deprecated in 0.60.0 and removed in 0.61.0), other `ssg-*` classes, the DOM structure and inline styles.
 
-Details: [Versioning](https://datasheet-grid.vercel.app/docs/versioning) (Japanese).
+Details: [Versioning](https://datasheet-grid.vercel.app/en/docs/versioning).
 
 ## License
 
