@@ -85,7 +85,14 @@ In environments where the browser replaces colors with system colors, such as Wi
 
 ## Theme builder
 
-In the [theme builder](/en/theme-builder), adjust the accent, header background, cell background, text color, borders, outer border, corner radius, density and text size while watching a real grid. Derived colors (hover / selection / read-only / panels) are filled in automatically, and you just copy and paste the generated CSS variables. You can start from presets (Default / Mantine-like / HeroUI-like / Business gray / Excel-like / Dark), and the state goes in the URL so you can share it with your team.
+In the [theme builder](/en/theme-builder), pick one brand color and it makes the light and dark palettes at once, with a real grid in each side by side. Copy the generated CSS variables and paste them.
+
+- The brand color reaches the active cell border, range selection, selected rows, checkboxes, selected items in panels, data bars and color scales, `info` chips and the current find match. "How much brand color" (Subtle / Standard / Bold) sets how much it also tints headers and bands such as group and total rows.
+- "Gray tint" moves the grays of surfaces, borders and muted text toward the brand hue (0 keeps them neutral).
+- In dark, the brand color is lightened so it stays visible on dark surfaces. The CSS has a light block and a dark block; the dark block applies to `theme="dark"` / `"auto"` and to `theme="class"` under `.dark` or `[data-theme="dark"]`.
+- Hard-to-read pairs (below the WCAG contrast ratio of 4.5:1 for text or 3:1 for borders and icons) are fixed by moving only their lightness, keeping hue and vividness, and the fixes are listed. The overrides in "Raising contrast" above are not needed.
+- Meaningful colors (input errors, saved marks, diffs, and `good` / `warning` / `critical` chips) keep the library defaults instead of following the brand. You are told when the brand color is close to one of them.
+- Under "Details" you can set the cell background, text, header background, grid lines and border for light and dark separately. You can also start from presets (Default / Mantine-like / HeroUI-like / Business gray / Excel-like), and the state goes in the URL so you can share it with your team.
 
 ## Conditional cell styles
 
