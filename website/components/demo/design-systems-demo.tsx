@@ -4,6 +4,7 @@
 // 中身は iframe の別ページ(app/ds-frame/*)。デザインシステムの CSS がこのページへ漏れず、テーマ同士も混ざらない。
 // 切り替えは WAI-ARIA のタブ(矢印 / Home / End で移動して選ぶ。タブの並びへ入る Tab は選んでいるタブだけ)。
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useT } from '@/lib/use-lang';
 
 const SYSTEMS = [
   { key: 'astryx', label: 'Astryx' },
@@ -15,6 +16,7 @@ const SYSTEMS = [
 type SystemKey = (typeof SYSTEMS)[number]['key'];
 
 export function DesignSystemsDemo() {
+  const { lang, t } = useT();
   const id = useId();
   const [system, setSystem] = useState<SystemKey>('astryx');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -42,7 +44,7 @@ export function DesignSystemsDemo() {
 
   return (
     <div className="flex flex-col gap-2">
-      <div role="tablist" aria-label="デザインシステム" className="flex flex-wrap gap-1 text-sm" onKeyDown={onKeyDown}>
+      <div role="tablist" aria-label={t('デザインシステム', 'Design systems')} className="flex flex-wrap gap-1 text-sm" onKeyDown={onKeyDown}>
         {SYSTEMS.map((item, index) => {
           const selected = item.key === system;
           return (
@@ -70,8 +72,8 @@ export function DesignSystemsDemo() {
       <div id={panelId} role="tabpanel" aria-labelledby={tabId(current.key)}>
         <iframe
           key={current.key}
-          src={`/ds-frame/${current.key}`}
-          title={`${current.label} の中に置いたグリッド`}
+          src={`/ds-frame/${current.key}${lang === 'en' ? '?lang=en' : ''}`}
+          title={lang === 'en' ? `Grid inside ${current.label}` : `${current.label} の中に置いたグリッド`}
           loading="lazy"
           className="h-[600px] w-full rounded-lg border sm:h-[520px]"
         />

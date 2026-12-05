@@ -1,0 +1,123 @@
+---
+title: English and text
+description: Make the grid's texts English or change some of them with localeText (bars, menus, filters, tool panel, find, accessible names, validation messages)
+---
+
+Every text the grid shows by itself comes from `localeText`. The default is Japanese. For English, pass `localeTextEn` from the entry `@ishibashi0112/spreadsheet-grid/locales/en` (`@ishibashi0112/spreadsheet-grid-solid/locales/en` for the Solid version). The English texts are a separate entry, so they aren't in the JS of apps that stay in Japanese.
+
+## Demo (switching Japanese / English)
+
+<LocaleDemo />
+
+- The switch above changes the top and bottom bars, the column menu (⋮ on a header), column filters, the tool panel, find in cells (`Ctrl/Cmd+F`), the total row, selection aggregates (select 2 or more cells) and the quantity validation message (hover a marked cell).
+- Column headers and values are your data, so the demo prepares them per language. The grid doesn't translate them.
+
+## Usage
+
+```tsx tab="React"
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+
+<SpreadsheetGrid rows={rows} columns={columns} localeText={localeTextEn} />
+```
+```tsx tab="Solid"
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid-solid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid-solid/locales/en';
+
+<SpreadsheetGrid rows={rows()} columns={columns} localeText={localeTextEn} />
+```
+
+To change only some, pass only the keys you want to change. Keys you don't pass stay at the default (Japanese). To change part of the English, layer over `localeTextEn`.
+
+```tsx
+// stay in Japanese, change only the text shown when there are no rows
+<SpreadsheetGrid localeText={{ noRows: 'データがありません' }} … />
+
+// English, changing only how the row count is phrased
+<SpreadsheetGrid localeText={{ ...localeTextEn, rowCount: 'Showing {shown} of {total}' }} … />
+```
+
+### Next.js (App Router)
+
+<FrameworkOnly framework="react">This is about Next.js server components. SSR in the Solid version renders the same component on the server and in the browser, so you can pass `localeTextEn` as is ([SSR](/en/docs/solid/ssr)).</FrameworkOnly>
+
+`localeTextEn` contains functions (phrasing that changes with numbers), so it can't be passed as props from server components (opening the page gives a 500, and static pages stop the build; type checks pass, so you won't notice when writing it). Import it in the `'use client'` file that draws the grid, and pass only the language from the server.
+
+```tsx
+// app/orders/orders-grid.tsx
+'use client';
+import { SpreadsheetGrid } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+
+export function OrdersGrid({ lang, rows }: { lang: 'ja' | 'en'; rows: Order[] }) {
+  return <SpreadsheetGrid rows={rows} columns={columns} localeText={lang === 'en' ? localeTextEn : undefined} />;
+}
+
+// app/orders/page.tsx (server component)
+<OrdersGrid lang="en" rows={rows} />
+```
+
+## How texts are written
+
+- In strings, `{name}` parts are replaced with values (`{shown}` / `{total}` in `rowCount` and so on; the names you can use are written in the descriptions in the key list).
+- For languages whose phrasing changes with numbers, a value can be a function too. The function receives values and returns a string. Build tables containing functions outside the component, or wrap them in `useMemo` (functions are compared by reference, so creating a new function on every render redraws every part that uses texts each time). In the Solid version the component body runs only once, so building it in the body is fine.
+
+```tsx
+// build once outside the component
+const localeText = {
+  ...localeTextEn,
+  filterColumns: ({ count }: { count: number }) => (count === 1 ? '1 column' : `${count} columns`),
+};
+```
+
+- Weekdays (`calendarWeekdays`; 7 starting from Sunday) and months (`calendarMonths`; 12 starting from January) are arrays.
+- Writing `localeText={{ … }}` inline doesn't rebuild anything while the contents (strings, arrays, function references) are the same.
+- When you place another grid inside a detail row card and so on, pass `localeText` to that grid too (it doesn't inherit the outer grid's texts).
+
+## What changes and what doesn't
+
+What changes:
+
+- The top and bottom bars (counts, filter / sort summaries, the cell address, selection aggregates), filter chips
+- The column menu, column filters (condition names, the date calendar, option lists), the tool panel, find in cells, the fill handle button
+- Group rows, the total row label, the text shown when there are no rows, serverSide loading / failure bars
+- Accessible names (`aria-label` and so on) and tooltips, and messages of built-in validation (number `min` / `max` / `integer`)
+
+What doesn't:
+
+- Text you pass, such as column headers and values, and the output of `valueFormatter` / `renderCell`
+- How dates are written (`yyyy/mm/dd`) and how numbers are written (no separators in count numbers and so on)
+- Development console warnings. They are 2 lines, Japanese and English, regardless of language (not shown in production)
+
+Props that pass texts (`noRowsText` / `noMatchingRowsText` / `globalFilterPlaceholder` / `totalRow.label`) win when given. When the fill handle continues weekdays or months, English weekdays / months (`Mon` / `January` and so on) continue just like Japanese.
+
+## AI bar (Filter with words)
+
+For `GridAskBar` / `useGridAsk` of [Filter with words](/en/docs/guides/ai-filter) (`createGridAsk` in the Solid version), pass `gridAskLocaleTextEn` from the same entry to `localeText`.
+
+```tsx tab="React"
+import { gridAskLocaleTextEn, localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+
+<GridAskBar grid={gridRef} columns={columns} ask={ask} localeText={gridAskLocaleTextEn} />
+<SpreadsheetGrid ref={gridRef} columns={columns} rows={rows} localeText={localeTextEn} />
+```
+```tsx tab="Solid"
+import { GridAskBar } from '@ishibashi0112/spreadsheet-grid-solid/ai';
+import { gridAskLocaleTextEn, localeTextEn } from '@ishibashi0112/spreadsheet-grid-solid/locales/en';
+
+let grid!: SpreadsheetGridHandle<Row>;
+
+<GridAskBar grid={() => grid} columns={columns} ask={ask} localeText={gridAskLocaleTextEn} />
+<SpreadsheetGrid ref={grid} columns={columns} rows={rows()} localeText={localeTextEn} />
+```
+
+## Key list
+
+The list of keys with their default (Japanese) and English values is in the API reference.
+
+If you maintain a table for another language yourself, check the keys added in the [changelog](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md) when you upgrade. Keys you haven't added show the default (Japanese) (1.0.2 added `enterDate` / `filterExcludedValues` / the AI bar's `sortUnreadable`; only for `filterExcludedValues`, if you translated `filterExcluded`, that count text is used).
+
+- Grid: [Texts (`localeText`) and English](/en/docs/api/props#text-localetext-and-english)
+- AI bar: [AI bar texts (`localeText`)](/en/docs/api/ai#ai-bar-text-localetext)
+
+From core (`@ishibashi0112/spreadsheet-grid-core`) too, you can read the default tables (`DEFAULT_GRID_LOCALE_TEXT` and so on) and the English tables (`localeTextEn` / `gridAskLocaleTextEn`).

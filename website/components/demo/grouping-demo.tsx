@@ -11,7 +11,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: number;
@@ -49,9 +52,32 @@ const initialRows: Row[] = [
   { id: 9, region: '福岡', rep: '伊藤', product: 'マウス', qty: 25, amount: 100_000 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '地域': 'Region',
+  '担当': 'Rep',
+  '商品': 'Product',
+  '数量': 'Qty',
+  '金額': 'Amount',
+  '東京': 'Tokyo',
+  '大阪': 'Osaka',
+  '福岡': 'Fukuoka',
+  '佐藤': 'Sato',
+  '鈴木': 'Suzuki',
+  '高橋': 'Takahashi',
+  '田中': 'Tanaka',
+  '伊藤': 'Ito',
+  'ノート PC': 'Laptop',
+  'モニター': 'Monitor',
+  'キーボード': 'Keyboard',
+  'マウス': 'Mouse',
+  'ドッキングステーション': 'Docking station',
+};
+
 export function GroupingDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
-  const [columns, setColumns] = useState<GridColumn<Row>[]>(initialColumns);
+  const { lang, t } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
+  const [columns, setColumns] = useState<GridColumn<Row>[]>(() => trDeep(lang, initialColumns, EN_WORDS));
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   // CSV の中身を表の下に見せる(null は閉じている)。
   const [csv, setCsv] = useState<string | null>(null);
@@ -64,33 +90,34 @@ export function GroupingDemo() {
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.expandAllGroups()}
         >
-          すべて展開
+          {t('すべて展開', 'Expand all')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.collapseAllGroups()}
         >
-          すべて折りたたむ
+          {t('すべて折りたたむ', 'Collapse all')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setCsv(gridRef.current?.exportCsv() ?? '')}
         >
-          CSV を見る
+          {t('CSV を見る', 'Show the CSV')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setCsv(gridRef.current?.exportCsv({ includeGroupRows: true }) ?? '')}
         >
-          CSV を見る(小計の行つき)
+          {t('CSV を見る(小計の行つき)', 'Show the CSV (with subtotal rows)')}
         </button>
       </div>
       <SpreadsheetGrid
         rows={rows}
         columns={columns}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onColumnsChange={setColumns}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}

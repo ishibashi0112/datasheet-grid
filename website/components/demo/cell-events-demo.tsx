@@ -10,7 +10,10 @@ import {
   type GridCellRef,
   type GridColumn,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Device = {
   code: string;
@@ -35,6 +38,28 @@ const columns: GridColumn<Device>[] = [
   { key: 'maker', title: 'メーカー', width: 140 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '搬送コンベア A': 'Conveyor A',
+  '画像検査ユニット': 'Vision inspection unit',
+  '自動ねじ締め機': 'Auto screwdriver',
+  '梱包ロボット': 'Packing robot',
+  'レーザーマーカー': 'Laser marker',
+  '搬送コンベア B': 'Conveyor B',
+  '搬送': 'Transport',
+  '検査': 'Inspection',
+  '組立': 'Assembly',
+  '梱包': 'Packing',
+  '加工': 'Processing',
+  '東和機工': 'Towa Kiko',
+  'ミナト光学': 'Minato Optics',
+  '北辰精機': 'Hokushin Seiki',
+  '装置コード': 'Device code',
+  '装置名': 'Device',
+  '区分': 'Type',
+  'メーカー': 'Maker',
+};
+
 const modifiers = (event: MouseEvent) =>
   [event.ctrlKey && 'Ctrl', event.shiftKey && 'Shift', event.altKey && 'Alt', event.metaKey && 'Meta']
     .filter(Boolean)
@@ -43,7 +68,9 @@ const modifiers = (event: MouseEvent) =>
 const describeCell = (cell: GridCellRef<Device>) => `${String(cell.rowKey)} / ${cell.column.title}`;
 
 export function CellEventsDemo() {
-  const [devices, setDevices] = useState<Device[]>(initialDevices);
+  const { lang, t } = useT();
+  const gridColumns = trDeep(lang, columns, EN_WORDS);
+  const [devices, setDevices] = useState<Device[]>(() => trDeep(lang, initialDevices, EN_WORDS));
   const [form, setForm] = useState<Device | null>(null);
   const [preventEdit, setPreventEdit] = useState(false);
   const [log, setLog] = useState<string[]>([]);
@@ -60,7 +87,7 @@ export function CellEventsDemo() {
     if (preventEdit) {
       params.preventDefault();
     }
-    pushLog(`onCellDoubleClick: ${describeCell(params)}${preventEdit ? ' → 編集を止めた' : ''}`);
+    pushLog(`onCellDoubleClick: ${describeCell(params)}${preventEdit ? t(' → 編集を止めた', ' → editing stopped') : ''}`);
   };
 
   const handleActiveCellChange = (cell: GridCellRef<Device> | null) => {
@@ -70,26 +97,27 @@ export function CellEventsDemo() {
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2 rounded-md border p-3 text-sm sm:grid-cols-4">
-        {columns.map((column) => (
+        {gridColumns.map((column) => (
           <label key={column.key} className="flex flex-col gap-1">
             <span className="text-fd-muted-foreground">{column.title}</span>
             <input
               readOnly
               className="rounded-md border bg-fd-background px-2 py-1"
               value={form ? String(form[column.key as keyof Device]) : ''}
-              placeholder="行をクリック"
+              placeholder={t('行をクリック', 'Click a row')}
             />
           </label>
         ))}
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={preventEdit} onChange={(event) => setPreventEdit(event.target.checked)} />
-        ダブルクリックで編集を始めない(<code>params.preventDefault()</code>)
+        {t('ダブルクリックで編集を始めない', 'Don’t start editing on double-click')}(<code>params.preventDefault()</code>)
       </label>
       <SpreadsheetGrid
         rows={devices}
         onRowsChange={setDevices}
-        columns={columns}
+        columns={gridColumns}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.code}
         height={260}
         theme="class"
@@ -99,7 +127,7 @@ export function CellEventsDemo() {
         onActiveCellChange={handleActiveCellChange}
       />
       <div className="min-h-[9rem] rounded-md border p-3 font-mono text-xs text-fd-muted-foreground">
-        {log.length === 0 ? <p className="m-0">(セルをクリック / ダブルクリック / 矢印キーで移動してください)</p> : null}
+        {log.length === 0 ? <p className="m-0">{t('(セルをクリック / ダブルクリック / 矢印キーで移動してください)', '(Click or double-click a cell, or move with the arrow keys)')}</p> : null}
         {log.map((line, index) => (
           <p key={`${index}-${line}`} className="m-0">
             {line}

@@ -22,12 +22,19 @@ import {
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
 import dynamic from 'next/dynamic';
+import type { Lang } from '@/lib/i18n';
+import { useLang } from '@/lib/use-lang';
 
 // 追加(1.14.0): AI エージェントの道具の操作盤。入口 /ai を読み込むので、トグルを入れたときだけ読み込む。
 const AgentToolsConsole = dynamic(() => import('../demo/agent-tools-console').then((m) => m.AgentToolsConsole), {
   ssr: false,
-  loading: () => <p className="text-sm text-fd-muted-foreground">読み込み中…</p>,
+  loading: () => <AgentToolsLoading />,
 }) as typeof import('../demo/agent-tools-console').AgentToolsConsole;
+
+function AgentToolsLoading() {
+  const lang = useLang();
+  return <p className="text-sm text-fd-muted-foreground">{lang === 'en' ? 'Loading…' : '読み込み中…'}</p>;
+}
 
 type Row = {
   id: number;
@@ -46,91 +53,227 @@ type Row = {
   tags?: string[];
 };
 
-const CATEGORIES = ['家電', '食品', '衣料', '書籍', '雑貨'];
-const STATUSES = ['受注', '出荷準備', '出荷済', 'キャンセル'];
-// 追加(1.11.0): 複数選択の列(タグ)の候補。
-const TAGS = [
-  { value: 'sale', label: 'セール' },
-  { value: 'new', label: '新商品' },
-  { value: 'gift', label: 'ギフト' },
-  { value: 'limited', label: '数量限定' },
-  { value: 'eco', label: 'エコ' },
-  { value: 'bulk', label: 'まとめ買い' },
-];
-// 追加(1.11.0): トグルで足す列(時刻・日時のエディタ = 出荷の時刻 / 確認日時、複数選択 = タグ)。列は state に持つので、
-//   トグルを外したら除き、入れたら末尾に足す(並べ替えた位置は state に残る)。
-const DATE_TIME_COLUMNS: GridColumn<Row>[] = [
-  { key: 'shipTime', title: '出荷時刻', width: 90, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
-  {
-    key: 'checkedAt',
-    title: '確認日時',
-    width: 160,
-    editable: true,
-    filterType: 'auto',
-    editor: { type: 'datetime', defaultTime: '09:00', timeInput: true },
+// 追加(英語版 2026-12-05): 表の中の言葉(列の名前・カテゴリ・状態・タグ・見本の行・メモ)。英語のページ(/en/playground)では
+//   同じ形・同じ種の表を英語の言葉で作る。日本語のページは今までと同じ表。
+type Words = {
+  categories: string[];
+  // 受注 / 出荷準備 / 出荷済 / キャンセル の順(並びで意味を決める: [0] = 受注、[2] = 出荷済、[3] = キャンセル)。
+  statuses: string[];
+  tags: { value: string; label: string }[];
+  titles: Record<'name' | 'category' | 'status' | 'qty' | 'price' | 'registered' | 'active' | 'shipTime' | 'checkedAt' | 'tags', string>;
+  groups: Record<'item' | 'order' | 'amount', string>;
+  sample: (category: string, n: number) => string;
+  longSample: (category: string, n: number) => string;
+  added: string;
+  target: string;
+  lastYear: string;
+  section: (n: number, first: number, last: number) => string;
+  noteLowPrice: string;
+  noteLowStock: string;
+  blank: string;
+  review: string;
+  approval: string;
+  detail: Record<'close' | 'category' | 'status' | 'subtotal' | 'registered', string>;
+  money: (amount: number) => string;
+};
+
+const WORDS: Record<Lang, Words> = {
+  ja: {
+    categories: ['家電', '食品', '衣料', '書籍', '雑貨'],
+    statuses: ['受注', '出荷準備', '出荷済', 'キャンセル'],
+    tags: [
+      { value: 'sale', label: 'セール' },
+      { value: 'new', label: '新商品' },
+      { value: 'gift', label: 'ギフト' },
+      { value: 'limited', label: '数量限定' },
+      { value: 'eco', label: 'エコ' },
+      { value: 'bulk', label: 'まとめ買い' },
+    ],
+    titles: {
+      name: '商品名',
+      category: 'カテゴリ',
+      status: '状態',
+      qty: '数量',
+      price: '単価',
+      registered: '登録日',
+      active: '有効',
+      shipTime: '出荷時刻',
+      checkedAt: '確認日時',
+      tags: 'タグ',
+    },
+    groups: { item: '商品', order: '受注', amount: '数と値段' },
+    sample: (category, n) => `${category} サンプル ${n}`,
+    longSample: (category, n) => `${category} サンプル ${n}(季節限定のまとめ買いセット。倉庫 B の棚 3 から出荷します)`,
+    added: '雑貨 サンプル(追加)',
+    target: '目標',
+    lastYear: '前年',
+    section: (n, first, last) => `第 ${n} 節(ID ${first} 〜 ${last})`,
+    noteLowPrice: '販売単価が 300 円未満です。\n仕入単価を確認してください。',
+    noteLowStock: '在庫が少なくなっています。',
+    blank: '(空白)',
+    review: '確認中',
+    approval: '要承認',
+    detail: { close: '閉じる', category: 'カテゴリ', status: '状態', subtotal: '小計', registered: '登録日' },
+    money: (amount) => `${amount.toLocaleString('ja-JP')} 円`,
   },
-];
-const MULTI_SELECT_COLUMNS: GridColumn<Row>[] = [
-  { key: 'tags', title: 'タグ', width: 200, editable: true, filterType: 'set', editor: { type: 'select', multiple: true, options: TAGS } },
-];
+  en: {
+    categories: ['Appliances', 'Food', 'Clothing', 'Books', 'Goods'],
+    statuses: ['Ordered', 'Packing', 'Shipped', 'Canceled'],
+    tags: [
+      { value: 'sale', label: 'Sale' },
+      { value: 'new', label: 'New' },
+      { value: 'gift', label: 'Gift' },
+      { value: 'limited', label: 'Limited' },
+      { value: 'eco', label: 'Eco' },
+      { value: 'bulk', label: 'Bulk' },
+    ],
+    titles: {
+      name: 'Product',
+      category: 'Category',
+      status: 'Status',
+      qty: 'Qty',
+      price: 'Unit price',
+      registered: 'Registered',
+      active: 'Active',
+      shipTime: 'Ship time',
+      checkedAt: 'Checked at',
+      tags: 'Tags',
+    },
+    groups: { item: 'Product', order: 'Order', amount: 'Qty & price' },
+    sample: (category, n) => `${category} sample ${n}`,
+    longSample: (category, n) => `${category} sample ${n} (seasonal bundle, limited time; ships from warehouse B, shelf 3)`,
+    added: 'Goods sample (added)',
+    target: 'Target',
+    lastYear: 'Last year',
+    section: (n, first, last) => `Section ${n} (ID ${first} – ${last})`,
+    noteLowPrice: 'The selling price is under 300 yen.\nCheck the purchase price.',
+    noteLowStock: 'Stock is running low.',
+    blank: '(Blank)',
+    review: 'In review',
+    approval: 'Needs approval',
+    detail: { close: 'Close', category: 'Category', status: 'Status', subtotal: 'Subtotal', registered: 'Registered' },
+    money: (amount) => `¥${amount.toLocaleString('en-US')}`,
+  },
+};
 
 // 単価の表示整形。合計行 ON のときは平均の小数を 1 桁に丸める版へ差し替える(単価は整数なのでデータ行の見た目は同じ)。
 const priceFormatter = numberFormatter<Row>();
 const priceFormatterForTotal = numberFormatter<Row>({ maximumFractionDigits: 1 });
 
-// 初期の列定義。PlaygroundGrid では state に持ち onColumnsChange で controlled にする(列 D&D / 固定切替 / 表示切替 /
-//   列チューザーの並べ替えは controlled columns のときだけ有効 = ヘッダー右端の grip が出る)。
-const initialColumns: GridColumn<Row>[] = [
-  { key: 'id', title: 'ID', width: 80, align: 'right', pinned: 'left' },
-  { key: 'name', title: '商品名', width: 180, filterType: 'text', editable: true },
-  { key: 'category', title: 'カテゴリ', width: 110, filterType: 'set' },
-  {
-    key: 'status',
-    title: '状態',
-    width: 120,
-    filterType: 'set',
-    editable: true,
-    editor: {
-      type: 'select',
-      options: STATUSES.map((v) => ({ label: v, value: v })),
+// 言葉で決まる列定義・グループ・固定行・展開行。言語ごとに 1 回だけ作る(参照を変えないため)。
+function makeData(w: Words) {
+  const [ordered, packing, shipped, canceled] = w.statuses;
+  // 追加(1.11.0): トグルで足す列(時刻・日時のエディタ = 出荷の時刻 / 確認日時、複数選択 = タグ)。列は state に持つので、
+  //   トグルを外したら除き、入れたら末尾に足す(並べ替えた位置は state に残る)。
+  const dateTimeColumns: GridColumn<Row>[] = [
+    { key: 'shipTime', title: w.titles.shipTime, width: 90, editable: true, editor: { type: 'time', picker: 'list', step: 30 } },
+    {
+      key: 'checkedAt',
+      title: w.titles.checkedAt,
+      width: 160,
+      editable: true,
+      filterType: 'auto',
+      editor: { type: 'datetime', defaultTime: '09:00', timeInput: true },
     },
-  },
-  {
-    key: 'qty',
-    title: '数量',
-    // 変更(2026-12-04): 100,000 行の合計(8 桁)が合計行で切れない幅に。
-    width: 116,
-    align: 'right',
-    filterType: 'number',
-    editable: true,
-    // min / integer はそのまま値の検査になる(validate なしで、負数や小数に印とメッセージ)。
-    editor: { type: 'number', min: 0, integer: true },
-  },
-  {
-    key: 'price',
-    title: '単価',
-    width: 120,
-    align: 'right',
-    filterType: 'number',
-    valueFormatter: priceFormatter,
-    editable: true,
-    editor: { type: 'number', min: 0 },
-  },
-  { key: 'registered', title: '登録日', width: 130, filterType: 'date', editable: true, editor: { type: 'date' } },
-  { key: 'active', title: '有効', width: 80, align: 'center', editable: true, editor: { type: 'checkbox' } },
-];
+  ];
+  const multiSelectColumns: GridColumn<Row>[] = [
+    { key: 'tags', title: w.titles.tags, width: 200, editable: true, filterType: 'set', editor: { type: 'select', multiple: true, options: w.tags } },
+  ];
+  // 初期の列定義。PlaygroundGrid では state に持ち onColumnsChange で controlled にする(列 D&D / 固定切替 / 表示切替 /
+  //   列チューザーの並べ替えは controlled columns のときだけ有効 = ヘッダー右端の grip が出る)。
+  const initialColumns: GridColumn<Row>[] = [
+    { key: 'id', title: 'ID', width: 80, align: 'right', pinned: 'left' },
+    { key: 'name', title: w.titles.name, width: 180, filterType: 'text', editable: true },
+    { key: 'category', title: w.titles.category, width: 110, filterType: 'set' },
+    {
+      key: 'status',
+      title: w.titles.status,
+      width: 120,
+      filterType: 'set',
+      editable: true,
+      editor: {
+        type: 'select',
+        options: w.statuses.map((v) => ({ label: v, value: v })),
+      },
+    },
+    {
+      key: 'qty',
+      title: w.titles.qty,
+      // 変更(2026-12-04): 100,000 行の合計(8 桁)が合計行で切れない幅に。
+      width: 116,
+      align: 'right',
+      filterType: 'number',
+      editable: true,
+      // min / integer はそのまま値の検査になる(validate なしで、負数や小数に印とメッセージ)。
+      editor: { type: 'number', min: 0, integer: true },
+    },
+    {
+      key: 'price',
+      title: w.titles.price,
+      width: 120,
+      align: 'right',
+      filterType: 'number',
+      valueFormatter: priceFormatter,
+      editable: true,
+      editor: { type: 'number', min: 0 },
+    },
+    { key: 'registered', title: w.titles.registered, width: 130, filterType: 'date', editable: true, editor: { type: 'date' } },
+    { key: 'active', title: w.titles.active, width: 80, align: 'center', editable: true, editor: { type: 'checkbox' } },
+  ];
+  // 追加(1.6.0): 列のグループ(columnGroups)。ON で「商品」(商品名 / カテゴリ)と「受注」(状態 + 「数と値段」= 数量 / 単価)の
+  //   見出しの段を足す。「受注」は開閉でき、閉じると状態だけを残す。ID・登録日・有効はグループに入らないので上まで伸びる。
+  const columnGroups: GridColumnGroup[] = [
+    { key: 'item', title: w.groups.item, children: ['name', 'category'] },
+    {
+      key: 'order',
+      title: w.groups.order,
+      collapsible: { keep: ['status'] },
+      children: ['status', { key: 'amount', title: w.groups.amount, children: ['qty', 'price'] }],
+    },
+  ];
+  // 固定行(pinnedTopRows / pinnedBottomRows)の行。本体とは別の配列で、id は本体と重ならない負値。
+  const pinnedTop: Row[] = [{ id: -1001, name: w.target, category: '', status: '', qty: 300, price: 1500, registered: '', active: true }];
+  const pinnedBottom: Row[] = [{ id: -1002, name: w.lastYear, category: '', status: '', qty: 240, price: 1350, registered: '', active: false }];
+  const chips = {
+    [ordered]: 'info',
+    [packing]: 'warning',
+    [shipped]: 'good',
+    [canceled]: { tone: 'critical', icon: true },
+  } as const satisfies Record<string, 'info' | 'warning' | 'good' | { tone: 'critical'; icon: true }>;
+  // 展開行のカード(detailRow.render)。行の内訳を簡単な定義リストで見せる。
+  const detailRow: DetailRowOptions<Row> = {
+    height: 160,
+    render: ({ row, collapse }) => (
+      <div className="flex h-full flex-col gap-2 text-sm">
+        <div className="flex items-center justify-between">
+          <strong>
+            #{row.id} {row.name}
+          </strong>
+          <button
+            type="button"
+            className="rounded-md border px-2 py-0.5 text-xs hover:bg-fd-accent"
+            onClick={collapse}
+          >
+            {w.detail.close}
+          </button>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          <dt className="text-fd-muted-foreground">{w.detail.category}</dt>
+          <dd>{row.category}</dd>
+          <dt className="text-fd-muted-foreground">{w.detail.status}</dt>
+          <dd>{row.status}</dd>
+          <dt className="text-fd-muted-foreground">{w.detail.subtotal}</dt>
+          <dd>{w.money(row.qty * row.price)}</dd>
+          <dt className="text-fd-muted-foreground">{w.detail.registered}</dt>
+          <dd>{row.registered}</dd>
+        </dl>
+      </div>
+    ),
+  };
+  return { words: w, dateTimeColumns, multiSelectColumns, initialColumns, columnGroups, pinnedTop, pinnedBottom, chips, detailRow };
+}
 
-// 追加(1.6.0): 列のグループ(columnGroups)。ON で「商品」(商品名 / カテゴリ)と「受注」(状態 + 「数と値段」= 数量 / 単価)の
-//   見出しの段を足す。「受注」は開閉でき、閉じると状態だけを残す。ID・登録日・有効はグループに入らないので上まで伸びる。
-const PLAYGROUND_COLUMN_GROUPS: GridColumnGroup[] = [
-  { key: 'item', title: '商品', children: ['name', 'category'] },
-  {
-    key: 'order',
-    title: '受注',
-    collapsible: { keep: ['status'] },
-    children: ['status', { key: 'amount', title: '数と値段', children: ['qty', 'price'] }],
-  },
-];
+const DATA = { ja: makeData(WORDS.ja), en: makeData(WORDS.en) } satisfies Record<Lang, ReturnType<typeof makeData>>;
 
 // 追加(1.9.0): ツリーデータ(treeData)の親。25 行ごとの行(ID 1・26・51…)を一番上に、その間の 5 行ごとの行を 2 段目に、
 //   残りをその下(3 段目)に置く(ID 2〜5 の親は 1、7〜10 の親は 6)。ラベル行は一番上(ツリーデータが勝ち、ラベル行は効かない)。
@@ -155,36 +298,25 @@ function mulberry32(seed: number) {
 }
 
 // longNames: auto-height を試すとき、3 行に 1 行の商品名を長くする(列幅 180px で折り返して行が伸びる)。
-// 固定行(pinnedTopRows / pinnedBottomRows)の行。本体とは別の配列で、id は本体と重ならない負値。
-const PINNED_TOP_ROWS: Row[] = [
-  { id: -1001, name: '目標', category: '', status: '', qty: 300, price: 1500, registered: '', active: true },
-];
-const PINNED_BOTTOM_ROWS: Row[] = [
-  { id: -1002, name: '前年', category: '', status: '', qty: 240, price: 1350, registered: '', active: false },
-];
-
-function buildRows(count: number, longNames = false): Row[] {
+function buildRows(count: number, longNames: boolean, w: Words): Row[] {
   const rand = mulberry32(42);
   const rows: Row[] = new Array(count);
   for (let i = 0; i < count; i++) {
-    const category = CATEGORIES[Math.floor(rand() * CATEGORIES.length)];
+    const category = w.categories[Math.floor(rand() * w.categories.length)];
     const month = 1 + Math.floor(rand() * 12);
     const day = 1 + Math.floor(rand() * 28);
     rows[i] = {
       id: i + 1,
-      name:
-        longNames && i % 3 === 1
-          ? `${category} サンプル ${i + 1}(季節限定のまとめ買いセット。倉庫 B の棚 3 から出荷します)`
-          : `${category} サンプル ${i + 1}`,
+      name: longNames && i % 3 === 1 ? w.longSample(category, i + 1) : w.sample(category, i + 1),
       category,
-      status: STATUSES[Math.floor(rand() * STATUSES.length)],
+      status: w.statuses[Math.floor(rand() * w.statuses.length)],
       qty: Math.floor(rand() * 500),
       price: (1 + Math.floor(rand() * 300)) * 10,
       registered: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
       active: rand() > 0.3,
       shipTime: i % 4 === 3 ? null : `${String(9 + (i % 9)).padStart(2, '0')}:${i % 2 === 0 ? '00' : '30'}`,
       checkedAt: i % 3 === 2 ? null : `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(8 + (i % 10)).padStart(2, '0')}:00`,
-      tags: TAGS.filter((_, t) => (i + t) % 4 === 0 || (i * 7 + t) % 9 === 0).map((tag) => tag.value),
+      tags: w.tags.filter((_, t) => (i + t) % 4 === 0 || (i * 7 + t) % 9 === 0).map((tag) => tag.value),
     };
   }
   return rows;
@@ -192,7 +324,7 @@ function buildRows(count: number, longNames = false): Row[] {
 
 // ラベル行(見出し行)を 20 行ごとに差し込む。見出し行は rows に混在させ、labelRow.isLabelRow で識別する。
 const LABEL_ROW_INTERVAL = 20;
-function insertLabelRows(rows: Row[]): Row[] {
+function insertLabelRows(rows: Row[], w: Words): Row[] {
   const out: Row[] = [];
   for (let i = 0; i < rows.length; i++) {
     if (i % LABEL_ROW_INTERVAL === 0) {
@@ -201,7 +333,7 @@ function insertLabelRows(rows: Row[]): Row[] {
       out.push({
         id: -section,
         kind: 'label',
-        name: `第 ${section} 節(ID ${rows[i].id} 〜 ${rows[last - 1].id})`,
+        name: w.section(section, rows[i].id, rows[last - 1].id),
         category: '',
         status: '',
         qty: 0,
@@ -454,13 +586,23 @@ const BUSINESS_SETTINGS: Settings = {
   dateTimeEditors: true,
   scrollHint: true,
 };
-const PRESETS: { id: PresetId; label: string; hint: string; settings: Settings }[] = [
-  { id: 'plain', label: '標準', hint: '何も足さない素の表', settings: DEFAULTS },
-  { id: 'business', label: '業務アプリ', hint: '色・集計・検索・未保存の印', settings: BUSINESS_SETTINGS },
+// 変更(英語版): 名前と説明に英語(labelEn / hintEn)。
+const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hintEn: string; settings: Settings }[] = [
+  { id: 'plain', label: '標準', hint: '何も足さない素の表', labelEn: 'Standard', hintEn: 'The plain table, nothing added', settings: DEFAULTS },
+  {
+    id: 'business',
+    label: '業務アプリ',
+    hint: '色・集計・検索・未保存の印',
+    labelEn: 'Business app',
+    hintEn: 'Colors, totals, find, unsaved marks',
+    settings: BUSINESS_SETTINGS,
+  },
   {
     id: 'all',
     label: '全部のせ',
     hint: '一緒に使える機能をすべて',
+    labelEn: 'Everything',
+    hintEn: 'Every feature that works together',
     // ツリーデータ・ラベル行・差分の表示は、行のまとまり方や変更の追跡の見せ方が変わるので入れない(それぞれのプリセットで)。
     //   固定行は、多段の見出しと合計行に挟まれてデータの行が数行しか見えなくなるので入れない。
     settings: {
@@ -481,10 +623,10 @@ const PRESETS: { id: PresetId; label: string; hint: string; settings: Settings }
       enableRowSelection: true,
     },
   },
-  { id: 'ledger', label: '帳票', hint: 'ラベル行と合計行', settings: { ...DEFAULTS, labelRow: true, labelRowSticky: true, totalRow: true, conditionalFormat: true } },
-  { id: 'tree', label: 'ツリー', hint: '親子のある行と集計', settings: { ...DEFAULTS, treeData: true, conditionalFormat: true, find: true } },
+  { id: 'ledger', label: '帳票', hint: 'ラベル行と合計行', labelEn: 'Report', hintEn: 'Label rows and a total row', settings: { ...DEFAULTS, labelRow: true, labelRowSticky: true, totalRow: true, conditionalFormat: true } },
+  { id: 'tree', label: 'ツリー', hint: '親子のある行と集計', labelEn: 'Tree', hintEn: 'Parent and child rows with totals', settings: { ...DEFAULTS, treeData: true, conditionalFormat: true, find: true } },
   // 差分は、最初の行を比べる相手にして、今の行に見本の変更を入れた表で始める(PlaygroundGrid の withSampleEdits)。
-  { id: 'diff', label: '差分', hint: '前の版と比べて色で', settings: { ...DEFAULTS, diffView: true } },
+  { id: 'diff', label: '差分', hint: '前の版と比べて色で', labelEn: 'Diff', hintEn: 'Colors against the previous version', settings: { ...DEFAULTS, diffView: true } },
 ];
 const DEFAULT_PRESET: PresetId = 'business';
 const isLookKey = (key: string) => (LOOK_KEYS as readonly string[]).includes(key);
@@ -493,17 +635,17 @@ const sameAsPreset = (settings: Settings, preset: Settings) =>
 const findPreset = (id: string | null) => PRESETS.find((preset) => preset.id === id);
 
 // 差分のプリセットの見本: 元の行(比べる相手)から、数量を 1 つ・単価を 1 つ・状態を 1 つ変え、1 行消し、1 行足したもの。
-function withSampleEdits(base: Row[]): Row[] {
+function withSampleEdits(base: Row[], w: Words): Row[] {
   const rows = base
     .filter((row) => row.id !== 6)
     .map((row) =>
-      row.id === 2 ? { ...row, qty: row.qty + 40 } : row.id === 4 ? { ...row, price: row.price + 300 } : row.id === 9 ? { ...row, status: '出荷済' } : row,
+      row.id === 2 ? { ...row, qty: row.qty + 40 } : row.id === 4 ? { ...row, price: row.price + 300 } : row.id === 9 ? { ...row, status: w.statuses[2] } : row,
     );
   rows.splice(3, 0, {
     id: 100_001,
-    name: '雑貨 サンプル(追加)',
-    category: '雑貨',
-    status: '受注',
+    name: w.added,
+    category: w.categories[4],
+    status: w.statuses[0],
     qty: 12,
     price: 980,
     registered: '2026-12-04',
@@ -515,7 +657,11 @@ function withSampleEdits(base: Row[]): Row[] {
   return rows;
 }
 
-function buildSnippet(s: Settings): string {
+// 変更(英語版): コードの中のコメントと言葉(列の名前など)も言語に合わせる。
+function buildSnippet(s: Settings, lang: Lang): string {
+  const w = WORDS[lang];
+  const t = (ja: string, en: string) => (lang === 'en' ? en : ja);
+  const [ordered, packing, shipped, canceled] = w.statuses;
   const lines = [
     '<SpreadsheetGrid',
     '  rows={rows}',
@@ -552,24 +698,40 @@ function buildSnippet(s: Settings): string {
     ...(s.imeDirectInput ? ['  imeDirectInput'] : []),
     ...(s.selectSearch
       ? [
-          "  // columns の状態列: editor: { type: 'select', options: STATUSES, search: true }",
-          "  // columns のカテゴリ列: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
+          t(
+            "  // columns の状態列: editor: { type: 'select', options: STATUSES, search: true }",
+            "  // the status column in columns: editor: { type: 'select', options: STATUSES, search: true }",
+          ),
+          t(
+            "  // columns のカテゴリ列: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
+            "  // the category column in columns: editor: { type: 'select', options: CATEGORIES, search: true, allowFreeText: true }",
+          ),
         ]
       : []),
     ...(s.newRow ? ['  createRow={() => ({ id: nextId(), name: \'\', qty: 0, price: 0 /* … */ })}', '  newRow'] : []),
     ...(s.excelShortcuts ? ['  excelShortcuts'] : []),
     ...(s.dateTimeEditors
       ? [
-          "  // columns の登録日: editor: { type: 'date', picker: 'calendar' }",
-          "  // columns の出荷時刻: editor: { type: 'time', picker: 'list', step: 30 }",
-          "  // columns の確認日時: editor: { type: 'datetime', defaultTime: '09:00', timeInput: true }",
+          t("  // columns の登録日: editor: { type: 'date', picker: 'calendar' }", "  // registered in columns: editor: { type: 'date', picker: 'calendar' }"),
+          t("  // columns の出荷時刻: editor: { type: 'time', picker: 'list', step: 30 }", "  // ship time in columns: editor: { type: 'time', picker: 'list', step: 30 }"),
+          t(
+            "  // columns の確認日時: editor: { type: 'datetime', defaultTime: '09:00', timeInput: true }",
+            "  // checked at in columns: editor: { type: 'datetime', defaultTime: '09:00', timeInput: true }",
+          ),
         ]
       : []),
-    ...(s.multiSelect ? ["  // columns のタグ: editor: { type: 'select', multiple: true, options: TAGS }(値は string[])"] : []),
+    ...(s.multiSelect
+      ? [
+          t(
+            "  // columns のタグ: editor: { type: 'select', multiple: true, options: TAGS }(値は string[])",
+            "  // tags in columns: editor: { type: 'select', multiple: true, options: TAGS } (the value is a string[])",
+          ),
+        ]
+      : []),
     ...(s.diffView
       ? [
           `  trackChanges={{ baseline: savedRows, showRemoved: true${s.diffChangedOnly ? ', changedOnly: true' : ''}${s.diffShowOriginal ? ', showOriginal: true' : ''} }}`,
-          '  // 前 / 次の変更へ: gridRef.current?.goToPrevChange() / goToNextChange()',
+          t('  // 前 / 次の変更へ: gridRef.current?.goToPrevChange() / goToNextChange()', '  // previous / next change: gridRef.current?.goToPrevChange() / goToNextChange()'),
         ]
       : s.trackChanges
       ? [
@@ -582,14 +744,14 @@ function buildSnippet(s: Settings): string {
     ...(s.treeData
       ? [
           "  treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}",
-          "  // columns の数量列: aggFunc: 'sum'(子を持つ行に下の行の合計)",
+          t("  // columns の数量列: aggFunc: 'sum'(子を持つ行に下の行の合計)", "  // the qty column in columns: aggFunc: 'sum' (rows with children show the sum of the rows below)"),
         ]
       : []),
     ...(s.rangeDecorations
       ? [
           '  rangeDecorations={[',
-          "    { id: 'review', rowKeys: [3, 4, 5], columnKeys: ['qty', 'price'], label: '確認中', color: '#d97706', fill: true },",
-          "    { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: '要承認', color: '#dc2626', lineStyle: 'dashed' },",
+          `    { id: 'review', rowKeys: [3, 4, 5], columnKeys: ['qty', 'price'], label: '${w.review}', color: '#d97706', fill: true },`,
+          `    { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: '${w.approval}', color: '#dc2626', lineStyle: 'dashed' },`,
           '  ]}',
         ]
       : []),
@@ -599,7 +761,9 @@ function buildSnippet(s: Settings): string {
     ...(s.fillHandle ? ['  fillHandle'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
     ...(s.pasteFillsSelection ? [] : ['  pasteFillsSelection={false}']),
-    ...(s.strictEditors ? ["  // columns の登録日列: editor: { type: 'date', strict: true }"] : []),
+    ...(s.strictEditors
+      ? [t("  // columns の登録日列: editor: { type: 'date', strict: true }", "  // the registered column in columns: editor: { type: 'date', strict: true }")]
+      : []),
     ...(s.activeCellFollows === 'row' ? ['  activeCellFollows="row"'] : []),
     // popupContainer は既定 'auto' のため、'body' のときだけ載せる。
     ...(s.popupContainer === 'body' ? ['  popupContainer="body"'] : []),
@@ -639,8 +803,8 @@ function buildSnippet(s: Settings): string {
   if (s.columnGroups) {
     lines.push(
       '  columnGroups={[',
-      "    { key: 'item', title: '商品', children: ['name', 'category'] },",
-      "    { key: 'order', title: '受注', collapsible: { keep: ['status'] }, children: ['status', { key: 'amount', title: '数と値段', children: ['qty', 'price'] }] },",
+      `    { key: 'item', title: '${w.groups.item}', children: ['name', 'category'] },`,
+      `    { key: 'order', title: '${w.groups.order}', collapsible: { keep: ['status'] }, children: ['status', { key: 'amount', title: '${w.groups.amount}', children: ['qty', 'price'] }] },`,
       '  ]}',
     );
   }
@@ -657,11 +821,21 @@ function buildSnippet(s: Settings): string {
   }
   // セルのメモは列定義側の指定のため、ON のときはコメントで示す。
   if (s.conditionalFormat) {
-    lines.push("  // columns の数量列: conditionalFormat: { dataBar: {} } / 単価列: { colorScale: {} } / 状態列: { chips: { 受注: 'info', 出荷準備: 'warning', 出荷済: 'good', キャンセル: 'critical' } }");
+    lines.push(
+      t(
+        `  // columns の数量列: conditionalFormat: { dataBar: {} } / 単価列: { colorScale: {} } / 状態列: { chips: { ${ordered}: 'info', ${packing}: 'warning', ${shipped}: 'good', ${canceled}: 'critical' } }`,
+        `  // in columns, qty: conditionalFormat: { dataBar: {} } / unit price: { colorScale: {} } / status: { chips: { ${ordered}: 'info', ${packing}: 'warning', ${shipped}: 'good', ${canceled}: 'critical' } }`,
+      ),
+    );
   }
   // autoHeight / verticalAlign は既定 OFF / 未指定のため、指定したときだけスニペットへ載せる。
   if (s.autoHeight) {
-    lines.push('  autoHeight // columns の商品名列: autoHeight: true(折り返して行の高さを中身に合わせる)');
+    lines.push(
+      t(
+        '  autoHeight // columns の商品名列: autoHeight: true(折り返して行の高さを中身に合わせる)',
+        '  autoHeight // the product column in columns: autoHeight: true (wraps, and the row grows to fit)',
+      ),
+    );
     if (s.verticalAlign !== 'unset') {
       lines.push(`  verticalAlign="${s.verticalAlign}"`);
     }
@@ -669,23 +843,45 @@ function buildSnippet(s: Settings): string {
   if (s.multilineEditor !== 'off') {
     lines.push(
       s.multilineEditor === 'commit'
-        ? "  // columns の商品名列: editor: { type: 'text', multiline: true }(Enter で確定、Alt+Enter / Ctrl(⌘)+Enter で改行)"
-        : "  // columns の商品名列: editor: { type: 'text', multiline: true, enterKey: 'newline' }(Enter で改行、Ctrl(⌘)+Enter で確定)",
+        ? t(
+            "  // columns の商品名列: editor: { type: 'text', multiline: true }(Enter で確定、Alt+Enter / Ctrl(⌘)+Enter で改行)",
+            "  // the product column in columns: editor: { type: 'text', multiline: true } (Enter commits, Alt+Enter / Ctrl(⌘)+Enter adds a line break)",
+          )
+        : t(
+            "  // columns の商品名列: editor: { type: 'text', multiline: true, enterKey: 'newline' }(Enter で改行、Ctrl(⌘)+Enter で確定)",
+            "  // the product column in columns: editor: { type: 'text', multiline: true, enterKey: 'newline' } (Enter adds a line break, Ctrl(⌘)+Enter commits)",
+          ),
     );
   }
   if (s.headerAlign !== 'follow') {
-    lines.push(`  // columns の各列: headerAlign: '${s.headerAlign}'(未指定なら列の align に合わせる)`);
+    lines.push(
+      t(
+        `  // columns の各列: headerAlign: '${s.headerAlign}'(未指定なら列の align に合わせる)`,
+        `  // every column in columns: headerAlign: '${s.headerAlign}' (when left out, it follows the column's align)`,
+      ),
+    );
   }
   if (s.cellNote) {
-    lines.push("  // columns の単価列: cellNote: ({ value }) => (value < 300 ? '販売単価が 300 円未満です。\\n仕入単価を確認してください。' : undefined)");
+    lines.push(
+      t(
+        `  // columns の単価列: cellNote: ({ value }) => (value < 300 ? '${w.noteLowPrice.replace('\n', '\\n')}' : undefined)`,
+        `  // the unit price column in columns: cellNote: ({ value }) => (value < 300 ? '${w.noteLowPrice.replace('\n', '\\n')}' : undefined)`,
+      ),
+    );
   }
   // セル操作の通知は既定 OFF(未指定)のため、ON のときだけスニペットへ載せる。
   if (s.cellEventLog) {
     lines.push(
       '  onCellClick={({ row, columnKey, event }) => log(\'click\', row.id, columnKey, event.ctrlKey)}',
-      '  onCellDoubleClick={({ row, columnKey }) => log(\'dblclick\', row.id, columnKey)} // params.preventDefault() で編集開始を止める',
+      t(
+        "  onCellDoubleClick={({ row, columnKey }) => log('dblclick', row.id, columnKey)} // params.preventDefault() で編集開始を止める",
+        "  onCellDoubleClick={({ row, columnKey }) => log('dblclick', row.id, columnKey)} // params.preventDefault() stops editing from starting",
+      ),
       '  onActiveCellChange={(cell) => log(\'active\', cell?.rowKey, cell?.columnKey)}',
-      '  onPasteSkipped={({ cells }) => log(\'pasteSkipped\', cells.length)} // 編集できないセル / reject の列で書かなかったセル',
+      t(
+        "  onPasteSkipped={({ cells }) => log('pasteSkipped', cells.length)} // 編集できないセル / reject の列で書かなかったセル",
+        "  onPasteSkipped={({ cells }) => log('pasteSkipped', cells.length)} // cells not written: not editable, or a column with reject",
+      ),
     );
   }
   // labelRow は既定 OFF(undefined)のため、ON のときだけスニペットへ載せる。
@@ -701,13 +897,19 @@ function buildSnippet(s: Settings): string {
   // totalRow は既定 OFF(undefined)のため、ON のときだけスニペットへ載せる。
   if (s.totalRow) {
     lines.push(
-      "  // columns: 商品名 aggFunc: 'count' / 数量 aggFunc: 'sum' / 単価 aggFunc: 'avg'",
+      t(
+        "  // columns: 商品名 aggFunc: 'count' / 数量 aggFunc: 'sum' / 単価 aggFunc: 'avg'",
+        "  // columns: product aggFunc: 'count' / qty aggFunc: 'sum' / unit price aggFunc: 'avg'",
+      ),
       '  totalRow',
     );
   }
   // pinnedTopRows / pinnedBottomRows は既定 OFF(undefined)のため、ON のときだけスニペットへ載せる。
   if (s.pinnedRows) {
-    lines.push("  pinnedTopRows={[{ id: -1001, name: '目標', qty: 300, price: 1500, … }]}", "  pinnedBottomRows={[{ id: -1002, name: '前年', qty: 240, price: 1350, … }]}");
+    lines.push(
+      `  pinnedTopRows={[{ id: -1001, name: '${w.target}', qty: 300, price: 1500, … }]}`,
+      `  pinnedBottomRows={[{ id: -1002, name: '${w.lastYear}', qty: 240, price: 1350, … }]}`,
+    );
     if (s.totalRow && s.pinnedBottomRowsPlacement === 'belowTotal') {
       lines.push('  pinnedBottomRowsPlacement="belowTotal"');
     }
@@ -719,7 +921,10 @@ function buildSnippet(s: Settings): string {
         '',
         "// import { registerGridAgentTools, useGridAgentTools } from '@ishibashi0112/spreadsheet-grid/ai'",
         "const agentTools = useGridAgentTools({ grid: gridRef, columns, name: 'playground', readRows: true, readSelection: true, editCells: true });",
-        '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
+        t(
+          '// 自分のチャット: agentTools.definitions を AI に渡し、呼ばれた道具は agentTools.execute(name, input) で動かす',
+          '// your own chat: pass agentTools.definitions to the AI, and run the tools it calls with agentTools.execute(name, input)',
+        ),
         '// WebMCP: registerGridAgentTools(agentTools, { signal })',
       ]
     : [];
@@ -730,49 +935,22 @@ function buildSnippet(s: Settings): string {
   return [...lines, ...agentLines].join('\n');
 }
 
-// 展開行のカード(detailRow.render)。行の内訳を簡単な定義リストで見せる。
-const playgroundDetailRow: DetailRowOptions<Row> = {
-  height: 160,
-  render: ({ row, collapse }) => (
-    <div className="flex h-full flex-col gap-2 text-sm">
-      <div className="flex items-center justify-between">
-        <strong>
-          #{row.id} {row.name}
-        </strong>
-        <button
-          type="button"
-          className="rounded-md border px-2 py-0.5 text-xs hover:bg-fd-accent"
-          onClick={collapse}
-        >
-          閉じる
-        </button>
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        <dt className="text-fd-muted-foreground">カテゴリ</dt>
-        <dd>{row.category}</dd>
-        <dt className="text-fd-muted-foreground">状態</dt>
-        <dd>{row.status}</dd>
-        <dt className="text-fd-muted-foreground">小計</dt>
-        <dd>{(row.qty * row.price).toLocaleString('ja-JP')} 円</dd>
-        <dt className="text-fd-muted-foreground">登録日</dt>
-        <dd>{row.registered}</dd>
-      </dl>
-    </div>
-  ),
-};
-
 // rowCount / labelRow / autoHeight(長い商品名の行を混ぜる)変更時は key で再マウントし、rows state・undo 履歴・内部状態をリセットする
-function PlaygroundGrid({ settings }: { settings: Settings }) {
+function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) {
+  // 変更(英語版): 表の中の言葉は言語ごと(英語のページは英語の表)。言語はページで決まり、変わるとページごと作り直す。
+  const data = DATA[lang];
+  const w = data.words;
+  const t = (ja: string, en: string) => (lang === 'en' ? en : ja);
   const initialRows = useMemo(
     () => {
-      const built = buildRows(settings.rowCount, settings.autoHeight);
-      return settings.labelRow ? insertLabelRows(built) : built;
+      const built = buildRows(settings.rowCount, settings.autoHeight, w);
+      return settings.labelRow ? insertLabelRows(built, w) : built;
     },
-    [settings.rowCount, settings.labelRow, settings.autoHeight],
+    [settings.rowCount, settings.labelRow, settings.autoHeight, w],
   );
   // 差分の表示を入れた状態で作り直したとき(プリセットの「差分」)は、最初の行を比べる相手にして見本の変更を入れた行で始める
   //   (押した直後から色が見えるように)。スイッチで後から入れたときは、その時点の行と比べる(下の diffWasOn)。
-  const [rows, setRows] = useState<Row[]>(() => (settings.diffView ? withSampleEdits(initialRows) : initialRows));
+  const [rows, setRows] = useState<Row[]>(() => (settings.diffView ? withSampleEdits(initialRows, w) : initialRows));
   // 追加(1.13.0): 差分の表示の比べる相手(トグルを ON にした時点の行。差分を入れた状態で作り直したときは最初の行)。
   const [diffBaseline, setDiffBaseline] = useState<Row[] | null>(null);
   // トグルを ON にした時点の行を比べる相手にする(描く途中で前の値と比べて state を直す = React の「前の props から state を直す」形)。
@@ -785,7 +963,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
   const [reviewStart, setReviewStart] = useState(3);
   // 追加(1.8.0): 変更の追跡の未保存の件数(onChangesChange)。
   const [unsaved, setUnsaved] = useState<GridChangesSummary>({ rowCount: 0, cellCount: 0 });
-  const [columns, setColumns] = useState<GridColumn<Row>[]>(initialColumns);
+  const [columns, setColumns] = useState<GridColumn<Row>[]>(data.initialColumns);
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
@@ -813,7 +991,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
                 editable: true,
                 editor: {
                   type: 'select',
-                  options: CATEGORIES.map((v) => ({ label: v, value: v })),
+                  options: w.categories.map((v) => ({ label: v, value: v })),
                   search: true,
                   allowFreeText: true,
                 },
@@ -825,11 +1003,9 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             ...column,
             // 追加(1.7.0): selectSearch ON で打って絞れる選択に。
             editor: settings.selectSearch
-              ? { type: 'select', options: STATUSES.map((v) => ({ label: v, value: v })), search: true }
+              ? { type: 'select', options: w.statuses.map((v) => ({ label: v, value: v })), search: true }
               : column.editor,
-            conditionalFormat: settings.conditionalFormat
-              ? { chips: { 受注: 'info', 出荷準備: 'warning', 出荷済: 'good', キャンセル: { tone: 'critical', icon: true } } }
-              : undefined,
+            conditionalFormat: settings.conditionalFormat ? { chips: data.chips } : undefined,
           };
         }
         if (column.key === 'registered') {
@@ -851,7 +1027,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             cellNote: settings.cellNote
               ? ({ value }) =>
                   typeof value === 'number' && value < 300
-                    ? '販売単価が 300 円未満です。\n仕入単価を確認してください。'
+                    ? w.noteLowPrice
                     : undefined
               : undefined,
           };
@@ -862,7 +1038,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             aggFunc: settings.totalRow || settings.treeData ? 'sum' : undefined,
             conditionalFormat: settings.conditionalFormat ? { dataBar: {} } : undefined,
             cellNote: settings.cellNote
-              ? ({ value }) => (typeof value === 'number' && value < 10 ? '在庫が少なくなっています。' : undefined)
+              ? ({ value }) => (typeof value === 'number' && value < 10 ? w.noteLowStock : undefined)
               : undefined,
           };
         }
@@ -871,11 +1047,11 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         // 追加(1.11.0): トグルで足す列を出し入れする。
         .filter(
           (column) =>
-            (settings.dateTimeEditors || !DATE_TIME_COLUMNS.some((extra) => extra.key === column.key)) &&
-            (settings.multiSelect || !MULTI_SELECT_COLUMNS.some((extra) => extra.key === column.key)),
+            (settings.dateTimeEditors || !data.dateTimeColumns.some((extra) => extra.key === column.key)) &&
+            (settings.multiSelect || !data.multiSelectColumns.some((extra) => extra.key === column.key)),
         )
         .concat(
-          [...(settings.dateTimeEditors ? DATE_TIME_COLUMNS : []), ...(settings.multiSelect ? MULTI_SELECT_COLUMNS : [])].filter(
+          [...(settings.dateTimeEditors ? data.dateTimeColumns : []), ...(settings.multiSelect ? data.multiSelectColumns : [])].filter(
             (extra) => !columns.some((column) => column.key === extra.key),
           ),
         )
@@ -883,6 +1059,8 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         .map((column) => ({ ...column, headerAlign: settings.headerAlign === 'follow' ? undefined : settings.headerAlign })),
     [
       columns,
+      data,
+      w,
       settings.cellNote,
       settings.conditionalFormat,
       settings.totalRow,
@@ -920,11 +1098,11 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         }
         const values = Array.from(seen).sort();
         return {
-          options: values.slice(0, LIMIT).map((v) => ({ label: v || '(空白)', value: v })),
+          options: values.slice(0, LIMIT).map((v) => ({ label: v || w.blank, value: v })),
           truncated: values.length > LIMIT,
         };
       },
-    [rows],
+    [rows, w],
   );
 
   // highlightChanges の確認用: 先頭付近のデータ行から 3 セル(数量 / 単価)を書き換えた新配列で rows を差し替える。
@@ -1035,17 +1213,17 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           ? { hintColumn: 'name', minRows: settings.scrollHintMinRows }
           : undefined
       }
-      detailRow={settings.detailRow ? playgroundDetailRow : undefined}
+      detailRow={settings.detailRow ? data.detailRow : undefined}
       enableRowDrag={settings.enableRowDrag}
       rowDragMotion={settings.rowDragMotion}
       columnDragMotion={settings.columnDragMotion}
-      columnGroups={settings.columnGroups ? PLAYGROUND_COLUMN_GROUPS : undefined}
+      columnGroups={settings.columnGroups ? data.columnGroups : undefined}
       manualFiltering={settings.manualFiltering}
       manualSorting={settings.manualSorting}
       getFilterOptions={settings.asyncFilterOptions ? getFilterOptions : undefined}
       totalRow={settings.totalRow}
-      pinnedTopRows={settings.pinnedRows ? PINNED_TOP_ROWS : undefined}
-      pinnedBottomRows={settings.pinnedRows ? PINNED_BOTTOM_ROWS : undefined}
+      pinnedTopRows={settings.pinnedRows ? data.pinnedTop : undefined}
+      pinnedBottomRows={settings.pinnedRows ? data.pinnedBottom : undefined}
       pinnedBottomRowsPlacement={settings.pinnedBottomRowsPlacement}
       labelRow={
         settings.labelRow
@@ -1074,10 +1252,10 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         settings.cellEventLog
           ? ({ cells }) =>
               pushEventLog(
-                `onPasteSkipped: ${cells.length} セル(${cells
+                `onPasteSkipped: ${cells.length} ${t('セル(', 'cells (')}${cells
                   .slice(0, 3)
                   .map((cell) => `${cell.columnKey}#${String(cell.rowKey)} ${cell.reason}`)
-                  .join(', ')}${cells.length > 3 ? ' …' : ''})`,
+                  .join(', ')}${cells.length > 3 ? ' …' : ''}${t(')', ')')}`,
               )
           : undefined
       }
@@ -1103,11 +1281,11 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
                 id: 'review',
                 rowKeys: [reviewStart, reviewStart + 1, reviewStart + 2],
                 columnKeys: ['qty', 'price'],
-                label: '確認中',
+                label: w.review,
                 color: '#d97706',
                 fill: true,
               },
-              { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: '要承認', color: '#dc2626', lineStyle: 'dashed' },
+              { id: 'approval', rowKeys: [8, 9], columnKeys: ['name', 'category'], label: w.approval, color: '#dc2626', lineStyle: 'dashed' },
             ]
           : undefined
       }
@@ -1131,37 +1309,42 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={applyExternalUpdate}
           >
-            外部更新(先頭付近の 3 セルを書き換え)
+            {t('外部更新(先頭付近の 3 セルを書き換え)', 'Outside update (rewrite 3 cells near the top)')}
           </button>
           <button
             type="button"
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={applyExternalUpdateKeepingHistory}
           >
-            外部更新(元に戻すの履歴を残す)
+            {t('外部更新(元に戻すの履歴を残す)', 'Outside update (keep the undo history)')}
           </button>
           <span className="text-fd-muted-foreground">
-            編集・貼り付け・undo でも変わったセルが光ります。右のボタンは applyRows(…, {'{'} undoable: false {'}'}) で渡すので、先に直したセルを
-            Ctrl+Z で戻せます。
+            {t(
+              '編集・貼り付け・undo でも変わったセルが光ります。右のボタンは applyRows(…, { undoable: false }) で渡すので、先に直したセルを Ctrl+Z で戻せます。',
+              'Cells also flash when you edit, paste or undo. The right button passes the rows with applyRows(…, { undoable: false }), so Ctrl+Z still undoes the cells you edited before.',
+            )}
           </span>
         </div>
       ) : null}
       {settings.diffView ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => gridRef.current?.goToPrevChange()}>
-            ▲ 前の変更へ
+            {t('▲ 前の変更へ', '▲ Previous change')}
           </button>
           <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => gridRef.current?.goToNextChange()}>
-            ▼ 次の変更へ
+            {t('▼ 次の変更へ', '▼ Next change')}
           </button>
           <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={removeSelectedRows}>
-            選んだ行を消す(applyRows)
+            {t('選んだ行を消す(applyRows)', 'Delete selected rows (applyRows)')}
           </button>
           <button type="button" className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent" onClick={() => setDiffBaseline(rows)}>
-            比べる相手を今の行にする(baseline)
+            {t('比べる相手を今の行にする(baseline)', 'Compare against the current rows (baseline)')}
           </button>
           <span className="text-fd-muted-foreground">
-            スイッチを入れた時点の行(プリセットの「差分」では、見本の変更を入れる前の行)と比べます。セルを直す・行を足す / 消すと色が付き、下のバーにも件数と ▲ ▼ が出ます。
+            {t(
+              'スイッチを入れた時点の行(プリセットの「差分」では、見本の変更を入れる前の行)と比べます。セルを直す・行を足す / 消すと色が付き、下のバーにも件数と ▲ ▼ が出ます。',
+              'Compares against the rows at the moment you turned the switch on (with the Diff preset, the rows before the sample edits). Editing cells or adding / deleting rows adds color, and the bottom bar shows the counts and ▲ ▼.',
+            )}
           </span>
         </div>
       ) : null}
@@ -1172,16 +1355,29 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={() => setReviewStart((value) => (value >= 20 ? 3 : value + 1))}
           >
-            「確認中」を 1 行下へ(枠が滑る)
+            {t('「確認中」を 1 行下へ(枠が滑る)', 'Move “In review” down a row (the frame slides)')}
           </button>
-          <span className="text-fd-muted-foreground">枠はポインタを受けないので、上からセルを選んだり直したりできます。並べ替えると離れた行の枠は分かれます。</span>
+          <span className="text-fd-muted-foreground">
+            {t(
+              '枠はポインタを受けないので、上からセルを選んだり直したりできます。並べ替えると離れた行の枠は分かれます。',
+              'The frames ignore the pointer, so you can select and edit cells under them. When sorting moves the rows apart, a frame splits.',
+            )}
+          </span>
         </div>
       ) : null}
       {settings.trackChanges && !settings.diffView ? (
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">
-            未保存 {unsaved.rowCount} 行・{unsaved.cellCount} セル
-            {settings.trackRowChanges ? `・追加 ${unsaved.addedCount ?? 0} 行・削除 ${unsaved.removedCount ?? 0} 行` : ''}
+            {t(
+              `未保存 ${unsaved.rowCount} 行・${unsaved.cellCount} セル`,
+              `Unsaved: ${unsaved.rowCount} rows, ${unsaved.cellCount} cells`,
+            )}
+            {settings.trackRowChanges
+              ? t(
+                  `・追加 ${unsaved.addedCount ?? 0} 行・削除 ${unsaved.removedCount ?? 0} 行`,
+                  `, ${unsaved.addedCount ?? 0} added, ${unsaved.removedCount ?? 0} deleted`,
+                )
+              : ''}
           </span>
           {settings.trackRowChanges ? (
             <button
@@ -1189,7 +1385,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
               className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
               onClick={removeSelectedRows}
             >
-              選んだ行を消す(applyRows)
+              {t('選んだ行を消す(applyRows)', 'Delete selected rows (applyRows)')}
             </button>
           ) : null}
           <button
@@ -1198,7 +1394,7 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             disabled={unsaved.rowCount === 0 && !unsaved.addedCount && !unsaved.removedCount}
             onClick={() => gridRef.current?.markChangesSaved()}
           >
-            保存済みにする(markChangesSaved)
+            {t('保存済みにする(markChangesSaved)', 'Mark as saved (markChangesSaved)')}
           </button>
           <button
             type="button"
@@ -1206,24 +1402,27 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             disabled={unsaved.rowCount === 0 && !unsaved.addedCount && !unsaved.removedCount}
             onClick={() => gridRef.current?.revertChanges()}
           >
-            すべて取り消す(revertChanges)
+            {t('すべて取り消す(revertChanges)', 'Revert all (revertChanges)')}
           </button>
           <button
             type="button"
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={applyExternalUpdate}
           >
-            外部更新(先頭付近の 3 セルを書き換え)
+            {t('外部更新(先頭付近の 3 セルを書き換え)', 'Outside update (rewrite 3 cells near the top)')}
           </button>
           <button
             type="button"
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={() => gridRef.current?.applyRows(externalUpdate, { asSaved: true })}
           >
-            サーバーの値として取り込む(applyRows の asSaved)
+            {t('サーバーの値として取り込む(applyRows の asSaved)', 'Take in as server values (applyRows with asSaved)')}
           </button>
           <span className="text-fd-muted-foreground">
-            直したセルの左上に三角、行番号の左上に点が付きます。元の値へ打ち直すと消えます。右クリックでセル / 行 / 選択範囲の変更を取り消せます。「サーバーの値として取り込む」は書き換えた値を保存済みの値にします(直しているセルは自分の値のまま)。
+            {t(
+              '直したセルの左上に三角、行番号の左上に点が付きます。元の値へ打ち直すと消えます。右クリックでセル / 行 / 選択範囲の変更を取り消せます。「サーバーの値として取り込む」は書き換えた値を保存済みの値にします(直しているセルは自分の値のまま)。',
+              'Edited cells get a triangle at the top left, and their row number gets a dot. Typing the original value back removes them. Right-click to revert a cell, a row or the selection. “Take in as server values” makes the rewritten values the saved values (cells you have edited keep your values).',
+            )}
           </span>
         </div>
       ) : null}
@@ -1234,10 +1433,13 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
             className="rounded-md border border-fd-border px-2 py-1 hover:bg-fd-accent"
             onClick={() => dialogRef.current?.showModal()}
           >
-            ダイアログで開く
+            {t('ダイアログで開く', 'Open in a dialog')}
           </button>
           <span className="text-fd-muted-foreground">
-            popupContainer=&quot;{settings.popupContainer}&quot;。&quot;body&quot; にすると、列メニューなどがダイアログの後ろに隠れます。
+            {t(
+              `popupContainer="${settings.popupContainer}"。"body" にすると、列メニューなどがダイアログの後ろに隠れます。`,
+              `popupContainer="${settings.popupContainer}". With "body", the column menu and other popups hide behind the dialog.`,
+            )}
           </span>
         </div>
       ) : null}
@@ -1247,9 +1449,9 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
           className="w-[min(960px,94vw)] rounded-lg border border-fd-border bg-fd-background p-4 text-fd-foreground shadow-xl backdrop:bg-black/40"
         >
           <div className="mb-3 flex items-center justify-between">
-            <strong>ダイアログの中のグリッド</strong>
+            <strong>{t('ダイアログの中のグリッド', 'A grid in a dialog')}</strong>
             <button type="button" className="rounded px-2 py-1 text-sm hover:bg-fd-accent" onClick={() => dialogRef.current?.close()}>
-              閉じる
+              {t('閉じる', 'Close')}
             </button>
           </div>
           {grid}
@@ -1258,11 +1460,16 @@ function PlaygroundGrid({ settings }: { settings: Settings }) {
         grid
       )}
       {settings.agentTools ? (
-        <AgentToolsConsole grid={gridRef} columns={gridColumns} name="playground" description="商品の受注の表" />
+        <AgentToolsConsole grid={gridRef} columns={gridColumns} name="playground" description={t('商品の受注の表', 'A table of product orders')} />
       ) : null}
       {settings.cellEventLog ? (
         <div className="min-h-[7.5rem] rounded-lg border border-fd-border p-3 font-mono text-xs text-fd-muted-foreground">
-          {eventLog.length === 0 ? <p className="m-0">(セルをクリック / ダブルクリック / 矢印キーで移動するとここに出ます)</p> : null}
+          {eventLog.length === 0 ? <p className="m-0">
+              {t(
+                '(セルをクリック / ダブルクリック / 矢印キーで移動するとここに出ます)',
+                '(Click or double-click a cell, or move with the arrow keys, and the events show up here)',
+              )}
+            </p> : null}
           {eventLog.map((line, index) => (
             <p key={`${index}-${line}`} className="m-0">
               {line}
@@ -1355,7 +1562,10 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 }
 
 export function Playground() {
-  const [settings, setSettings] = useState<Settings>(BUSINESS_SETTINGS);
+  // 変更(英語版): 英語のページ(/en/playground)は表の言葉もスイッチの名前も英語。グリッドの文言も英語(localeTextEn)で始める。
+  const lang = useLang();
+  const t = (ja: string, en: string) => (lang === 'en' ? en : ja);
+  const [settings, setSettings] = useState<Settings>(() => (lang === 'en' ? { ...BUSINESS_SETTINGS, english: true } : BUSINESS_SETTINGS));
   // 最後に押したプリセット(下の「戻す」のボタンで戻る先)。
   const [basePresetId, setBasePresetId] = useState<PresetId>(DEFAULT_PRESET);
   // プリセットを押した回数。表の key に足して、押すたびに表を作り直す(前の編集・履歴・並べ替えを持ち越さない)。
@@ -1394,13 +1604,13 @@ export function Playground() {
 
   const activePreset = PRESETS.find((preset) => sameAsPreset(settings, preset.settings));
   const basePreset = findPreset(basePresetId) ?? PRESETS[1];
-  const snippet = buildSnippet(settings);
+  const snippet = buildSnippet(settings, lang);
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 py-6">
       {/* 追加(2026-12-04 デモの見直し): プリセット。押すと下のスイッチがまとめて切り替わる */}
-      <div role="group" aria-label="プリセット" className="flex flex-wrap items-stretch gap-2">
-        <span className="mr-1 self-center text-xs font-semibold text-fd-muted-foreground">プリセット</span>
+      <div role="group" aria-label={t('プリセット', 'Presets')} className="flex flex-wrap items-stretch gap-2">
+        <span className="mr-1 self-center text-xs font-semibold text-fd-muted-foreground">{t('プリセット', 'Presets')}</span>
         {PRESETS.map((preset) => {
           const selected = activePreset?.id === preset.id;
           return (
@@ -1416,105 +1626,110 @@ export function Playground() {
                   : 'border-fd-border hover:bg-fd-accent')
               }
             >
-              <span className="text-[13px] font-semibold">{preset.label}</span>
-              <span className="text-[11.5px] text-fd-muted-foreground">{preset.hint}</span>
+              <span className="text-[13px] font-semibold">{t(preset.label, preset.labelEn)}</span>
+              <span className="text-[11.5px] text-fd-muted-foreground">{t(preset.hint, preset.hintEn)}</span>
             </button>
           );
         })}
         {activePreset ? null : (
-          <span className="self-center text-xs text-fd-muted-foreground">カスタム(スイッチを自分で変えた状態)</span>
+          <span className="self-center text-xs text-fd-muted-foreground">
+            {t('カスタム(スイッチを自分で変えた状態)', 'Custom (you changed the switches)')}
+          </span>
         )}
       </div>
 
       <div className="flex flex-col gap-4 lg:flex-row">
       {/* 操作パネル */}
       <aside className="flex w-full shrink-0 flex-col gap-3 lg:w-80">
-        <Group title="テーマ / 寸法">
-          <SelectField name="テーマ" prop="theme" value={settings.theme} onChange={(v) => set('theme', v as GridTheme)}>
+        <Group title={t('テーマ / 寸法', 'Theme / size')}>
+          <SelectField name={t('テーマ', 'Theme')} prop="theme" value={settings.theme} onChange={(v) => set('theme', v as GridTheme)}>
             <option value="class">class</option>
             <option value="auto">auto</option>
             <option value="light">light</option>
             <option value="dark">dark</option>
           </SelectField>
-          <SelectField name="密度" prop="density" value={settings.density} onChange={(v) => set('density', v as GridDensity)}>
+          <SelectField name={t('密度', 'Density')} prop="density" value={settings.density} onChange={(v) => set('density', v as GridDensity)}>
             <option value="standard">standard</option>
             <option value="compact">compact</option>
             <option value="comfortable">comfortable</option>
           </SelectField>
-          <SelectField name="高さ" prop="height" value={settings.height} onChange={(v) => set('height', Number(v))}>
+          <SelectField name={t('高さ', 'Height')} prop="height" value={settings.height} onChange={(v) => set('height', Number(v))}>
             <option value={280}>280px</option>
             <option value={440}>440px</option>
             <option value={600}>600px</option>
           </SelectField>
-          <SelectField name="行数" value={settings.rowCount} onChange={(v) => set('rowCount', Number(v))}>
+          <SelectField name={t('行数', 'Rows')} value={settings.rowCount} onChange={(v) => set('rowCount', Number(v))}>
             <option value={100}>100</option>
             <option value={1000}>1,000</option>
             <option value={100000}>100,000</option>
           </SelectField>
         </Group>
 
-        <Group title="モーション">
-          <SelectField name="動き" prop="motion" value={settings.motion} onChange={(v) => set('motion', v as GridMotion)}>
+        <Group title={t('モーション', 'Motion')}>
+          <SelectField name={t('動き', 'Motion')} prop="motion" value={settings.motion} onChange={(v) => set('motion', v as GridMotion)}>
             <option value="auto">auto</option>
             <option value="on">on</option>
             <option value="off">off</option>
           </SelectField>
-          <Toggle name="行の動き" prop="animateRows" checked={settings.animateRows} onChange={(v) => set('animateRows', v)} />
-          <Toggle name="コピーした範囲の点線" prop="showCopyRange" checked={settings.showCopyRange} onChange={(v) => set('showCopyRange', v)} />
-          <Toggle name="変わったセルを光らせる" prop="highlightChanges" checked={settings.highlightChanges} onChange={(v) => set('highlightChanges', v)} />
+          <Toggle name={t('行の動き', 'Row animation')} prop="animateRows" checked={settings.animateRows} onChange={(v) => set('animateRows', v)} />
+          <Toggle name={t('コピーした範囲の点線', 'Marching ants on copy')} prop="showCopyRange" checked={settings.showCopyRange} onChange={(v) => set('showCopyRange', v)} />
+          <Toggle name={t('変わったセルを光らせる', 'Flash changed cells')} prop="highlightChanges" checked={settings.highlightChanges} onChange={(v) => set('highlightChanges', v)} />
           <SelectField
-            name="ホバーの強調"
+            name={t('ホバーの強調', 'Hover highlight')}
             prop="hoverHighlight"
             value={settings.hoverHighlight}
             onChange={(v) => set('hoverHighlight', v as 'row' | 'cross')}
           >
-            <option value="row">行(row)</option>
-            <option value="cross">十字(cross)</option>
+            <option value="row">{t('行(row)', 'Row (row)')}</option>
+            <option value="cross">{t('十字(cross)', 'Crosshair (cross)')}</option>
           </SelectField>
           <p className="m-0 text-xs text-fd-muted-foreground">
-            行 / 列ドラッグの live 方式は「機能」の行ドラッグの見せ方 / 列ドラッグの見せ方(列の live で ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコン)。auto は OS の「視差効果を減らす」が有効だと動きません(on で強制)。
+            {t(
+              '行 / 列ドラッグの live 方式は「機能」の行ドラッグの見せ方 / 列ドラッグの見せ方(列の live で ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコン)。auto は OS の「視差効果を減らす」が有効だと動きません(on で強制)。',
+              'The live style for row / column dragging is under Features: Row drag style / Column drag style (with live columns, carrying a column into the left pinned pane with ID shows a pin on the floating column). auto does not animate when the OS "Reduce motion" setting is on (on forces it).',
+            )}
           </p>
         </Group>
 
-        <Group title="バー表示">
-          <Toggle name="上のバー" prop="showTopBar" checked={settings.showTopBar} onChange={(v) => set('showTopBar', v)} />
-          <Toggle name="下のバー" prop="showBottomBar" checked={settings.showBottomBar} onChange={(v) => set('showBottomBar', v)} />
+        <Group title={t('バー表示', 'Bars')}>
+          <Toggle name={t('上のバー', 'Top bar')} prop="showTopBar" checked={settings.showTopBar} onChange={(v) => set('showTopBar', v)} />
+          <Toggle name={t('下のバー', 'Bottom bar')} prop="showBottomBar" checked={settings.showBottomBar} onChange={(v) => set('showBottomBar', v)} />
           <Toggle
-            name="選択範囲の集計"
+            name={t('選択範囲の集計', 'Selection totals')}
             prop="showSelectionAggregates"
             checked={settings.showSelectionAggregates}
             onChange={(v) => set('showSelectionAggregates', v)}
           />
-          <Toggle name="フィルターのチップ" prop="showFilterChipBar" checked={settings.showFilterChipBar} onChange={(v) => set('showFilterChipBar', v)} />
-          <Toggle name="英語の文言" prop="localeText" checked={settings.english} onChange={(v) => set('english', v)} />
+          <Toggle name={t('フィルターのチップ', 'Filter chips')} prop="showFilterChipBar" checked={settings.showFilterChipBar} onChange={(v) => set('showFilterChipBar', v)} />
+          <Toggle name={t('英語の文言', 'English UI text')} prop="localeText" checked={settings.english} onChange={(v) => set('english', v)} />
         </Group>
 
-        <Group title="機能">
-          <Toggle name="並べ替え" prop="enableSorting" checked={settings.enableSorting} onChange={(v) => set('enableSorting', v)} />
-          <Toggle name="列のフィルター" prop="enableColumnFilter" checked={settings.enableColumnFilter} onChange={(v) => set('enableColumnFilter', v)} />
-          <Toggle name="全体のフィルター" prop="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
+        <Group title={t('機能', 'Features')}>
+          <Toggle name={t('並べ替え', 'Sorting')} prop="enableSorting" checked={settings.enableSorting} onChange={(v) => set('enableSorting', v)} />
+          <Toggle name={t('列のフィルター', 'Column filters')} prop="enableColumnFilter" checked={settings.enableColumnFilter} onChange={(v) => set('enableColumnFilter', v)} />
+          <Toggle name={t('全体のフィルター', 'Global filter')} prop="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
           <SelectField
-            name="全体のフィルターが見る文字"
+            name={t('全体のフィルターが見る文字', 'What the global filter matches')}
             prop="globalFilterMatch"
             value={settings.globalFilterMatch}
             disabled={!settings.enableGlobalFilter}
             onChange={(v) => set('globalFilterMatch', v as GridGlobalFilterMatch)}
           >
-            <option value="value">値(value)</option>
-            <option value="display">画面の文字(display)</option>
-            <option value="both">両方(both)</option>
+            <option value="value">{t('値(value)', 'Values (value)')}</option>
+            <option value="display">{t('画面の文字(display)', 'Displayed text (display)')}</option>
+            <option value="both">{t('両方(both)', 'Both (both)')}</option>
           </SelectField>
-          <Toggle name="手動のフィルター" prop="manualFiltering" checked={settings.manualFiltering} onChange={(v) => set('manualFiltering', v)} />
-          <Toggle name="手動の並べ替え" prop="manualSorting" checked={settings.manualSorting} onChange={(v) => set('manualSorting', v)} />
-          <Toggle name="候補を非同期に取る" prop="getFilterOptions" checked={settings.asyncFilterOptions} onChange={(v) => set('asyncFilterOptions', v)} />
-          <Toggle name="列のメニュー" prop="enableColumnMenu" checked={settings.enableColumnMenu} onChange={(v) => set('enableColumnMenu', v)} />
-          <Toggle name="範囲選択" prop="enableRangeSelection" checked={settings.enableRangeSelection} onChange={(v) => set('enableRangeSelection', v)} />
-          <Toggle name="元に戻す / やり直す" prop="enableUndoRedo" checked={settings.enableUndoRedo} onChange={(v) => set('enableUndoRedo', v)} />
-          <Toggle name="Delete で消す" prop="enableClearOnDelete" checked={settings.enableClearOnDelete} onChange={(v) => set('enableClearOnDelete', v)} />
-          <Toggle name="展開行" prop="detailRow" checked={settings.detailRow} onChange={(v) => set('detailRow', v)} />
-          <Toggle name="行ドラッグ並び替え" prop="enableRowDrag" checked={settings.enableRowDrag} onChange={(v) => set('enableRowDrag', v)} />
+          <Toggle name={t('手動のフィルター', 'Manual filtering')} prop="manualFiltering" checked={settings.manualFiltering} onChange={(v) => set('manualFiltering', v)} />
+          <Toggle name={t('手動の並べ替え', 'Manual sorting')} prop="manualSorting" checked={settings.manualSorting} onChange={(v) => set('manualSorting', v)} />
+          <Toggle name={t('候補を非同期に取る', 'Load filter options async')} prop="getFilterOptions" checked={settings.asyncFilterOptions} onChange={(v) => set('asyncFilterOptions', v)} />
+          <Toggle name={t('列のメニュー', 'Column menu')} prop="enableColumnMenu" checked={settings.enableColumnMenu} onChange={(v) => set('enableColumnMenu', v)} />
+          <Toggle name={t('範囲選択', 'Range selection')} prop="enableRangeSelection" checked={settings.enableRangeSelection} onChange={(v) => set('enableRangeSelection', v)} />
+          <Toggle name={t('元に戻す / やり直す', 'Undo / redo')} prop="enableUndoRedo" checked={settings.enableUndoRedo} onChange={(v) => set('enableUndoRedo', v)} />
+          <Toggle name={t('Delete で消す', 'Clear with Delete')} prop="enableClearOnDelete" checked={settings.enableClearOnDelete} onChange={(v) => set('enableClearOnDelete', v)} />
+          <Toggle name={t('展開行', 'Detail rows')} prop="detailRow" checked={settings.detailRow} onChange={(v) => set('detailRow', v)} />
+          <Toggle name={t('行ドラッグ並び替え', 'Row dragging')} prop="enableRowDrag" checked={settings.enableRowDrag} onChange={(v) => set('enableRowDrag', v)} />
           <SelectField
-            name="行ドラッグの見せ方"
+            name={t('行ドラッグの見せ方', 'Row drag style')}
             prop="rowDragMotion"
             value={settings.rowDragMotion}
             disabled={!settings.enableRowDrag}
@@ -1523,41 +1738,41 @@ export function Playground() {
             <option value="ghost">ghost</option>
             <option value="live">live</option>
           </SelectField>
-          <Toggle name="行の高さを中身に" prop="autoHeight" checked={settings.autoHeight} onChange={(v) => set('autoHeight', v)} />
+          <Toggle name={t('行の高さを中身に', 'Row height fits content')} prop="autoHeight" checked={settings.autoHeight} onChange={(v) => set('autoHeight', v)} />
           <SelectField
-            name="縦の揃え"
+            name={t('縦の揃え', 'Vertical align')}
             prop="verticalAlign"
             value={settings.verticalAlign}
             disabled={!settings.autoHeight}
             onChange={(v) => set('verticalAlign', v as Settings['verticalAlign'])}
           >
-            <option value="unset">未指定</option>
+            <option value="unset">{t('未指定', 'Not set')}</option>
             <option value="top">top</option>
             <option value="center">center</option>
           </SelectField>
           <SelectField
-            name="商品名の複数行のエディタ"
+            name={t('商品名の複数行のエディタ', 'Multi-line editor for product')}
             prop="editor.multiline"
             value={settings.multilineEditor}
             onChange={(v) => set('multilineEditor', v as Settings['multilineEditor'])}
           >
-            <option value="off">なし(1 行)</option>
-            <option value="commit">Enter で確定</option>
-            <option value="newline">Enter で改行</option>
+            <option value="off">{t('なし(1 行)', 'None (one line)')}</option>
+            <option value="commit">{t('Enter で確定', 'Enter commits')}</option>
+            <option value="newline">{t('Enter で改行', 'Enter adds a line')}</option>
           </SelectField>
           <SelectField
-            name="列見出しの寄せ"
+            name={t('列見出しの寄せ', 'Header align')}
             prop="headerAlign"
             value={settings.headerAlign}
             onChange={(v) => set('headerAlign', v as Settings['headerAlign'])}
           >
-            <option value="follow">未指定(align)</option>
+            <option value="follow">{t('未指定(align)', 'Not set (align)')}</option>
             <option value="left">left</option>
             <option value="center">center</option>
             <option value="right">right</option>
           </SelectField>
           <SelectField
-            name="列ドラッグの見せ方"
+            name={t('列ドラッグの見せ方', 'Column drag style')}
             prop="columnDragMotion"
             value={settings.columnDragMotion}
             onChange={(v) => set('columnDragMotion', v as 'ghost' | 'live')}
@@ -1565,23 +1780,23 @@ export function Playground() {
             <option value="ghost">ghost</option>
             <option value="live">live</option>
           </SelectField>
-          <Toggle name="列のグループ" prop="columnGroups" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
-          <Toggle name="セル操作の通知" prop="onCellClick ほか" checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
-          <Toggle name="セルのメモ" prop="cellNote" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
-          <Toggle name="条件付き書式" prop="conditionalFormat" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
-          <Toggle name="ラベル行" prop="labelRow" checked={settings.labelRow} onChange={(v) => set('labelRow', v)} />
+          <Toggle name={t('列のグループ', 'Column groups')} prop="columnGroups" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
+          <Toggle name={t('セル操作の通知', 'Cell events')} prop={t('onCellClick ほか', 'onCellClick etc.')} checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
+          <Toggle name={t('セルのメモ', 'Cell notes')} prop="cellNote" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
+          <Toggle name={t('条件付き書式', 'Conditional formatting')} prop="conditionalFormat" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
+          <Toggle name={t('ラベル行', 'Label rows')} prop="labelRow" checked={settings.labelRow} onChange={(v) => set('labelRow', v)} />
           <Toggle
-            name="ラベル行を上に留める"
+            name={t('ラベル行を上に留める', 'Keep label rows on top')}
             prop="labelRow.sticky"
             checked={settings.labelRowSticky}
             disabled={!settings.labelRow}
             onChange={(v) => set('labelRowSticky', v)}
           />
-          <Toggle name="ツリーデータ" prop="treeData" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
-          <Toggle name="合計行" prop="totalRow" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
-          <Toggle name="固定行" prop="pinnedTopRows ほか" checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
+          <Toggle name={t('ツリーデータ', 'Tree data')} prop="treeData" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
+          <Toggle name={t('合計行', 'Total row')} prop="totalRow" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
+          <Toggle name={t('固定行', 'Pinned rows')} prop={t('pinnedTopRows ほか', 'pinnedTopRows etc.')} checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
           <SelectField
-            name="下の固定行の位置"
+            name={t('下の固定行の位置', 'Bottom pinned rows position')}
             prop="pinnedBottomRowsPlacement"
             value={settings.pinnedBottomRowsPlacement}
             disabled={!settings.pinnedRows || !settings.totalRow}
@@ -1590,106 +1805,109 @@ export function Playground() {
             <option value="aboveTotal">aboveTotal</option>
             <option value="belowTotal">belowTotal</option>
           </SelectField>
-          <Toggle name="スクロール位置" prop="scrollHint" checked={settings.scrollHint} onChange={(v) => set('scrollHint', v)} />
+          <Toggle name={t('スクロール位置', 'Scroll hint')} prop="scrollHint" checked={settings.scrollHint} onChange={(v) => set('scrollHint', v)} />
           <SelectField
-            name="スクロール位置を出す行数"
+            name={t('スクロール位置を出す行数', 'Rows before the scroll hint shows')}
             prop="scrollHint.minRows"
             value={settings.scrollHintMinRows}
             disabled={!settings.scrollHint}
             onChange={(v) => set('scrollHintMinRows', Number(v))}
           >
-            <option value={0}>0(常時)</option>
+            <option value={0}>{t('0(常時)', '0 (always)')}</option>
             <option value={1000}>1,000</option>
             <option value={10000}>10,000</option>
           </SelectField>
         </Group>
 
-        <Group title="編集 / 検証">
-          <Toggle name="読み取り専用" prop="readOnly" checked={settings.readOnly} onChange={(v) => set('readOnly', v)} />
-          <Toggle name="編集できないセルを薄く" prop="dimReadOnlyCells" checked={settings.dimReadOnlyCells} onChange={(v) => set('dimReadOnlyCells', v)} />
-          <Toggle name="入力の検査の印" prop="showValidationMarks" checked={settings.showValidationMarks} onChange={(v) => set('showValidationMarks', v)} />
-          <Toggle name="IME の直接入力" prop="imeDirectInput" checked={settings.imeDirectInput} onChange={(v) => set('imeDirectInput', v)} />
+        <Group title={t('編集 / 検証', 'Editing / validation')}>
+          <Toggle name={t('読み取り専用', 'Read only')} prop="readOnly" checked={settings.readOnly} onChange={(v) => set('readOnly', v)} />
+          <Toggle name={t('編集できないセルを薄く', 'Dim read-only cells')} prop="dimReadOnlyCells" checked={settings.dimReadOnlyCells} onChange={(v) => set('dimReadOnlyCells', v)} />
+          <Toggle name={t('入力の検査の印', 'Validation marks')} prop="showValidationMarks" checked={settings.showValidationMarks} onChange={(v) => set('showValidationMarks', v)} />
+          <Toggle name={t('IME の直接入力', 'Direct IME input')} prop="imeDirectInput" checked={settings.imeDirectInput} onChange={(v) => set('imeDirectInput', v)} />
           <Toggle
-            name="検索できる選択"
+            name={t('検索できる選択', 'Searchable select')}
             prop="search"
             checked={settings.selectSearch}
             onChange={(v) => set('selectSearch', v)}
           />
-          <Toggle name="変更の追跡" prop="trackChanges" checked={settings.trackChanges} onChange={(v) => set('trackChanges', v)} />
+          <Toggle name={t('変更の追跡', 'Change tracking')} prop="trackChanges" checked={settings.trackChanges} onChange={(v) => set('trackChanges', v)} />
           <Toggle
-            name="行の追加と削除も追う"
+            name={t('行の追加と削除も追う', 'Also track added / deleted rows')}
             prop="trackChanges.rows"
             checked={settings.trackRowChanges}
             disabled={!settings.trackChanges}
             onChange={(v) => set('trackRowChanges', v)}
           />
           <Toggle
-            name="差分の表示"
+            name={t('差分の表示', 'Diff view')}
             prop="trackChanges.baseline"
             checked={settings.diffView}
             onChange={(v) => set('diffView', v)}
           />
           <Toggle
-            name="変更のある行だけ"
+            name={t('変更のある行だけ', 'Changed rows only')}
             prop="changedOnly"
             checked={settings.diffChangedOnly}
             disabled={!settings.diffView}
             onChange={(v) => set('diffChangedOnly', v)}
           />
           <Toggle
-            name="前の値も並べる"
+            name={t('前の値も並べる', 'Show previous values')}
             prop="showOriginal"
             checked={settings.diffShowOriginal}
             disabled={!settings.diffView}
             onChange={(v) => set('diffShowOriginal', v)}
           />
-          <Toggle name="範囲の飾り" prop="rangeDecorations" checked={settings.rangeDecorations} onChange={(v) => set('rangeDecorations', v)} />
+          <Toggle name={t('範囲の飾り', 'Range decorations')} prop="rangeDecorations" checked={settings.rangeDecorations} onChange={(v) => set('rangeDecorations', v)} />
           <Toggle
-            name="AI エージェントの道具"
+            name={t('AI エージェントの道具', 'AI agent tools')}
             prop="useGridAgentTools"
             checked={settings.agentTools}
             onChange={(v) => set('agentTools', v)}
           />
           <Toggle
-            name="時刻・日時・カレンダー"
-            prop="type: 'time' ほか"
+            name={t('時刻・日時・カレンダー', 'Time, date-time, calendar')}
+            prop={t("type: 'time' ほか", "type: 'time' etc.")}
             checked={settings.dateTimeEditors}
             onChange={(v) => set('dateTimeEditors', v)}
           />
-          <Toggle name="複数選択(タグ)" prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
-          <Toggle name="入力行" prop="newRow" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
-          <Toggle name="Excel のキー" prop="excelShortcuts" checked={settings.excelShortcuts} onChange={(v) => set('excelShortcuts', v)} />
-          <Toggle name="セル内検索(Ctrl+F)" prop="find" checked={settings.find} onChange={(v) => set('find', v)} />
-          <Toggle name="検索と置換(Ctrl+H)" prop="find.replace" checked={settings.findReplace} onChange={(v) => set('findReplace', v)} />
-          <Toggle name="書式つきのコピー" prop='copyFormat="rich"' checked={settings.richCopy} onChange={(v) => set('richCopy', v)} />
-          <Toggle name="列の名前の行もコピー" prop="copyHeaders" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
-          <Toggle name="フィルハンドル" prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
+          <Toggle name={t('複数選択(タグ)', 'Multi-select (tags)')} prop="multiple" checked={settings.multiSelect} onChange={(v) => set('multiSelect', v)} />
+          <Toggle name={t('入力行', 'Entry row')} prop="newRow" checked={settings.newRow} onChange={(v) => set('newRow', v)} />
+          <Toggle name={t('Excel のキー', 'Excel keys')} prop="excelShortcuts" checked={settings.excelShortcuts} onChange={(v) => set('excelShortcuts', v)} />
+          <Toggle name={t('セル内検索(Ctrl+F)', 'Find (Ctrl+F)')} prop="find" checked={settings.find} onChange={(v) => set('find', v)} />
+          <Toggle name={t('検索と置換(Ctrl+H)', 'Find and replace (Ctrl+H)')} prop="find.replace" checked={settings.findReplace} onChange={(v) => set('findReplace', v)} />
+          <Toggle name={t('書式つきのコピー', 'Rich copy')} prop='copyFormat="rich"' checked={settings.richCopy} onChange={(v) => set('richCopy', v)} />
+          <Toggle name={t('列の名前の行もコピー', 'Copy column headers')} prop="copyHeaders" checked={settings.copyHeaders} onChange={(v) => set('copyHeaders', v)} />
+          <Toggle name={t('フィルハンドル', 'Fill handle')} prop="fillHandle" checked={settings.fillHandle} onChange={(v) => set('fillHandle', v)} />
           <Toggle
-            name="範囲いっぱいに貼る"
+            name={t('範囲いっぱいに貼る', 'Paste fills the selection')}
             prop="pasteFillsSelection"
             checked={settings.pasteFillsSelection}
             onChange={(v) => set('pasteFillsSelection', v)}
           />
-          <Toggle name="読めない日付に印" prop="strict" checked={settings.strictEditors} onChange={(v) => set('strictEditors', v)} />
+          <Toggle name={t('読めない日付に印', 'Mark unreadable dates')} prop="strict" checked={settings.strictEditors} onChange={(v) => set('strictEditors', v)} />
           <SelectField
-            name="並びが変わったときのアクティブセル"
+            name={t('並びが変わったときのアクティブセル', 'Active cell when the order changes')}
             prop="activeCellFollows"
             value={settings.activeCellFollows}
             onChange={(v) => set('activeCellFollows', v as Settings['activeCellFollows'])}
           >
-            <option value="position">表示位置(position)</option>
-            <option value="row">押した行(row)</option>
+            <option value="position">{t('表示位置(position)', 'Same position (position)')}</option>
+            <option value="row">{t('押した行(row)', 'Clicked row (row)')}</option>
           </SelectField>
-          <Toggle name="ライブの更新" prop="applyRows" checked={settings.liveUpdates} onChange={(v) => set('liveUpdates', v)} />
+          <Toggle name={t('ライブの更新', 'Live updates')} prop="applyRows" checked={settings.liveUpdates} onChange={(v) => set('liveUpdates', v)} />
           <p className="m-0 text-xs text-fd-muted-foreground">
-            数量で並べ替えてセルを押し、ライブの更新を入れると、activeCellFollows の position(表示位置に残る)と row(押した行に付いていく)を比べられます。
+            {t(
+              '数量で並べ替えてセルを押し、ライブの更新を入れると、activeCellFollows の position(表示位置に残る)と row(押した行に付いていく)を比べられます。',
+              'Sort by Qty, click a cell and turn on live updates to compare activeCellFollows position (stays at the same place) with row (follows the clicked row).',
+            )}
           </p>
         </Group>
 
-        <Group title="ダイアログ(popupContainer)">
-          <Toggle name="ダイアログの中に置く" prop="<dialog>" checked={settings.inDialog} onChange={(v) => set('inDialog', v)} />
+        <Group title={t('ダイアログ(popupContainer)', 'Dialog (popupContainer)')}>
+          <Toggle name={t('ダイアログの中に置く', 'Put it in a dialog')} prop="<dialog>" checked={settings.inDialog} onChange={(v) => set('inDialog', v)} />
           <SelectField
-            name="ポップアップの置き場所"
+            name={t('ポップアップの置き場所', 'Where popups render')}
             prop="popupContainer"
             value={settings.popupContainer}
             onChange={(v) => set('popupContainer', v as 'auto' | 'body')}
@@ -1699,20 +1917,20 @@ export function Playground() {
           </SelectField>
         </Group>
 
-        <Group title="行選択(チェックボックス)">
-          <Toggle name="行選択" prop="enableRowSelection" checked={settings.enableRowSelection} onChange={(v) => set('enableRowSelection', v)} />
+        <Group title={t('行選択(チェックボックス)', 'Row selection (checkboxes)')}>
+          <Toggle name={t('行選択', 'Row selection')} prop="enableRowSelection" checked={settings.enableRowSelection} onChange={(v) => set('enableRowSelection', v)} />
           <SelectField
-            name="選び方"
+            name={t('選び方', 'Selection mode')}
             prop="rowSelectionMode"
             value={settings.rowSelectionMode}
             disabled={!settings.enableRowSelection}
             onChange={(v) => set('rowSelectionMode', v as RowSelectionMode)}
           >
-            <option value="multiple">いくつでも(multiple)</option>
-            <option value="single">1 行だけ(single)</option>
+            <option value="multiple">{t('いくつでも(multiple)', 'Any number (multiple)')}</option>
+            <option value="single">{t('1 行だけ(single)', 'One row (single)')}</option>
           </SelectField>
           <Toggle
-            name="すべて選ぶのチェック"
+            name={t('すべて選ぶのチェック', 'Select-all checkbox')}
             prop="enableSelectAllRows"
             checked={settings.enableSelectAllRows}
             disabled={!settings.enableRowSelection}
@@ -1726,7 +1944,7 @@ export function Playground() {
           className="rounded-md border px-3 py-1.5 text-sm hover:bg-fd-accent"
           onClick={() => applyPreset(basePreset.id)}
         >
-          「{basePreset.label}」に戻す
+          {t(`「${basePreset.label}」に戻す`, `Back to “${basePreset.labelEn}”`)}
         </button>
       </aside>
 
@@ -1737,12 +1955,13 @@ export function Playground() {
           <PlaygroundGrid
             key={`${settings.rowCount}-${settings.labelRow}-${settings.autoHeight}-${presetRun}`}
             settings={settings}
+            lang={lang}
           />
         </div>
         <div className="order-last min-w-0 rounded-lg border border-fd-border lg:order-none">
           <div className="flex items-center justify-between border-b border-fd-border px-3 py-1.5">
             <span className="text-xs font-semibold text-fd-muted-foreground">
-              この設定を再現するコード
+              {t('この設定を再現するコード', 'Code for these settings')}
             </span>
             <button
               type="button"
@@ -1754,7 +1973,7 @@ export function Playground() {
                 });
               }}
             >
-              {copied ? '✓ コピーしました' : 'コピー'}
+              {copied ? t('✓ コピーしました', '✓ Copied') : t('コピー', 'Copy')}
             </button>
           </div>
           <pre className="overflow-x-auto p-3 text-xs leading-relaxed">

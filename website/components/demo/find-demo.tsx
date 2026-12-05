@@ -10,7 +10,11 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Part = {
   id: number;
@@ -33,14 +37,39 @@ const columns: GridColumn<Part>[] = [
   { key: 'qty', title: '在庫数', width: 100, align: 'right', valueFormatter: numberFormatter() },
 ];
 
-function buildParts(count: number): Part[] {
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '六角ボルト': 'Hex bolt',
+  'ナイロンナット': 'Nylon nut',
+  '平座金': 'Flat washer',
+  'ばね座金': 'Spring washer',
+  '止め輪': 'Retaining ring',
+  'ピン': 'Pin',
+  'ブッシュ': 'Bushing',
+  'ベアリング': 'Bearing',
+  '東邦精工': 'Toho Seiko',
+  '北辰工業': 'Hokushin Kogyo',
+  '南海金属': 'Nankai Kinzoku',
+  '西部製作所': 'Seibu Works',
+  'A棚': 'Shelf A',
+  'B棚': 'Shelf B',
+  'C棚': 'Shelf C',
+  '倉庫2F': 'Warehouse 2F',
+  '品名': 'Item',
+  'メーカー': 'Maker',
+  '保管場所': 'Location',
+  '在庫数': 'Stock',
+};
+
+function buildParts(count: number, lang: Lang): Part[] {
+  const w = (text: string | undefined) => trDeep(lang, text ?? '', EN_WORDS);
   const parts: Part[] = [];
   for (let i = 0; i < count; i++) {
     parts.push({
       id: i + 1,
-      name: `${NAMES[i % NAMES.length]} ${SIZES[(i * 7) % SIZES.length]}`,
-      maker: MAKERS[(i * 3) % MAKERS.length],
-      location: LOCATIONS[(i * 5) % LOCATIONS.length],
+      name: `${w(NAMES[i % NAMES.length])} ${SIZES[(i * 7) % SIZES.length]}`,
+      maker: w(MAKERS[(i * 3) % MAKERS.length]),
+      location: w(LOCATIONS[(i * 5) % LOCATIONS.length]),
       qty: (i * 37) % 900,
     });
   }
@@ -48,8 +77,9 @@ function buildParts(count: number): Part[] {
 }
 
 export function FindDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Part>>(null);
-  const initialParts = useMemo(() => buildParts(2_000), []);
+  const initialParts = useMemo(() => buildParts(2_000, lang), [lang]);
   const [parts, setParts] = useState<Part[]>(initialParts);
   const [status, setStatus] = useState<FindChangeParams | null>(null);
 
@@ -61,35 +91,36 @@ export function FindDemo() {
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.openFind('M8')}
         >
-          「M8」で検索を開く(openFind)
+          {t('「M8」で検索を開く(openFind)', 'Open find with "M8" (openFind)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.findPrev()}
         >
-          前へ(findPrev)
+          {t('前へ(findPrev)', 'Previous (findPrev)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.findNext()}
         >
-          次へ(findNext)
+          {t('次へ(findNext)', 'Next (findNext)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.closeFind()}
         >
-          閉じる(closeFind)
+          {t('閉じる(closeFind)', 'Close (closeFind)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={parts}
         onRowsChange={setParts}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={380}
         theme="class"
@@ -98,10 +129,14 @@ export function FindDemo() {
       />
       <p className="text-sm text-fd-muted-foreground min-h-5">
         {status && status.open
-          ? `onFindChange: 「${status.query}」 ${status.matchCount} 件${
-              status.currentIndex === null ? '' : `(${status.currentIndex + 1} 件目)`
-            }`
-          : 'グリッドのセルをクリックしてから Ctrl/Cmd+F でも開けます(2,000 行)'}
+          ? lang === 'en'
+            ? `onFindChange: "${status.query}" ${status.matchCount} matches${
+                status.currentIndex === null ? '' : ` (#${status.currentIndex + 1})`
+              }`
+            : `onFindChange: 「${status.query}」 ${status.matchCount} 件${
+                status.currentIndex === null ? '' : `(${status.currentIndex + 1} 件目)`
+              }`
+          : t('グリッドのセルをクリックしてから Ctrl/Cmd+F でも開けます(2,000 行)', 'You can also click a grid cell and press Ctrl/Cmd+F (2,000 rows)')}
       </p>
     </div>
   );

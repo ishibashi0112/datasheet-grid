@@ -8,7 +8,11 @@ import {
   numberFormatter,
   type GridColumn,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Row = {
   id: number;
@@ -65,6 +69,36 @@ const NAMES = [
   '洗剤', 'スポンジ', 'タオル', 'ノート', 'ボールペン', '付箋',
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '商品名': 'Product',
+  'カテゴリ': 'Category',
+  'ステータス': 'Status',
+  '数量': 'Qty',
+  '単価': 'Unit price',
+  '登録日': 'Registered',
+  '食品': 'Food',
+  '飲料': 'Drinks',
+  '日用品': 'Household',
+  '文具': 'Stationery',
+  '在庫あり': 'In stock',
+  '残りわずか': 'Low',
+  '欠品': 'Out of stock',
+  '取り寄せ': 'Backorder',
+  'りんご': 'Apple',
+  'バナナ': 'Banana',
+  'みかん': 'Orange',
+  '緑茶': 'Green tea',
+  'コーヒー': 'Coffee',
+  '炭酸水': 'Sparkling water',
+  '洗剤': 'Detergent',
+  'スポンジ': 'Sponge',
+  'タオル': 'Towel',
+  'ノート': 'Notebook',
+  'ボールペン': 'Ballpoint pen',
+  '付箋': 'Sticky notes',
+};
+
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -76,16 +110,17 @@ function mulberry32(seed: number) {
   };
 }
 
-function buildRows(): Row[] {
+function buildRows(lang: Lang): Row[] {
+  const w = (text: string | undefined) => trDeep(lang, text ?? '', EN_WORDS);
   const rand = mulberry32(42);
   return Array.from({ length: 40 }, (_, i) => {
     const name = NAMES[i % NAMES.length];
     const day = 1 + Math.floor(rand() * 28);
     return {
       id: i + 1,
-      name: `${name} ${Math.floor(i / NAMES.length) + 1}`,
-      category: CATEGORIES[Math.floor(rand() * CATEGORIES.length)],
-      status: STATUSES[Math.floor(rand() * STATUSES.length)],
+      name: `${w(name)} ${Math.floor(i / NAMES.length) + 1}`,
+      category: w(CATEGORIES[Math.floor(rand() * CATEGORIES.length)]),
+      status: w(STATUSES[Math.floor(rand() * STATUSES.length)]),
       qty: Math.floor(rand() * 500),
       price: (1 + Math.floor(rand() * 50)) * 10,
       registered: `2026-0${1 + Math.floor(rand() * 6)}-${String(day).padStart(2, '0')}`,
@@ -94,13 +129,15 @@ function buildRows(): Row[] {
 }
 
 export function FilterSortDemo() {
-  const initialRows = useMemo(buildRows, []);
+  const { lang } = useT();
+  const initialRows = useMemo(() => buildRows(lang), [lang]);
   const [rows, setRows] = useState<Row[]>(initialRows);
 
   return (
     <SpreadsheetGrid
       rows={rows}
-      columns={columns}
+      columns={trDeep(lang, columns, EN_WORDS)}
+      localeText={lang === 'en' ? localeTextEn : undefined}
       onRowsChange={setRows}
       rowKeyGetter={(row) => row.id}
       height={320}

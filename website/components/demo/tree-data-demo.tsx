@@ -10,7 +10,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Dept = {
   id: string;
@@ -61,9 +64,49 @@ const initialRows: Dept[] = [
   { id: 'audit', parentId: null, name: '監査室', manager: '森', members: 3, budget: 6_400 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  部署: 'Department',
+  責任者: 'Manager',
+  人数: 'People',
+  '予算(千円)': 'Budget (¥1,000)',
+  本社: 'Head office',
+  営業本部: 'Sales division',
+  東日本営業部: 'East Japan sales',
+  東京第一課: 'Tokyo section 1',
+  東京第二課: 'Tokyo section 2',
+  仙台課: 'Sendai section',
+  西日本営業部: 'West Japan sales',
+  大阪課: 'Osaka section',
+  福岡課: 'Fukuoka section',
+  開発本部: 'Development division',
+  基盤開発部: 'Platform engineering',
+  インフラ課: 'Infrastructure section',
+  データ基盤課: 'Data platform section',
+  プロダクト開発部: 'Product engineering',
+  'Web 課': 'Web section',
+  モバイル課: 'Mobile section',
+  管理本部: 'Administration division',
+  人事部: 'Human resources',
+  経理部: 'Accounting',
+  監査室: 'Internal audit',
+  小林: 'Kobayashi',
+  加藤: 'Kato',
+  吉田: 'Yoshida',
+  佐々木: 'Sasaki',
+  山口: 'Yamaguchi',
+  松本: 'Matsumoto',
+  井上: 'Inoue',
+  木村: 'Kimura',
+  林: 'Hayashi',
+  清水: 'Shimizu',
+  森: 'Mori',
+};
+
 export function TreeDataDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Dept>>(null);
-  const [rows, setRows] = useState<Dept[]>(initialRows);
+  const [rows, setRows] = useState<Dept[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const [log, setLog] = useState<string[]>([]);
   const [csv, setCsv] = useState<string | null>(null);
   const nameOf = (rowKey: string | number) => rows.find((row) => row.id === rowKey)?.name ?? String(rowKey);
@@ -76,39 +119,45 @@ export function TreeDataDemo() {
           className="rounded border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.expandAllTreeRows()}
         >
-          すべて開く
+          {t('すべて開く', 'Expand all')}
         </button>
         <button
           type="button"
           className="rounded border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.collapseAllTreeRows()}
         >
-          すべて閉じる
+          {t('すべて閉じる', 'Collapse all')}
         </button>
         <button
           type="button"
           className="rounded border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.revealRow('dev-platform-2')}
         >
-          「データ基盤課」を表示(revealRow)
+          {t('「データ基盤課」を表示(revealRow)', 'Show “Data platform section” (revealRow)')}
         </button>
         <button
           type="button"
           className="rounded border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setCsv(gridRef.current?.exportCsv({ treeIndent: true }) ?? '')}
         >
-          CSV を見る(字下げつき)
+          {t('CSV を見る(字下げつき)', 'Show CSV (indented)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
         onRowsChange={setRows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         treeData={{ getParentKey: (row) => row.parentId, column: 'name', defaultOpenDepth: 2 }}
         onTreeRowOpenChange={({ rowKey, open }) =>
-          setLog((current) => [`onTreeRowOpenChange: ${nameOf(rowKey)} を${open ? '開いた' : '閉じた'}`, ...current].slice(0, 4))
+          setLog((current) =>
+            [
+              `onTreeRowOpenChange: ${t(`${nameOf(rowKey)} を${open ? '開いた' : '閉じた'}`, `${open ? 'opened' : 'closed'} ${nameOf(rowKey)}`)}`,
+              ...current,
+            ].slice(0, 4),
+          )
         }
         enableGlobalFilter
         find

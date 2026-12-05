@@ -11,7 +11,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: string;
@@ -72,9 +75,38 @@ const columns: GridColumn<Row>[] = [
   { key: 'dueDate', title: '納期', width: 110 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '東邦機工': 'Toho Kiko',
+  '北斗精機': 'Hokuto Seiki',
+  '三和製作所': 'Sanwa Works',
+  '富士テクノ': 'Fuji Techno',
+  '中央産業': 'Chuo Sangyo',
+  'ベアリング 6204ZZ': 'Bearing 6204ZZ',
+  '部品': 'Parts',
+  'ステッピングモータ': 'Stepper motor',
+  'スプロケット RS40-20T': 'Sprocket RS40-20T',
+  'キャップボルト M6×16': 'Cap bolt M6×16',
+  '消耗品': 'Supplies',
+  'ナット K-115-1 M8': 'Nut K-115-1 M8',
+  '切削油 4L': 'Cutting oil 4L',
+  'トルクレンチ': 'Torque wrench',
+  '工具': 'Tools',
+  '六角レンチセット': 'Hex key set',
+  '受注番号': 'Order no.',
+  '得意先': 'Customer',
+  '品名': 'Item',
+  '区分': 'Type',
+  '数量': 'Qty',
+  '単価': 'Unit price',
+  '金額': 'Amount',
+  '納期': 'Due',
+};
+
 export function TotalRowDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
-  const [data, setData] = useState<Row[]>(rows);
+  const [data, setData] = useState<Row[]>(() => trDeep(lang, rows, EN_WORDS));
   const [enabled, setEnabled] = useState(true);
   const [csv, setCsv] = useState<string>('');
 
@@ -83,25 +115,26 @@ export function TotalRowDemo() {
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-          合計行を出す(totalRow)
+          {t('合計行を出す(totalRow)', 'Show the total row (totalRow)')}
         </label>
         <button
           type="button"
           className="rounded border px-2 py-1"
           onClick={() => setCsv(gridRef.current?.exportCsv({ includeTotalRow: true }) ?? '')}
         >
-          CSV(合計行込み)を見る
+          {t('CSV(合計行込み)を見る', 'Show the CSV (with the total row)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={data}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setData}
         rowKeyGetter={(row) => row.id}
         height={360}
-        totalRow={enabled ? { label: '合計' } : undefined}
+        totalRow={enabled ? { label: t('合計', 'Total') } : undefined}
       />
       {csv !== '' && (
         <pre className="max-h-40 overflow-auto rounded border bg-gray-50 p-2 text-xs dark:bg-gray-900">

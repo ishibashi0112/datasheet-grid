@@ -9,18 +9,27 @@ import {
   type GridColumn,
   type GridPopupContainer,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Row = { id: number; customer: string; region: string; amount: number };
 
 const REGIONS = ['east', 'west', 'north', 'south'];
-const REGION_LABELS: Record<string, string> = { east: '東日本', west: '西日本', north: '北海道', south: '九州' };
+// 言語ごとの言葉(英語版 2026-12-05)。
+const WORDS = {
+  ja: { regions: { east: '東日本', west: '西日本', north: '北海道', south: '九州' } as Record<string, string>, titles: ['顧客', '地域', '取引額'], customer: '顧客' },
+  en: { regions: { east: 'East', west: 'West', north: 'Hokkaido', south: 'Kyushu' } as Record<string, string>, titles: ['Customer', 'Region', 'Amount'], customer: 'Customer' },
+};
 
-const columns: GridColumn<Row>[] = [
-  { key: 'customer', title: '顧客', width: 180, editable: true, filterType: 'text' },
+const makeData = (lang: Lang) => {
+  const { regions: REGION_LABELS, titles, customer } = WORDS[lang];
+  const columns: GridColumn<Row>[] = [
+  { key: 'customer', title: titles[0]!, width: 180, editable: true, filterType: 'text' },
   {
     key: 'region',
-    title: '地域',
+    title: titles[1]!,
     width: 120,
     editable: true,
     editor: { type: 'select', options: REGIONS.map((value) => ({ value, label: REGION_LABELS[value] ?? value })) },
@@ -29,7 +38,7 @@ const columns: GridColumn<Row>[] = [
   },
   {
     key: 'amount',
-    title: '取引額',
+    title: titles[2]!,
     width: 130,
     align: 'right',
     editable: true,
@@ -37,15 +46,19 @@ const columns: GridColumn<Row>[] = [
     filterType: 'number',
   },
 ];
-
-const initialRows: Row[] = Array.from({ length: 40 }, (_, index) => ({
-  id: index + 1,
-  customer: `顧客 ${String(index + 1).padStart(3, '0')}`,
-  region: REGIONS[index % REGIONS.length] ?? 'east',
-  amount: ((index * 7919) % 90 + 10) * 1000,
-}));
+  const initialRows: Row[] = Array.from({ length: 40 }, (_, index) => ({
+    id: index + 1,
+    customer: `${customer} ${String(index + 1).padStart(3, '0')}`,
+    region: REGIONS[index % REGIONS.length] ?? 'east',
+    amount: ((index * 7919) % 90 + 10) * 1000,
+  }));
+  return { columns, initialRows };
+};
+const DATA = { ja: makeData('ja'), en: makeData('en') };
 
 export function DialogDemo() {
+  const { lang, t } = useT();
+  const { columns, initialRows } = DATA[lang];
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [container, setContainer] = useState<GridPopupContainer>('auto');
@@ -59,7 +72,7 @@ export function DialogDemo() {
           className="rounded-md border border-fd-border bg-fd-secondary px-3 py-1.5 font-medium hover:bg-fd-accent"
           onClick={() => dialogRef.current?.showModal()}
         >
-          ダイアログで開く
+          {t('ダイアログで開く', 'Open in a dialog')}
         </button>
         <fieldset className="flex items-center gap-3">
           <legend className="sr-only">popupContainer</legend>
@@ -70,21 +83,22 @@ export function DialogDemo() {
             </label>
           ))}
         </fieldset>
-        {picked ? <span className="text-fd-muted-foreground">選んだ顧客: {picked}</span> : null}
+        {picked ? <span className="text-fd-muted-foreground">{t('選んだ顧客', 'Picked customer')}: {picked}</span> : null}
       </div>
       <dialog
         ref={dialogRef}
         className="w-[min(640px,92vw)] rounded-lg border border-fd-border bg-fd-background p-4 text-fd-foreground shadow-xl backdrop:bg-black/40"
       >
         <div className="mb-3 flex items-center justify-between">
-          <strong>顧客を選ぶ</strong>
+          <strong>{t('顧客を選ぶ', 'Pick a customer')}</strong>
           <button type="button" className="rounded px-2 py-1 text-sm hover:bg-fd-accent" onClick={() => dialogRef.current?.close()}>
-            閉じる
+            {t('閉じる', 'Close')}
           </button>
         </div>
         <SpreadsheetGrid
           rows={rows}
           columns={columns}
+          localeText={lang === 'en' ? localeTextEn : undefined}
           onRowsChange={setRows}
           rowKeyGetter={(row) => row.id}
           height={300}
@@ -95,7 +109,7 @@ export function DialogDemo() {
             target.type === 'cell'
               ? [
                   {
-                    label: 'この顧客を選ぶ',
+                    label: t('この顧客を選ぶ', 'Pick this customer'),
                     onSelect: () => {
                       setPicked(target.row.customer);
                       dialogRef.current?.close();
@@ -106,7 +120,7 @@ export function DialogDemo() {
           }
         />
         <p className="mt-2 text-xs text-fd-muted-foreground">
-          列見出しの ⋮・「地域」のセルのダブルクリック・右クリックで、ポップアップがダイアログの中に出ます。
+          {t('列見出しの ⋮・「地域」のセルのダブルクリック・右クリックで、ポップアップがダイアログの中に出ます。', 'The column header ⋮, a double-click on a Region cell and a right-click all open their popups inside the dialog.')}
         </p>
       </dialog>
     </div>

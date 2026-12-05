@@ -12,7 +12,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; code: string; name: string; qty: number | null; price: number | null };
 
@@ -36,9 +39,23 @@ const columns: GridColumn<Row>[] = [
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '六角ボルト M6': 'Hex bolt M6',
+  '六角ナット M6': 'Hex nut M6',
+  '平ワッシャー M6': 'Flat washer M6',
+  '六角レンチ 5mm': 'Hex key 5mm',
+  '品番': 'Code',
+  '品名': 'Item',
+  '数量': 'Qty',
+  '単価(円)': 'Unit price (¥)',
+  '金額(円)': 'Amount (¥)',
+};
+
 export function NewRowDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const nextId = useRef(initialRows.length);
   const [summary, setSummary] = useState<GridChangesSummary>({ rowCount: 0, cellCount: 0 });
   const [saving, setSaving] = useState(false);
@@ -62,14 +79,18 @@ export function NewRowDemo() {
     if (changes.rowCount === 0 && added.length === 0 && removed.length === 0) return;
     setSaving(true);
     pushLog(
-      `送信: 追加 ${added.map(({ row }) => row.code || '(品番なし)').join('・') || 'なし'} / 変更 ${changes.rowCount} 行 / 削除 ${
-        removed.map(({ row }) => row.code).join('・') || 'なし'
-      }`,
+      lang === 'en'
+        ? `Sent: added ${added.map(({ row }) => row.code || '(no code)').join(', ') || 'none'} / changed ${changes.rowCount} rows / removed ${
+            removed.map(({ row }) => row.code).join(', ') || 'none'
+          }`
+        : `送信: 追加 ${added.map(({ row }) => row.code || '(品番なし)').join('・') || 'なし'} / 変更 ${changes.rowCount} 行 / 削除 ${
+            removed.map(({ row }) => row.code).join('・') || 'なし'
+          }`,
     );
     await sleep(600);
     // 送った内容だけを保存済みにする(待つ間に足した行・直したセルは未保存のまま)。
     grid.markChangesSaved(changes);
-    pushLog('保存しました');
+    pushLog(t('保存しました', 'Saved'));
     setSaving(false);
   };
 
@@ -82,10 +103,10 @@ export function NewRowDemo() {
           disabled={pending === 0 || saving}
           onClick={() => void save()}
         >
-          {saving ? '保存中…' : '保存'}
+          {saving ? t('保存中…', 'Saving…') : t('保存', 'Save')}
         </button>
         <button type="button" className="rounded border px-2 py-1" onClick={removeSelected}>
-          選んだ行を消す
+          {t('選んだ行を消す', 'Delete the selected rows')}
         </button>
         <button
           type="button"
@@ -93,30 +114,31 @@ export function NewRowDemo() {
           disabled={pending === 0}
           onClick={() => gridRef.current?.revertChanges()}
         >
-          すべて取り消す
+          {t('すべて取り消す', 'Revert all')}
         </button>
         <button type="button" className="rounded border px-2 py-1" onClick={() => gridRef.current?.focusNewRow()}>
-          入力行へ(focusNewRow)
+          {t('入力行へ(focusNewRow)', 'Go to the entry row (focusNewRow)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         createRow={() => {
           nextId.current += 1;
           return { id: nextId.current, code: '', name: '', qty: null, price: null };
         }}
-        newRow={{ placeholder: (column) => (column.key === 'code' ? '品番を入力' : null) }}
+        newRow={{ placeholder: (column) => (column.key === 'code' ? t('品番を入力', 'Enter a code') : null) }}
         trackChanges={{ rows: true }}
         onChangesChange={setSummary}
         height={300}
       />
       <div className="min-h-[5.5rem] rounded-lg border border-fd-border p-3 font-mono text-xs text-fd-muted-foreground">
-        {log.length === 0 ? <p className="m-0">(入力行に打って行を足し、「保存」を押すと、送った内容がここに出ます)</p> : null}
+        {log.length === 0 ? <p className="m-0">{t('(入力行に打って行を足し、「保存」を押すと、送った内容がここに出ます)', '(Type in the entry row to add a row, then press Save; what was sent shows up here)')}</p> : null}
         {log.map((line, index) => (
           <p key={`${index}-${line}`} className="m-0">
             {line}

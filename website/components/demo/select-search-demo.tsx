@@ -13,7 +13,10 @@ import {
   type SpreadsheetGridHandle,
   type UndoRedoState,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Row = {
   id: number;
@@ -28,99 +31,142 @@ type Row = {
 
 type Product = { code: string; name: string; price: number };
 
-// 得意先: 地名 × 業種の 100 社。searchText に読みがなを入れると「とうきょう」「しょうじ」でも当たる。
-const PLACES: [string, string][] = [
-  ['東京', 'とうきょう'],
-  ['大阪', 'おおさか'],
-  ['名古屋', 'なごや'],
-  ['札幌', 'さっぽろ'],
-  ['福岡', 'ふくおか'],
-  ['横浜', 'よこはま'],
-  ['神戸', 'こうべ'],
-  ['京都', 'きょうと'],
-  ['仙台', 'せんだい'],
-  ['広島', 'ひろしま'],
-];
-const TRADES: [string, string][] = [
-  ['商事', 'しょうじ'],
-  ['工業', 'こうぎょう'],
-  ['物産', 'ぶっさん'],
-  ['製作所', 'せいさくしょ'],
-  ['電機', 'でんき'],
-  ['運輸', 'うんゆ'],
-  ['化学', 'かがく'],
-  ['食品', 'しょくひん'],
-  ['精機', 'せいき'],
-  ['建設', 'けんせつ'],
-];
-const customers: GridSelectEditorOption[] = PLACES.flatMap(([place, placeKana], p) =>
-  TRADES.map(([trade, tradeKana], t) => {
-    const code = `C-${String(p * 10 + t + 1).padStart(3, '0')}`;
-    return { value: code, label: `${place}${trade}`, description: code, searchText: `${placeKana}${tradeKana}` };
-  }),
-);
-const customerName = new Map(customers.map((option) => [option.value, option.label]));
+// 変更(英語版): 表の言葉は言語ごと(英語のページは英語の得意先・品名・倉庫。数と並びは同じ)。
+const WORDS = {
+  ja: {
+    // 得意先: 地名 × 業種の 100 社。searchText に読みがなを入れると「とうきょう」「しょうじ」でも当たる。
+    places: [
+      ['東京', 'とうきょう'],
+      ['大阪', 'おおさか'],
+      ['名古屋', 'なごや'],
+      ['札幌', 'さっぽろ'],
+      ['福岡', 'ふくおか'],
+      ['横浜', 'よこはま'],
+      ['神戸', 'こうべ'],
+      ['京都', 'きょうと'],
+      ['仙台', 'せんだい'],
+      ['広島', 'ひろしま'],
+    ],
+    trades: [
+      ['商事', 'しょうじ'],
+      ['工業', 'こうぎょう'],
+      ['物産', 'ぶっさん'],
+      ['製作所', 'せいさくしょ'],
+      ['電機', 'でんき'],
+      ['運輸', 'うんゆ'],
+      ['化学', 'かがく'],
+      ['食品', 'しょくひん'],
+      ['精機', 'せいき'],
+      ['建設', 'けんせつ'],
+    ],
+    join: '',
+    parts: ['六角ボルト', '六角ナット', '平ワッシャー', 'ばね座金', '小ねじ', '止めねじ', '平行ピン', '割りピン', 'リベット', 'スペーサー'],
+    materials: ['鉄', 'ステンレス', '真鍮'],
+    owners: ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本'],
+    warehouseKinds: ['第一倉庫', '第二倉庫', '配送センター'],
+  },
+  en: {
+    // 英語の得意先は読みがなの代わりに略号(TKY など)でも当たるようにする。
+    places: [
+      ['Tokyo', 'TKY'],
+      ['Osaka', 'OSA'],
+      ['Nagoya', 'NGO'],
+      ['Sapporo', 'SPK'],
+      ['Fukuoka', 'FUK'],
+      ['Yokohama', 'YOK'],
+      ['Kobe', 'UKB'],
+      ['Kyoto', 'KYO'],
+      ['Sendai', 'SDJ'],
+      ['Hiroshima', 'HIJ'],
+    ],
+    trades: [
+      ['Trading', 'trd'],
+      ['Industries', 'ind'],
+      ['Supply', 'sup'],
+      ['Works', 'wks'],
+      ['Electric', 'ele'],
+      ['Logistics', 'log'],
+      ['Chemical', 'chm'],
+      ['Foods', 'fds'],
+      ['Precision', 'prc'],
+      ['Construction', 'cst'],
+    ],
+    join: ' ',
+    parts: ['Hex bolt', 'Hex nut', 'Flat washer', 'Spring washer', 'Machine screw', 'Set screw', 'Dowel pin', 'Split pin', 'Rivet', 'Spacer'],
+    materials: ['steel', 'stainless', 'brass'],
+    owners: ['Sato', 'Suzuki', 'Takahashi', 'Tanaka', 'Ito', 'Watanabe', 'Yamamoto'],
+    warehouseKinds: ['Warehouse 1', 'Warehouse 2', 'Distribution center'],
+  },
+} satisfies Record<Lang, unknown>;
 
-// 品番: 部品 × 材質 × 寸法の 600 品目。label は品番、補足(description)は品名、data に品目そのもの。
-const PARTS = ['六角ボルト', '六角ナット', '平ワッシャー', 'ばね座金', '小ねじ', '止めねじ', '平行ピン', '割りピン', 'リベット', 'スペーサー'];
-const MATERIALS: [string, string, number][] = [
-  ['鉄', 'S', 1],
-  ['ステンレス', 'U', 2.4],
-  ['真鍮', 'B', 3.1],
+const MATERIAL_MARKS: [string, number][] = [
+  ['S', 1],
+  ['U', 2.4],
+  ['B', 3.1],
 ];
 const SIZES = ['M3', 'M4', 'M5', 'M6', 'M8', 'M10', 'M12', 'M14', 'M16', 'M18', 'M20', 'M24', 'M27', 'M30', 'M33', 'M36', 'M39', 'M42', 'M45', 'M48'];
-const products: Product[] = PARTS.flatMap((part, p) =>
-  MATERIALS.flatMap(([material, mark, factor]) =>
-    SIZES.map((size, s) => ({
-      code: `${String(p + 1).padStart(2, '0')}${mark}-${size}`,
-      name: `${part} ${size} ${material}`,
-      price: Math.round((8 + p * 3 + s * 4) * factor),
-    })),
-  ),
-);
-const productOptions: GridSelectEditorOption[] = products.map((product) => ({
-  value: product.code,
-  label: product.code,
-  description: product.name,
-  data: product,
-}));
 
-const owners: GridSelectEditorOption[] = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本'].map((name) => ({
-  value: name,
-  label: name,
-}));
-
-// 倉庫: 擬似サーバーが持つ一覧(loadOptions でだけ取る。options は空)。
-const WAREHOUSES = PLACES.flatMap(([place], p) =>
-  ['第一倉庫', '第二倉庫', '配送センター'].map((kind) => `${place}${kind}`).slice(0, p % 2 === 0 ? 3 : 2),
-);
+function makeData(lang: Lang) {
+  const w = WORDS[lang];
+  const customers: GridSelectEditorOption[] = w.places.flatMap(([place, placeKana], p) =>
+    w.trades.map(([trade, tradeKana], t) => {
+      const code = `C-${String(p * 10 + t + 1).padStart(3, '0')}`;
+      return { value: code, label: `${place}${w.join}${trade}`, description: code, searchText: `${placeKana}${tradeKana}` };
+    }),
+  );
+  const customerName = new Map(customers.map((option) => [option.value, option.label]));
+  // 品番: 部品 × 材質 × 寸法の 600 品目。label は品番、補足(description)は品名、data に品目そのもの。
+  const products: Product[] = w.parts.flatMap((part, p) =>
+    MATERIAL_MARKS.flatMap(([mark, factor], m) =>
+      SIZES.map((size, s) => ({
+        code: `${String(p + 1).padStart(2, '0')}${mark}-${size}`,
+        name: `${part} ${size} ${w.materials[m]}`,
+        price: Math.round((8 + p * 3 + s * 4) * factor),
+      })),
+    ),
+  );
+  const productOptions: GridSelectEditorOption[] = products.map((product) => ({
+    value: product.code,
+    label: product.code,
+    description: product.name,
+    data: product,
+  }));
+  const owners: GridSelectEditorOption[] = w.owners.map((name) => ({ value: name, label: name }));
+  // 倉庫: 擬似サーバーが持つ一覧(loadOptions でだけ取る。options は空)。
+  const warehouses = w.places.flatMap(([place], p) =>
+    w.warehouseKinds.map((kind) => `${place}${w.join}${kind}`).slice(0, p % 2 === 0 ? 3 : 2),
+  );
+  const initialRows: Row[] = Array.from({ length: 30 }, (_, i) => {
+    const product = i < 4 ? products[i * 37] : undefined;
+    return {
+      id: i + 1,
+      customer: i < 4 ? (customers[i * 23]?.value ?? '') : '',
+      productCode: product?.code ?? '',
+      productName: product?.name ?? '',
+      unitPrice: product?.price ?? null,
+      qty: i < 4 ? (i + 1) * 10 : null,
+      owner: i < 4 ? (owners[i]?.value ?? '') : '',
+      warehouse: i < 4 ? (warehouses[i * 3] ?? '') : '',
+    };
+  });
+  return { customers, customerName, productOptions, owners, warehouses, initialRows };
+}
+const DATA = { ja: makeData('ja'), en: makeData('en') };
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener('abort', () => {
       clearTimeout(timer);
-      reject(new DOMException('中断しました', 'AbortError'));
+      reject(new DOMException('aborted', 'AbortError'));
     });
   });
-
-const initialRows: Row[] = Array.from({ length: 30 }, (_, i) => {
-  const product = i < 4 ? products[i * 37] : undefined;
-  return {
-    id: i + 1,
-    customer: i < 4 ? (customers[i * 23]?.value ?? '') : '',
-    productCode: product?.code ?? '',
-    productName: product?.name ?? '',
-    unitPrice: product?.price ?? null,
-    qty: i < 4 ? (i + 1) * 10 : null,
-    owner: i < 4 ? (owners[i]?.value ?? '') : '',
-    warehouse: i < 4 ? (WAREHOUSES[i * 3] ?? '') : '',
-  };
-});
 
 const priceFormatter = numberFormatter<Row>();
 
 export function SelectSearchDemo() {
+  const { lang, t } = useT();
+  const { customers, customerName, productOptions, owners, warehouses, initialRows } = DATA[lang];
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [undoState, setUndoState] = useState<UndoRedoState>({ canUndo: false, canRedo: false });
@@ -129,17 +175,18 @@ export function SelectSearchDemo() {
 
   const columns = useMemo<GridColumn<Row>[]>(() => {
     const loadWarehouses = async ({ query, signal }: GridSelectLoadOptionsParams<Row>) => {
-      setRequests((current) => [`「${query}」`, ...current].slice(0, 4));
+      setRequests((current) => [lang === 'en' ? `"${query}"` : `「${query}」`, ...current].slice(0, 4));
       await sleep(400, signal);
       if (failServer) {
-        throw new Error('サーバーが応答しませんでした');
+        throw new Error(lang === 'en' ? 'The server did not respond' : 'サーバーが応答しませんでした');
       }
-      return WAREHOUSES.filter((name) => name.includes(query)).map((name) => ({ value: name, label: name }));
+      const needle = query.toLowerCase();
+      return warehouses.filter((name) => name.toLowerCase().includes(needle)).map((name) => ({ value: name, label: name }));
     };
     return [
       {
         key: 'customer',
-        title: '得意先',
+        title: t('得意先', 'Customer'),
         width: 170,
         editable: true,
         editor: { type: 'select', options: customers, search: true },
@@ -147,7 +194,7 @@ export function SelectSearchDemo() {
       },
       {
         key: 'productCode',
-        title: '品番',
+        title: t('品番', 'Item code'),
         width: 120,
         editable: true,
         editor: {
@@ -161,25 +208,25 @@ export function SelectSearchDemo() {
           },
         },
       },
-      { key: 'productName', title: '品名', width: 200, editable: false },
-      { key: 'unitPrice', title: '単価', width: 90, align: 'right', editable: false, valueFormatter: priceFormatter },
-      { key: 'qty', title: '数量', width: 80, align: 'right', editable: true, editor: { type: 'number', min: 0, integer: true } },
+      { key: 'productName', title: t('品名', 'Item'), width: 200, editable: false },
+      { key: 'unitPrice', title: t('単価', 'Unit price'), width: 90, align: 'right', editable: false, valueFormatter: priceFormatter },
+      { key: 'qty', title: t('数量', 'Qty'), width: 80, align: 'right', editable: true, editor: { type: 'number', min: 0, integer: true } },
       {
         key: 'owner',
-        title: '担当(自由入力)',
+        title: t('担当(自由入力)', 'Owner (free text)'),
         width: 130,
         editable: true,
         editor: { type: 'select', options: owners, search: true, allowFreeText: true },
       },
       {
         key: 'warehouse',
-        title: '倉庫(サーバー)',
+        title: t('倉庫(サーバー)', 'Warehouse (server)'),
         width: 160,
         editable: true,
         editor: { type: 'select', options: [], loadOptions: loadWarehouses },
       },
     ];
-  }, [failServer]);
+  }, [failServer, lang, customers, customerName, productOptions, owners, warehouses]);
 
   return (
     <div className="not-prose flex flex-col gap-2">
@@ -190,17 +237,17 @@ export function SelectSearchDemo() {
           disabled={!undoState.canUndo}
           onClick={() => gridRef.current?.undo()}
         >
-          元に戻す
+          {t('元に戻す', 'Undo')}
         </button>
         <button type="button" className="rounded border px-2 py-1" onClick={() => setRows(initialRows)}>
-          最初の状態へ
+          {t('最初の状態へ', 'Reset')}
         </button>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={failServer} onChange={(event) => setFailServer(event.target.checked)} />
-          倉庫の候補の取得を失敗させる
+          {t('倉庫の候補の取得を失敗させる', 'Make loading warehouses fail')}
         </label>
         <span className="text-xs text-fd-muted-foreground">
-          倉庫の要求: {requests.length === 0 ? 'まだありません' : requests.join(' ← ')}
+          {t('倉庫の要求:', 'Warehouse requests:')} {requests.length === 0 ? t('まだありません', 'none yet') : requests.join(' ← ')}
         </span>
       </div>
       <SpreadsheetGrid
@@ -208,6 +255,7 @@ export function SelectSearchDemo() {
         rows={rows}
         columns={columns}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         onUndoRedoStateChange={setUndoState}
         rowKeyGetter={(row) => row.id}

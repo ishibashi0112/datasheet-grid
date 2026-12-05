@@ -4,6 +4,8 @@
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/cn';
 import { setFramework, useFramework } from '@/lib/framework';
+import { useLang } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 import {
   FRAMEWORKS,
   FRAMEWORK_LABEL,
@@ -34,10 +36,10 @@ export function FrameworkIcon({ framework, className }: { framework: Framework; 
 }
 
 // ランディングのヒーローのボタン(選んだほうでインストールのコマンドと StackBlitz が替わる)。
-export function FrameworkChips({ className }: { className?: string }) {
+export function FrameworkChips({ className, lang }: { className?: string; lang: Lang }) {
   const framework = useFramework();
   return (
-    <div role="group" aria-label="フレームワーク" className={cn('flex flex-wrap gap-2', className)}>
+    <div role="group" aria-label={lang === 'en' ? 'Framework' : 'フレームワーク'} className={cn('flex flex-wrap gap-2', className)}>
       {FRAMEWORKS.map((item) => (
         <button
           key={item}
@@ -64,8 +66,9 @@ export function FrameworkChips({ className }: { className?: string }) {
 export function FrameworkSidebarSwitch({ framework }: { framework: Framework }) {
   const pathname = usePathname();
   const router = useRouter();
+  const lang = useLang();
   return (
-    <div role="group" aria-label="フレームワーク" className="grid grid-cols-2 gap-1 rounded-lg border bg-fd-muted p-1">
+    <div role="group" aria-label={lang === 'en' ? 'Framework' : 'フレームワーク'} className="grid grid-cols-2 gap-1 rounded-lg border bg-fd-muted p-1">
       {FRAMEWORKS.map((item) => (
         <button
           key={item}

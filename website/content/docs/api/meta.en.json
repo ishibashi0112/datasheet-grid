@@ -1,0 +1,12 @@
+{
+  "title": "API reference",
+  "pages": [
+    "props",
+    "column",
+    "handle",
+    "server-side",
+    "lite",
+    "ai",
+    "utilities"
+  ]
+}

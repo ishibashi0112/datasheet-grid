@@ -11,7 +11,10 @@ import {
   type ServerSideDataSource,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 import type { OrderRow } from '@/lib/ssrm-data';
 
 const CATEGORY_OPTIONS = ['家電', '食品', '衣料', '書籍', '雑貨'].map((v) => ({
@@ -72,6 +75,7 @@ const columns: GridColumn<OrderRow>[] = [
 const selectClass = 'rounded-md border bg-transparent px-2 py-1 text-sm';
 
 export function SSRMDemo() {
+  const { lang, t } = useT();
   const [latencyMs, setLatencyMs] = useState(300);
   const [failRead, setFailRead] = useState(false);
   const [failWrite, setFailWrite] = useState(false);
@@ -101,10 +105,11 @@ export function SSRMDemo() {
             query,
             latencyMs,
             fail: failRead,
+            lang,
           }),
           signal,
         });
-        if (!res.ok) throw new Error(`取得失敗 (HTTP ${res.status})`);
+        if (!res.ok) throw new Error(lang === 'en' ? `Fetch failed (HTTP ${res.status})` : `取得失敗 (HTTP ${res.status})`);
         return res.json();
       },
       updateRows: async ({ updates }) => {
@@ -112,40 +117,40 @@ export function SSRMDemo() {
         const res = await fetch('/api/ssrm/update', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ updates, latencyMs, fail: failWrite }),
+          body: JSON.stringify({ updates, latencyMs, fail: failWrite, lang }),
         });
-        if (!res.ok) throw new Error(`保存失敗 (HTTP ${res.status})`);
+        if (!res.ok) throw new Error(lang === 'en' ? `Save failed (HTTP ${res.status})` : `保存失敗 (HTTP ${res.status})`);
       },
       initialRowCount: 50_000,
       blockSize: 100,
     }),
-    [],
+    [lang],
   );
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <label className="flex items-center gap-1">
-          遅延:
+          {t('遅延:', 'Latency:')}
           <select
             className={selectClass}
             value={latencyMs}
             onChange={(e) => setLatencyMs(Number(e.target.value))}
           >
-            <option value={0}>なし</option>
+            <option value={0}>{t('なし', 'None')}</option>
             <option value={300}>300ms</option>
             <option value={1500}>1500ms</option>
           </select>
         </label>
         <label className="flex items-center gap-1">
-          取り直しの見せ方:
+          {t('取り直しの見せ方:', 'While refetching:')}
           <select
             className={selectClass}
             value={refetch}
             onChange={(e) => setRefetch(e.target.value as 'skeleton' | 'keep')}
           >
-            <option value="skeleton">読み込み中の行(skeleton)</option>
-            <option value="keep">前の行を薄く(keep)</option>
+            <option value="skeleton">{t('読み込み中の行(skeleton)', 'Loading rows (skeleton)')}</option>
+            <option value="keep">{t('前の行を薄く(keep)', 'Dim the previous rows (keep)')}</option>
           </select>
         </label>
         <label className="flex items-center gap-1">
@@ -154,7 +159,7 @@ export function SSRMDemo() {
             checked={failRead}
             onChange={(e) => setFailRead(e.target.checked)}
           />
-          取得を失敗させる
+          {t('取得を失敗させる', 'Make fetching fail')}
         </label>
         <label className="flex items-center gap-1">
           <input
@@ -162,7 +167,7 @@ export function SSRMDemo() {
             checked={failWrite}
             onChange={(e) => setFailWrite(e.target.checked)}
           />
-          保存を失敗させる
+          {t('保存を失敗させる', 'Make saving fail')}
         </label>
         <label className="flex items-center gap-1">
           <input
@@ -170,19 +175,20 @@ export function SSRMDemo() {
             checked={showSaveStatus}
             onChange={(e) => setShowSaveStatus(e.target.checked)}
           />
-          保存状態の印(showSaveStatus)
+          {t('保存状態の印(showSaveStatus)', 'Save status marks (showSaveStatus)')}
         </label>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.refreshServerSide()}
         >
-          再読み込み
+          {t('再読み込み', 'Reload')}
         </button>
       </div>
       <SpreadsheetGrid
         dataSource={dataSource}
-        columns={columns}
+        columns={trDeep(lang, columns)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={380}
         theme="class"
@@ -191,17 +197,21 @@ export function SSRMDemo() {
         serverSideRefetch={refetch}
         onServerSideLoadError={(_error, params) =>
           setLastEvent(
-            `onServerSideLoadError: 行 ${params.startIndex}〜${params.endIndex - 1} の取得に失敗`,
+            lang === 'en'
+              ? `onServerSideLoadError: failed to fetch rows ${params.startIndex}–${params.endIndex - 1}`
+              : `onServerSideLoadError: 行 ${params.startIndex}〜${params.endIndex - 1} の取得に失敗`,
           )
         }
         onServerSideWriteError={(_error, params) =>
           setLastEvent(
-            `onServerSideWriteError: ${params.updates.length} 行の保存に失敗(ロールバック済み)`,
+            lang === 'en'
+              ? `onServerSideWriteError: failed to save ${params.updates.length} rows (rolled back)`
+              : `onServerSideWriteError: ${params.updates.length} 行の保存に失敗(ロールバック済み)`,
           )
         }
       />
       <p className="text-sm text-fd-muted-foreground min-h-5">
-        {lastEvent || 'イベント通知はここに表示されます'}
+        {lastEvent || t('イベント通知はここに表示されます', 'Event notifications show up here')}
       </p>
     </div>
   );

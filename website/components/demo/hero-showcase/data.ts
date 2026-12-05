@@ -1,5 +1,8 @@
 // トップページの表(hero-showcase)のデータ。どれも決まった種から作るので、サーバーで描いた表と
 // ブラウザの表が同じになる(Math.random() や今日の日付で中身を変えない = ハイドレーションがずれる)。
+// 変更(英語版): 言葉は日本語で書き、英語のページでは lib/demo-text の tr() で英語にする(数と並びは同じ)。
+import type { Lang } from '@/lib/i18n';
+import { tr } from '@/lib/demo-text';
 export function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -46,11 +49,22 @@ export const ITEM_CATEGORIES = ['締結部品', '機械部品', '電子部品', 
 export const OWNERS = ['佐藤', '鈴木', '高橋', '田中', '伊藤', '渡辺', '山本', '中村'];
 export const ITEM_STATUSES = ['販売中', '在庫僅少', '入荷待ち', '販売終了'];
 
-export function buildItems(count: number, seed = 11): Item[] {
+// 品目の表をその言語にしたもの(仕様の「60 サイズ」のような言葉も)。
+const partsIn = (lang: Lang): [string, string, string[]][] =>
+  PARTS.map(([name, category, specs]) => [tr(lang, name), tr(lang, category), specs.map((spec) => (/サイズ/.test(spec) ? tr(lang, spec) : spec))]);
+const statusesIn = (lang: Lang) => {
+  const [onSale, low, waiting, ended] = ITEM_STATUSES.map((status) => tr(lang, status));
+  return { onSale: onSale!, low: low!, waiting: waiting!, ended: ended! };
+};
+
+export function buildItems(count: number, seed = 11, lang: Lang = 'ja'): Item[] {
   const rand = mulberry32(seed);
   const rows: Item[] = new Array(count);
+  const parts = partsIn(lang);
+  const owners = OWNERS.map((owner) => tr(lang, owner));
+  const status = statusesIn(lang);
   for (let i = 0; i < count; i++) {
-    const part = PARTS[Math.floor(rand() * PARTS.length)]!;
+    const part = parts[Math.floor(rand() * parts.length)]!;
     const spec = part[2][Math.floor(rand() * part[2].length)]!;
     const r = rand();
     // 在庫は少ない方に寄せる(データバーの長さに差が出るように)。
@@ -67,31 +81,31 @@ export function buildItems(count: number, seed = 11): Item[] {
       price: (1 + Math.floor(rand() * 240)) * 10,
       delta: Math.round((rand() * 2 - 1) * 30),
       arrival: `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-      owner: OWNERS[Math.floor(rand() * OWNERS.length)]!,
-      status: ended ? '販売終了' : qty === 0 ? '入荷待ち' : qty < 120 ? '在庫僅少' : '販売中',
+      owner: owners[Math.floor(rand() * owners.length)]!,
+      status: ended ? status.ended : qty === 0 ? status.waiting : qty < 120 ? status.low : status.onSale,
     };
   }
   return rows;
 }
 
-// 「業務アプリ」と「標準」は同じ 100,000 行から始める(作るのは 1 回だけ。行はどちらの表も書き換えず、
+// 「業務アプリ」と「標準」は同じ 100,000 行から始める(作るのは言語ごとに 1 回だけ。行はどちらの表も書き換えず、
 //   直したときは新しい配列になる)。
-let items100k: Item[] | null = null;
-export function getItems100k(): Item[] {
-  if (!items100k) items100k = buildItems(100_000);
-  return items100k;
+const items100k: Partial<Record<Lang, Item[]>> = {};
+export function getItems100k(lang: Lang): Item[] {
+  return (items100k[lang] ??= buildItems(100_000, 11, lang));
 }
 
 // ---- 100 万行 ----
 // 100 万行は項目を減らした軽い行にする(buildItems の形だと 1 行に文字列が 3 つ増え、メモリが約 3 倍 = 220MB ほど)。
 //   品名とカテゴリは同じ文字列を使い回し、品番は列の getValue で行の ID から作る。
 export type LightItem = { id: number; name: string; category: string; qty: number; price: number; status: string };
-const PART_NAMES: [string, string][] = PARTS.flatMap(([name, category, specs]) => specs.map((spec): [string, string] => [`${name} ${spec}`, category]));
-export function buildLightItems(count: number, seed = 7): LightItem[] {
+export function buildLightItems(count: number, seed = 7, lang: Lang = 'ja'): LightItem[] {
   const rand = mulberry32(seed);
   const rows: LightItem[] = new Array(count);
+  const partNames = partsIn(lang).flatMap(([name, category, specs]) => specs.map((spec): [string, string] => [`${name} ${spec}`, category]));
+  const status = statusesIn(lang);
   for (let i = 0; i < count; i++) {
-    const [name, category] = PART_NAMES[Math.floor(rand() * PART_NAMES.length)]!;
+    const [name, category] = partNames[Math.floor(rand() * partNames.length)]!;
     const r = rand();
     const qty = r < 0.06 ? 0 : Math.floor(Math.pow(rand(), 1.8) * 2400);
     const ended = rand() < 0.04;
@@ -101,7 +115,7 @@ export function buildLightItems(count: number, seed = 7): LightItem[] {
       category,
       qty,
       price: (1 + Math.floor(rand() * 240)) * 10,
-      status: ended ? '販売終了' : qty === 0 ? '入荷待ち' : qty < 120 ? '在庫僅少' : '販売中',
+      status: ended ? status.ended : qty === 0 ? status.waiting : qty < 120 ? status.low : status.onSale,
     };
   }
   return rows;
@@ -123,7 +137,7 @@ const PRODUCTS: [string, number][] = [
   ['ドッキングステーション', 30_000],
   ['Web カメラ', 9_800],
 ];
-export function buildSales(): Sale[] {
+export function buildSales(lang: Lang): Sale[] {
   const rand = mulberry32(5);
   const rows: Sale[] = [];
   let id = 1;
@@ -133,7 +147,7 @@ export function buildSales(): Sale[] {
       for (let i = 0; i < n; i++) {
         const [product, unit] = PRODUCTS[Math.floor(rand() * PRODUCTS.length)]!;
         const qty = 2 + Math.floor(rand() * 40);
-        rows.push({ id: id++, region, rep, product, month: `2026-${String(7 + Math.floor(rand() * 6)).padStart(2, '0')}`, qty, amount: qty * unit });
+        rows.push({ id: id++, region: tr(lang, region), rep: tr(lang, rep), product: tr(lang, product), month: `2026-${String(7 + Math.floor(rand() * 6)).padStart(2, '0')}`, qty, amount: qty * unit });
       }
     }
   }
@@ -153,7 +167,7 @@ const t = (id: string, parentId: string | null, name: string, owner = '', status
   hours,
   due,
 });
-export const TASKS: Task[] = [
+const TASKS_JA: Task[] = [
   t('p', null, '受発注システムの刷新', '山本'),
   t('p1', 'p', '要件定義', '佐藤'),
   t('p1-1', 'p1', '現行業務のヒアリング', '佐藤', '完了', 100, 40, '2026-09-12'),
@@ -175,6 +189,15 @@ export const TASKS: Task[] = [
   t('m-1', 'm', '月次の締め処理の見直し', '中村', '進行中', 50, 20, '2026-12-12'),
   t('m-2', 'm', '帳票の軽微な修正', '鈴木', '完了', 100, 8, '2026-11-28'),
 ];
+export function buildTasks(lang: Lang): Task[] {
+  if (lang === 'ja') return TASKS_JA;
+  return TASKS_JA.map((task) => ({
+    ...task,
+    name: tr(lang, task.name),
+    owner: task.owner ? tr(lang, task.owner) : '',
+    status: task.status ? tr(lang, task.status) : '',
+  }));
+}
 
 // ---- 差分(11 月と 12 月の在庫) ----
 export type Stock = { code: string; name: string; warehouse: string; qty: number; price: number };
@@ -183,27 +206,32 @@ export const WAREHOUSES = [
   { value: 'kobe', label: '神戸' },
   { value: 'kyoto', label: '京都' },
 ];
+export const warehousesIn = (lang: Lang) => WAREHOUSES.map((option) => ({ ...option, label: tr(lang, option.label) }));
 const STOCK_NAMES = ['六角ボルト M8', 'ナット M8', '平座金 8', 'ばね座金 8', '蝶ボルト M6', '寸切りボルト', 'アンカー', '丸ピン', 'リベット', '止め輪'];
-export const NOVEMBER: Stock[] = Array.from({ length: 30 }, (_, i) => ({
-  code: `P-${String(i + 1).padStart(3, '0')}`,
-  name: `${STOCK_NAMES[i % STOCK_NAMES.length]}${i >= STOCK_NAMES.length ? ` ${Math.floor(i / STOCK_NAMES.length) + 1}` : ''}`,
-  warehouse: WAREHOUSES[i % WAREHOUSES.length]!.value,
-  qty: 40 + ((i * 53) % 400),
-  price: 30 + ((i * 17) % 180),
-}));
-export const december = (): Stock[] => {
-  const rows = NOVEMBER.filter((row) => !['P-004', 'P-013', 'P-022'].includes(row.code)).map((row, i) =>
+const novembers: Partial<Record<Lang, Stock[]>> = {};
+// 比べる元(11 月)の表。差分の表示は baseline の行を同じものとして持ち続けるので、言語ごとに 1 つだけ作る。
+export function november(lang: Lang): Stock[] {
+  return (novembers[lang] ??= Array.from({ length: 30 }, (_, i) => ({
+    code: `P-${String(i + 1).padStart(3, '0')}`,
+    name: `${tr(lang, STOCK_NAMES[i % STOCK_NAMES.length]!)}${i >= STOCK_NAMES.length ? ` ${Math.floor(i / STOCK_NAMES.length) + 1}` : ''}`,
+    warehouse: WAREHOUSES[i % WAREHOUSES.length]!.value,
+    qty: 40 + ((i * 53) % 400),
+    price: 30 + ((i * 17) % 180),
+  })));
+}
+export const december = (lang: Lang): Stock[] => {
+  const rows = november(lang).filter((row) => !['P-004', 'P-013', 'P-022'].includes(row.code)).map((row, i) =>
     i % 5 === 1 ? { ...row, qty: row.qty - 25 } : i % 7 === 3 ? { ...row, price: row.price + 10 } : row,
   );
-  rows.splice(8, 0, { code: 'P-031', name: 'ステンレスボルト M8', warehouse: 'kobe', qty: 120, price: 95 });
-  rows.push({ code: 'P-032', name: '袋ナット M6', warehouse: 'osaka', qty: 300, price: 22 });
+  rows.splice(8, 0, { code: 'P-031', name: tr(lang, 'ステンレスボルト M8'), warehouse: 'kobe', qty: 120, price: 95 });
+  rows.push({ code: 'P-032', name: tr(lang, '袋ナット M6'), warehouse: 'osaka', qty: 300, price: 22 });
   return rows;
 };
 
 // ---- 帳票(ラベル行つきの見積) ----
 export type Line = { id: string; kind?: 'label'; code: string; name: string; spec: string; qty: number; unitPrice: number; status: string };
 const label = (id: string, name: string): Line => ({ id, kind: 'label', code: '', name, spec: '', qty: 0, unitPrice: 0, status: '' });
-export const LINES: Line[] = [
+const LINES_JA: Line[] = [
   label('s1', 'ベルトコンベヤー(TAC23A0042)'),
   { id: 'a1', code: '3B0620AEZ6', name: 'ベアリング', spec: '6204ZZ', qty: 3, unitPrice: 570, status: '手配済' },
   { id: 'a2', code: '6FA000B357', name: 'ステッピングモータ', spec: 'B-20 A70UPRJ00', qty: 1, unitPrice: 1_710, status: '手配済' },
@@ -225,3 +253,7 @@ export const LINES: Line[] = [
   { id: 'd3', code: '9C0011A027', name: 'リレー', spec: 'MY4N DC24V', qty: 4, unitPrice: 1_100, status: '未手配' },
   { id: 'd4', code: '9C0011A033', name: '電源ユニット', spec: 'S8VK-G12024', qty: 1, unitPrice: 9_800, status: '手配済' },
 ];
+export function buildLines(lang: Lang): Line[] {
+  if (lang === 'ja') return LINES_JA;
+  return LINES_JA.map((line) => ({ ...line, name: tr(lang, line.name), status: line.status ? tr(lang, line.status) : '' }));
+}
