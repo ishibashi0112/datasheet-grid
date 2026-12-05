@@ -104,11 +104,11 @@ In the [theme builder](/en/theme-builder), adjust the accent, header background,
 }
 ```
 
-To combine with states like row hover or read-only, chain with the public state classes (`.ssg-body-cell--row-hovered` / `.ssg-body-cell--readonly` and so on). For the list, see ["State classes for styling" in the SpreadsheetGrid props](/en/docs/api/props#スタイリング用の状態クラス公開契約).
+To combine with states like row hover or read-only, chain with the public state classes (`.ssg-body-cell--row-hovered` / `.ssg-body-cell--readonly` and so on). For the list, see ["State classes for styling" in the SpreadsheetGrid props](/en/docs/api/props#styling-state-classes-public-contract).
 
 ## Part slots (`classNames`) and the `{ className, style }` form
 
-`classNames` is a table of slots for adding classes per part (root / toolbar / statusBar / headerRow / headerCell / rowHeaderCell / cornerCell / bodyRow / bodyCell / groupRow / groupCell / detailBand / detailCard / iconButton / popover / menuItem / tooltip / dragGhost / checkbox / cellEditor / emptyState / filterChipBar / errorBar / scrollHint / activeCellOverlay / selectionOverlay; where each goes is listed in the [props reference](/en/docs/api/props#パーツ別スロットclassnames--gridslotprops)).
+`classNames` is a table of slots for adding classes per part (root / toolbar / statusBar / headerRow / headerCell / rowHeaderCell / cornerCell / bodyRow / bodyCell / groupRow / groupCell / detailBand / detailCard / iconButton / popover / menuItem / tooltip / dragGhost / checkbox / cellEditor / emptyState / filterChipBar / errorBar / scrollHint / activeCellOverlay / selectionOverlay; where each goes is listed in the [props reference](/en/docs/api/props#per-part-slots-classnames--gridslotprops)).
 
 Values of `classNames.*` / `cellClassName` / `getRowClassName` / `detailRow.className` are **`GridSlotProps = string | { className?: string; style?: CSSProperties }`**. A string is a class as before, and the object form adds `style` inline on that element besides the class (the Solid version has the same shape, still named `className`; `style` uses Solid's syntax = `'font-style': 'italic'`). The root element also accepts the `style` prop.
 
@@ -181,4 +181,4 @@ const s = stylex.create({
 
 For use inside Astryx, the design system built with StyleX, there's `themes/astryx.css`, which matches the colors to the Astryx theme (Mantine / HeroUI / shadcn/ui have the same kind; [Matching a design system](/en/docs/guides/design-systems)).
 
-For coexistence with Tailwind (layer setup, `style.layer.css`), see [Loading the CSS and coexistence](/en/docs/css#tailwind-css--heroui--mantine--stylex-との共存).
+For coexistence with Tailwind (layer setup, `style.layer.css`), see [Loading the CSS and coexistence](/en/docs/css#coexisting-with-tailwind-css--heroui--mantine--stylex).

@@ -38,7 +38,7 @@ const columns: GridColumn<Row>[] = [
 - **Features for leaves only** — group rows aren't covered by editing / copy / row selection / export (all apply to leaf rows). Paste skips group rows and continues into the next leaf row. Export outputs all leaf rows after filtering / sorting regardless of open state (including rows under collapsed groups).
 - **Heading text (`groupLabel`)** — group row headings are the value text. For columns whose values are codes (`'chubu'`) and whose screen shows display names ("Central"), `groupLabel: 'formatted'` uses the display name from the column's `valueFormatter` (a function uses its return value. Since 1.1.0). To search display names with the global filter too, use `globalFilterMatch="both"` ([Values and labels](/en/docs/guides/value-labels)).
 - **clientSide only** — with serverSide (`dataSource`), `rowGroup` is ignored.
-- **Saving state** — grouping (`rowGroup`) and open state go into `GridState` with `includeGroupingInState`, and come back through `restoreColumnsFromState` / `initialState` / `applyState` (since 1.2.0; [Saving and restoring state](/en/docs/guides/state#行のグループ化を保存する)). Without it they're not included, and open state returns to the default (all open) on every mount.
+- **Saving state** — grouping (`rowGroup`) and open state go into `GridState` with `includeGroupingInState`, and come back through `restoreColumnsFromState` / `initialState` / `applyState` (since 1.2.0; [Saving and restoring state](/en/docs/guides/state#saving-row-grouping)). Without it they're not included, and open state returns to the default (all open) on every mount.
 - **Find in cells (`find`)** — only displayed rows are searched. Rows inside collapsed groups and values of hidden group source columns aren't searched (the global filter can narrow by them).
 
 ## Export (CSV / TSV / Excel)
@@ -76,4 +76,4 @@ grid.exportCsv({ includeGroupRows: true });
 
 With `getExportData({ includeGroupRows: true })`, subtotal rows can be told apart by `'group'` in `rowKinds` (to make them bold in Excel and so on). Aggregate values are raw values (numbers stay numbers). Rows excluded from output by `isRowExportable` aren't counted in subtotals, and groups with no rows left don't get a subtotal row. The total row (`includeTotalRow`) has the same values as the total row on screen, so it counts excluded rows too (it may not match the sum of the subtotals).
 
-For the imperative open / close API (`setGroupCollapsed` / `getGroupRows` and so on), see the [API reference](/en/docs/api/handle#行グルーピング).
+For the imperative open / close API (`setGroupCollapsed` / `getGroupRows` and so on), see the [API reference](/en/docs/api/handle#row-grouping).

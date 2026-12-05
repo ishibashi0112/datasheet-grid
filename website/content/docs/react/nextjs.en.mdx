@@ -45,7 +45,7 @@ A server component can't pass functions to a client component as props. The foll
 | --- | --- |
 | Column definitions (columns with `valueFormatter` / `renderCell` / `validate` / `getValue` and so on) | A `'use client'` file |
 | Column groups (`columnGroups`) with `renderHeader` | A `'use client'` file (definitions without `renderHeader` can be passed from the server) |
-| The English text tables `localeTextEn` / `gridAskLocaleTextEn` | Import them in a `'use client'` file, and pass only the language (`'ja'` / `'en'`) from the server ([English and text](/en/docs/guides/localization#nextjsapp-router)) |
+| The English text tables `localeTextEn` / `gridAskLocaleTextEn` | Import them in a `'use client'` file, and pass only the language (`'ja'` / `'en'`) from the server ([English and text](/en/docs/guides/localization#nextjs-app-router)) |
 | A grid made with `createSpreadsheetGrid` from `/lite`, and `standardFeatures` | Add `'use client'` to the file that calls `createSpreadsheetGrid` ([reduce the bundle size](/en/docs/guides/lite)) |
 | serverSide's `dataSource`, and the AI bar's `ask` | A `'use client'` file (that `fetch`es your own Route Handler) |
 
@@ -75,7 +75,7 @@ The HTML rendered on the server is the table's skeleton.
 
 ## Setting the initial state from the URL
 
-To set sorting or filtering from a URL such as `?sort=qty.desc`, read `searchParams` in a server component and pass it to `initialState`. Sorting then applies from the server render. There is an example in [Saving and restoring state: restoring from the URL](/en/docs/guides/state#url-から戻す).
+To set sorting or filtering from a URL such as `?sort=qty.desc`, read `searchParams` in a server component and pass it to `initialState`. Sorting then applies from the server render. There is an example in [Saving and restoring state: restoring from the URL](/en/docs/guides/state#restoring-from-the-url).
 
 State saved in `localStorage` can't be read on the server. Reading it during render makes the server and client HTML differ, so render screens that open from saved state on the client only (`ssr: false` with `next/dynamic` and the like), or keep the state on the server (user settings, for example) and pass it as props.
 

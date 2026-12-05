@@ -51,7 +51,7 @@ Pass a renderer to `column.renderCell` to draw cell contents freely. Besides `va
 
 - All fields of the context are in `CellRenderContext<T>` (`row` / `rowIndex` / `sourceRowIndex` / `rowKey` / `colIndex` / `value` / `column` / `isActive` / `isSelected` / `isEditing` / `readOnly` / `setValue`).
 - `renderCell` replaces the **display**. Editing (the editor on double click) is still handled by `editor`, and they work together (the Status column in the demo = badge display + select editor).
-- To change only the displayed text, use the lighter [`valueFormatter`](/en/docs/api/column#値フォーマッタui-表示). For conditional coloring only, [`cellClassName`](/en/docs/guides/theming#条件付きセルスタイル) is the lightest.
+- To change only the displayed text, use the lighter [`valueFormatter`](/en/docs/api/column#value-formatter-ui-display). For conditional coloring only, [`cellClassName`](/en/docs/guides/theming#conditional-cell-styles) is the lightest.
 
 ## Cell notes (cellNote)
 
@@ -69,7 +69,7 @@ Cells for which `column.cellNote` returns a string get a mark (triangle) in the 
 
 - The mark's color can be changed with the token `--ssg-note-indicator`. In cells that also have an input error (`validate`), the error's small red triangle overlaps the note's triangle so both are visible, and the tooltip reads "error → line break → note".
 - Background colors and so on are still added with `cellClassName` (notes are only the mark and the tooltip).
-- Notes aren't included in CSV, copy or export. For details, see the [API reference](/en/docs/api/column#セルのメモcellnote).
+- Notes aren't included in CSV, copy or export. For details, see the [API reference](/en/docs/api/column#cell-notes-cellnote).
 
 ## Custom headers (renderHeader)
 
@@ -158,11 +158,11 @@ const columns = [
 ```
 
 - `derivedSummary` holds summary strings for rows, columns, filters and sorting, the number of selected cells and so on (`SpreadsheetGridDerivedSummary`).
-- With 2 or more cells selected, **`selectionAggregates`** holds the selection aggregates (average / count / sum / min / max) (`GridSelectionAggregates`). The default bottom bar shows average / count / sum on the right (in the free space next to the cell / range) (hide it with `showSelectionAggregates={false}`; details in the [API reference](/en/docs/api/props#選択範囲の集計showselectionaggregates)).
+- With 2 or more cells selected, **`selectionAggregates`** holds the selection aggregates (average / count / sum / min / max) (`GridSelectionAggregates`). The default bottom bar shows average / count / sum on the right (in the free space next to the cell / range) (hide it with `showSelectionAggregates={false}`; details in the [API reference](/en/docs/api/props#selection-aggregates-showselectionaggregates)).
 - In the Solid version, read `ctx` values inside JSX (reading them in the function body or by destructuring the argument rebuilds the bar every time the value changes, losing the input's focus and half-typed text).
 - In the React version, avoid passing `ctx` or `rows` / `filteredRows` as is to child component props (`<MyBar ctx={ctx} />` / `<MyBar rows={ctx.filteredRows} />`), and pass only the values you use (for counts, `ctx.filteredRows.length` or `derivedSummary`). **Development builds** of React 19.2 and later walk large arrays to diff props, so with around 1 million rows one sort can take tens of seconds (production builds aren't affected). Reading `ctx` directly in the bar, as in the example above, is fine.
-- To change only the default bars' texts ("Rows 120 of 120", "Cell B3" and so on), use `localeText` without building a bar (for English, see [English and text](/en/docs/guides/localization); for the list of keys, see the [API reference](/en/docs/api/props#文言localetextと英語)). The `derivedSummary` strings are built from the same texts.
-- **To adjust without replacing the whole bar**, use the display props: `showTopBar` / `showBottomBar` (master switches), and per part of the default bars, `showTopBarSummary` / `showTopBarFilter` / `showFilterChipBar` and so on. For the list, see the [API reference](/en/docs/api/props#バーの表示制御top--bottom).
+- To change only the default bars' texts ("Rows 120 of 120", "Cell B3" and so on), use `localeText` without building a bar (for English, see [English and text](/en/docs/guides/localization); for the list of keys, see the [API reference](/en/docs/api/props#text-localetext-and-english)). The `derivedSummary` strings are built from the same texts.
+- **To adjust without replacing the whole bar**, use the display props: `showTopBar` / `showBottomBar` (master switches), and per part of the default bars, `showTopBarSummary` / `showTopBarFilter` / `showFilterChipBar` and so on. For the list, see the [API reference](/en/docs/api/props#showing-the-bars-top--bottom).
 
 ## Custom editors (`type: 'custom'`)
 
@@ -212,7 +212,7 @@ With `enableContextMenu` + `getContextMenuItems`, you can define the right-click
 />
 ```
 
-Items are a discriminated union (`action` / `label` / `separator` / `custom`), and `custom` is an escape hatch for free drawing. For details, see the [API reference](/en/docs/api/props#コンテキストメニューenablecontextmenu--getcontextmenuitems).
+Items are a discriminated union (`action` / `label` / `separator` / `custom`), and `custom` is an escape hatch for free drawing. For details, see the [API reference](/en/docs/api/props#context-menu-enablecontextmenu--getcontextmenuitems).
 
 ## Which to choose
 

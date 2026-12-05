@@ -27,7 +27,7 @@ The grid's popups (column menu, column filters, context menu, select options and
 
 ### Menus have no styles inside Shadow DOM (Web Components)
 
-CSS outside a Shadow root doesn't reach inside, so put `style.css` inside the Shadow root (`<style>` or `adoptedStyleSheets`). Popups appear by default inside the element wrapping the grid directly under the Shadow root (since 1.3.0. In 1.2.x they went directly under `document.body`, had no styles, and tooltips and ↑↓ in menus didn't work). Don't put the grid directly under the Shadow root; wrap it in an element. Use an open Shadow root (["Grids inside Shadow DOM" in the API reference](/en/docs/api/props#shadow-dom-の中のグリッド)).
+CSS outside a Shadow root doesn't reach inside, so put `style.css` inside the Shadow root (`<style>` or `adoptedStyleSheets`). Popups appear by default inside the element wrapping the grid directly under the Shadow root (since 1.3.0. In 1.2.x they went directly under `document.body`, had no styles, and tooltips and ↑↓ in menus didn't work). Don't put the grid directly under the Shadow root; wrap it in an element. Use an open Shadow root (["Grids inside Shadow DOM" in the API reference](/en/docs/api/props#grids-inside-shadow-dom)).
 
 ### With large page text, cell contents are cut off / sizes differ from the headers
 
@@ -42,7 +42,7 @@ Text in cells, the top and bottom bars and popups inherits the page's `font-size
 
 ### Tailwind classes passed to `classNames` don't change the default look
 
-`style.css` is unlayered CSS, so it always wins over Tailwind v4 utilities inside `@layer`. Use `style.layer.css` with a layer order declared before Tailwind, or add `!` as in `!rounded-none` ([Loading CSS and coexistence](/en/docs/css#tailwind-css--heroui--mantine--stylex-との共存)).
+`style.css` is unlayered CSS, so it always wins over Tailwind v4 utilities inside `@layer`. Use `style.layer.css` with a layer order declared before Tailwind, or add `!` as in `!rounded-none` ([Loading CSS and coexistence](/en/docs/css#coexisting-with-tailwind-css--heroui--mantine--stylex)).
 
 ## Editing and data
 
@@ -63,17 +63,17 @@ When editing doesn't start, check the grid's `readOnly`, the column's `editable:
 
 ### The undo (`Ctrl/Cmd+Z`) history disappears
 
-When you replace `rows` from outside the grid, the grid doesn't know about the change and clears the history. The same happens when you rebuild the array received in `onRowsChange` with `map` and the like before passing it back (pass back the received array as is). To change rows from a button outside the grid and keep that undoable too, pass it through the handle's `applyRows(next)` ([Selection and clipboard](/en/docs/guides/selection-clipboard#グリッドの外のボタンで行を変える)). For tables that change from outside all the time, like stock prices, `applyRows(next, { undoable: false })` keeps outside updates out of the history without clearing the current history (since 1.1.0; ["Tables that change from outside all the time" in Cell editing](/en/docs/guides/editing#外から絶えず変わる表ライブの更新)). Undo isn't available with serverSide (`dataSource`).
+When you replace `rows` from outside the grid, the grid doesn't know about the change and clears the history. The same happens when you rebuild the array received in `onRowsChange` with `map` and the like before passing it back (pass back the received array as is). To change rows from a button outside the grid and keep that undoable too, pass it through the handle's `applyRows(next)` ([Selection and clipboard](/en/docs/guides/selection-clipboard#changing-rows-from-a-button-outside-the-grid)). For tables that change from outside all the time, like stock prices, `applyRows(next, { undoable: false })` keeps outside updates out of the history without clearing the current history (since 1.1.0; ["Tables that change from outside all the time" in Cell editing](/en/docs/guides/editing#tables-that-change-from-outside-all-the-time-live-updates)). Undo isn't available with serverSide (`dataSource`).
 
 ### Line breaks disappear
 
-The default single-line input drops line breaks (a browser behavior), so editing and committing a value with line breaks removes them. Use `editor: { type: 'text', multiline: true }` for that column. Only `autoHeight` columns display line breaks as they are ([Cell editing](/en/docs/guides/editing#改行を含む値multiline)).
+The default single-line input drops line breaks (a browser behavior), so editing and committing a value with line breaks removes them. Use `editor: { type: 'text', multiline: true }` for that column. Only `autoHeight` columns display line breaks as they are ([Cell editing](/en/docs/guides/editing#values-with-line-breaks-multiline)).
 
 ### Pasted values don't go in / "¥12,000" isn't read as a number
 
 Paste skips cells that can't be edited and cells in `validationMode: 'reject'` columns whose value fails validation. Skipped cells are reported through `onPasteSkipped`, so let users know, for example with a toast showing the count (since 1.1.0).
 
-Excel currency formats such as "¥12,000", "12,000円" and "(1,200)" can't be read as numbers by the default parser of number columns. Pass `numberParser({ strip: ['¥', '円'], negativeParentheses: true })` to the column's `parseClipboardValue` to strip the symbols and read them as numbers (since 1.1.0; [Selection and clipboard](/en/docs/guides/selection-clipboard#貼り付けctrlcmdv)).
+Excel currency formats such as "¥12,000", "12,000円" and "(1,200)" can't be read as numbers by the default parser of number columns. Pass `numberParser({ strip: ['¥', '円'], negativeParentheses: true })` to the column's `parseClipboardValue` to strip the symbols and read them as numbers (since 1.1.0; [Selection and clipboard](/en/docs/guides/selection-clipboard#paste-ctrlcmdv)).
 
 ### Searching by display name finds nothing / group headings show codes
 
@@ -128,7 +128,7 @@ You are passing something containing functions (column definitions with `valueFo
 
 ### Columns don't show before hydration
 
-The server render is a skeleton with only row numbers and pinned columns. Unpinned columns are drawn after hydration (["What the server render shows" in Next.js and SSR](/en/docs/react/nextjs#サーバーの描画で出るもの)).
+The server render is a skeleton with only row numbers and pinned columns. Unpinned columns are drawn after hydration (["What the server render shows" in Next.js and SSR](/en/docs/react/nextjs#what-the-server-renders)).
 
 ## Tests and development warnings
 
@@ -149,10 +149,10 @@ The grid's default texts are Japanese. Pass `localeTextEn` from `@ishibashi0112/
 What the current version can't do.
 
 - **Row grouping** (`rowGroup`) is clientSide only; serverSide ignores it. It can't be combined with label rows (`labelRow`) (label rows aren't shown while grouping).
-- With **serverSide**, undo / redo, adding rows and columns for pasted data that spills over, and row drag aren't available. To add or delete rows, apply the change on the server and reload with `refreshServerSide()` (["Constraints" in Server-side row model](/en/docs/guides/ssrm#制約)).
+- With **serverSide**, undo / redo, adding rows and columns for pasted data that spills over, and row drag aren't available. To add or delete rows, apply the change on the server and reload with `refreshServerSide()` (["Constraints" in Server-side row model](/en/docs/guides/ssrm#limitations)).
 - **Row drag** isn't available while sorting, filtering or grouping rows (the screen order wouldn't match the order of `rows`).
-- **Multi-select** (the select's `multiple`) doesn't support `allowFreeText` for text not in the options, `fillRow`, a limit on how many can be chosen, or row grouping by value (1.11.0; ["What this version doesn't support" in Multi-select](/en/docs/guides/multi-select#この版で使えないもの)).
-- **The context menu of row numbers** can't be opened from the keyboard (the cell menu opens with `Shift+F10` / the Menu key on the active cell; [Accessibility](/en/docs/guides/accessibility#ポインタでしかできない操作)).
+- **Multi-select** (the select's `multiple`) doesn't support `allowFreeText` for text not in the options, `fillRow`, a limit on how many can be chosen, or row grouping by value (1.11.0; ["What this version doesn't support" in Multi-select](/en/docs/guides/multi-select#what-this-version-doesnt-support)).
+- **The context menu of row numbers** can't be opened from the keyboard (the cell menu opens with `Shift+F10` / the Menu key on the active cell; [Accessibility](/en/docs/guides/accessibility#actions-only-a-pointer-can-do)).
 - **Row move animation** (`animateRows`) stops automatically for `autoHeight` rows and serverSide.
 - **Size**: clientSide handles up to about 1 million rows. When rows × row height exceeds 15,000,000px (8,000,000px in Firefox), the scroll position is scaled down to fit the browser's limit on element height. Sorting all rows and CSV export aren't time-sliced, so 1 million rows means some waiting ([Large data](/en/docs/guides/large-data)).
 - **Server rendering** is only the table's skeleton; without JavaScript, the table's contents don't show.

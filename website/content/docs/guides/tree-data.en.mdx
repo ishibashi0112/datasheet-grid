@@ -291,4 +291,4 @@ const flatten = (nodes: Node[], parentId: string | null = null): (Node & { paren
   nodes.flatMap((node) => [{ ...node, parentId }, ...flatten(node.children ?? [], node.id)]);
 ```
 
-Full tables of the handle and props are in the [API reference](/en/docs/api/props#ツリーデータtreedata).
+Full tables of the handle and props are in the [API reference](/en/docs/api/props#tree-data-treedata).

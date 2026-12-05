@@ -41,7 +41,7 @@ Use TypeScript 5.8 or later, with `moduleResolution` set to `bundler` / `nodenex
 
 ## Parts loaded on demand
 
-As in the React version, the column filter popover and the tool panel (about 16KB gzip) are split into a separate chunk, and the grid preloads them when the browser is idle after it appears (nothing to configure). To load them ahead of time, for example before a page transition, call `preloadGridPopups()` (usually not needed; for use in tests, see [Testing](/en/docs/guides/testing#ポップオーバーを開くテスト)).
+As in the React version, the column filter popover and the tool panel (about 16KB gzip) are split into a separate chunk, and the grid preloads them when the browser is idle after it appears (nothing to configure). To load them ahead of time, for example before a page transition, call `preloadGridPopups()` (usually not needed; for use in tests, see [Testing](/en/docs/guides/testing#tests-that-open-popovers)).
 
 ```ts
 import { preloadGridPopups } from '@ishibashi0112/spreadsheet-grid-solid'

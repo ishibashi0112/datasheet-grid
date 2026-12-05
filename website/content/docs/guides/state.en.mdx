@@ -13,7 +13,7 @@ The "view of the table" users build on screen can be taken out as a `GridState`,
 | `columns` | Column order / visibility / pinning (`{ key, visible?, pinned?, rowGroup? }[]`; array order = column order. `rowGroup` only with `includeGroupingInState`) |
 | `collapsedGroups` | Keys of collapsed groups (only with `includeGroupingInState`. Since 1.2.0) |
 | `closedColumnGroups` | Keys of closed [column groups](/en/docs/guides/column-groups) (only when `columnGroups` has collapsible groups (`collapsible`). Since 1.6.0) |
-| `closedTreeRows` | Keys of closed parent rows in [tree data](/en/docs/guides/tree-data#開閉を保存する) (only with `treeData`; opening and closing while filtered isn't included. Since 1.9.0) |
+| `closedTreeRows` | Keys of closed parent rows in [tree data](/en/docs/guides/tree-data#saving-the-open-state) (only with `treeData`; opening and closing while filtered isn't included. Since 1.9.0) |
 
 Not included: the active cell, selection, scroll position, an edit in progress, and row selection. Row grouping (the column's `rowGroup`) and the open state of groups are included only with `includeGroupingInState` ("Saving row grouping" below). The row data (`rows`) belongs to your app, so save it separately.
 
@@ -119,7 +119,7 @@ Saved values are loaded even after you change the column definitions. The grid t
 
 ## Restoring from the URL
 
-<FrameworkOnly framework="react">The example uses the Next.js App Router. In Solid, pass the value read from the URL to `initialState` on the first render (the same as the Solid tab of [Saving](#保存するonstatechange--getstate)).</FrameworkOnly>
+<FrameworkOnly framework="react">The example uses the Next.js App Router. In Solid, pass the value read from the URL to `initialState` on the first render (the same as the Solid tab of [Saving](#saving-onstatechange--getstate)).</FrameworkOnly>
 
 Put sorting and filtering in the URL, and a shared link opens the same view. `initialState` takes effect from the server render, so with the Next.js App Router you can read the URL in a server component and pass it.
 
@@ -180,4 +180,4 @@ const [columns, setColumns] = createSignal(restoreColumnsFromState(defaultColumn
 - Resetting columns (column menu / tool panel) returns to the columns at mount (the columns restored with `restoreColumnsFromState`). To return to your app's default columns, pass the columns yourself, as in `setColumns(defaultColumns)`.
 - Group keys are strings made from column keys and values, and they don't change when rows are fetched again. Their internal shape isn't fixed, so don't build them yourself; use saved values or `getGroupRows()`. The `collapsed` of each group in `getGroupRows()` tells you whether it's collapsed.
 
-Method and type details are in ["Saving / restoring state" in Imperative API](/en/docs/api/handle#状態の保存--復元).
+Method and type details are in ["Saving / restoring state" in Imperative API](/en/docs/api/handle#saving--restoring-state).

@@ -99,7 +99,7 @@ export const companyFeatures = { ...standardFeatures, find: findFeature };
 export const searchOnlyFeatures: GridFeatures = { find: findFeature };
 ```
 
-Notes for distributing it as a library are in [Versioning and compatibility](/en/docs/versioning#react-版の上にライブラリを作るとき).
+Notes for distributing it as a library are in [Versioning and compatibility](/en/docs/versioning#building-a-library-on-top-of-the-react-version).
 
 - `standardFeatures` is column filters / the global filter (`filtering`), the column menu (`columnMenu`), the tool panel (`toolPanel`), column auto-sizing (`columnAutosize`) and export (`export`).
 - The way to sort from column headers is the column menu. Without the column menu, the only way to sort on screen is the "Sort" tab of the tool panel (`toolPanel`) (with neither, only from APIs like `applyState`).
@@ -190,4 +190,4 @@ Some features behave differently when missing.
 - The feature combination is fixed at creation. To add features later, switch to a component created with a different combination.
 - You can mix it with the full `SpreadsheetGrid` in the same app, but `/lite` is a separate build split into files per feature, so they don't share common parts. Using both on the same page includes the common parts twice (in esbuild measurements, about +33KB over the full build alone = about 153KB → about 186KB), and even on separate pages, pages using only `/lite` may get larger (measured with Next.js 16's Turbopack at 0.54.0, a `standardFeatures` page went from about 90KB to about 97KB). Stick to one of the entries.
 - Unused features being dropped from the bundle has been checked with Vite 8, webpack 5, Next.js 16 (default Turbopack) and esbuild (the bundler needs to understand `sideEffects` in `package.json` and `/* @__PURE__ */`).
-- In tests, import `preloadGridPopups()` for opening column filters or the tool panel from `/lite` (each entry has separate parts, so the one from the full entry doesn't load the parts of `/lite` grids; [Testing](/en/docs/guides/testing#ポップオーバーを開くテスト)). The Solid version has one entry, so the one from the main entry works for both grids.
+- In tests, import `preloadGridPopups()` for opening column filters or the tool panel from `/lite` (each entry has separate parts, so the one from the full entry doesn't load the parts of `/lite` grids; [Testing](/en/docs/guides/testing#tests-that-open-popovers)). The Solid version has one entry, so the one from the main entry works for both grids.

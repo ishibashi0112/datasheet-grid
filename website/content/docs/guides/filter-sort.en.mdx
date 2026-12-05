@@ -133,7 +133,7 @@ import { DatePickerInput } from '@mantine/dates';
 
 - The context is `{ value, onChange, ariaLabel, slot: 'single' | 'from' | 'to', columnKey }`. `onChange` also accepts `Date` / `null` (clear) / loosely written strings such as `'2026/7/1'`, normalized to `'YYYY-MM-DD'` inside (values it can't read count as clearing). Changing the value deselects the preset chips.
 - **Outside clicks**: the filter popover closes on an outside pointerdown, so if the picker's calendar appears in a portal directly under body, using it closes the popover. Avoid this either by (1) disabling the portal so it draws inside the popover (Mantine's `popoverProps={{ withinPortal: false }}` and the like; recommended), or (2) adding the `data-ssg-filter-keep-open` attribute to the popup element.
-- A HeroUI example and the detailed contract are in ["Replacing the date input" in GridColumn](/en/docs/api/column#日付入力の差し替えrenderfilterdateinput).
+- A HeroUI example and the detailed contract are in ["Replacing the date input" in GridColumn](/en/docs/api/column#replacing-the-date-input-renderfilterdateinput).
 
 ## Deciding the kind automatically (`filterType: 'auto'`)
 

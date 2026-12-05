@@ -73,7 +73,7 @@ The number and date editors put text they can't read as a number / date ("¥12,0
 - Marks are decided from the current value on every render, so after paste, undo or replacing `rows` from outside they always match the current data (the result isn't kept as state).
 - Change the colors with the tokens `--ssg-invalid` / `--ssg-invalid-bg`, and the bubble's text color with `--ssg-invalid-contrast`. In Windows high contrast, a dotted border inside the cell is shown instead of the background.
 - Assistive technology gets `aria-invalid` on failing cells and the message in `aria-description`.
-- When the same cell has a [note](/en/docs/guides/customization#セルのメモcellnote) (`cellNote`), the error triangle overlaps the note triangle, and the messages appear in the order "error → note".
+- When the same cell has a [note](/en/docs/guides/customization#cell-notes-cellnote) (`cellNote`), the error triangle overlaps the note triangle, and the messages appear in the order "error → note".
 
 ## Deciding when marks show (`showValidationMarks`)
 
@@ -144,4 +144,4 @@ const submit = () => {
 
 The built-in check messages ("Enter a number" and so on) are texts in `localeText`. The defaults are Japanese; for English, pass `localeTextEn` from [English and text](/en/docs/guides/localization). Messages returned by `validate` appear as written.
 
-The list of column fields is in ["Validation" in GridColumn](/en/docs/api/column#バリデーションvalidate--validationmode).
+The list of column fields is in ["Validation" in GridColumn](/en/docs/api/column#validation-validate--validationmode).

@@ -61,4 +61,4 @@ onCellDoubleClick={(params) => {
 - **"The same cell" for the active cell** — no notification when the row key, column key and position are all the same. Even at the same coordinates, it's reported when sorting and the like change the row at that position. A change in the row data alone (an edit being applied and so on) isn't reported. It isn't called on the first mount either.
 - **Touch** — a double-tap is also reported as `onCellDoubleClick` (`event` is the `PointerEvent` of the finger lifting).
 
-All props are in [props](/en/docs/api/props#セル操作の通知oncellclick--oncelldoubleclick--onactivecellchange).
+All props are in [props](/en/docs/api/props#cell-event-callbacks-oncellclick--oncelldoubleclick--onactivecellchange).

@@ -41,7 +41,7 @@ Tool names follow `name` (default `'grid'`). The top 3 are always shown, and the
 - Written rows may leave the filter or move in the order, so the tool descriptions say to look at `rowCounts` in the `set_cells` result and read again from `start: 0` to continue.
 - When there are conditions AI can't see, such as a person filtering by a column not shown to AI, `otherConditions` of `get_view` tells only how many there are (so AI knows the counts are narrowed by them).
 - Tool descriptions and result texts are English aimed at AI (users can ask in any language).
-- For the detailed shapes of inputs and results, see the [API reference](/en/docs/api/ai#ai-エージェントの道具ai-サブパス) (`columns` of `get_view` is an array of description strings per column, and every field of the `set_view` input is written = unused fields are `null`).
+- For the detailed shapes of inputs and results, see the [API reference](/en/docs/api/ai#ai-agent-tools-the-ai-subpath) (`columns` of `get_view` is an array of description strings per column, and every field of the `set_view` input is written = unused fields are `null`).
 
 ## Building the tools
 

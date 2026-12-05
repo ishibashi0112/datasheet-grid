@@ -3,7 +3,7 @@ title: Matching a design system
 description: themes/*.css matches the grid's colors to the theme variables of Astryx / Mantine / HeroUI / shadcn/ui
 ---
 
-The grid works as is inside each design system and Tailwind CSS (the grid's CSS isn't put in a layer, so other resets don't break it; see [Loading the CSS and coexistence](/en/docs/css#tailwind-css--heroui--mantine--stylex-との共存)). To match colors too, load the theme for the design system you use, in one line. A theme is just CSS that connects the design system's color variables to the grid's tokens (`--ssg-*`). No JS is added.
+The grid works as is inside each design system and Tailwind CSS (the grid's CSS isn't put in a layer, so other resets don't break it; see [Loading the CSS and coexistence](/en/docs/css#coexisting-with-tailwind-css--heroui--mantine--stylex)). To match colors too, load the theme for the design system you use, in one line. A theme is just CSS that connects the design system's color variables to the grid's tokens (`--ssg-*`). No JS is added.
 
 | Design system | CSS to load | Where it applies |
 | --- | --- | --- |
@@ -156,4 +156,4 @@ With Tailwind CSS alone there are no color variables, so write the grid's tokens
 
 - Versions checked: `@astryxdesign/core` 0.7 (beta) / `@mantine/core` 9.7 (8.3 was also checked to have the variables the theme uses) / `@heroui/react` 3.2 / `shadcn` 4.22. When variable names change, the themes follow.
 - HeroUI and shadcn/ui variables have no marker attribute, so those themes apply to every grid on the pages that load them. Loading them on pages without those variables leaves colors missing.
-- When StyleX output is in a layer (`useLayers`) and you want its classes to override the grid's base, use `style.layer.css` ([Using it with StyleX](/en/docs/guides/theming#stylex-との併用)).
+- When StyleX output is in a layer (`useLayers`) and you want its classes to override the grid's base, use `style.layer.css` ([Using it with StyleX](/en/docs/guides/theming#using-it-with-stylex)).

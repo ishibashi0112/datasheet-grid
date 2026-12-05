@@ -53,7 +53,7 @@ Stubs installed:
 
 ## A first test
 
-An example that double-clicks a cell, edits it, and checks that the table shows it. The Solid version adds `@solidjs/vite-plugin` to the Vitest config and calls `flush()` before looking at the DOM ([Notes for Solid](/en/docs/solid/notes#solid-で気をつけること)). The examples on this page assume the grid uses the English texts (`localeText={localeTextEn}`); with the default Japanese texts, the names are like 「品名 を編集」.
+An example that double-clicks a cell, edits it, and checks that the table shows it. The Solid version adds `@solidjs/vite-plugin` to the Vitest config and calls `flush()` before looking at the DOM ([Notes for Solid](/en/docs/solid/notes#things-to-keep-in-mind-with-solid)). The examples on this page assume the grid uses the English texts (`localeText={localeTextEn}`); with the default Japanese texts, the names are like 「品名 を編集」.
 
 ```tsx tab="React"
 // @vitest-environment jsdom
@@ -141,9 +141,9 @@ fireEvent.scroll(scroller);
 
 The handle's `scrollToRow` / `scrollToCell` do nothing in jsdom (the stub `scrollTo` does nothing).
 
-To find cells, use `aria-colindex` within center-pane rows (the row number column is 1, the first data column is 2). Accessible names and roles (`role="gridcell"` / `role="columnheader"` and so on) are in the [accessibility table](/en/docs/api/props#アクセシビリティ).
+To find cells, use `aria-colindex` within center-pane rows (the row number column is 1, the first data column is 2). Accessible names and roles (`role="gridcell"` / `role="columnheader"` and so on) are in the [accessibility table](/en/docs/api/props#accessibility).
 
-For the list of state classes (public contract), see ["State classes for styling" in the SpreadsheetGrid props](/en/docs/api/props#スタイリング用の状態クラス公開契約).
+For the list of state classes (public contract), see ["State classes for styling" in the SpreadsheetGrid props](/en/docs/api/props#styling-state-classes-public-contract).
 
 ## Common operations
 
@@ -179,7 +179,7 @@ Jest 30's jsdom (26) has no `PointerEvent`. The grid takes cell selection from p
 
 ## Tests that open popovers
 
-The column filter popover and the tool panel (filter manager / column visibility / sorting) are lazy-loaded from separate chunks ([Installation](/en/docs/react/installation#遅延読み込みされる部品)). They aren't shown until loading finishes, so in tests that check their contents **synchronously** right after opening, load them first with `preloadGridPopups()`.
+The column filter popover and the tool panel (filter manager / column visibility / sorting) are lazy-loaded from separate chunks ([Installation](/en/docs/react/installation#parts-loaded-on-demand)). They aren't shown until loading finishes, so in tests that check their contents **synchronously** right after opening, load them first with `preloadGridPopups()`.
 
 ```ts tab="React"
 import { beforeAll } from 'vitest';

@@ -147,7 +147,7 @@ const { columns, rows, rowKinds } = grid.getExportData({ includeLabelRows: true 
 // rows where rowKinds[i] === 'label' are headings. Apply merged cells / bold in Excel
 ```
 
-Output values can be replaced with `exportText` (a string goes in the first column, an array is used as is in column order). For a recipe that makes merged cells with ExcelJS, see the [API reference](/en/docs/api/handle#excel--スプレッドシート-エクスポートgetexportdata).
+Output values can be replaced with `exportText` (a string goes in the first column, an array is used as is in column order). For a recipe that makes merged cells with ExcelJS, see the [API reference](/en/docs/api/handle#excel--spreadsheet-export-getexportdata).
 
 ## With other features
 
@@ -156,4 +156,4 @@ Output values can be replaced with `exportText` (a string goes in the first colu
 - **Row grouping**: doesn't work together. Label rows aren't shown while `rowGroup` is on (development warning).
 - **serverSide (SSRM)**: the server returns label rows in the results of `getRows` (counted in `totalRowCount` too), identified with `isLabelRow`. Section sorting, `sectionRowCount`, `sticky` and `height` don't apply with the server-side row model.
 
-For the list of options, see the [props reference](/en/docs/api/props#ラベル行見出し--区切り行labelrow).
+For the list of options, see the [props reference](/en/docs/api/props#label-rows-headings--separators-labelrow).
