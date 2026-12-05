@@ -5,6 +5,7 @@ type Body = {
   updates: unknown[];
   latencyMs?: number;
   fail?: boolean;
+  lang?: string;
 };
 
 export async function POST(request: Request) {
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
   }
   if (body.fail) {
     return Response.json(
-      { message: '(デモ)シミュレートされた保存失敗' },
+      { message: body.lang === 'en' ? '(Demo) Simulated save failure' : '(デモ)シミュレートされた保存失敗' },
       { status: 500 },
     );
   }

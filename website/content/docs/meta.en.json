@@ -1,0 +1,14 @@
+{
+  "title": "Docs",
+  "pages": [
+    "index",
+    "react",
+    "solid",
+    "---Shared---",
+    "css",
+    "ai-assistants",
+    "versioning",
+    "guides",
+    "api"
+  ]
+}

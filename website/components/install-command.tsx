@@ -3,13 +3,14 @@
 // インストールコマンドのコピー付きボタン(ランディング用)。選んだフレームワーク(lib/framework)のパッケージを出す。
 import { useState } from 'react';
 import { useFramework } from '@/lib/framework';
+import type { Lang } from '@/lib/i18n';
 
 const COMMAND = {
   react: 'npm install @ishibashi0112/spreadsheet-grid',
   solid: 'npm install @ishibashi0112/spreadsheet-grid-solid',
 } as const;
 
-export function InstallCommand() {
+export function InstallCommand({ lang }: { lang: Lang }) {
   const [copied, setCopied] = useState(false);
   const command = COMMAND[useFramework()];
 
@@ -23,7 +24,7 @@ export function InstallCommand() {
           setTimeout(() => setCopied(false), 1500);
         });
       }}
-      title="クリックでコピー"
+      title={lang === 'en' ? 'Click to copy' : 'クリックでコピー'}
     >
       {/* break-all: 幅 390px 前後のスマホで 1 行に収まらないため折り返しを許可します
           (nowrap のままだと min-content 幅でページ全体が横はみ出しする)。 */}
@@ -32,7 +33,7 @@ export function InstallCommand() {
         {command}
       </span>
       <span className="text-emerald-600 dark:text-emerald-400">
-        {copied ? '✓ コピーしました' : '⧉'}
+        {copied ? (lang === 'en' ? '✓ Copied' : '✓ コピーしました') : '⧉'}
       </span>
     </button>
   );

@@ -1,5 +1,6 @@
 // フレームワーク(React / Solid)の名前と、ページの URL との対応。サーバーとクライアントの両方から使う
 // (lib/framework.ts は 'use client' の状態なので、サーバーで使う値はこちらに置く)。
+import { langOfPath, stripLang, withLang } from './i18n';
 
 export type Framework = 'react' | 'solid';
 
@@ -16,8 +17,9 @@ export function frameworkOfTab(value: unknown): Framework | null {
   return null;
 }
 
-// 「はじめる」のページ(/docs/react/… と /docs/solid/…)ならそのフレームワーク。共通のページは null。
-export function frameworkOfPath(pathname: string): Framework | null {
+// 「はじめる」のページ(/docs/react/… と /docs/solid/…。英語は /en/docs/…)ならそのフレームワーク。共通のページは null。
+export function frameworkOfPath(rawPathname: string): Framework | null {
+  const pathname = stripLang(rawPathname);
   for (const framework of FRAMEWORKS) {
     if (pathname === `/docs/${framework}` || pathname.startsWith(`/docs/${framework}/`)) return framework;
   }
@@ -30,9 +32,10 @@ const COUNTERPART: Record<Framework, Record<string, string>> = {
   solid: { installation: 'installation', 'quick-start': 'quick-start', notes: 'notes', ssr: 'nextjs' },
 };
 
-export function counterpartPath(pathname: string, to: Framework): string | null {
-  const from = frameworkOfPath(pathname);
+export function counterpartPath(rawPathname: string, to: Framework): string | null {
+  const from = frameworkOfPath(rawPathname);
   if (from === null || from === to) return null;
+  const pathname = stripLang(rawPathname);
   const slug = pathname.slice(`/docs/${from}/`.length).replace(/\/$/, '');
-  return `/docs/${to}/${COUNTERPART[from][slug] ?? 'installation'}`;
+  return withLang(langOfPath(rawPathname), `/docs/${to}/${COUNTERPART[from][slug] ?? 'installation'}`);
 }

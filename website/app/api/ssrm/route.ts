@@ -2,6 +2,7 @@
 // latencyMs / fail はデモ用のシミュレーションパラメータ(クライアントのトグルで指定)。
 import { applyQuery, getDataset } from '@/lib/ssrm-data';
 import type { ServerSideQuery } from '@ishibashi0112/spreadsheet-grid';
+import { isLang } from '@/lib/i18n';
 
 type Body = {
   startIndex: number;
@@ -9,6 +10,8 @@ type Body = {
   query?: ServerSideQuery;
   latencyMs?: number;
   fail?: boolean;
+  /** 英語のページの表は 'en'(言葉を英語にした行)。 */
+  lang?: string;
 };
 
 export async function POST(request: Request) {
@@ -20,12 +23,12 @@ export async function POST(request: Request) {
   }
   if (body.fail) {
     return Response.json(
-      { message: '(デモ)シミュレートされた取得失敗' },
+      { message: body.lang === 'en' ? '(Demo) Simulated fetch failure' : '(デモ)シミュレートされた取得失敗' },
       { status: 500 },
     );
   }
 
-  const filtered = applyQuery(getDataset(), body.query);
+  const filtered = applyQuery(getDataset(isLang(body.lang) ? body.lang : 'ja'), body.query);
   const startIndex = Math.max(0, Math.floor(body.startIndex));
   const endIndex = Math.max(startIndex, Math.floor(body.endIndex));
 
