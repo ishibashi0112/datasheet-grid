@@ -13,6 +13,7 @@ import {
 } from '@ishibashi0112/spreadsheet-grid';
 import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useT } from '@/lib/use-lang';
 
 type Lang = 'ja' | 'en';
 
@@ -70,6 +71,8 @@ const LOCALE_TEXT: Record<Lang, Partial<GridLocaleText> | undefined> = {
 };
 
 export function LocaleDemo() {
+  // ページの言語(ボタンの名前だけ。表の言語は下の lang で切り替える)。
+  const { t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   const [lang, setLang] = useState<Lang>('en');
   const columns = useMemo(() => buildColumns(lang), [lang]);
@@ -78,7 +81,7 @@ export function LocaleDemo() {
   return (
     <div className="not-prose flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <div role="radiogroup" aria-label="言語" className="flex overflow-hidden rounded border">
+        <div role="radiogroup" aria-label={t('言語', 'Language')} className="flex overflow-hidden rounded border">
           {(['ja', 'en'] as const).map((value) => (
             <button
               key={value}
@@ -88,15 +91,15 @@ export function LocaleDemo() {
               className={`px-3 py-1 ${lang === value ? 'bg-fd-primary text-fd-primary-foreground' : ''}`}
               onClick={() => setLang(value)}
             >
-              {value === 'ja' ? '日本語(既定)' : 'English(localeTextEn)'}
+              {value === 'ja' ? t('日本語(既定)', 'Japanese (default)') : t('English(localeTextEn)', 'English (localeTextEn)')}
             </button>
           ))}
         </div>
         <button type="button" className="rounded border px-2 py-1" onClick={() => gridRef.current?.openFind()}>
-          {lang === 'ja' ? '検索バーを開く' : 'Open find'}
+          {t('検索バーを開く', 'Open find')}
         </button>
         <button type="button" className="rounded border px-2 py-1" onClick={() => gridRef.current?.openFilterManager()}>
-          {lang === 'ja' ? 'ツールパネルを開く' : 'Open tool panel'}
+          {t('ツールパネルを開く', 'Open tool panel')}
         </button>
       </div>
       <SpreadsheetGrid

@@ -9,7 +9,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Line = { id: number; product: string; qty: number; unitPrice: number };
 type Order = {
@@ -123,6 +126,40 @@ const orders: Order[] = [
   },
 ];
 
+// 追加(英語版): このデモの言葉の英語(英語のページでは行と列定義を trDeep で英語にする)。
+const EN_WORDS: Record<string, string> = {
+  '受注 No': 'Order no.',
+  得意先: 'Customer',
+  状態: 'Status',
+  受注日: 'Ordered',
+  明細数: 'Lines',
+  合計: 'Total',
+  商品: 'Product',
+  数量: 'Qty',
+  単価: 'Unit price',
+  金額: 'Amount',
+  株式会社アオイ商事: 'Aoi Trading Co.',
+  北浜テクノ株式会社: 'Kitahama Techno Inc.',
+  有限会社みなと印刷: 'Minato Printing Ltd.',
+  桜井物産株式会社: 'Sakurai Bussan Co.',
+  出荷済: 'Shipped',
+  受注: 'Ordered',
+  キャンセル: 'Canceled',
+  出荷準備: 'Packing',
+  'ノート PC 14"': 'Laptop 14"',
+  ドッキングステーション: 'Docking station',
+  'USB-C ケーブル 2m': 'USB-C cable 2m',
+  '27" モニター': '27" monitor',
+  モニターアーム: 'Monitor arm',
+  メカニカルキーボード: 'Mechanical keyboard',
+  ワイヤレスマウス: 'Wireless mouse',
+  マウスパッド: 'Mouse pad',
+  ヘッドセット: 'Headset',
+  'サーバーラック 42U': 'Server rack 42U',
+  'NAS 4 ベイ': 'NAS, 4 bays',
+  'HDD 8TB': 'HDD 8TB',
+};
+
 function OrderDetailCard({
   order,
   onClose,
@@ -130,25 +167,27 @@ function OrderDetailCard({
   order: Order;
   onClose: () => void;
 }) {
+  const { lang, t } = useT();
   const [memo, setMemo] = useState('');
   return (
     <div className="flex h-full flex-col gap-2 text-sm">
       <div className="flex items-center justify-between gap-2">
         <strong>
-          {order.id} / {order.customer} の明細
+          {t(`${order.id} / ${order.customer} の明細`, `Lines of ${order.id} / ${order.customer}`)}
         </strong>
         <button
           type="button"
           className="rounded-md border px-2 py-0.5 text-xs hover:bg-fd-accent"
           onClick={onClose}
         >
-          閉じる
+          {t('閉じる', 'Close')}
         </button>
       </div>
       {/* カード内にネストした SpreadsheetGrid(外側のキーボード / 選択とは独立に動く) */}
       <SpreadsheetGrid
         rows={order.lines}
-        columns={lineColumns}
+        columns={trDeep(lang, lineColumns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(line) => line.id}
         height={130}
         theme="class"
@@ -158,12 +197,12 @@ function OrderDetailCard({
         readOnly
       />
       <label className="flex items-center gap-2">
-        <span className="shrink-0 text-fd-muted-foreground">メモ</span>
+        <span className="shrink-0 text-fd-muted-foreground">{t('メモ', 'Memo')}</span>
         <input
           className="w-full rounded-md border border-fd-border bg-transparent px-2 py-1"
           value={memo}
           onChange={(event) => setMemo(event.target.value)}
-          placeholder="カード内の入力は外側のグリッドに影響しません"
+          placeholder={t('カード内の入力は外側のグリッドに影響しません', 'Typing in the card does not affect the outer grid')}
         />
       </label>
     </div>
@@ -171,6 +210,7 @@ function OrderDetailCard({
 }
 
 export function DetailRowDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Order>>(null);
   const [expandedKeys, setExpandedKeys] = useState<(string | number)[]>([]);
 
@@ -182,23 +222,24 @@ export function DetailRowDemo() {
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.setDetailRowExpanded('SO-2404', true)}
         >
-          SO-2404 を開く
+          {t('SO-2404 を開く', 'Open SO-2404')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.collapseAllDetailRows()}
         >
-          すべて閉じる
+          {t('すべて閉じる', 'Close all')}
         </button>
         <span className="text-fd-muted-foreground">
-          展開中: {expandedKeys.length === 0 ? 'なし' : expandedKeys.join(', ')}
+          {t('展開中:', 'Open:')} {expandedKeys.length === 0 ? t('なし', 'none') : expandedKeys.join(', ')}
         </span>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
-        rows={orders}
-        columns={columns}
+        rows={trDeep(lang, orders, EN_WORDS)}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={420}
         theme="class"

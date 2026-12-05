@@ -11,47 +11,68 @@ import {
   type GridFindReplaceResult,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Item = { id: number; name: string; origin: string; client: string; memo: string; price: number };
 
-const ORIGINS = [
-  { value: 'osaka', label: '大阪倉庫' },
-  { value: 'kobe', label: '神戸倉庫' },
-  { value: 'kyoto', label: '京都倉庫' },
-];
-
-const columns: GridColumn<Item>[] = [
-  { key: 'id', title: 'No.', width: 64, align: 'right', readOnly: true },
-  { key: 'name', title: '品名', width: 190 },
-  {
-    key: 'origin',
-    title: '出荷元',
-    width: 120,
-    editor: { type: 'select', options: ORIGINS },
-    valueFormatter: ({ value }) => ORIGINS.find((option) => option.value === value)?.label ?? '',
+// 言語ごとの言葉(英語版 2026-12-05。英語のページは英語の表で「Osaka」→「Kobe」を試す)。
+const WORDS = {
+  ja: {
+    origins: ['大阪倉庫', '神戸倉庫', '京都倉庫'],
+    titles: ['品名', '出荷元', '取引先(読み取り専用)', 'メモ', '単価'],
+    names: ['たこ焼き', 'お好み焼きソース', '串カツ', '豚まん', 'きつねうどん', 'ミックスジュース'],
+    clients: ['大阪商事', '関西食品', '東京物産', '大阪フーズ'],
+    memos: ['大阪の本店から', '冷蔵で大阪へ', '', '大阪・京都の 2 店舗', '午前着', ''],
+    osaka: '大阪',
   },
-  { key: 'client', title: '取引先(読み取り専用)', width: 170, readOnly: true },
-  { key: 'memo', title: 'メモ', width: 200 },
-  { key: 'price', title: '単価', width: 90, align: 'right', editor: { type: 'number' }, valueFormatter: numberFormatter() },
-];
+  en: {
+    origins: ['Osaka warehouse', 'Kobe warehouse', 'Kyoto warehouse'],
+    titles: ['Item', 'Ships from', 'Customer (read-only)', 'Note', 'Unit price'],
+    names: ['Takoyaki', 'Okonomiyaki sauce', 'Kushikatsu', 'Pork buns', 'Kitsune udon', 'Mixed juice'],
+    clients: ['Osaka Shoji', 'Kansai Foods', 'Tokyo Bussan', 'Osaka Foods'],
+    memos: ['From the Osaka main store', 'Chilled, to Osaka', '', '2 stores in Osaka and Kyoto', 'Morning delivery', ''],
+    osaka: 'Osaka',
+  },
+};
 
-const NAMES = ['たこ焼き', 'お好み焼きソース', '串カツ', '豚まん', 'きつねうどん', 'ミックスジュース'];
-const CLIENTS = ['大阪商事', '関西食品', '東京物産', '大阪フーズ'];
-const MEMOS = ['大阪の本店から', '冷蔵で大阪へ', '', '大阪・京都の 2 店舗', '午前着', ''];
-
-const initialItems: Item[] = Array.from({ length: 60 }, (_, i) => ({
-  id: i + 1,
-  name: `${i % 3 === 0 ? '大阪 ' : ''}${NAMES[i % NAMES.length]}`,
-  origin: ORIGINS[i % ORIGINS.length]!.value,
-  client: CLIENTS[(i * 3) % CLIENTS.length]!,
-  memo: MEMOS[i % MEMOS.length]!,
-  price: 120 + ((i * 37) % 900),
-}));
+const makeData = (lang: Lang) => {
+  const words = WORDS[lang];
+  const origins = ['osaka', 'kobe', 'kyoto'].map((value, i) => ({ value, label: words.origins[i]! }));
+  const [nameTitle, originTitle, clientTitle, memoTitle, priceTitle] = words.titles;
+  const columns: GridColumn<Item>[] = [
+    { key: 'id', title: 'No.', width: 64, align: 'right', readOnly: true },
+    { key: 'name', title: nameTitle!, width: 190 },
+    {
+      key: 'origin',
+      title: originTitle!,
+      width: 120,
+      editor: { type: 'select', options: origins },
+      valueFormatter: ({ value }) => origins.find((option) => option.value === value)?.label ?? '',
+    },
+    { key: 'client', title: clientTitle!, width: 170, readOnly: true },
+    { key: 'memo', title: memoTitle!, width: 200 },
+    { key: 'price', title: priceTitle!, width: 90, align: 'right', editor: { type: 'number' }, valueFormatter: numberFormatter() },
+  ];
+  const items: Item[] = Array.from({ length: 60 }, (_, i) => ({
+    id: i + 1,
+    name: `${i % 3 === 0 ? `${words.osaka} ` : ''}${words.names[i % words.names.length]}`,
+    origin: origins[i % origins.length]!.value,
+    client: words.clients[(i * 3) % words.clients.length]!,
+    memo: words.memos[i % words.memos.length]!,
+    price: 120 + ((i * 37) % 900),
+  }));
+  return { columns, items };
+};
+const DATA = { ja: makeData('ja'), en: makeData('en') };
 
 export function FindReplaceDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Item>>(null);
-  const [items, setItems] = useState<Item[]>(initialItems);
+  const [items, setItems] = useState<Item[]>(DATA[lang].items);
+  const osaka = t('大阪', 'Osaka');
   const [result, setResult] = useState<GridFindReplaceResult | null>(null);
 
   return (
@@ -60,33 +81,34 @@ export function FindReplaceDemo() {
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
-          onClick={() => gridRef.current?.openFind({ query: '大阪', replace: true })}
+          onClick={() => gridRef.current?.openFind({ query: osaka, replace: true })}
         >
-          「大阪」で置換を開く(openFind)
+          {t('「大阪」で置換を開く(openFind)', 'Open replace with "Osaka" (openFind)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => {
-            gridRef.current?.openFind({ query: '大阪', replace: true });
-            void gridRef.current?.replaceAll('神戸').then(setResult);
+            gridRef.current?.openFind({ query: osaka, replace: true });
+            void gridRef.current?.replaceAll(t('神戸', 'Kobe')).then(setResult);
           }}
         >
-          「大阪」→「神戸」をすべて置換(replaceAll)
+          {t('「大阪」→「神戸」をすべて置換(replaceAll)', 'Replace all "Osaka" with "Kobe" (replaceAll)')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.undo()}
         >
-          元に戻す(undo)
+          {t('元に戻す(undo)', 'Undo (undo)')}
         </button>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={items}
         onRowsChange={setItems}
-        columns={columns}
+        columns={DATA[lang].columns}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={360}
         theme="class"
@@ -96,8 +118,13 @@ export function FindReplaceDemo() {
       />
       <p className="text-sm text-fd-muted-foreground min-h-5">
         {result
-          ? `replaceAll: ${result.replaced} 件を置換、${result.skipped} 件は置換できないため飛ばしました(取引先は読み取り専用、出荷元の「神戸倉庫」は候補にあるので置き換わる)`
-          : 'セルをクリックしてから Ctrl+H でも開けます。▸ で置換の段を開け閉めし、「選んだ範囲だけ」は先に 2 つ以上のセルを選んでから'}
+          ? lang === 'en'
+            ? `replaceAll: replaced ${result.replaced}, skipped ${result.skipped} that can't be replaced (Customer is read-only; "Kobe warehouse" in Ships from is an option, so it is replaced)`
+            : `replaceAll: ${result.replaced} 件を置換、${result.skipped} 件は置換できないため飛ばしました(取引先は読み取り専用、出荷元の「神戸倉庫」は候補にあるので置き換わる)`
+          : t(
+              'セルをクリックしてから Ctrl+H でも開けます。▸ で置換の段を開け閉めし、「選んだ範囲だけ」は先に 2 つ以上のセルを選んでから',
+              'You can also click a cell and press Ctrl+H. ▸ opens and closes the replace row; for "Selection only", select two or more cells first',
+            )}
       </p>
     </div>
   );

@@ -11,7 +11,11 @@ import {
   type ScrollHintOptions,
   type ScrollHintTrigger,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Row = {
   id: number;
@@ -43,6 +47,24 @@ const columns: GridColumn<Row>[] = [
   { key: 'status', title: '状態', width: 100, filterType: 'set' },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '電子部品': 'Electronics',
+  '機械部品': 'Mechanical parts',
+  '化成品': 'Chemicals',
+  '梱包材': 'Packaging',
+  '工具': 'Tools',
+  '有効': 'Active',
+  '停止': 'Paused',
+  '廃番': 'Discontinued',
+  '品目コード': 'Item code',
+  '品目名': 'Item',
+  'カテゴリ': 'Category',
+  '在庫数': 'Stock',
+  '単価': 'Unit price',
+  '状態': 'Status',
+};
+
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -54,19 +76,20 @@ function mulberry32(seed: number) {
   };
 }
 
-function buildRows(): Row[] {
+function buildRows(lang: Lang): Row[] {
+  const w = (text: string | undefined) => trDeep(lang, text ?? '', EN_WORDS);
   const rand = mulberry32(11);
   const rows: Row[] = new Array(ROW_COUNT);
   for (let i = 0; i < ROW_COUNT; i++) {
-    const category = CATEGORIES[Math.floor(rand() * CATEGORIES.length)];
+    const category = w(CATEGORIES[Math.floor(rand() * CATEGORIES.length)]);
     rows[i] = {
       id: i + 1,
       code: `P-${String(100000 + i)}`,
-      name: `${category} サンプル品目 ${i + 1}`,
+      name: lang === 'en' ? `${category} sample item ${i + 1}` : `${category} サンプル品目 ${i + 1}`,
       category,
       qty: Math.floor(rand() * 10_000),
       price: (1 + Math.floor(rand() * 500)) * 10,
-      status: STATUSES[Math.floor(rand() * STATUSES.length)],
+      status: w(STATUSES[Math.floor(rand() * STATUSES.length)]),
     };
   }
   return rows;
@@ -78,7 +101,8 @@ const selectClass =
   'rounded-md border border-fd-border bg-transparent px-2 py-1 text-sm';
 
 export function ScrollHintDemo() {
-  const initialRows = useMemo(buildRows, []);
+  const { lang, t } = useT();
+  const initialRows = useMemo(() => buildRows(lang), [lang]);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const [enabled, setEnabled] = useState(true);
   const [hintMode, setHintMode] = useState<HintMode>('column');
@@ -109,16 +133,16 @@ export function ScrollHintDemo() {
           scrollHint
         </label>
         <label className="flex items-center gap-2">
-          表示内容
+          {t('表示内容', 'Content')}
           <select
             className={selectClass}
             value={hintMode}
             onChange={(e) => setHintMode(e.target.value as HintMode)}
             disabled={!enabled}
           >
-            <option value="row">行番号のみ</option>
-            <option value="column">行番号 + 品目コード(hintColumn)</option>
-            <option value="custom">カスタム: コード — 品目名(renderHint)</option>
+            <option value="row">{t('行番号のみ', 'Row number only')}</option>
+            <option value="column">{t('行番号 + 品目コード(hintColumn)', 'Row number + item code (hintColumn)')}</option>
+            <option value="custom">{t('カスタム: コード — 品目名(renderHint)', 'Custom: code — item (renderHint)')}</option>
           </select>
         </label>
         <label className="flex items-center gap-2">
@@ -129,18 +153,19 @@ export function ScrollHintDemo() {
             onChange={(e) => setTrigger(e.target.value as ScrollHintTrigger)}
             disabled={!enabled}
           >
-            <option value="scroll">scroll(スクロール中のみ)</option>
+            <option value="scroll">{t('scroll(スクロール中のみ)', 'scroll (only while scrolling)')}</option>
             <option value="hover">hover</option>
             <option value="always">always</option>
           </select>
         </label>
         <span className="text-fd-muted-foreground">
-          {ROW_COUNT.toLocaleString()} 行 — スクロールバーをドラッグ / 右端をホバーしてみてください
+          {ROW_COUNT.toLocaleString()} {t('行 — スクロールバーをドラッグ / 右端をホバーしてみてください', 'rows — drag the scrollbar or hover the right edge')}
         </span>
       </div>
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={380}

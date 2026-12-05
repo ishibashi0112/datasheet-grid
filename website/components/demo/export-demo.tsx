@@ -8,7 +8,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; name: string; category: string; qty: number; price: number };
 
@@ -35,8 +38,26 @@ const initialRows: Row[] = [
   { id: 6, name: 'タオル', category: '日用品', qty: 40, price: 500 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '商品名': 'Product',
+  'カテゴリ': 'Category',
+  '数量': 'Qty',
+  '単価': 'Unit price',
+  'りんご': 'Apple',
+  '果物': 'Fruit',
+  'バナナ': 'Banana',
+  '緑茶': 'Green tea',
+  '飲料': 'Drinks',
+  'コーヒー': 'Coffee',
+  '洗剤': 'Detergent',
+  '日用品': 'Household',
+  'タオル': 'Towel',
+};
+
 export function ExportDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang, t } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
   return (
@@ -47,7 +68,7 @@ export function ExportDemo() {
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.downloadCsv('products.csv')}
         >
-          CSV をダウンロード(ビュー全体)
+          {t('CSV をダウンロード(ビュー全体)', 'Download the CSV (whole view)')}
         </button>
         <button
           type="button"
@@ -56,15 +77,16 @@ export function ExportDemo() {
             gridRef.current?.downloadCsv('selection.csv', { scope: 'selection' })
           }
         >
-          選択範囲をダウンロード
+          {t('選択範囲をダウンロード', 'Download the selection')}
         </button>
         <span className="text-fd-muted-foreground">
-          フィルター / ソートを掛けてから試すと反映が分かります
+          {t('フィルター / ソートを掛けてから試すと反映が分かります', 'Filter or sort first to see it reflected')}
         </span>
       </div>
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={280}

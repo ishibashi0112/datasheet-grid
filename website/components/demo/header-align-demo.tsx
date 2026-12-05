@@ -5,7 +5,10 @@
 //   「見出しは左」に切り替えると、全列へ headerAlign: 'left' を書いたときの見た目(0.62.0 までの見た目)になる。
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SpreadsheetGrid, type GridColumn, type SpreadsheetGridHandle } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Sale = {
   id: number;
@@ -37,9 +40,30 @@ const baseColumns: GridColumn<Sale>[] = [
   { key: 'status', title: '状態', width: 90, align: 'center' },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  'ワイヤレスマウス': 'Wireless mouse',
+  'メカニカルキーボード': 'Mechanical keyboard',
+  '27 インチモニター': '27-inch monitor',
+  'USB-C ハブ': 'USB-C hub',
+  'ノート PC スタンド': 'Laptop stand',
+  'Web カメラ': 'Webcam',
+  'ヘッドセット': 'Headset',
+  'ポータブル SSD 1TB': 'Portable SSD 1TB',
+  '確定': 'Confirmed',
+  '見込み': 'Expected',
+  '保留': 'On hold',
+  '品名': 'Item',
+  '数量': 'Qty',
+  '金額': 'Amount',
+  '前年同月比の差額': 'Change vs. last year',
+  '状態': 'Status',
+};
+
 export function HeaderAlignDemo() {
+  const { lang, t } = useT();
   const [mode, setMode] = useState<'follow' | 'left'>('follow');
-  const [columns, setColumns] = useState(baseColumns);
+  const [columns, setColumns] = useState(() => trDeep(lang, baseColumns, EN_WORDS));
   const gridRef = useRef<SpreadsheetGridHandle<Sale>>(null);
   // 「見出しは左」は全列に headerAlign: 'left' を書いたときと同じ。
   const gridColumns = useMemo(
@@ -59,21 +83,22 @@ export function HeaderAlignDemo() {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1">
-          見出しの寄せ
+          {t('見出しの寄せ', 'Header alignment')}
           <select
             className="rounded-md border bg-transparent px-2 py-1"
             value={mode}
             onChange={(e) => setMode(e.target.value as 'follow' | 'left')}
           >
-            <option value="follow">align に合わせる(既定)</option>
-            <option value="left">見出しは左(headerAlign: 'left')</option>
+            <option value="follow">{t('align に合わせる(既定)', 'Follow align (default)')}</option>
+            <option value="left">{t('見出しは左', 'Headers on the left')} (headerAlign: &apos;left&apos;)</option>
           </select>
         </label>
-        <span className="text-xs text-fd-muted-foreground">見出しにマウスを載せると grip と ⋮ が出ます</span>
+        <span className="text-xs text-fd-muted-foreground">{t('見出しにマウスを載せると grip と ⋮ が出ます', 'Hover a header to see the grip and ⋮')}</span>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
-        rows={rows}
+        rows={trDeep(lang, rows, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         columns={gridColumns}
         // 列の並べ替え / 幅などはそのまま保ち、デモの切り替えで足した headerAlign だけを外して持つ
         onColumnsChange={(next) => setColumns(next.map((column) => ({ ...column, headerAlign: undefined })))}

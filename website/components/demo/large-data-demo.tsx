@@ -8,7 +8,11 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
+import type { Lang } from '@/lib/i18n';
 
 type Row = {
   id: number;
@@ -56,6 +60,25 @@ const columns: GridColumn<Row>[] = [
   { key: 'status', title: '状態', width: 100, filterType: 'set', pinned: 'right' },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '電子部品': 'Electronics',
+  '機械部品': 'Mechanical parts',
+  '化成品': 'Chemicals',
+  '梱包材': 'Packaging',
+  '工具': 'Tools',
+  '有効': 'Active',
+  '停止': 'Paused',
+  '廃番': 'Discontinued',
+  '品目コード': 'Item code',
+  '品目名': 'Item',
+  'カテゴリ': 'Category',
+  '在庫数': 'Stock',
+  '単価': 'Unit price',
+  '在庫金額': 'Stock value',
+  '状態': 'Status',
+};
+
 function mulberry32(seed: number) {
   let a = seed;
   return () => {
@@ -67,26 +90,28 @@ function mulberry32(seed: number) {
   };
 }
 
-function buildRows(): Row[] {
+function buildRows(lang: Lang): Row[] {
+  const w = (text: string | undefined) => trDeep(lang, text ?? '', EN_WORDS);
   const rand = mulberry32(7);
   const rows: Row[] = new Array(ROW_COUNT);
   for (let i = 0; i < ROW_COUNT; i++) {
-    const category = CATEGORIES[Math.floor(rand() * CATEGORIES.length)];
+    const category = w(CATEGORIES[Math.floor(rand() * CATEGORIES.length)]);
     rows[i] = {
       id: i + 1,
       code: `P-${String(100000 + i)}`,
-      name: `${category} サンプル品目 ${i + 1}`,
+      name: lang === 'en' ? `${category} sample item ${i + 1}` : `${category} サンプル品目 ${i + 1}`,
       category,
       qty: Math.floor(rand() * 10_000),
       price: (1 + Math.floor(rand() * 500)) * 10,
-      status: STATUSES[Math.floor(rand() * STATUSES.length)],
+      status: w(STATUSES[Math.floor(rand() * STATUSES.length)]),
     };
   }
   return rows;
 }
 
 export function LargeDataDemo() {
-  const initialRows = useMemo(buildRows, []);
+  const { lang, t } = useT();
+  const initialRows = useMemo(() => buildRows(lang), [lang]);
   const [rows, setRows] = useState<Row[]>(initialRows);
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
@@ -94,33 +119,34 @@ export function LargeDataDemo() {
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-fd-muted-foreground">
-          {ROW_COUNT.toLocaleString()} 行(クライアント生成)
+          {ROW_COUNT.toLocaleString()} {t('行(クライアント生成)', 'rows (generated in the browser)')}
         </span>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.scrollToTop()}
         >
-          先頭へ
+          {t('先頭へ', 'To the top')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.scrollToRow(49_999, { align: 'center' })}
         >
-          50,000 行目へ
+          {t('50,000 行目へ', 'To row 50,000')}
         </button>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => gridRef.current?.scrollToBottom()}
         >
-          末尾へ
+          {t('末尾へ', 'To the bottom')}
         </button>
       </div>
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={380}

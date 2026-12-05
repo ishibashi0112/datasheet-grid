@@ -6,7 +6,10 @@
 //   付いてきて、見出しにピン / 移動の矢印のアイコンが出る。
 import { useState } from 'react';
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Product = {
   id: string;
@@ -37,37 +40,65 @@ const initialColumns: GridColumn<Product>[] = [
   { key: 'supplier', title: '仕入先', width: 120 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  'ワイヤレスマウス': 'Wireless mouse',
+  'メカニカルキーボード': 'Mechanical keyboard',
+  '27 インチモニター': '27-inch monitor',
+  'USB-C ハブ': 'USB-C hub',
+  'ノート PC スタンド': 'Laptop stand',
+  'Web カメラ': 'Webcam',
+  'ヘッドセット': 'Headset',
+  'ポータブル SSD 1TB': 'Portable SSD 1TB',
+  '周辺機器': 'Peripherals',
+  'ディスプレイ': 'Displays',
+  'アクセサリ': 'Accessories',
+  'オーディオ': 'Audio',
+  'ストレージ': 'Storage',
+  '東都商事': 'Toto Shoji',
+  '関西電子': 'Kansai Denshi',
+  '北辰工業': 'Hokushin Kogyo',
+  '南海音響': 'Nankai Onkyo',
+  '商品名': 'Product',
+  'カテゴリ': 'Category',
+  '単価': 'Unit price',
+  '在庫': 'Stock',
+  '仕入先': 'Supplier',
+};
+
 export function ColumnDragDemo() {
-  const [columns, setColumns] = useState<GridColumn<Product>[]>(initialColumns);
+  const { lang, t } = useT();
+  const [columns, setColumns] = useState<GridColumn<Product>[]>(() => trDeep(lang, initialColumns, EN_WORDS));
   const [dragMotion, setDragMotion] = useState<'ghost' | 'live'>('live');
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label className="flex items-center gap-1">
-          表示方式
+          {t('表示方式', 'Display')}
           <select
             className="rounded-md border bg-transparent px-2 py-1"
             value={dragMotion}
             onChange={(e) => setDragMotion(e.target.value as 'ghost' | 'live')}
           >
-            <option value="live">live(列が追従・周りが退避)</option>
-            <option value="ghost">ghost(ゴースト + 縦線)</option>
+            <option value="live">{t('live(列が追従・周りが退避)', 'live (the column follows, the others make room)')}</option>
+            <option value="ghost">{t('ghost(ゴースト + 縦線)', 'ghost (ghost + vertical line)')}</option>
           </select>
         </label>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
-          onClick={() => setColumns(initialColumns)}
+          onClick={() => setColumns(trDeep(lang, initialColumns, EN_WORDS))}
         >
-          列の順番をリセット
+          {t('列の順番をリセット', 'Reset the column order')}
         </button>
         {dragMotion === 'live' && (
-          <span className="text-xs text-fd-muted-foreground">ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコンが出ます</span>
+          <span className="text-xs text-fd-muted-foreground">{t('ID の左固定ペインへ運ぶと、浮かぶ列にピンのアイコンが出ます', 'Carry a column to the pinned ID pane on the left and a pin icon shows on the floating column')}</span>
         )}
       </div>
       <SpreadsheetGrid
-        rows={rows}
+        rows={trDeep(lang, rows, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         columns={columns}
         // onColumnsChange を渡すと列ヘッダーに grip が出て、ドラッグで並べ替えられる
         onColumnsChange={setColumns}
@@ -77,9 +108,9 @@ export function ColumnDragDemo() {
         columnDragMotion={dragMotion}
       />
       <p className="text-sm text-fd-muted-foreground">
-        現在の列順:{' '}
+        {t('現在の列順:', 'Current column order:')}{' '}
         {columns
-          .map((column) => (column.pinned ? `${column.title}(${column.pinned === 'left' ? '左固定' : '右固定'})` : column.title))
+          .map((column) => (column.pinned ? `${column.title}(${column.pinned === 'left' ? t('左固定', 'pinned left') : t('右固定', 'pinned right')})` : column.title))
           .join(' → ')}
       </p>
     </div>

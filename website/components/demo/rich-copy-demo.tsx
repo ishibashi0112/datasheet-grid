@@ -10,7 +10,10 @@ import {
   type GridColumn,
   type GridColumnGroup,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Store = { id: number; store: string; code: string; apr: number; may: number; jun: number; yoy: number; status: string; opened: string };
 
@@ -66,8 +69,36 @@ const columns: GridColumn<Store>[] = [
 ];
 const columnGroups: GridColumnGroup[] = [{ key: 'sales', title: '売上(千円)', children: ['apr', 'may', 'jun', 'yoy'] }];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  梅田店: 'Umeda',
+  難波店: 'Namba',
+  三宮店: 'Sannomiya',
+  京都駅前店: 'Kyoto Station',
+  新宿店: 'Shinjuku',
+  池袋店: 'Ikebukuro',
+  横浜店: 'Yokohama',
+  名古屋栄店: 'Nagoya Sakae',
+  静岡店: 'Shizuoka',
+  博多店: 'Hakata',
+  好調: 'Strong',
+  横ばい: 'Flat',
+  要注意: 'Watch',
+  不振: 'Weak',
+  店舗: 'Store',
+  店コード: 'Store code',
+  '4月': 'Apr',
+  '5月': 'May',
+  '6月': 'Jun',
+  前年比: 'YoY',
+  状態: 'Status',
+  開店日: 'Opened',
+  '売上(千円)': 'Sales (¥1,000)',
+};
+
 export function RichCopyDemo() {
-  const [stores, setStores] = useState<Store[]>(initialStores);
+  const { lang, t } = useT();
+  const [stores, setStores] = useState<Store[]>(() => trDeep(lang, initialStores, EN_WORDS));
   const [rich, setRich] = useState(true);
   const [headers, setHeaders] = useState(true);
   const [pasteKey, setPasteKey] = useState(0);
@@ -87,8 +118,9 @@ export function RichCopyDemo() {
       <SpreadsheetGrid
         rows={stores}
         onRowsChange={setStores}
-        columns={columns}
-        columnGroups={columnGroups}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        columnGroups={trDeep(lang, columnGroups, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         height={340}
         theme="class"
@@ -96,20 +128,25 @@ export function RichCopyDemo() {
         copyHeaders={headers}
       />
       <div className="flex items-center justify-between text-sm text-fd-muted-foreground">
-        <span>範囲を選んで Ctrl/Cmd+C → 下の枠をクリックして Ctrl/Cmd+V(Excel・スプレッドシート・メールでも試せます)</span>
+        <span>
+          {t(
+            '範囲を選んで Ctrl/Cmd+C → 下の枠をクリックして Ctrl/Cmd+V(Excel・スプレッドシート・メールでも試せます)',
+            'Select a range and press Ctrl/Cmd+C, then click the box below and press Ctrl/Cmd+V (you can also try Excel, a spreadsheet or an email)',
+          )}
+        </span>
         <button
           type="button"
           className="rounded-md border px-2 py-1 hover:bg-fd-accent"
           onClick={() => setPasteKey((key) => key + 1)}
         >
-          枠を空にする
+          {t('枠を空にする', 'Clear the box')}
         </button>
       </div>
       <div
         key={pasteKey}
         contentEditable
         suppressContentEditableWarning
-        aria-label="貼り付けて試す"
+        aria-label={t('貼り付けて試す', 'Paste here to try')}
         className="min-h-24 overflow-auto rounded-md border border-dashed bg-white p-3 text-sm text-black"
       />
     </div>

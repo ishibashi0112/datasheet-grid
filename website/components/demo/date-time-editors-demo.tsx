@@ -5,7 +5,10 @@
 //   時刻の入力欄)。下に確定した値(onRowsChange で受けた行の値)を出す。
 import { useState } from 'react';
 import { SpreadsheetGrid, type GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: number;
@@ -40,16 +43,33 @@ const columns: GridColumn<Row>[] = [
   },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '佐藤': 'Sato',
+  '鈴木': 'Suzuki',
+  '高橋': 'Takahashi',
+  '田中': 'Tanaka',
+  '伊藤': 'Ito',
+  '名前': 'Name',
+  '勤務日': 'Work day',
+  '始業': 'Start',
+  '終業': 'End',
+  '休憩': 'Break',
+  '確認日時': 'Checked at',
+};
+
 export function DateTimeEditorsDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang, t } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const [last, setLast] = useState<string | null>(null);
 
   return (
     <div className="not-prose flex flex-col gap-2">
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
         theme="class"
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={(next) => {
           const changed = next.find((row, index) => row !== rows[index]);
           if (changed) {
@@ -62,7 +82,7 @@ export function DateTimeEditorsDemo() {
         height={250}
       />
       <div className="min-h-[2.5rem] rounded-lg border border-fd-border p-3 font-mono text-xs text-fd-muted-foreground">
-        {last ?? '(セルを直すと、行の値がここに出ます)'}
+        {last ?? t('(セルを直すと、行の値がここに出ます)', '(Edit a cell and the row values show up here)')}
       </div>
     </div>
   );

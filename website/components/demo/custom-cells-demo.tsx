@@ -7,7 +7,10 @@ import {
   SpreadsheetGrid,
   type GridColumn,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = {
   id: number;
@@ -17,10 +20,14 @@ type Row = {
   stock: number;
 };
 
-const STATUS_STYLES: Record<Row['status'], string> = {
+// 英語のページの状態(In progress / Done / On hold)も同じ色にする。
+const STATUS_STYLES: Record<string, string> = {
   進行中: 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
   完了: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   保留: 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+  'In progress': 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300',
+  Done: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
+  'On hold': 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
 };
 
 const columns: GridColumn<Row>[] = [
@@ -120,13 +127,31 @@ const initialRows: Row[] = [
   { id: 5, name: '結合テスト', status: '保留', progress: 0, stock: 5 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '進行中': 'In progress',
+  '完了': 'Done',
+  '保留': 'On hold',
+  'タスク': 'Task',
+  'ステータス': 'Status',
+  '達成率': 'Progress',
+  '在庫(setValue)': 'Stock (setValue)',
+  '要件定義': 'Requirements',
+  '基本設計': 'Basic design',
+  '実装(グリッド)': 'Build (grid)',
+  '実装(API)': 'Build (API)',
+  '結合テスト': 'Integration test',
+};
+
 export function CustomCellsDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
 
   return (
     <SpreadsheetGrid
       rows={rows}
-      columns={columns}
+      columns={trDeep(lang, columns, EN_WORDS)}
+      localeText={lang === 'en' ? localeTextEn : undefined}
       onRowsChange={setRows}
       rowKeyGetter={(row) => row.id}
       height={260}

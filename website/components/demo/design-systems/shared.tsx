@@ -5,6 +5,8 @@
 // CSS(リセットや :root の変数)がドキュメントのページへ漏れず、テーマ同士も混ざらないようにするため。
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { GridColumn } from '@ishibashi0112/spreadsheet-grid';
+import { trDeep } from '@/lib/demo-text';
+import type { Lang } from '@/lib/i18n';
 
 export type Status = '有効' | '保留' | '停止';
 export type Row = { id: number; name: string; qty: number; status: Status; owner: string };
@@ -23,16 +25,74 @@ export const initialRows: Row[] = [
   { id: 8, name: '蝶ボルト', qty: 0, status: '停止', owner: '佐藤' },
 ];
 
-export const nextRow = (rows: Row[]): Row => {
+// 追加(英語版 2026-12-05): 英語のページの iframe は URL に ?lang=en を付ける。言葉はここの英語にする
+// (状態は英語の名前になるので、各画面の色の表は statusKey で日本語の名前へ戻して引く)。
+const EN_WORDS: Record<string, string> = {
+  有効: 'Active',
+  保留: 'On hold',
+  停止: 'Paused',
+  山田: 'Yamada',
+  佐藤: 'Sato',
+  鈴木: 'Suzuki',
+  'ボルト M6': 'Bolt M6',
+  'ナット M6': 'Nut M6',
+  ワッシャー: 'Washer',
+  アングル材: 'Angle bar',
+  リベット: 'Rivet',
+  六角レンチ: 'Hex key',
+  スプリングピン: 'Spring pin',
+  蝶ボルト: 'Wing bolt',
+  品目: 'Item',
+  数量: 'Qty',
+  状態: 'Status',
+  担当: 'Owner',
+  操作: 'Action',
+};
+const STATUS_FROM_EN: Record<string, Status> = { Active: '有効', 'On hold': '保留', Paused: '停止' };
+
+/** 状態の名前(英語のページでは英語)を色の表のキー(日本語の名前)にする。 */
+export const statusKey = (status: string): Status => STATUS_FROM_EN[status] ?? (status as Status);
+
+export const rowsFor = (lang: Lang): Row[] => trDeep(lang, initialRows, EN_WORDS);
+
+export const nextRow = (rows: Row[], lang: Lang = 'ja'): Row => {
   const id = Math.max(0, ...rows.map((row) => row.id)) + 1;
-  return { id, name: `新しい品目 ${id}`, qty: 0, status: '保留', owner: OWNERS[0] };
+  return trDeep(lang, { id, name: lang === 'en' ? `New item ${id}` : `新しい品目 ${id}`, qty: 0, status: '保留', owner: OWNERS[0] ?? '' }, EN_WORDS);
 };
 
+/** 各画面のボタンとバッジの文言。 */
+export const FRAME_TEXT = {
+  ja: {
+    details: '詳細',
+    addRow: '行を追加',
+    reset: '元に戻す',
+    count: (count: number) => `${count} 件`,
+    opened: (name: string) => `「${name}」の詳細を押しました`,
+  },
+  en: {
+    details: 'Details',
+    addRow: 'Add row',
+    reset: 'Reset',
+    count: (count: number) => `${count} rows`,
+    opened: (name: string) => `Pressed Details for "${name}"`,
+  },
+};
+
+// iframe の URL の ?lang=en を読む。サーバーとハイドレーションの間は null(各画面はそのあいだ何も描かない)。
+const subscribeNothing = () => () => {};
+const getFrameLang = (): Lang => (new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'ja');
+const getServerFrameLang = () => null;
+
+export const useFrameLang = (): Lang | null => useSyncExternalStore<Lang | null>(subscribeNothing, getFrameLang, getServerFrameLang);
+
 // 状態の列と操作の列は、各デザインシステムの部品(バッジ / ボタン)で描く。
-export const buildColumns = (render: {
-  status: (status: Status) => ReactNode;
-  action: (row: Row) => ReactNode;
-}): GridColumn<Row>[] => [
+export const buildColumns = (
+  render: {
+    status: (status: Status) => ReactNode;
+    action: (row: Row) => ReactNode;
+  },
+  lang: Lang = 'ja',
+): GridColumn<Row>[] => trDeep(lang, [
   { key: 'name', title: '品目', width: 170, editable: true, filterType: 'text' },
   {
     key: 'qty',
@@ -61,7 +121,7 @@ export const buildColumns = (render: {
     filterType: 'set',
   },
   { key: 'action', title: '操作', width: 110, renderCell: ({ row }) => render.action(row) },
-];
+] satisfies GridColumn<Row>[], EN_WORDS);
 
 // サイトのダークモード(next-themes が <html> に付ける dark クラス)を購読する。iframe の中でも、next-themes が
 // localStorage の変化(親のページでの切り替え)を受けて dark クラスを付け替える。サーバーとハイドレーションの間は

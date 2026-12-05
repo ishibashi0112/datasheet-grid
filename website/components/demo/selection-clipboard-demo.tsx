@@ -10,7 +10,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Line = {
   id: string;
@@ -45,11 +48,28 @@ const initialLines: Line[] = [
   { id: 'L-5', code: 'C-3001', name: 'ホチキス針', qty: 40, price: 120 },
 ];
 
-const pasteSample = ['D-4001\t付箋(黄)\t50\t160', 'D-4002\t付箋(青)\t50\t160', 'D-4003\t修正テープ\t24\t280'].join('\n');
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '品番': 'Code',
+  '品名': 'Item',
+  '数量': 'Qty',
+  '単価': 'Unit price',
+  'ボールペン(黒)': 'Ballpoint pen (black)',
+  'ボールペン(赤)': 'Ballpoint pen (red)',
+  'A4 コピー用紙': 'A4 copy paper',
+  'クリアファイル': 'Clear folder',
+  'ホチキス針': 'Staples',
+};
+
+const pasteSample = {
+  ja: ['D-4001\t付箋(黄)\t50\t160', 'D-4002\t付箋(青)\t50\t160', 'D-4003\t修正テープ\t24\t280'].join('\n'),
+  en: ['D-4001\tSticky notes (yellow)\t50\t160', 'D-4002\tSticky notes (blue)\t50\t160', 'D-4003\tCorrection tape\t24\t280'].join('\n'),
+};
 
 export function SelectionClipboardDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Line>>(null);
-  const [lines, setLines] = useState<Line[]>(initialLines);
+  const [lines, setLines] = useState<Line[]>(() => trDeep(lang, initialLines, EN_WORDS));
   const [selectedCount, setSelectedCount] = useState(0);
 
   const deleteSelected = () => {
@@ -63,12 +83,12 @@ export function SelectionClipboardDemo() {
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-1 text-sm">
-        <span className="text-fd-muted-foreground">貼り付け用の例(選んでコピーし、グリッドのセルへ貼り付け)</span>
+        <span className="text-fd-muted-foreground">{t('貼り付け用の例(選んでコピーし、グリッドのセルへ貼り付け)', 'Sample to paste (select and copy it, then paste into a grid cell)')}</span>
         <textarea
           readOnly
           rows={3}
           className="rounded-md border bg-fd-background px-2 py-1 font-mono text-xs"
-          value={pasteSample}
+          value={pasteSample[lang]}
         />
       </label>
       <div className="flex items-center gap-2 text-sm">
@@ -78,15 +98,16 @@ export function SelectionClipboardDemo() {
           disabled={selectedCount === 0}
           onClick={deleteSelected}
         >
-          選んだ行を削除({selectedCount} 行)
+          {lang === 'en' ? `Delete the selected rows (${selectedCount})` : `選んだ行を削除(${selectedCount} 行)`}
         </button>
-        <span className="text-fd-muted-foreground">削除は Ctrl/Cmd+Z で戻せます</span>
+        <span className="text-fd-muted-foreground">{t('削除は Ctrl/Cmd+Z で戻せます', 'Ctrl/Cmd+Z undoes the delete')}</span>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={lines}
         onRowsChange={setLines}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.id}
         createRow={() => ({ id: newId(), code: '', name: '', qty: null, price: null })}
         enableRowSelection

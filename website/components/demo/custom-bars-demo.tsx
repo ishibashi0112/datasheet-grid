@@ -10,7 +10,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; name: string; category: string; qty: number; price: number };
 
@@ -45,14 +48,33 @@ const initialRows: Row[] = [
   { id: 6, name: 'タオル', category: '日用品', qty: 40, price: 500 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '商品名': 'Product',
+  'カテゴリ': 'Category',
+  '数量': 'Qty',
+  '単価': 'Unit price',
+  'りんご': 'Apple',
+  '果物': 'Fruit',
+  'バナナ': 'Banana',
+  '緑茶': 'Green tea',
+  '飲料': 'Drinks',
+  'コーヒー': 'Coffee',
+  '洗剤': 'Detergent',
+  '日用品': 'Household',
+  'タオル': 'Towel',
+};
+
 export function CustomBarsDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang, t } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
   return (
     <SpreadsheetGrid
       rows={rows}
-      columns={columns}
+      columns={trDeep(lang, columns, EN_WORDS)}
+      localeText={lang === 'en' ? localeTextEn : undefined}
       onRowsChange={setRows}
       rowKeyGetter={(row) => row.id}
       height={300}
@@ -61,16 +83,16 @@ export function CustomBarsDemo() {
       renderTopBar={(ctx) => (
         <div className="flex flex-wrap items-center gap-3 border-b border-fd-border px-3 py-2 text-sm">
           <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-            🍀 マイ在庫一覧
+            {t('🍀 マイ在庫一覧', '🍀 My inventory')}
           </span>
           <input
             className="w-52 rounded-md border border-fd-border bg-transparent px-2 py-1 text-sm"
-            placeholder="検索(グローバルフィルター)"
+            placeholder={t('検索(グローバルフィルター)', 'Search (global filter)')}
             value={ctx.globalFilterText}
             onChange={(e) => ctx.setGlobalFilterText(e.target.value)}
           />
           <span className="text-fd-muted-foreground">
-            {ctx.filteredRows.length} / {ctx.rows.length} 件
+            {ctx.filteredRows.length} / {ctx.rows.length} {t('件', 'rows')}
           </span>
           <button
             type="button"
@@ -89,10 +111,10 @@ export function CustomBarsDemo() {
           {/* 選択範囲の集計(2 セル以上を選んだとき。数値が無ければ sum / average は undefined)。 */}
           <span className="ml-auto">
             {ctx.selectionAggregates?.status === 'ready' && ctx.selectionAggregates.sum !== undefined
-              ? `合計 ${ctx.selectionAggregates.sum.toLocaleString()} / 平均 ${(
+              ? `${t('合計', 'Sum')} ${ctx.selectionAggregates.sum.toLocaleString()} / ${t('平均', 'Average')} ${(
                   ctx.selectionAggregates.average ?? 0
                 ).toLocaleString(undefined, { maximumFractionDigits: 2 })}`
-              : '数値のセル範囲を選択すると合計 / 平均が出ます'}
+              : t('数値のセル範囲を選択すると合計 / 平均が出ます', 'Select a range of numbers to see the sum / average')}
           </span>
         </div>
       )}

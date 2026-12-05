@@ -8,7 +8,10 @@ import {
   SpreadsheetGrid,
   type GridColumn,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Row = { id: number; name: string; qty: number };
 
@@ -31,15 +34,27 @@ const initialRows: Row[] = [
   { id: 4, name: 'アングル材', qty: 12 },
 ];
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  '品目': 'Item',
+  '数量': 'Qty',
+  'ボルト M6': 'Bolt M6',
+  'ナット M6': 'Nut M6',
+  'ワッシャー': 'Washer',
+  'アングル材': 'Angle bar',
+};
+
 export function ContextMenuDemo() {
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const { lang, t } = useT();
+  const [rows, setRows] = useState<Row[]>(() => trDeep(lang, initialRows, EN_WORDS));
   const [nextId, setNextId] = useState(initialRows.length + 1);
 
   return (
     <div className="flex flex-col gap-1.5">
       <SpreadsheetGrid
         rows={rows}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         onRowsChange={setRows}
         rowKeyGetter={(row) => row.id}
         height={230}
@@ -49,13 +64,13 @@ export function ContextMenuDemo() {
           if (target.type !== 'cell' && target.type !== 'rowHeader') return [];
           const row = target.row;
           return [
-            { kind: 'label', label: `「${row.name}」の操作` },
+            { kind: 'label', label: lang === 'en' ? `Actions for "${row.name}"` : `「${row.name}」の操作` },
             {
-              label: '行を複製',
+              label: t('行を複製', 'Duplicate row'),
               icon: <span aria-hidden>⧉</span>,
               onSelect: () => {
                 const index = rows.findIndex((r) => r.id === row.id);
-                const copy = { ...row, id: nextId, name: `${row.name} (コピー)` };
+                const copy = { ...row, id: nextId, name: `${row.name} (${t('コピー', 'copy')})` };
                 setNextId((n) => n + 1);
                 setRows([
                   ...rows.slice(0, index + 1),
@@ -65,14 +80,14 @@ export function ContextMenuDemo() {
               },
             },
             {
-              label: '数量を 0 にする',
+              label: t('数量を 0 にする', 'Set the quantity to 0'),
               icon: <span aria-hidden>0</span>,
               onSelect: () =>
                 setRows(rows.map((r) => (r.id === row.id ? { ...r, qty: 0 } : r))),
             },
             { kind: 'separator' },
             {
-              label: '行を削除',
+              label: t('行を削除', 'Delete row'),
               icon: <span aria-hidden>🗑</span>,
               danger: true,
               onSelect: () => setRows(rows.filter((r) => r.id !== row.id)),
@@ -81,7 +96,7 @@ export function ContextMenuDemo() {
         }}
       />
       <p className="text-xs text-fd-muted-foreground">
-        セルまたは行番号を右クリックしてください
+        {t('セルまたは行番号を右クリックしてください', 'Right-click a cell or a row number')}
       </p>
     </div>
   );

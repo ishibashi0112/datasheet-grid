@@ -188,3 +188,45 @@ export function trOptions(lang: Lang, values: readonly string[]) {
     return { value: text, label: text };
   });
 }
+
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff]/;
+// 英語にした結果の控え(`extra` ごと。`extra` の無いときは NO_EXTRA)。
+const deepCaches = new WeakMap<object, WeakMap<object, unknown>>();
+const NO_EXTRA = {};
+
+/**
+ * 追加(英語版 2026-12-05): デモの行・列定義などを丸ごとその言語にする。中の文字(値)と、言葉をキーにした表のキー
+ * (条件付き書式のチップの色など)を、`extra`(そのデモだけの言葉)か共通の表にある言葉なら英語に置き換える。
+ * 関数・React の要素・Date はそのまま(関数の中の言葉は呼び出し側で)。同じものには同じ結果を返す(参照が変わらない)。
+ */
+export function trDeep<V>(lang: Lang, value: V, extra?: Record<string, string>): V {
+  if (lang === 'ja') return value;
+  const word = (text: string): string => {
+    const english = extra?.[text] ?? EN[text];
+    if (english === undefined && JAPANESE.test(text) && process.env.NODE_ENV !== 'production') {
+      console.warn(`[demo-text] 英語が無い言葉: ${text}`);
+    }
+    return english ?? text;
+  };
+  const walk = (item: unknown): unknown => {
+    if (typeof item === 'string') return word(item);
+    if (item === null || typeof item !== 'object' || item instanceof Date) return item;
+    if ('$$typeof' in item) return item;
+    const cacheKey = extra ?? NO_EXTRA;
+    let cache = deepCaches.get(cacheKey);
+    if (cache === undefined) {
+      cache = new WeakMap();
+      deepCaches.set(cacheKey, cache);
+    }
+    if (cache.has(item)) return cache.get(item);
+    let result: unknown;
+    if (Array.isArray(item)) {
+      result = item.map(walk);
+    } else {
+      result = Object.fromEntries(Object.entries(item).map(([key, inner]) => [word(key), walk(inner)]));
+    }
+    cache.set(item, result);
+    return result;
+  };
+  return walk(value) as V;
+}

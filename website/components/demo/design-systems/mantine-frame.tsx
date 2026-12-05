@@ -7,8 +7,10 @@ import { Badge, Button, Group, MantineProvider, Text, useComputedColorScheme } f
 import { SpreadsheetGrid, type SpreadsheetGridProps } from '@ishibashi0112/spreadsheet-grid';
 import '@mantine/core/styles.css';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+import type { Lang } from '@/lib/i18n';
 import '@ishibashi0112/spreadsheet-grid/themes/mantine.css';
-import { buildColumns, gridProps, initialRows, nextRow, useSiteDark, type Row, type Status } from './shared';
+import { buildColumns, gridProps, nextRow, useSiteDark, FRAME_TEXT, rowsFor, statusKey, useFrameLang, type Row, type Status } from './shared';
 
 const STATUS_COLOR: Record<Status, string> = { 有効: 'teal', 保留: 'yellow', 停止: 'red' };
 
@@ -20,41 +22,46 @@ function MantineGrid(props: SpreadsheetGridProps<Row>) {
 
 export function MantineFrame() {
   const siteDark = useSiteDark();
-  const [rows, setRows] = useState<Row[]>(initialRows);
+  const lang = useFrameLang();
+  // サイトのライト / ダークと言語(iframe の URL)が分かるまで(ハイドレーションまで)描かない。
+  if (siteDark === null || lang === null) return null;
+  return <MantineFrameBody siteDark={siteDark} lang={lang} />;
+}
+
+function MantineFrameBody({ siteDark, lang }: { siteDark: boolean; lang: Lang }) {
+  const text = FRAME_TEXT[lang];
+  const [rows, setRows] = useState<Row[]>(() => rowsFor(lang));
   const [lastOpened, setLastOpened] = useState<string | null>(null);
 
   const columns = buildColumns({
     status: (status) => (
-      <Badge color={STATUS_COLOR[status]} variant="light">
+      <Badge color={STATUS_COLOR[statusKey(status)]} variant="light">
         {status}
       </Badge>
     ),
     action: (row) => (
       <Button size="compact-sm" variant="default" onClick={() => setLastOpened(row.name)}>
-        詳細
+        {text.details}
       </Button>
     ),
-  });
-
-  // サイトのライト / ダークが分かるまで(ハイドレーションまで)描かない。
-  if (siteDark === null) return null;
+  }, lang);
 
   return (
     <MantineProvider forceColorScheme={siteDark ? 'dark' : 'light'}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 12, minHeight: '100vh' }}>
         <Group gap="xs">
-          <Button onClick={() => setRows((current) => [...current, nextRow(current)])}>行を追加</Button>
-          <Button variant="default" onClick={() => setRows(initialRows)}>
-            元に戻す
+          <Button onClick={() => setRows((current) => [...current, nextRow(current, lang)])}>{text.addRow}</Button>
+          <Button variant="default" onClick={() => setRows(rowsFor(lang))}>
+            {text.reset}
           </Button>
-          <Badge variant="outline">{rows.length} 件</Badge>
+          <Badge variant="outline">{text.count(rows.length)}</Badge>
           {lastOpened !== null && (
             <Text size="sm" c="dimmed">
-              「{lastOpened}」の詳細を押しました
+              {text.opened(lastOpened)}
             </Text>
           )}
         </Group>
-        <MantineGrid {...gridProps} rows={rows} columns={columns} onRowsChange={setRows} />
+        <MantineGrid {...gridProps} rows={rows} columns={columns} onRowsChange={setRows} localeText={lang === 'en' ? localeTextEn : undefined} />
       </div>
     </MantineProvider>
   );

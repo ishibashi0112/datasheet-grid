@@ -11,7 +11,10 @@ import {
   type GridColumn,
   type SpreadsheetGridHandle,
 } from '@ishibashi0112/spreadsheet-grid';
+import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 import '@ishibashi0112/spreadsheet-grid/style.css';
+import { trDeep } from '@/lib/demo-text';
+import { useT } from '@/lib/use-lang';
 
 type Quote = {
   symbol: string;
@@ -77,9 +80,30 @@ const tick = (prev: Quote[]): Quote[] => {
   return next;
 };
 
+// 追加(英語版): このデモの言葉の英語。英語のページでは行と列定義を trDeep で英語にする。
+const EN_WORDS: Record<string, string> = {
+  'トヨタ自動車': 'Toyota Motor',
+  'ソニーグループ': 'Sony Group',
+  'ソフトバンクグループ': 'SoftBank Group',
+  '三菱UFJ': 'Mitsubishi UFJ',
+  'キーエンス': 'Keyence',
+  '信越化学工業': 'Shin-Etsu Chemical',
+  '日立製作所': 'Hitachi',
+  '任天堂': 'Nintendo',
+  '東京エレクトロン': 'Tokyo Electron',
+  '武田薬品工業': 'Takeda Pharmaceutical',
+  'リクルート': 'Recruit',
+  'コード': 'Code',
+  '銘柄': 'Name',
+  '株価': 'Price',
+  '前日比(%)': 'Change (%)',
+  'メモ(編集できる)': 'Note (editable)',
+};
+
 export function LiveSortDemo() {
+  const { lang, t } = useT();
   const gridRef = useRef<SpreadsheetGridHandle<Quote>>(null);
-  const [quotes, setQuotes] = useState<Quote[]>(initialQuotes);
+  const [quotes, setQuotes] = useState<Quote[]>(() => trDeep(lang, initialQuotes, EN_WORDS));
   const [follows, setFollows] = useState<'position' | 'row'>('row');
   const [running, setRunning] = useState(true);
   const [active, setActive] = useState<GridCellRef<Quote> | null>(null);
@@ -100,22 +124,23 @@ export function LiveSortDemo() {
             value={follows}
             onChange={(event) => setFollows(event.target.value as 'position' | 'row')}
           >
-            <option value="row">row(押した銘柄に付いていく)</option>
-            <option value="position">position(既定。表示位置に残る)</option>
+            <option value="row">{t('row(押した銘柄に付いていく)', 'row (follows the stock you clicked)')}</option>
+            <option value="position">{t('position(既定。表示位置に残る)', 'position (default; stays at the same position)')}</option>
           </select>
         </label>
         <button type="button" className="rounded-md border px-2 py-1 hover:bg-fd-accent" onClick={() => setRunning((value) => !value)}>
-          {running ? '更新を止める' : '更新を再開'}
+          {running ? t('更新を止める', 'Stop updates') : t('更新を再開', 'Resume updates')}
         </button>
         <span className="text-fd-muted-foreground">
-          アクティブセル: {active ? `${active.row.name}(${active.column.title})` : '(銘柄のセルを押してください)'}
+          {t('アクティブセル', 'Active cell')}: {active ? `${active.row.name} (${active.column.title})` : t('(銘柄のセルを押してください)', '(click a cell of a stock)')}
         </span>
       </div>
       <SpreadsheetGrid
         ref={gridRef}
         rows={quotes}
         onRowsChange={setQuotes}
-        columns={columns}
+        columns={trDeep(lang, columns, EN_WORDS)}
+        localeText={lang === 'en' ? localeTextEn : undefined}
         rowKeyGetter={(row) => row.symbol}
         initialState={{ sort: [{ columnKey: 'change', direction: 'desc' }] }}
         activeCellFollows={follows}
@@ -125,7 +150,7 @@ export function LiveSortDemo() {
         theme="class"
       />
       <p className="m-0 text-sm text-fd-muted-foreground">
-        前日比の大きい順に並べた株価ボードです。1 秒ごとに 3 銘柄の値が変わり、並びが入れ替わります。銘柄のセルを押して、「position」と「row」でアクティブセルの動きを比べてください(上の「アクティブセル」は onActiveCellChange で受け取った値です。row では銘柄が動いただけでは呼ばれません)。
+        {t('前日比の大きい順に並べた株価ボードです。1 秒ごとに 3 銘柄の値が変わり、並びが入れ替わります。銘柄のセルを押して、「position」と「row」でアクティブセルの動きを比べてください(上の「アクティブセル」は onActiveCellChange で受け取った値です。row では銘柄が動いただけでは呼ばれません)。', 'A stock board sorted by the largest change. Every second three stocks change and the order shifts. Click a stock’s cell and compare how the active cell moves with "position" and "row" (the "Active cell" above is what onActiveCellChange received; with row it is not called when only the stock moves).')}
       </p>
     </div>
   );
