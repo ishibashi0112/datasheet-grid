@@ -12,6 +12,9 @@ import {
   type GridAgentConfirmRequest,
   type GridAgentToolOutput,
 } from '@ishibashi0112/spreadsheet-grid/ai';
+import { gridAskLocaleTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
+import { pick, type Lang } from '@/lib/i18n';
+import { useLang } from '@/lib/use-lang';
 
 /** 台本の 1 手で道具を呼ぶ関数(ログに出して結果を返す)。許していない道具は呼ばずに null。 */
 export type AgentScriptCall = (tool: string, input: unknown) => Promise<GridAgentToolOutput | null>;
@@ -77,6 +80,9 @@ export function AgentToolsConsole<T>({
   const [webMcp, setWebMcp] = useState(false);
   const [webMcpStatus, setWebMcpStatus] = useState('');
   const logEnd = useRef<HTMLDivElement>(null);
+  // 変更(英語版): 英語のページでは操作盤の言葉と道具の文言(確認の要約・使えなかった条件の理由)を英語に。
+  const lang = useLang();
+  const t = (ja: string, en: string) => pick(lang, ja, en);
 
   // 道具は列とオプションから作る(列定義と設定が変わったときだけ作り直す。grid は呼ぶたびに読む)。
   const agentTools = useGridAgentTools<T>({
@@ -85,6 +91,7 @@ export function AgentToolsConsole<T>({
     name,
     description,
     columnHints,
+    localeText: lang === 'en' ? gridAskLocaleTextEn : undefined,
     allowColumnVisibility: true,
     readRows: options.readRows,
     readSelection: options.readSelection,
@@ -103,12 +110,20 @@ export function AgentToolsConsole<T>({
       if (controller.signal.aborted) return;
       setWebMcpStatus(
         ok
-          ? `${agentTools.tools.length} 個の道具を登録しました(${agentTools.tools.map((tool) => tool.name).join(' / ')})。`
-          : 'このブラウザには WebMCP(document.modelContext)がありません。Chrome の試用(origin trial)などで試せます。',
+          ? pick(
+              lang,
+              `${agentTools.tools.length} 個の道具を登録しました(${agentTools.tools.map((tool) => tool.name).join(' / ')})。`,
+              `Registered ${agentTools.tools.length} tools (${agentTools.tools.map((tool) => tool.name).join(' / ')}).`,
+            )
+          : pick(
+              lang,
+              'このブラウザには WebMCP(document.modelContext)がありません。Chrome の試用(origin trial)などで試せます。',
+              'This browser has no WebMCP (document.modelContext). You can try it with the Chrome origin trial and similar.',
+            ),
       );
     });
     return () => controller.abort();
-  }, [webMcp, agentTools]);
+  }, [webMcp, agentTools, lang]);
 
   useEffect(() => {
     logEnd.current?.scrollIntoView({ block: 'nearest' });
@@ -134,7 +149,10 @@ export function AgentToolsConsole<T>({
         await wait(350);
         push({
           kind: 'assistant',
-          text: `この頼みには ${missing.map((tool) => `${name}_${tool}`).join(' と ')} が要りますが、許されていないのでできません(上のチェックで許してください)。`,
+          text: t(
+            `この頼みには ${missing.map((tool) => `${name}_${tool}`).join(' と ')} が要りますが、許されていないのでできません(上のチェックで許してください)。`,
+            `This request needs ${missing.map((tool) => `${name}_${tool}`).join(' and ')}, which is not allowed, so I can't do it (allow it with the checkboxes above).`,
+          ),
         });
         return;
       }
@@ -175,36 +193,36 @@ export function AgentToolsConsole<T>({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-fd-border p-3 text-sm">
       <div className="flex flex-wrap gap-x-4 gap-y-1">
-        <span className="text-fd-muted-foreground">道具を許す:</span>
+        <span className="text-fd-muted-foreground">{t('道具を許す:', 'Allow tools:')}</span>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.readRows} onChange={() => toggle('readRows')} />
-          <code className="text-xs">readRows</code>(行を読む)
+          <code className="text-xs">readRows</code>{t('(行を読む)', ' (read rows)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.readSelection} onChange={() => toggle('readSelection')} />
-          <code className="text-xs">readSelection</code>(選んだセルを読む)
+          <code className="text-xs">readSelection</code>{t('(選んだセルを読む)', ' (read the selection)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={options.editCells} onChange={() => toggle('editCells')} />
-          <code className="text-xs">editCells</code>(セルに書く)
+          <code className="text-xs">editCells</code>{t('(セルに書く)', ' (write cells)')}
         </label>
         <label className={`flex items-center gap-1.5 ${options.editCells ? '' : 'opacity-50'}`}>
           <input type="checkbox" checked={options.confirm} onChange={() => toggle('confirm')} disabled={!options.editCells} />
-          <code className="text-xs">confirm</code>(書く前に聞く)
+          <code className="text-xs">confirm</code>{t('(書く前に聞く)', ' (ask before writing)')}
         </label>
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={webMcp} onChange={(event) => setWebMcp(event.target.checked)} />
-          ブラウザのエージェントに登録(WebMCP)
+          {t('ブラウザのエージェントに登録(WebMCP)', 'Register with the browser agent (WebMCP)')}
         </label>
       </div>
       {webMcp && webMcpStatus ? <p className="m-0 text-xs text-fd-muted-foreground">{webMcpStatus}</p> : null}
       <p className="m-0 text-xs text-fd-muted-foreground">
-        AI に見せる道具: {toolNames.map((tool) => <code key={tool} className="mr-1 text-xs">{tool}</code>)}
+        {t('AI に見せる道具:', 'Tools the AI sees:')} {toolNames.map((tool) => <code key={tool} className="mr-1 text-xs">{tool}</code>)}
       </p>
 
       {scripts && scripts.length > 0 ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-fd-muted-foreground">例の頼み:</span>
+          <span className="text-fd-muted-foreground">{t('例の頼み:', 'Example requests:')}</span>
           {scripts.map((script) => (
             <button key={script.text} type="button" className={buttonClass} disabled={busy} onClick={() => void runScript(script)}>
               {script.text}
@@ -214,10 +232,10 @@ export function AgentToolsConsole<T>({
       ) : null}
 
       <details>
-        <summary className="cursor-pointer">道具を自分で呼ぶ</summary>
+        <summary className="cursor-pointer">{t('道具を自分で呼ぶ', 'Call a tool yourself')}</summary>
         <div className="mt-2 flex flex-col gap-2">
           <label className="flex flex-wrap items-center gap-2">
-            道具
+            {t('道具', 'Tool')}
             <select
               className="rounded-md border border-fd-border bg-transparent px-2 py-1"
               value={selectedTool}
@@ -235,11 +253,11 @@ export function AgentToolsConsole<T>({
             value={manualInput}
             placeholder={pretty(EXAMPLE_INPUTS[suffixOf(selectedTool, name)] ?? {})}
             onChange={(event) => setManualInput(event.target.value)}
-            aria-label="道具の入力(JSON)"
+            aria-label={t('道具の入力(JSON)', 'Tool input (JSON)')}
           />
           <div>
             <button type="button" className={buttonClass} disabled={busy || !selectedTool} onClick={() => void runManual()}>
-              呼ぶ
+              {t('呼ぶ', 'Call')}
             </button>
           </div>
         </div>
@@ -247,15 +265,20 @@ export function AgentToolsConsole<T>({
 
       <div className="flex items-center gap-2">
         <button type="button" className={buttonClass} onClick={() => grid.current?.undo()}>
-          元に戻す(Ctrl+Z と同じ)
+          {t('元に戻す(Ctrl+Z と同じ)', 'Undo (same as Ctrl+Z)')}
         </button>
         <button type="button" className={buttonClass} disabled={log.length === 0} onClick={() => setLog([])}>
-          記録を消す
+          {t('記録を消す', 'Clear the log')}
         </button>
       </div>
 
       <div className="flex max-h-80 flex-col gap-2 overflow-auto rounded-md bg-fd-muted/50 p-2" aria-live="polite">
-        {log.length === 0 ? <p className="m-0 text-fd-muted-foreground">例の頼みを押すか、道具を自分で呼ぶと、ここに道具の呼び出しと結果が出ます。</p> : null}
+        {log.length === 0 ? <p className="m-0 text-fd-muted-foreground">
+            {t(
+              '例の頼みを押すか、道具を自分で呼ぶと、ここに道具の呼び出しと結果が出ます。',
+              'Press an example request or call a tool yourself, and the tool calls and results show up here.',
+            )}
+          </p> : null}
         {log.map((entry, index) =>
           entry.kind === 'user' ? (
             <p key={index} className="m-0 self-end rounded-lg bg-fd-primary px-2.5 py-1.5 text-fd-primary-foreground">
@@ -268,9 +291,9 @@ export function AgentToolsConsole<T>({
           ) : (
             <details key={index} className="self-start rounded-md border border-fd-border bg-fd-background px-2 py-1 text-xs">
               <summary className="cursor-pointer">
-                <code>{entry.tool}</code> → {entry.output.ok ? summarize(entry.output) : `失敗: ${entry.output.error}`}
+                <code>{entry.tool}</code> → {entry.output.ok ? summarize(entry.output, lang) : `${t('失敗', 'Failed')}: ${entry.output.error}`}
               </summary>
-              <pre className="m-0 mt-1 max-h-60 overflow-auto whitespace-pre-wrap">{`// 入力\n${pretty(entry.input)}\n\n// 結果\n${pretty(entry.output)}`}</pre>
+              <pre className="m-0 mt-1 max-h-60 overflow-auto whitespace-pre-wrap">{`// ${t('入力', 'input')}\n${pretty(entry.input)}\n\n// ${t('結果', 'result')}\n${pretty(entry.output)}`}</pre>
             </details>
           ),
         )}
@@ -278,10 +301,10 @@ export function AgentToolsConsole<T>({
           <div className="flex flex-wrap items-center gap-2 self-start rounded-md border border-amber-500 bg-fd-background px-2 py-1.5">
             <span>{pendingConfirm.request.summary}</span>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(true)}>
-              書く
+              {t('書く', 'Write')}
             </button>
             <button type="button" className={buttonClass} onClick={() => answerConfirm(false)}>
-              やめる
+              {t('やめる', 'Cancel')}
             </button>
           </div>
         ) : null}
@@ -300,23 +323,30 @@ const safeParse = (text: string): unknown => {
 };
 
 // 結果の 1 行の要約(開くと JSON の全体)。
-const summarize = (output: Record<string, unknown>): string => {
+const summarize = (output: Record<string, unknown>, lang: Lang): string => {
+  const t = (ja: string, en: string) => pick(lang, ja, en);
   const counts = output.rowCounts as { shown?: number; total?: number } | undefined;
   if (typeof output.written === 'number') {
     const skipped = Array.isArray(output.skipped) ? output.skipped.length : 0;
-    return `${output.written} セルを書いた${skipped > 0 ? `・${skipped} セルは書かなかった` : ''}`;
+    return t(
+      `${output.written} セルを書いた${skipped > 0 ? `・${skipped} セルは書かなかった` : ''}`,
+      `wrote ${output.written} cells${skipped > 0 ? `, skipped ${skipped}` : ''}`,
+    );
   }
   if (Array.isArray(output.rows)) {
-    return `${output.rows.length} 行を読んだ${output.more ? '(続きあり)' : ''}`;
+    return t(`${output.rows.length} 行を読んだ${output.more ? '(続きあり)' : ''}`, `read ${output.rows.length} rows${output.more ? ' (more to read)' : ''}`);
   }
   if (Array.isArray(output.dropped)) {
-    return `表示 ${counts?.shown ?? '?'} / ${counts?.total ?? '?'} 行${output.dropped.length > 0 ? `・${output.dropped.length} つの条件を捨てた` : ''}`;
+    return t(
+      `表示 ${counts?.shown ?? '?'} / ${counts?.total ?? '?'} 行${output.dropped.length > 0 ? `・${output.dropped.length} つの条件を捨てた` : ''}`,
+      `showing ${counts?.shown ?? '?'} / ${counts?.total ?? '?'} rows${output.dropped.length > 0 ? `, dropped ${output.dropped.length} conditions` : ''}`,
+    );
   }
   if (typeof output.rowKey !== 'undefined' && typeof output.column !== 'undefined') {
-    return `行 ${String(output.rowKey)} の ${String(output.column)} へ移った`;
+    return t(`行 ${String(output.rowKey)} の ${String(output.column)} へ移った`, `moved to ${String(output.column)} of row ${String(output.rowKey)}`);
   }
   if (counts) {
-    return `表示 ${counts.shown ?? '?'} / ${counts.total ?? '?'} 行`;
+    return t(`表示 ${counts.shown ?? '?'} / ${counts.total ?? '?'} 行`, `showing ${counts.shown ?? '?'} / ${counts.total ?? '?'} rows`);
   }
   return 'ok';
 };
