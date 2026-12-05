@@ -411,6 +411,10 @@ export function ThemeBuilder() {
               <span>{t('無彩色', 'Neutral')}</span>
               <span>{t('ブランド寄り', 'Toward the brand')}</span>
             </div>
+            <div className="mt-1.5 flex justify-between gap-2 text-[11px]" aria-hidden="true">
+              <span className="font-medium">{t('表で使うグレー', 'Grid grays')}</span>
+              <span className="text-fd-muted-foreground">{t('背景 → 罫線 → 文字', 'Background → lines → text')}</span>
+            </div>
             <div className="flex overflow-hidden rounded-md border border-fd-border" aria-hidden="true">
               {grayRamp(state.brand, state.tint).map((c, i) => (
                 <span key={i} className="h-4 flex-1" style={{ background: c }} />
