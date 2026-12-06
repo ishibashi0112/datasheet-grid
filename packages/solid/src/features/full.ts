@@ -27,6 +27,7 @@ import { changeTrackingFeature } from './changeTracking';
 import { diffViewFeature } from './diffView';
 import { rangeDecorationsFeature } from './rangeDecorations';
 import { paginationFeature } from './pagination';
+import { cellSpanFeature } from './cellSpan';
 import { excelShortcutsFeature } from './excelShortcuts';
 import { newRowFeature } from './newRow';
 import { treeDataFeature } from './treeData';
@@ -56,6 +57,7 @@ export const fullGridFeatures = {
   diffView: diffViewFeature,
   rangeDecorations: rangeDecorationsFeature,
   pagination: paginationFeature,
+  cellSpan: cellSpanFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

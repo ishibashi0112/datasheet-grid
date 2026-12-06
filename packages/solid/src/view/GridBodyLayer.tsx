@@ -20,6 +20,12 @@ import type {
   RowSelectionState,
 } from '@ishibashi0112/spreadsheet-grid-core';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
+// 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan。型だけ import)。
+import type {
+  CellSpanCellDraw,
+  CellSpanLayout,
+  RowCellSpans,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
@@ -149,6 +155,24 @@ const joinMarks = (
   first === null ? second : second === null ? first : () => [first(), second()];
 const NO_SLOT = () => EMPTY_SLOT;
 const NO_FALSE = (): boolean => false;
+const NO_SPAN = (): CellSpanCellDraw | undefined => undefined;
+// 追加(1.16.0 / セルの結合): 結合のセルの行と列の数の属性(結合を描く間のセルだけが書く。React 版の JSX の属性と同じ)。
+const writeSpanAttributes = (element: HTMLElement, draw: CellSpanCellDraw | undefined): void => {
+  const rows = draw && draw.rowSpan > 1 ? String(draw.rowSpan) : null;
+  const cols = draw && draw.colSpan > 1 ? String(draw.colSpan) : null;
+  for (const [name, value] of [
+    ['aria-rowspan', rows],
+    ['aria-colspan', cols],
+    ['data-ssg-row-span', rows],
+    ['data-ssg-col-span', cols],
+  ] as const) {
+    if (value === null) {
+      element.removeAttribute(name);
+    } else if (element.getAttribute(name) !== value) {
+      element.setAttribute(name, value);
+    }
+  }
+};
 // 追加(1.10.0 / 入力行): 値を書いていない入力行の行(利用側の関数には渡さない。セルの中身は空の入力行の文字だけ)。
 const EMPTY_NEW_ROW: object = /* @__PURE__ */ Object.freeze({});
 // 空の入力行の文字(公開の契約 .ssg-new-row-placeholder。React 版と同じ)。
@@ -201,6 +225,9 @@ export type GridBodyRowItem = {
   skeleton: boolean;
   // 追加(1.10.0 / 入力行): 入力行(最後のビュー行)。キーは入力行で一定(NEW_ROW_KEY)。
   newRow?: boolean | undefined;
+  // 追加(1.16.0 / セルの結合): 窓より上に左上がある縦の結合の行(左上の行を、結合の列だけ窓の一番上の位置に描く)。キーは
+  //   `__ssg_span__:<行のキー>`。
+  spanGhost?: ReadonlySet<number> | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。React 版と同じ)。
@@ -253,6 +280,11 @@ type GridBodyLayerProps<T> = {
   changeNavRowKey?: GridRowKey | null | undefined;
   // 追加(1.13.0 / 範囲の飾り): アクティブセルの読み上げの説明に足す名札(無ければ undefined)。
   activeCellDecorationText?: string | undefined;
+  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、結合の中身を留める上の位置
+  //   (列見出し + 上の固定行の高さ)。結合を描く行は transform ではなく top で置き(sticky は transform の中で効かない)、下の行に
+  //   重ねます(React 版と同じ)。
+  cellSpans?: CellSpanLayout<T> | undefined;
+  spanStickyTop?: number | undefined;
   // 読み込み中の行の部品(サーバーサイドのときだけ。機能 features/serverSide)。
   skeletonRow: NonNullable<SolidGridFeatures['serverSide']>['BodySkeletonRow'] | undefined;
   // 追加(1.15.0 / 読み込み中): 読み込み中で行が無い間の骨組みの行(行モデルは未ロードの行だけ)。押しても何もしない。
@@ -349,19 +381,33 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
     if (row.skeleton) {
       return 'skeleton';
     }
-    // 入力行は使い回さない(キーのまま。React 版も key が一定)。
-    if (row.newRow === true) {
+    // 入力行は使い回さない(キーのまま。React 版も key が一定)。結合の窓より上の左上の行も(キーのまま)。
+    if (row.newRow === true || row.spanGhost !== undefined) {
       return 'keyed';
     }
     const model = props.rowModel;
     return model.getGroupRow?.(row.index) !== undefined || model.getLabelRow?.(row.index) !== undefined ? 'keyed' : 'data';
   };
+  // 追加(1.16.0 / セルの結合): 窓より上に左上がある結合の行は、このペインに描く列があるときだけ描きます(React 版と同じ)。
+  const paneRows = createMemo(() => {
+    const rows = props.rows;
+    if (!rows.some((row) => row.spanGhost !== undefined)) {
+      return rows;
+    }
+    const entries = props.entries;
+    return rows.filter((row) => {
+      const ghost = row.spanGhost;
+      return ghost === undefined || entries.some((entry) => ghost.has(entry.logicalIndex));
+    });
+  });
   const slotted = createMemo(
     (prev: { state: RowSlotState<GridBodyRowItem>; model: RowModel<T> } | undefined) => {
       const model = props.rowModel;
-      return { state: assignRowSlots(prev?.state, props.rows, slotKindOf, prev?.model === model), model };
+      return { state: assignRowSlots(prev?.state, paneRows(), slotKindOf, prev?.model === model), model };
     },
   );
+  // 追加(1.16.0 / セルの結合): 結合を描くか。切り替わったら行のセルを作り直します(セルの部品の形が変わる。行は作り直さない)。
+  const spanOn = createMemo(() => props.cellSpans !== undefined);
   // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
   //   出さない)。印を描かないときは、セルに印の挿し込みを作らない(遠くへ飛ぶたびに見えているセルを作り直す手間を増やさない)。
   const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
@@ -527,6 +573,30 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   : createMemo(() => props.rowModel.getSourceIndex(rowIndex()) ?? rowIndex());
                 // 行の高さは値だけの memo(項目のオブジェクトはスクロールのたびに新しくなる)。
                 const rowSize = createMemo(() => item().size ?? props.rowHeight);
+                // 追加(1.16.0 / セルの結合): 窓より上に左上がある縦の結合の行か(キーが別なので要素の間は変わらない)と、この行の結合の
+                //   描き方(中身が同じなら同じオブジェクト)。結合に隠れたセルは描かず、中央のペインでは横の窓の外にある結合の左の列も
+                //   描きます(React 版と同じ)。結合を描かない間は memo を作らない。
+                const ghostCols = untrack(() => item().spanGhost);
+                const rowSpans = createMemoWhen(
+                  spanOn,
+                  (): RowCellSpans<T> | undefined => props.cellSpans?.forRow(rowIndex()),
+                  undefined,
+                );
+                const rowEntries = createMemo((): readonly PaneColumnEntry<T>[] => {
+                  const base = ghostCols
+                    ? props.entries.filter((entry) => ghostCols.has(entry.logicalIndex))
+                    : props.entries;
+                  const spans = rowSpans();
+                  if (!spans) {
+                    return base;
+                  }
+                  const extras = props.pane === 'center' ? spans.centerExtras : undefined;
+                  const withExtras = extras && extras.length > 0 ? [...extras, ...base] : base;
+                  return spans.hidden.size > 0
+                    ? withExtras.filter((entry) => !spans.hidden.has(entry.logicalIndex))
+                    : withExtras;
+                });
+                const spanHost = () => rowSpans()?.host === true;
                 // 変更(1.10.0 / 入力行): 入力行は行の選択・行のチェックボックス・列の選択に入らない(選べるのはアクティブセルの
                 //   セルだけ。React 版と同じ)。
                 // 変更(1.13.0): 削除の行も選べない(行の選択・列の選択・範囲・アクティブセル・編集・ホバーの印を付けない)。
@@ -810,8 +880,11 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   );
                 };
                 // 行のセル(列の key と形で対応させる)。
-                const cells = () => (
-                  <For each={props.entries} keyed={cellKey}>
+                const cells = () => {
+                  // 追加(1.16.0 / セルの結合): 結合を描く間のセルか(作ったときに決める。切り替わるとセルを作り直す = switchedCells)。
+                  const spanMode = untrack(spanOn);
+                  return (
+                  <For each={rowEntries()} keyed={cellKey}>
                     {(entry) => {
                       // 飾りの無い列のセル(下の isPlainCellColumn)は、書式・メモ・検査の印・データバー・auto-height の器の
                       //   部品を作りません(段 3-4 / S12-03。遠くへスクロールするたびに見えているセルを作り直すので、セルごとの
@@ -819,7 +892,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       //   セルを作り直します。中身が既定の文字だけならさらに部品の少ないセル(上の renderTextCell)。
                       const shape = untrack(() => cellShapeOf(entry().column));
                       // 入力行は下の一般のセル(空の入力行の文字と、値を書いた後の中身を切り替える)。
-                      if (shape === 'text' && !isEntry && !isRemoved) {
+                      // 変更(1.16.0): 結合を描く間も下の一般のセル(結合の幅・高さと中身の器を持つ)。
+                      if (shape === 'text' && !isEntry && !isRemoved && !spanMode) {
                         return renderTextCell(entry);
                       }
                       const plain = shape !== 'decorated';
@@ -833,7 +907,12 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       const unbound = createMemo(() => entry().column);
                       const column = () => unbound() as unknown as GridColumn<T>;
                       const colIndex = createMemo(() => entry().logicalIndex);
-                      const size = () => entry().paneLocalSize;
+                      // 追加(1.16.0 / セルの結合): このセルの結合の描き方(結合の左上のセルだけ。幅と高さは結合ぶん)。
+                      const spanDraw = spanMode
+                        ? createMemo(() => rowSpans()?.cells.get(colIndex()))
+                        : NO_SPAN;
+                      const spanned = spanMode ? createMemo(() => spanDraw() !== undefined) : NO_FALSE;
+                      const size = () => spanDraw()?.width ?? entry().paneLocalSize;
                       const isActive = () => activeCol() === colIndex();
                       const isEditing = () => editingCol() === colIndex();
                       const isSelected = () =>
@@ -1020,7 +1099,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         },
                         0,
                       );
-                      const isAutoHeightCell = () => (autoHeightFlags() & 1) !== 0;
+                      // 変更(1.16.0): 結合のセルの中身は行の高さを決めません(測らない)。
+                      const isAutoHeightCell = () => (autoHeightFlags() & 1) !== 0 && !spanned();
                       const alignTop = () => (autoHeightFlags() & 2) !== 0;
                       const markOverflowTooltip = () =>
                         shouldMarkCellOverflowTooltip({
@@ -1088,6 +1168,35 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                               newRowBlank()
                                 ? renderNewRowPlaceholder(isEditing() ? null : (props.newRowLayer?.placeholder(column()) ?? null))
                                 : dataContent();
+                      // 追加(1.16.0 / セルの結合): 結合のセルの中身は 1 行ぶんの高さで上に留めます(縦の結合はスクロールしても見える所に
+                      //   付いていく。React 版と同じ)。
+                      const shownContent = spanMode
+                        ? () => (
+                            <Show when={spanned()} fallback={cellContent()}>
+                              <div
+                                class="ssg-cell-span-content"
+                                style={{ top: px(props.spanStickyTop ?? 0), height: px(rowSize()) }}
+                              >
+                                {cellContent()}
+                              </div>
+                            </Show>
+                          )
+                        : cellContent;
+                      // 結合の行と列の数(aria-rowspan / aria-colspan と data-ssg-row-span / data-ssg-col-span)。結合を描く間のセル
+                      //   だけ書きます(ほかのセルに属性の式を増やさない)。
+                      let spanElement: HTMLDivElement | undefined;
+                      if (spanMode) {
+                        createRenderEffect(spanDraw, (draw) => {
+                          if (spanElement) {
+                            writeSpanAttributes(spanElement, draw);
+                          }
+                        });
+                      }
+                      const bindSpanAttributes = (element: HTMLDivElement) => {
+                        markClickTarget(element);
+                        spanElement = element;
+                        writeSpanAttributes(element, untrack(spanDraw));
+                      };
                       return (
                         <div
                           role="gridcell"
@@ -1122,7 +1231,9 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             cellNote() !== null && 'ssg-body-cell--has-note',
                             unsavedText() !== null && 'ssg-body-cell--unsaved',
                             originalText() !== null && 'ssg-body-cell--with-original',
-                            isHovered() && 'ssg-body-cell--row-hovered',
+                            // 変更(1.16.0): 結合のセルは行のホバーの色を塗りません(ほかの行にもかかるため)。
+                            isHovered() && !spanned() && 'ssg-body-cell--row-hovered',
+                            spanned() && 'ssg-body-cell--spanned',
                           )}
                           onPointerDown={(event) => {
                             if (isRemoved) {
@@ -1137,7 +1248,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           onPointerEnter={isRemoved ? IGNORE_POINTER : (event) => props.onCellPointerEnter(cell(), event)}
                           onClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellClick(cell(), event)}
                           onDblClick={isRemoved ? IGNORE_POINTER : (event) => props.onCellDoubleClick(cell(), event)}
-                          ref={markClickTarget}
+                          ref={spanMode ? bindSpanAttributes : markClickTarget}
                           style={{
                             ...cellEnv().bodyCellSlot?.style,
                             ...(scaleBackground() !== null ? { 'background-color': scaleBackground() as string } : null),
@@ -1146,25 +1257,27 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                             left: px(cellEnv().leadingWidth + entry().paneLocalStart),
                             width: px(size()),
                             'min-width': px(size()),
-                            height: px(rowSize()),
+                            height: px(spanDraw()?.height ?? rowSize()),
                             'word-break': column().wordBreak,
                             'line-break': column().lineBreak,
                             'z-index': isActive() ? 3 : 1,
                           }}
                         >
-                          {cellContent()}
+                          {shownContent()}
                           {trailingMark}
                         </div>
                       );
                     }}
                   </For>
-                );
+                  );
+                };
                 // 未保存の印の有無(trackingOn)かツリーデータ(treeKey)を切り替えたら行のセルを作り直す(For の keyed の
                 //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。
                 const switchedCells = createMemo(() => {
                   trackingOn();
                   originalOn();
                   treeKey();
+                  spanOn();
                   return untrack(cells);
                 });
                 return (
@@ -1210,10 +1323,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       ...props.slots.bodyRow?.style,
                       ...rowSlot().style,
                       height: px(rowSize()),
-                      transform: `translateY(${item().start}px)`,
+                      // 変更(1.16.0): 縦の結合を描く行は top で置き(中身の sticky を効かせる)、塗りの閉じ込めを外して下の行に重ねます。
+                      ...(spanHost()
+                        ? { top: px(item().start), transform: 'none', contain: 'layout style', 'z-index': 1 }
+                        : { transform: `translateY(${item().start}px)` }),
                     }}
                   >
-                    <Show when={props.ownsRowHeader}>
+                    <Show when={props.ownsRowHeader && !ghostCols}>
                       <div
                         role="rowheader"
                         aria-colindex={1}

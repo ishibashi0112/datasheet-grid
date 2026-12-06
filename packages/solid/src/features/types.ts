@@ -35,6 +35,10 @@ import type {
   formatDiffSummaryParts,
   nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
+import type {
+  createCellSpanLayoutResolver,
+  resolveCellSpanPlacement,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
 import type { GridPager } from '../view/GridPager';
 import type { GridDiffBarChip } from '../view/GridDiffBar';
@@ -190,6 +194,14 @@ export type SolidGridFeatures = {
     | undefined;
   // Excel のキー(1.10.0 / excelShortcuts): 切り取り以外の 6 つのキーのコマンド(core)。切り取りは本体(React 版と同じ)。
   excelShortcuts?: NonNullable<GridCoreFeatures['excelShortcuts']> | undefined;
+  // セルの結合(1.16.0 / cellSpan): 結合の表・選択の広げ方・書き込み(core)+ 行ごとの描き方・アクティブセルとエディタの位置
+  //   (core logic/cellSpanLayout。React 版と同じ)。
+  cellSpan?:
+    | (NonNullable<GridCoreFeatures['cellSpan']> & {
+        createCellSpanLayoutResolver: typeof createCellSpanLayoutResolver;
+        resolveCellSpanPlacement: typeof resolveCellSpanPlacement;
+      })
+    | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。
   treeData?:
