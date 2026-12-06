@@ -1725,15 +1725,20 @@ function GridShellBody<T extends object>(
   //   アクティブセルを左上へ)・キー・書き込みが読む。
   const cellSpanParts = features.cellSpan;
   const [rowDragging, setRowDragging] = createSignal(false, { name: 'cellSpanRowDragging' });
-  const cellSpanBaseIndex = createMemo(() =>
-    engine.cellSpan.resolve({
-      enabled: cellSpanParts !== undefined && !isServerSide() && !loadingEmpty(),
+  //   結合の列が無い表(ほとんどの表)は行モデル・縦の配置・木を読みません(購読を増やさない = 1.15.0 と同じ依存のまま)。
+  const cellSpanBaseIndex = createMemo(() => {
+    const columns = orderedColumns();
+    if (cellSpanParts === undefined || !cellSpanParts.hasCellSpanColumns(columns)) {
+      return INERT_CELL_SPAN_INDEX;
+    }
+    return engine.cellSpan.resolve({
+      enabled: !isServerSide() && !loadingEmpty(),
       rowModel: rowModel(),
-      columns: orderedColumns(),
+      columns,
       detailOpenRows: vertical().detailActive ? vertical().detailExtras : null,
       treeColumnKey: treeStage() ? treeColumnKey() : undefined,
-    }),
-  );
+    });
+  });
   const cellSpanIndex = createMemo(() => (rowDragging() ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex()));
   connectController(engine.cellSpan, () => ({ index: cellSpanIndex() }), 'render', 'cellSpan');
   // 行のドラッグの間は結合を外します(始めるときはその場で描き直す = コントローラが行の位置を控える前に)。

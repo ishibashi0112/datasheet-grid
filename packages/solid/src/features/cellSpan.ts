@@ -6,10 +6,12 @@ import {
   createCellSpanLayoutResolver,
   resolveCellSpanPlacement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
+import { hasCellSpanColumns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpans';
 import type { GridFeature, GridFeatureParts } from './types';
 
 export const cellSpanFeature = {
   createCellSpanController,
   createCellSpanLayoutResolver,
   resolveCellSpanPlacement,
+  hasCellSpanColumns,
 } satisfies GridFeatureParts<'cellSpan'> as unknown as GridFeature<'cellSpan'>;

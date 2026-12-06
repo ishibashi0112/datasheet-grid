@@ -39,6 +39,7 @@ import type {
   createCellSpanLayoutResolver,
   resolveCellSpanPlacement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
+import type { hasCellSpanColumns } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpans';
 import type { GridRangeDecorationFrames } from '../view/GridRangeDecorations';
 import type { GridPager } from '../view/GridPager';
 import type { GridDiffBarChip } from '../view/GridDiffBar';
@@ -200,6 +201,8 @@ export type SolidGridFeatures = {
     | (NonNullable<GridCoreFeatures['cellSpan']> & {
         createCellSpanLayoutResolver: typeof createCellSpanLayoutResolver;
         resolveCellSpanPlacement: typeof resolveCellSpanPlacement;
+        // 結合の列があるか(無い表は行モデルや並びを読まない = 購読を増やさない)。
+        hasCellSpanColumns: typeof hasCellSpanColumns;
       })
     | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の

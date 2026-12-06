@@ -1,0 +1,124 @@
+---
+title: Merging cells
+description: Merge runs of equal values into one tall cell with a column's spanRows, and widen a cell over the columns to its right with colSpan
+---
+
+With `spanRows: true` on a column, **neighboring rows with the same value** in the current order (after sorting, filtering and expanding) are merged vertically into one cell. `colSpan` returns, per row, how many columns a cell uses to its right. Both are available since 1.16.0.
+
+The row data (`rows`) is not changed; only the look is. Sorting or filtering merges again in the new order.
+
+## Demo (a weekly schedule by department and team)
+
+<CellSpanDemo />
+
+- Dept and Team merge runs of equal values vertically. Team merges only within the same department.
+- Trips, training and vacations widen the cell of the first day over the following days.
+- Sort by the Name header and only equal values that are next to each other in the new order stay merged.
+- Clicking anywhere in a merge selects its top-left cell. Editing a Dept cell writes the value to every merged row (and undoes in one step).
+- Select a range, press `Ctrl+C` and paste into Excel: the merges are kept (rich copy, `copyFormat="rich"`).
+- When you scroll vertically, the text of a merge stays at the top of its visible part.
+
+## Usage
+
+```tsx
+const columns: GridColumn<Member>[] = [
+  { key: 'dept', title: 'Dept', width: 120, spanRows: true },
+  // merge teams only within the same department (don't join same-named teams of different departments)
+  { key: 'team', title: 'Team', width: 120, spanRows: ({ rowA, rowB }) => rowA.dept === rowB.dept && rowA.team === rowB.team },
+  { key: 'name', title: 'Name', width: 160 },
+  // on subtotal rows, the memo spreads over the column to its right
+  { key: 'memo', title: 'Memo', width: 240, colSpan: ({ row }) => (row.kind === 'subtotal' ? 2 : 1) },
+  { key: 'amount', title: 'Amount', width: 120 },
+];
+```
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} />
+```
+
+## Vertical merges (`spanRows`)
+
+| Option | When rows merge |
+| --- | --- |
+| `spanRows: true` | When the values of the rows above and below (the `getValue` result if any) are equal. Values are compared with `Object.is` (`Date` by time, arrays by contents). Empty values (`null` / `undefined` / `''` / an empty array) never merge |
+| `spanRows: (params) => boolean` | Receives `{ valueA, valueB, rowA, rowB, column }` (A is the upper row) and merges when it returns `true`. Use it to decide with other columns too (like "within the same department" above) |
+
+A merge stops at:
+
+- group rows, label rows and the [entry row](/en/docs/guides/new-row) (before and after them)
+- the row below an open [detail row](/en/docs/guides/detail-row)
+- a change of depth in [tree data](/en/docs/guides/tree-data) (the tree column `treeData.column` never merges)
+- the boundary between pages in [pagination](/en/docs/guides/pagination)
+
+## Horizontal merges (`colSpan`)
+
+`colSpan` returns how many columns this cell uses (including itself). 1 or less doesn't merge.
+
+- It counts **visible columns**. Hidden columns are skipped, and after reordering columns it uses the columns to its right in the new order.
+- It never crosses a pinning boundary (left pinned / center / right pinned) or a synthetic column (the detail toggle or the row drag handle). When there aren't enough columns, it stops before the boundary.
+- Where it overlaps a vertical merge, the vertical one wins (horizontal merges of other columns don't spread into the area a vertical merge covers).
+- It's called per row and per column, so keep the function pure and light (results are reused while the row object and the column order stay the same).
+
+## Selection, keys and editing
+
+| Action | Behavior |
+| --- | --- |
+| Click | Clicking anywhere in a merge makes its top-left cell active |
+| Range selection | When it touches a merge, it grows to contain the whole merge (as in Excel) |
+| Arrow keys | Entering a merge remembers the row (column) you came from, and leaving it moves from there. For example, entering a merge to the right from row 3 and pressing right again exits to the cell to the right on row 3 |
+| Editing | The editor opens on the top visible row of the merge (a `multiline` editor has the height of the merge) |
+| Writes | Committing, checkboxes, paste, cut, `Delete` and replace write the same value to every merged row (`onRowsChange` once, undo once). Values that land on the columns to the right of a horizontal merge aren't written |
+
+The fill handle, `applyRows`, the handle's `setCellValues`, undo / redo and the entry row write only the rows they get (they don't spread to the other rows of a merge).
+
+## Copy and export
+
+- Plain copy (TSV), CSV / TSV and the `rows` of `getExportData` repeat the value on every row (values line up when pasted into Excel).
+- Rich copy (`copyFormat="rich"`) writes the table with `rowspan` / `colspan`, so pasting into Excel or a spreadsheet keeps the merges ([Rich copy](/en/docs/guides/rich-copy)).
+- `getExportData({ includeCellSpans: true })` returns the merges in `cellSpans` (`{ row, col, rowSpan, colSpan }`; `row` is the position in `rows`, `col` the position in `columns`). Pass them to ExcelJS's `mergeCells` to merge the cells in the workbook too ([Export](/en/docs/guides/export#including-merged-cells-includecellspans)).
+- Find (`find`) counts a merged cell once (per page with pagination).
+
+## When it doesn't apply, and other features
+
+- It has no effect with **serverSide (`dataSource`)** (one development warning; cells are drawn without merging).
+- While **dragging a row** (`enableRowDrag`), merges are removed, and they come back in the new order when you drop.
+- **Skeleton rows while loading** (`loading`) don't merge.
+- While there are merges, `animateRows` row movement is turned off (the height of a merge doesn't match rows moving).
+- In `autoHeight` tables, the content of a merged cell doesn't decide the row heights (the merge is as tall as the rows that other columns sized).
+- The hovered-row color isn't painted on merged cells (it would be unclear which row is pointed at).
+- For screen readers, merged cells get `aria-rowspan` / `aria-colspan`.
+
+## Styling (CSS)
+
+Merged cells get `.ssg-body-cell--spanned` and the row and column counts `data-ssg-row-span` / `data-ssg-col-span` (only when 2 or more). The text sits in a one-row-tall box `.ssg-cell-span-content` at the top of the merge (when you scroll vertically, this box stays at the top of the visible part).
+
+```css
+/* bold vertically merged cells with a slightly darker background */
+.my-grid .ssg-body-cell--spanned[data-ssg-row-span] {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ssg-accent) 6%, var(--ssg-cell-bg));
+}
+```
+
+## With `/lite`
+
+Cell merging is the feature part `cellSpanFeature` (not in `standardFeatures`). In setups without it, `spanRows` / `colSpan` have no effect, with one development warning.
+
+```tsx tab="React"
+import { createSpreadsheetGrid, standardFeatures, cellSpanFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellSpan: cellSpanFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, cellSpanFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellSpan: cellSpanFeature } });
+```
+
+## Related API
+
+- Columns: [`spanRows` / `colSpan`](/en/docs/api/column#merging-cells-spanrows--colspan)
+- Export: [`includeCellSpans` / `cellSpans`](/en/docs/api/handle#excel--spreadsheet-export-getexportdata)
