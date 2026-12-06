@@ -22,6 +22,14 @@ import { isColumnEditable, isViewCellEditable } from '../utils/permissions';
 import { getSelectableRowCount, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { resolveColumnEditor } from '../logic/columnEditor';
 import { DETAIL_TOGGLE_COLUMN_KEY, resolveFirstDataColIndex } from '../logic/detailRow';
+import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
+
+// 追加(1.16.0 / セルの結合): キーが読む結合(engine/cellSpanController の一部)。結合が無い構成は未指定。
+export type KeyboardCellSpans = {
+  current: () => CellSpanIndex;
+  // キーで結合に入ったときの入ったセル(anchor がその結合の左上のときだけ)。
+  entryFor: (anchor: CellCoord) => CellCoord | null;
+};
 
 export type GridKeyboardEventLike = {
   key: string;
@@ -92,6 +100,8 @@ export type KeyboardControllerArgs<T> = {
   // 追加(1.3.0 / Solid 版の品質の段 2 S12-05): スクロールする要素。Home / End / Ctrl+Home / Ctrl+End / Ctrl+← / Ctrl+→ で
   //   固定した端の列へ移ったとき、中央の横のスクロールもその端へ戻します(Excel と同じ)。省略 = 戻さない。
   scrollContainerRef?: { readonly current: HTMLElement | null } | undefined;
+  // 追加(1.16.0 / セルの結合): 結合したセルを 1 つのセルとして飛ぶ(結合の無い構成は未指定)。
+  cellSpans?: KeyboardCellSpans | undefined;
 };
 
 // 追加(dogfood DU-01): Home / Ctrl+Home / Ctrl+← で止まる先頭の列は、操作用の合成列(行ドラッグのハンドル列・展開トグル列)を
@@ -198,6 +208,63 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     return uiState?.activeCell ?? { row: 0, col: 0 };
   };
 
+  // 追加(1.16.0 / セルの結合): 結合したセルから出る起点(結合の端。横へ出るときは入った行、縦へ出るときは入った列)。
+  const spanExitOrigin = (current: CellCoord, deltaRow: number, deltaCol: number): CellCoord => {
+    const spans = args?.cellSpans;
+    const index = spans?.current();
+    if (!spans || !index?.active) {
+      return current;
+    }
+    const span = index.getSpan(current.row, current.col);
+    if (span === null) {
+      return current;
+    }
+    const entry = spans.entryFor({ row: span.top, col: span.left }) ?? { row: span.top, col: span.left };
+    if (deltaRow > 0) {
+      return { row: span.bottom, col: entry.col };
+    }
+    if (deltaRow < 0) {
+      return { row: span.top, col: entry.col };
+    }
+    if (deltaCol > 0) {
+      return { row: entry.row, col: span.right };
+    }
+    if (deltaCol < 0) {
+      return { row: entry.row, col: span.left };
+    }
+    return current;
+  };
+
+  // 追加(1.16.0 / セルの結合): Shift で広げた範囲が結合のせいで変わらないときは、範囲が変わるまで同じ向きに進めます(縮めるときに
+  //   結合の手前で止まらず、結合の向こうまで縮む = Excel と同じ)。
+  const advanceUntilRangeChanges = (anchor: CellCoord, nextCell: CellCoord, step: (cell: CellCoord) => CellCoord): CellCoord => {
+    const index = args?.cellSpans?.current();
+    const live = args === null ? null : readLiveUiState(args);
+    if (!index?.active || live?.selection?.type !== 'cell') {
+      return nextCell;
+    }
+    const rectOf = (start: CellCoord, end: CellCoord): CellSpanRect =>
+      index.expandRect({
+        top: Math.min(start.row, end.row),
+        bottom: Math.max(start.row, end.row),
+        left: Math.min(start.col, end.col),
+        right: Math.max(start.col, end.col),
+      });
+    const current = rectOf(live.selection.range.start, live.selection.range.end);
+    let probe = nextCell;
+    for (;;) {
+      const rect = rectOf(anchor, probe);
+      if (rect.top !== current.top || rect.bottom !== current.bottom || rect.left !== current.left || rect.right !== current.right) {
+        return probe;
+      }
+      const further = step(probe);
+      if (further.row === probe.row && further.col === probe.col) {
+        return probe;
+      }
+      probe = further;
+    }
+  };
+
   // active cell の移動(Shift で範囲拡張)。行 / 列とも端で clamp します。
   const moveActiveCell = (
     deltaRow: number,
@@ -222,15 +289,28 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         currentCell = { row: origin, col: currentCell.col };
       }
     }
-    let nextRow = clamp(currentCell.row + deltaRow, 0, rowCount - 1);
-    nextRow =
-      deltaRow !== 0
-        ? skipLabelRows(rowModel, nextRow, deltaRow > 0 ? 1 : -1, currentCell.row)
-        : nearestDataRow(rowModel, nextRow);
-    const nextCell = {
-      row: nextRow,
-      col: clamp(currentCell.col + deltaCol, 0, visibleColumns.length - 1),
+    // 追加(1.16.0 / セルの結合): 結合したセルからは結合の端から動きます(結合を 1 つのセルとして飛ぶ)。
+    const origin = extendSelection ? currentCell : spanExitOrigin(currentCell, deltaRow, deltaCol);
+    const step = (from: CellCoord): CellCoord => {
+      let nextRow = clamp(from.row + deltaRow, 0, rowCount - 1);
+      nextRow =
+        deltaRow !== 0
+          ? skipLabelRows(rowModel, nextRow, deltaRow > 0 ? 1 : -1, from.row)
+          : nearestDataRow(rowModel, nextRow);
+      return {
+        row: nextRow,
+        col: clamp(from.col + deltaCol, 0, visibleColumns.length - 1),
+      };
     };
+    let nextCell = step(origin);
+    if (extendSelection) {
+      const live = readLiveUiState(args);
+      const anchor = live.selection?.type === 'cell' ? live.selection.range.start : currentCell;
+      nextCell = advanceUntilRangeChanges(anchor, nextCell, step);
+    } else if (nextCell.row === origin.row && nextCell.col === origin.col && origin !== currentCell) {
+      // 結合が表の端にかかっていて出られないときは動かない(結合の中の行へ移らない)。
+      return;
+    }
     commitMove(currentCell, nextCell, extendSelection);
   };
 
@@ -510,7 +590,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         activateFirstCellIfNone();
         return;
       }
-      const currentCol = uiState.activeCell?.col ?? 0;
+      // 変更(1.16.0 / セルの結合): 横に結合したセルは結合の端の列で数えます。
+      const tabSpan = uiState.activeCell
+        ? (args.cellSpans?.current().getSpan(uiState.activeCell.row, uiState.activeCell.col) ?? null)
+        : null;
+      const currentCol = tabSpan ? (event.shiftKey ? tabSpan.left : tabSpan.right) : (uiState.activeCell?.col ?? 0);
       // 変更(1.0.2 / 2026-11-09 実アプリの総点検 F-04): 先頭の端は操作用の合成列を飛ばした最初の列(Home / Ctrl+← と同じ)。
       //   これまでは先頭のデータ列の Shift+Tab で行ドラッグのハンドル列に止まり、外へ出るのにもう 1 回要りました。
       const atEdge = event.shiftKey

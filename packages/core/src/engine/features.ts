@@ -47,6 +47,8 @@ import type { ExportCommands } from './exportCommands';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
 import type { PaginationController } from './paginationController';
+import type { CellSpanController } from './cellSpanController';
+import type { CellSpanIndex } from '../logic/cellSpans';
 import type { GridApiArgs } from './gridApi';
 
 export type GridCoreFeatures = {
@@ -135,6 +137,10 @@ export type GridCoreFeatures = {
   //   ページを替える)。無ければページを区切らない(pagination を書いても全部の行)。
   pagination?: {
     createPaginationController: <T>() => PaginationController<T>;
+  };
+  // 追加(1.16.0 / セルの結合 cellSpan): 列の spanRows / colSpan の結合の表・選択の広げ方・結合への書き込み。無ければ結ばない。
+  cellSpan?: {
+    createCellSpanController: <T>() => CellSpanController<T>;
   };
 };
 
@@ -344,5 +350,25 @@ export const createInertNewRowController = <T,>(): NewRowController<T> => ({
   commitDraft: () => false,
   commitFromLastColumn: () => false,
   notifyDraft: () => {},
+  dispose: noop,
+});
+
+// 追加(1.16.0 / セルの結合): cellSpan が無いときの代役: 結ばない(logic/cellSpans を import しない)。
+const INERT_CELL_SPAN_INDEX: CellSpanIndex = {
+  active: false,
+  getSpan: () => null,
+  isCovered: () => false,
+  expandRect: (rect) => rect,
+  forEachSpan: noop,
+  spansIn: () => [],
+};
+export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
+  resolve: () => INERT_CELL_SPAN_INDEX,
+  resolveFull: () => INERT_CELL_SPAN_INDEX,
+  update: noop,
+  current: () => INERT_CELL_SPAN_INDEX,
+  followState: (_previous, next) => next,
+  entryFor: () => null,
+  reconcileWrites: (_prevRows, nextRows) => nextRows,
   dispose: noop,
 });

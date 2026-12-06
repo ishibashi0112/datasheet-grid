@@ -32,6 +32,7 @@ import { getActiveElement } from '../utils/shadowDom';
 import { readLiveUiState } from './liveUiState';
 import { isNewRowAt, NEW_ROW_KEY, peekEditRow, resolveEditRow, resolveFirstEditableColIndex } from '../logic/newRow';
 import { editorKindOf, hasRowEditor, resolveColumnEditor } from '../logic/columnEditor';
+import type { KeyboardCellSpans } from './keyboardController';
 
 export type EditControllerArgs<T extends object> = {
   uiState: GridUiState;
@@ -67,6 +68,8 @@ export type EditControllerArgs<T extends object> = {
   // 追加(1.7.0 / 検索できる選択エディタ): すべての列(非表示も)。select の fillRow で書く項目の検査(reject)に使います
   //   (未指定は visibleColumns)。
   columns?: GridColumn<T>[] | undefined;
+  // 追加(1.16.0 / セルの結合): 確定の後の移動は結合の端から(Enter は結合の下へ)。結合の無い構成は未指定。
+  cellSpans?: KeyboardCellSpans | undefined;
 };
 
 // 追加(1.4.1 / AP-11): 開いたままの custom エディタの編集をグリッドが終えた(endEditLeftOpen)後に、そのセッションの ctx.commit
@@ -717,17 +720,20 @@ export const createEditController = <T extends object>(): EditController<T> => {
     }
 
     const editingCell = uiState.editingCell;
+    // 追加(1.16.0 / セルの結合): 結合したセルの確定の後は結合の端から動きます(横へは入った行、縦へは入った列)。
+    const editSpan = args.cellSpans?.current().getSpan(editingCell.row, editingCell.col) ?? null;
+    const editEntry = editSpan ? (args.cellSpans?.entryFor({ row: editSpan.top, col: editSpan.left }) ?? editingCell) : editingCell;
     const intendedCell: CellCoord =
       direction === 'down'
-        ? { row: editingCell.row + 1, col: editingCell.col }
+        ? { row: (editSpan?.bottom ?? editingCell.row) + 1, col: editEntry.col }
         : direction === 'up'
-          ? { row: editingCell.row - 1, col: editingCell.col }
+          ? { row: (editSpan?.top ?? editingCell.row) - 1, col: editEntry.col }
           : direction === 'right'
-            ? { row: editingCell.row, col: editingCell.col + 1 }
+            ? { row: editEntry.row, col: (editSpan?.right ?? editingCell.col) + 1 }
             : direction === 'left'
               ? // 変更(1.0.2 / 2026-11-09 実アプリの総点検 F-04): 左は操作用の合成列(行ドラッグのハンドル列・展開トグル列)へ
                 //   入りません(先頭のデータ列の Shift+Tab / custom の commit(v, 'left') で、ハンドル列に止まっていた)。
-                { row: editingCell.row, col: Math.max(editingCell.col - 1, resolveFirstDataColIndex(visibleColumns)) }
+                { row: editEntry.row, col: Math.max((editSpan?.left ?? editingCell.col) - 1, resolveFirstDataColIndex(visibleColumns)) }
               : editingCell;
 
     // 追加(1.10.0 / 入力行): 入力行の編集は下書きへ書きます(onRowsChange は行にするときだけ)。

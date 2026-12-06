@@ -52,6 +52,11 @@ export type GridNewRowOptions<T> = Core.GridNewRowOptions<T, SolidGridTypes>;
 // 追加(1.7.0 / 検索できる選択エディタ)
 /** select エディタの `loadOptions` へ渡る引数(`query` / `row` / `rowKey` / `column` / `signal`)。 */
 export type GridSelectLoadOptionsParams<T> = Core.GridSelectLoadOptionsParams<T, SolidGridTypes>;
+// 追加(1.16.0 / セルの結合)
+/** 列の `spanRows` の関数の引数(`valueA` / `valueB` / `rowA` / `rowB` / `column`)。 */
+export type GridSpanRowsParams<T> = Core.GridSpanRowsParams<T, SolidGridTypes>;
+/** 列の `colSpan` の引数(`row` / `rowIndex` / `rowKey` / `column` / `value`)。 */
+export type GridColSpanContext<T> = Core.GridColSpanContext<T, SolidGridTypes>;
 export type SpreadsheetGridSlotContext<T> = Core.SpreadsheetGridSlotContext<T, SolidGridTypes>;
 export type GridContextMenuTarget<T> = Core.GridContextMenuTarget<T, SolidGridTypes>;
 /** `getContextMenuItems` / `onContextMenuOpen` へ渡る右クリックの文脈。 */

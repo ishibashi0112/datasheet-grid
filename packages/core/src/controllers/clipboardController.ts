@@ -44,7 +44,8 @@ import {
 } from '../utils/clipboard';
 import type { ColumnGroupTree } from '../logic/columnGroupCells';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
-import type { ClipboardHtmlRow, RichCopyParts } from '../logic/clipboardHtml';
+import type { ClipboardHtmlRow, ClipboardHtmlSpan, RichCopyParts } from '../logic/clipboardHtml';
+import type { CellSpanIndex } from '../logic/cellSpans';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ValidationLocaleText } from '../logic/validation';
 import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRows';
@@ -111,6 +112,9 @@ export type ClipboardControllerArgs<T extends object> = {
   getCopyColorHost?: (() => Element | null) | undefined;
   // 追加(1.12.0 / 書式つきコピー): 条件付き書式の機能があるときだけ、列ごとの min / max(カラースケールの色)。
   getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
+  // 追加(1.16.0 / セルの結合): 機能 cellSpan があるときだけ、描いた結合の表(書式つきのコピーの rowspan / colspan)。
+  //   文字のコピー(TSV)は結合に関係なく行ごとの値です。
+  cellSpans?: { current: () => CellSpanIndex } | undefined;
 };
 
 export type ClipboardController<T extends object> = {
@@ -427,6 +431,28 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     }
     const tree = current.columnGroupTree ?? null;
     const stats = current.getConditionalFormatStats?.();
+    // 結合(コピーする表の中で切ったもの)。左上のセルは rowspan / colspan、隠れたセルは書かない。
+    let spans: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
+    const spanIndex = current.cellSpans?.current();
+    if (spanIndex?.active) {
+      const placements = spanIndex.spansIn(
+        rows.map((entry) => entry.viewIndex),
+        region.columns.map((column) => visibleColumns.indexOf(column)),
+      );
+      if (placements.length > 0) {
+        const width = region.columns.length;
+        const cells = new Map<number, ClipboardHtmlSpan>();
+        for (const placement of placements) {
+          for (let row = placement.row; row < placement.row + placement.rowSpan; row += 1) {
+            for (let col = placement.col; col < placement.col + placement.colSpan; col += 1) {
+              cells.set(row * width + col, 'covered');
+            }
+          }
+          cells.set(placement.row * width + placement.col, { rowSpan: placement.rowSpan, colSpan: placement.colSpan });
+        }
+        spans = (rowIndex, colIndex) => cells.get(rowIndex * width + colIndex) ?? null;
+      }
+    }
     const colors = richCopy.createClipboardColorResolver(current.getCopyColorHost?.() ?? null);
     try {
       return richCopy.buildClipboardHtml<T>({
@@ -453,6 +479,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
             }
           : undefined,
         separator: current.localeTexts?.multiSelectSeparator,
+        spans,
         colors,
       });
     } finally {
