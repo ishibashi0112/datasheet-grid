@@ -553,13 +553,51 @@
      (これまでは右寄せ / 中央寄せだけで、左寄せは字の途中で切れていた)。切る箱に上下左右 2px の余白を足して同じだけ
      外へ出し(文字の位置と省略の位置は変わらない)、検索のカレントの枠(.ssg-find-mark--current の影)を切らないように
      します。既定の文字のセル(.ssg-cell-value)だけで、renderCell の中身は変えません。 */
-  .ssg-body-cell:not(.ssg-body-cell--autoheight) > .ssg-cell-value {
+  /* 変更(1.16.0 の実アプリの点検 CS3-03): 結合のセルの中身の器(.ssg-cell-span-content)の中の文字も「…」で切ります。 */
+  .ssg-body-cell:not(.ssg-body-cell--autoheight) > .ssg-cell-value,
+  .ssg-body-cell--spanned > .ssg-cell-span-content > .ssg-cell-value {
     min-width: 0;
     max-width: calc(100% + 4px);
     margin: -2px;
     padding: 2px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  /* 追加(1.16.0 / セルの結合): 結合のセル(幅と高さはインライン)。中身(.ssg-cell-span-content)は 1 行ぶんの高さで上に置き、
+     縦の結合はスクロールしても見えている所の一番上に留めます(sticky。top はインライン = 列見出しの高さ)。はみ出しは clip
+     (hidden だとセルがスクロールの枠になり sticky がセルの中で止まる)。 */
+  .ssg-body-cell--spanned {
+    align-items: flex-start;
+    overflow: clip;
+  }
+  /* 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス)は下の行に重なるので、行の枠は押せないようにして(押せるのは
+     中のセルと行番号)、行の選択の塗りは行ではなくセルで塗ります(後ろの行の枠と塗りが、前の行から伸びた結合のセルを隠して
+     押せなくしていた)。 */
+  .ssg-body-row--span-host {
+    pointer-events: none;
+  }
+  .ssg-body-row--span-host > * {
+    pointer-events: auto;
+  }
+  .ssg-body-row--span-host.ssg-body-row--checked {
+    background-color: transparent;
+  }
+  .ssg-body-row--span-host.ssg-body-row--checked > .ssg-body-cell:where(:not(.ssg-body-cell--row-hovered)) {
+    background-color: var(--ssg-row-selected-bg);
+  }
+  /* 結合を描く行(z-index 1)より上に列のホバーの帯を重ねます(結合のセルの上で帯が消えていた)。 */
+  .ssg-root--cell-spans .ssg-col-hover-overlay {
+    z-index: 2;
+  }
+  .ssg-cell-span-content {
+    position: sticky;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: inherit;
+    min-width: 0;
+    overflow: hidden;
   }
 
   /* 行ホバー(hoveredRowIndex 由来。3 ペイン横断のため :hover では実装不可)。 */

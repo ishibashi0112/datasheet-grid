@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+(async () => {
+  const port = process.argv[2] || '5766';
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  const logs = [];
+  page.on('console', (m) => { const t = m.text(); if (!t.includes('[vite]') && !t.includes('DevTools')) logs.push(`[${m.type()}] ${t}`); });
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: 'p1.png' });
+  const spans = await page.evaluate(() => [...document.querySelectorAll('.ssg-body-cell--spanned')].map((e) => `${e.closest('[data-row-key]').getAttribute('data-row-key')}/${e.getAttribute('data-ssg-col-key')} rs=${e.getAttribute('data-ssg-row-span')} cs=${e.getAttribute('data-ssg-col-span')} aria-rs=${e.getAttribute('aria-rowspan')} aria-cs=${e.getAttribute('aria-colspan')} h=${e.getBoundingClientRect().height} text=${e.textContent}`));
+  console.log(spans.join('\n'));
+  await page.getByRole('button', { name: 'ページ 2', exact: true }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'p2.png' });
+  console.log('--- page 2');
+  console.log((await page.evaluate(() => [...document.querySelectorAll('.ssg-body-cell--spanned')].map((e) => `${e.closest('[data-row-key]').getAttribute('data-row-key')}/${e.getAttribute('data-ssg-col-key')} rs=${e.getAttribute('data-ssg-row-span')} cs=${e.getAttribute('data-ssg-col-span')} text=${e.textContent}`))).join('\n'));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

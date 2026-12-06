@@ -99,6 +99,16 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   newRow: [{ prop: 'newRow', isUsed: (props) => props.newRow !== undefined && props.newRow !== false }],
   // 追加(1.15.0 / ページ送り)
   pagination: [{ prop: 'pagination', isUsed: (props) => props.pagination !== undefined && props.pagination !== false }],
+  // 追加(1.16.0 / セルの結合): どれか 1 列でも spanRows / colSpan を書いたら(機能が無いとふつうのセルで描く)。
+  cellSpan: [
+    {
+      prop: 'columns[].spanRows / colSpan',
+      isUsed: (props) =>
+        props.columns.some(
+          (column) => (column.spanRows !== undefined && column.spanRows !== false) || typeof column.colSpan === 'function',
+        ),
+    },
+  ],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

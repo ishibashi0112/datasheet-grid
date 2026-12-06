@@ -1790,6 +1790,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-tree-toggle` | ツリーデータの開閉の印(見えている子がある行のボタン。開いているときは `aria-expanded="true"`)。 |
 | `.ssg-body-row--tree-unmatched` | ツリーデータの絞り込みで当たっていない親の行(当たった行までの親。文字は `--ssg-tree-unmatched-text`)。 |
 | `.ssg-body-cell--tree-aggregate` | ツリーデータの子を持つ行の集計のセル(集計のある列 = `aggFunc`。値は下の行の集計で、編集できない。見た目は変えない目印)。 |
+| `.ssg-body-cell--spanned` / `.ssg-cell-span-content` | セルの結合(列の `spanRows` / `colSpan`)の結合したセル(`.ssg-body-cell` にも付き、`aria-rowspan` / `aria-colspan` を持つ)/ その中の文字の器(縦にスクロールしても結合の見えている所の一番上に留まる。1.16.0 から)。 |
 | `.ssg-body-row--new` | 入力行(`newRow`)の行要素(`.ssg-body-row`。状態は属性 `data-ssg-new-row`。中のセルはアクセント色を薄く混ぜた背景。1.10.0 から)。 |
 | `.ssg-row-header-cell--new` | 入力行の行番号(空は「＊」、下書きは「✎」。印はアクセント色。1.10.0 から)。 |
 | `.ssg-new-row-placeholder` | 空の入力行のセルの文字(「ここに入力して行を追加」。色は `--ssg-readonly-text`。1.10.0 から)。 |
@@ -1811,6 +1812,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-label-row]` | ラベル行の行要素(`.ssg-body-row`)。 |
 | `[data-ssg-new-row="empty" \| "draft"]` | 入力行(`newRow`)の行要素(`.ssg-body-row--new`)。値を書いていない / 下書き(1.10.0 から)。 |
 | `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
+| `[data-ssg-row-span]` / `[data-ssg-col-span]` | 結合したセル(`.ssg-body-cell--spanned`)。値は使う行 / 列の数(縦の結合は `data-ssg-row-span`、横の結合は `data-ssg-col-span`。1.16.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
 | `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |

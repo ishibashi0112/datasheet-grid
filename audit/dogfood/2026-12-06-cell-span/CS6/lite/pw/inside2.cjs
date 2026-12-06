@@ -1,0 +1,66 @@
+const { chromium } = require('playwright');
+const port = process.argv[2] || '5766';
+const dir = 'shots-in';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForTimeout(800);
+  const active = () => page.evaluate(() => window.__grid.getActiveCell());
+  const sel = () => page.evaluate(() => JSON.stringify(window.__grid.getSelection()));
+  const log = () => page.evaluate(() => window.__log.splice(0).filter((l) => l.name === 'onRowsChange').map((l) => JSON.stringify(l.data.changed.map((c) => `${c.id}:${c.date}`))));
+  const grid = page.locator('.ssg-root').first();
+  const shot = (n) => grid.screenshot({ path: `${dir}/${n}.png` });
+  const cell = (r, c) => page.locator(`.ssg-body-row[data-row-key="${r}"] [data-ssg-col-key="${c}"]`).first();
+  const clickAt = async (r, c, fx = 0.5, fy = 0.5) => { const b = await cell(r, c).boundingBox(); await page.mouse.click(b.x + b.width * fx, b.y + Math.min(b.height * fy, 15)); await page.waitForTimeout(100); };
+  const bar = () => page.evaluate(() => document.querySelector('.ssg-root').innerText.match(/セル [^\n]*?範囲 [^\s]+/)?.[0]);
+  const overlays = () => page.evaluate(() => [...document.querySelectorAll('.ssg-selection-overlay, .ssg-active-cell-overlay')].map((e) => { const r = e.getBoundingClientRect(); return `${e.className} y=${Math.round(r.y)} h=${Math.round(r.height)}`; }));
+  const res = {};
+  // 0: ふつうに結合を押したとき
+  await clickAt('s1', 'date');
+  res.normalClick = { active: await active(), sel: await sel(), bar: await bar(), overlays: await overlays() };
+  // B: 外から applyRows で s4..s6 の日付を 12-01 に(アクティブは s4 日付 = 結合の先頭)
+  await clickAt('s4', 'date');
+  res.B0 = { active: await active(), bar: await bar() };
+  await log();
+  await page.evaluate(() => window.__grid.setCellValues(['s4', 's5', 's6'].map((rowKey) => ({ rowKey, columnKey: 'date', value: '2026-12-01' }))));
+  await page.waitForTimeout(200);
+  res.B1 = { active: await active(), sel: await sel(), bar: await bar(), overlays: await overlays(), log: await log() };
+  await shot('B1-after-setCellValues');
+  // その状態で打って確定
+  await page.keyboard.type('2026-12-09');
+  await page.waitForTimeout(100);
+  const editorBox = await page.evaluate(() => { const e = document.querySelector('.ssg-root input'); if (!e) return null; const r = e.getBoundingClientRect(); return `input y=${Math.round(r.y)} h=${Math.round(r.height)} value=${e.value}`; });
+  await shot('B2-typing');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  res.B2 = { editorBox, log: await log(), active: await active() };
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  await log();
+  // C: ページ表示件数の経路で打つ
+  await page.getByRole('button', { name: 'ページ 2', exact: true }).click();
+  await page.waitForTimeout(200);
+  await clickAt('s11', 'date');
+  await page.locator('.ssg-pager-size-select').selectOption('20');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__grid.focus());
+  res.C0 = { active: await active(), bar: await bar() };
+  await page.evaluate(() => navigator.clipboard.writeText(''));
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(100);
+  res.C0.copied = await page.evaluate(() => navigator.clipboard.readText());
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(150);
+  res.C1 = { delLog: await log() };
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(150);
+  await log();
+  await page.keyboard.type('2026-12-09');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  res.C2 = { typeLog: await log() };
+  await browser.close();
+  console.log(JSON.stringify(res, null, 1));
+})();

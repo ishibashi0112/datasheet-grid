@@ -106,6 +106,16 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   rangeDecorations: [{ prop: 'rangeDecorations', isUsed: (props) => (props.rangeDecorations?.length ?? 0) > 0 }],
   // 追加(1.15.0 / ページ送り)
   pagination: [{ prop: 'pagination', isUsed: (props) => props.pagination !== undefined && props.pagination !== false }],
+  // 追加(1.16.0 / セルの結合): どれか 1 列でも spanRows / colSpan を書いたら(機能が無いとふつうのセルで描く)。
+  cellSpan: [
+    {
+      prop: 'columns[].spanRows / colSpan',
+      isUsed: (props) =>
+        props.columns.some(
+          (column) => (column.spanRows !== undefined && column.spanRows !== false) || typeof column.colSpan === 'function',
+        ),
+    },
+  ],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {
@@ -314,6 +324,8 @@ export type ShellDevWarningArgs = {
   findReplaceOnServerSide: () => boolean;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
   treeDataWarnings: () => readonly { id: string; message: string }[];
+  // 追加(1.16.0 / セルの結合): 結合の警告(serverSide では結ばない)。id ごとに 1 回。
+  cellSpanWarnings: () => readonly { id: string; message: string }[];
   // 追加(1.11.0 / 複数選択): 複数選択の列の警告(allowFreeText / fillRow / rowGroup)。id ごとに 1 回。
   multiSelectWarnings: () => readonly { id: string; message: string }[];
   // 追加(1.13.0 / 差分の表示): showRemoved を行のグループ化・ラベル行・ツリーデータと一緒に使った(削除の行を表に出さない)。
@@ -484,6 +496,13 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
   createChangeEffect(args.treeDataWarnings, (warnings) => {
     for (const warning of warnings) {
       warnOncePerGrid(treeDataWarned, warning.id, warning.message);
+    }
+  });
+  // 追加(1.16.0 / セルの結合): 結合の警告(React 版の GridShell.tsx と同じ id で、グリッド 1 つにつき 1 回ずつ)。
+  const cellSpanWarned = new Set<string>();
+  createChangeEffect(args.cellSpanWarnings, (warnings) => {
+    for (const warning of warnings) {
+      warnOncePerGrid(cellSpanWarned, warning.id, warning.message);
     }
   });
   // 複数選択の列の警告(React 版の GridShell.tsx と同じ id で、グリッド 1 つにつき 1 回ずつ)。

@@ -1,0 +1,43 @@
+const { chromium } = require('playwright');
+const port = process.argv[2] || '5766';
+const dir = process.argv[3] || 'shots-in';
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 760 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await ctx.newPage();
+  const cons = [];
+  page.on('console', (m) => cons.push(m.type() + ': ' + m.text().slice(0, 200)));
+  await page.goto(`http://127.0.0.1:${port}/`);
+  await page.waitForTimeout(800);
+  const active = () => page.evaluate(() => window.__grid.getActiveCell());
+  const sel = () => page.evaluate(() => window.__grid.getSelection());
+  const log = () => page.evaluate(() => window.__log.splice(0));
+  const grid = page.locator('.ssg-root').first();
+  const shot = (n) => grid.screenshot({ path: `${dir}/${n}.png` });
+  const cell = (r, c) => page.locator(`.ssg-body-row[data-row-key="${r}"] [data-ssg-col-key="${c}"]`).first();
+  const clickAt = async (r, c, fx = 0.5, fy = 0.5) => { const b = await cell(r, c).boundingBox(); await page.mouse.click(b.x + b.width * fx, b.y + Math.min(b.height * fy, 15)); await page.waitForTimeout(100); };
+  const spans = () => page.evaluate(() => [...document.querySelectorAll('.ssg-body-cell--spanned')].map((e) => `${e.closest('[data-row-key]').getAttribute('data-row-key')}/${e.getAttribute('data-ssg-col-key')} rs=${e.getAttribute('data-ssg-row-span')} cs=${e.getAttribute('data-ssg-col-span')}`));
+  const overlays = () => page.evaluate(() => [...document.querySelectorAll('[class*="active"], [class*="selection"]')].filter((e) => e.getBoundingClientRect().height > 0 && !e.classList.contains('ssg-root')).map((e) => { const r = e.getBoundingClientRect(); return `${e.className.slice(0, 80)} y=${Math.round(r.y)} h=${Math.round(r.height)} x=${Math.round(r.x)} w=${Math.round(r.width)}`; }));
+  const res = {};
+  // A: ページ 2 の先頭 s11 の日付(ページで切れた結合の上)→ 表示件数 20
+  await page.getByRole('button', { name: 'ページ 2', exact: true }).click();
+  await page.waitForTimeout(200);
+  await clickAt('s11', 'date');
+  res.A1 = { active: await active(), spans: (await spans()).slice(0, 3) };
+  await shot('A1-page2-s11');
+  await page.locator('.ssg-pager-size-select').selectOption('20');
+  await page.waitForTimeout(300);
+  res.A2 = { active: await active(), sel: await sel(), spans: (await spans()).filter((s) => s.startsWith('s10') || s.startsWith('s11')), overlays: await overlays() };
+  await shot('A2-size20');
+  await log();
+  // ↓ を押すと
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(100);
+  res.A3 = { afterDown: await active() };
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(100);
+  res.A3.afterUp = await active();
+  await browser.close();
+  console.log(JSON.stringify(res, null, 1));
+  console.log(cons.join('\n'));
+})();

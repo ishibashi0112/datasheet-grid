@@ -55,6 +55,8 @@ import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/inter
 // 変更(10-C): 列座標を ColumnMeasurement(グローバル) から
 //             PaneColumnEntry(ペインローカル) へ切り替えます。
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
+// 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan。型だけ import)。
+import type { CellSpanLayout, RowCellSpans } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { GridPaneKind } from './GridHeaderRow';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
@@ -290,6 +292,11 @@ type GridBodyRowProps<T> = {
   newRowState?: 'empty' | 'draft' | undefined;
   newRowLabel?: string | undefined;
   newRowPlaceholder?: ((column: GridColumn<T>) => string | null) | undefined;
+  // 追加(1.16.0 / セルの結合): この行の結合の描き方(結合の無い行は undefined。中身が同じなら同じ参照)と、結合の中身を留める
+  //   上の位置(列見出し + 上の固定行の高さ)。cellSpans の host の行は transform ではなく top で置き(sticky は transform の
+  //   中で効かない)、下の行に重ねます。
+  cellSpans?: RowCellSpans<T> | undefined;
+  spanStickyTop?: number | undefined;
   // 追加(UI CSS移行): 条件付き / スロット className(すべて文字列=プリミティブで memo 安全)。
   //   rowClassName=getRowClassName の解決結果(親で算出)。slots.bodyCell / slots.bodyRow
   //   =classNames.bodyCell / .bodyRow スロット。
@@ -372,6 +379,8 @@ function GridBodyRowInner<T>({
   newRowState,
   newRowLabel,
   newRowPlaceholder,
+  cellSpans,
+  spanStickyTop = 0,
 }: GridBodyRowProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useGridLocaleText();
@@ -391,6 +400,10 @@ function GridBodyRowInner<T>({
   const canEditContext = canEditCell ? { sourceRowIndex, rowKey } : undefined;
   // 追加(1.10.0 / 入力行): 値を書いていない入力行(利用側の関数を呼ばない)。
   const blankNewRow = newRowState === 'empty';
+  // 追加(1.16.0 / セルの結合): 中央のペインでは横の窓の外にある結合の左の列も描きます。
+  const spanExtras = pane === 'center' ? cellSpans?.centerExtras : undefined;
+  const rowEntries = spanExtras && spanExtras.length > 0 ? [...spanExtras, ...renderEntries] : renderEntries;
+  const spanHost = cellSpans?.host === true;
   return (
     <div
       data-pane={pane}
@@ -426,12 +439,17 @@ function GridBodyRowInner<T>({
         changeNavTarget && 'ssg-body-row--change-target',
         rowClassName,
         slots?.bodyRow?.className,
+        // 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス。行の枠は押せず、塗りはセルで)。
+        spanHost && 'ssg-body-row--span-host',
       )}
       style={{
         ...slots?.bodyRow?.style,
         ...rowStyle,
         height: rowHeight,
-        transform: `translateY(${top}px)`,
+        // 変更(1.16.0): 縦の結合を描く行は top で置き(中身の sticky を効かせる)、塗りの閉じ込めを外して下の行に重ねます。
+        ...(spanHost
+          ? { top, transform: 'none', contain: 'layout style', zIndex: 1 }
+          : { transform: `translateY(${top}px)` }),
       }}
     >
       {ownsRowHeader && (
@@ -501,15 +519,21 @@ function GridBodyRowInner<T>({
         </div>
       )}
 
-      {renderEntries.map((entry) => {
+      {rowEntries.map((entry) => {
         if (!entry) {
           return null;
         }
 
         const colIndex = entry.logicalIndex;
+        // 追加(1.16.0 / セルの結合): 結合に隠れたセルは描きません。結合の左上のセルは結合ぶんの幅と高さで描きます。
+        if (cellSpans?.hidden.has(colIndex)) {
+          return null;
+        }
+        const spanDraw = cellSpans?.cells.get(colIndex);
         const column = entry.column;
         const left = leadingWidth + entry.paneLocalStart;
-        const size = entry.paneLocalSize;
+        const size = spanDraw ? spanDraw.width : entry.paneLocalSize;
+        const cellHeight = spanDraw ? spanDraw.height : rowHeight;
 
         // 変更(11-A): セル状態は uiState セレクタではなく行プリミティブから導出します。
         //   isSelected は旧 selectIsCellSelected と等価です:
@@ -543,7 +567,8 @@ function GridBodyRowInner<T>({
         // 変更(段階 2 DU-32): セルの箱はほかのセルと同じく行の高さにし、中身を器(data-autoheight-content)に入れて
         //   器の高さを測ります。これまではセルの箱を中身の高さにしていたので、1 行の行では文字が上に寄って隣のセルより
         //   約 4px 上に見え、auto-height の列が 2 つある背の高い行では短い方の枠線が行の途中に出ていました。
-        const isAutoHeightCell = autoHeight && column.autoHeight === true;
+        // 変更(1.16.0): 結合のセルの中身は行の高さを決めません(測らない)。
+        const isAutoHeightCell = autoHeight && column.autoHeight === true && spanDraw === undefined;
         // 背の高い行(auto-height で伸びた行)での縦の揃え。1 行の行ではどれも真ん中です。未指定は auto-height の
         //   列が上(折り返した文章の 1 行目を上にそろえる。これまでと同じ見え方)、ほかの列は真ん中。
         const resolvedVerticalAlign =
@@ -691,7 +716,9 @@ function GridBodyRowInner<T>({
           scaleBackground !== null && 'ssg-body-cell--cf-scale',
           // 追加(1.0.2 / 2026-11-09 実アプリの総点検 C-04): 細い列の状態チップは余白を詰めてアイコンを外します(styles.css)。
           conditionalFormat?.chips !== undefined && size < CHIP_COMPACT_MAX_WIDTH && 'ssg-body-cell--chip-compact',
-          isRowHovered && 'ssg-body-cell--row-hovered',
+          // 変更(1.16.0): 結合のセルは行のホバーの色を塗りません(ほかの行にもかかるため)。
+          isRowHovered && spanDraw === undefined && 'ssg-body-cell--row-hovered',
+          spanDraw !== undefined && 'ssg-body-cell--spanned',
           rowClassName,
           conditionalCell.className,
           slots?.bodyCell?.className,
@@ -727,6 +754,10 @@ function GridBodyRowInner<T>({
             aria-description={cellDescription ?? undefined}
             id={isActive ? activeCellDomId : undefined}
             aria-owns={colIndex === editingColInRow ? cellEditorDomId : undefined}
+            aria-rowspan={spanDraw && spanDraw.rowSpan > 1 ? spanDraw.rowSpan : undefined}
+            aria-colspan={spanDraw && spanDraw.colSpan > 1 ? spanDraw.colSpan : undefined}
+            data-ssg-row-span={spanDraw && spanDraw.rowSpan > 1 ? spanDraw.rowSpan : undefined}
+            data-ssg-col-span={spanDraw && spanDraw.colSpan > 1 ? spanDraw.colSpan : undefined}
             data-ssg-col-key={column.key}
             data-autoheight-cell={isAutoHeightCell ? '' : undefined}
             data-ssg-tooltip={tooltipText ?? undefined}
@@ -767,7 +798,7 @@ function GridBodyRowInner<T>({
               //   overflow 未指定のため溢れた分が隣行へ被って見えていました(autoHeight:true 列を
               //   uniform 側=gate 外/トグル OFF で表示したときに顕在化)。nowrap + overflow:hidden で
               //   1 行表示・セル境界クリップへ寄せ、隣行への被りを防ぎます(短文列は元から 1 行で不変)。
-              height: rowHeight,
+              height: cellHeight,
               ...wrapStyle,
               zIndex: isActive ? 3 : 1,
             }}
@@ -783,7 +814,17 @@ function GridBodyRowInner<T>({
                 aria-hidden="true"
               />
             )}
-            {newRowSynthetic ? null : blankNewRow ? (
+            {spanDraw ? (
+              // 追加(1.16.0 / セルの結合): 中身は 1 行ぶんの高さで上に留めます(縦の結合はスクロールしても見える所に付いていく)。
+              <div className="ssg-cell-span-content" style={{ top: spanStickyTop, height: rowHeight }}>
+                {renderCellContent(row, rowIndex, column, colIndex, {
+                  isActive,
+                  isSelected,
+                  isEditing,
+                  readOnly: readOnlyCell,
+                })}
+              </div>
+            ) : newRowSynthetic ? null : blankNewRow ? (
               // 追加(1.10.0 / 入力行): 値を書いていない入力行は空の入力行の文字だけ(編集中のセルは出さない)。
               renderNewRowPlaceholder(isEditing ? null : (newRowPlaceholder?.(column) ?? null))
             ) : isAutoHeightCell ? (
@@ -1122,6 +1163,9 @@ type GridBodyLayerProps<T> = {
   ) => GridSlotProps | undefined;
   // 変更(slot-props): classNames 由来の解決済みスロット表(参照は親で署名 memo 済み)。
   slots?: GridResolvedSlots;
+  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能 cellSpan があり結合の列があるときだけ)と、中身を留める上の位置。
+  cellSpans?: CellSpanLayout<T> | undefined;
+  spanStickyTop?: number | undefined;
 };
 
 // 変更(A-1): 本体は「仮想行を並べて GridBodyRow(memo) に委譲するだけ」の薄い層になりました。
@@ -1181,13 +1225,163 @@ export function GridBodyLayer<T>({
   slots,
   activeCellDomId,
   cellEditorDomId,
+  cellSpans,
+  spanStickyTop,
 }: GridBodyLayerProps<T>) {
   // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行モデルはページの中の番号)。aria-rowindex・行番号・利用側へ
   //   渡す行の番号に足します。
   const rowOffset = rowModel.pageStart ?? 0;
   const rowAriaOffset = ariaRowOffset + rowOffset;
+  // 追加(1.16.0 / セルの結合): データの行を描く(窓より上に左上がある縦の結合は、その左上の行を結合の列だけ ghostCols で描く)。
+  const renderDataRow = (rowIndex: number, row: T, top: number, rowSize: number, ghostCols: ReadonlySet<number> | null) => {
+    const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+    // 追加(context 拡張): source 行 index を解決します(clientSide = order[i] / serverSide =
+    //   恒等)。row が valid と確定した後のため in-bounds で undefined は実際には発生しません
+    //   (万一の OOB は view index へ倒します — 表示用コンテキスト専用のため誤書き込みの危険なし)。
+    const sourceRowIndex = rowModel.getSourceIndex(rowIndex) ?? rowIndex;
+
+    // 追加(行選択): この行がチェック選択されているか(O(1))。無効時は常に false。
+    const isRowChecked = enableRowSelection
+      ? resolveIsRowSelected(rowSelectionState, rowKey)
+      : false;
+
+    // 追加(11-A): この行に関係する選択状態だけをプリミティブへ分解します。
+    const isRowSelected =
+      selectionSnapshot.kind === 'row' &&
+      rowIndex >= selectionSnapshot.startRow &&
+      rowIndex <= selectionSnapshot.endRow;
+
+    const isInCellSelectionRowRange =
+      selectionSnapshot.kind === 'cell' &&
+      rowIndex >= selectionSnapshot.startRow &&
+      rowIndex <= selectionSnapshot.endRow;
+
+    const selectedColStart =
+      selectionSnapshot.kind === 'col'
+        ? selectionSnapshot.startCol
+        : isInCellSelectionRowRange
+          ? selectionSnapshot.startCol
+          : -1;
+    const selectedColEnd =
+      selectionSnapshot.kind === 'col'
+        ? selectionSnapshot.endCol
+        : isInCellSelectionRowRange
+          ? selectionSnapshot.endCol
+          : -1;
+
+    const activeColInRow =
+      activeCell && activeCell.row === rowIndex ? activeCell.col : -1;
+    const editingColInRow =
+      editingCell && editingCell.row === rowIndex ? editingCell.col : -1;
+
+    // 追加(UI CSS移行): 行ごとの条件付き className を本層(毎レンダー)で解決し、結果文字列を
+    //   memo 済み GridBodyRow へ渡します(関数を直接渡すと参照不安定で memo が壊れるため、
+    //   文字列へ解決してから渡すのが肝です)。
+    // 変更(proposals ⑤): 第 3 引数に RowStyleContext(source 基準の突き合わせ +
+    //   チェックボックス行選択状態)を渡します。
+    // 変更(slot-props): 返り値(string | { className, style })を解決し、className は文字列、
+    //   style はオブジェクトとして渡します(後者は memo 側で内容比較)。
+    // 追加(1.9.0 / ツリーデータ): 行の木の情報(プリミティブへ分けて渡す)。
+    const treeRow = treeColumnKey !== undefined ? rowModel.getTreeRow?.(rowIndex) : undefined;
+
+    const rowSlot = resolveSlotProps<CSSProperties>(
+      getRowClassName?.(row, rowIndex + rowOffset, {
+        row,
+        rowIndex: rowIndex + rowOffset,
+        sourceRowIndex,
+        rowKey,
+        isSelected: isRowChecked,
+      }),
+    );
+
+    return (
+      <GridBodyRow
+        key={ghostCols ? `__ssg_span__:${String(rowKey)}` : String(rowKey)}
+        pane={pane}
+        ownsRowHeader={ownsRowHeader && ghostCols === null}
+        leadingWidth={leadingWidth}
+        rowIndex={rowIndex}
+        rowKey={rowKey}
+        sourceRowIndex={sourceRowIndex}
+        activeCellDomId={activeCellDomId}
+        cellEditorDomId={cellEditorDomId}
+        rowNumber={
+          labelViewIndexes
+            ? resolveDataRowNumber(labelViewIndexes, rowIndex + rowOffset)
+            : rowIndex + rowOffset + 1
+        }
+        ariaRowOffset={rowAriaOffset}
+          rowIndexOffset={rowOffset}
+        row={row}
+        top={top}
+        renderEntries={ghostCols ? renderEntries.filter((entry) => ghostCols.has(entry.logicalIndex)) : renderEntries}
+        rowHeight={rowSize}
+        autoHeight={autoHeight}
+        showCellOverflowTooltip={showCellOverflowTooltip}
+        showValidationMarks={showValidationMarks}
+        conditionalFormatStats={conditionalFormatStats}
+        conditionalFormatResolvers={conditionalFormatResolvers}
+        autoHeightMinHeight={rowHeight}
+        verticalAlign={verticalAlign}
+        rowHeaderCellStyle={rowHeaderCellStyle}
+        isRowHovered={hoveredRowIndex === rowIndex}
+        isWholeGridSelected={isWholeGridSelected}
+        isRowSelected={isRowSelected}
+        showRowCheckbox={enableRowSelection}
+        isRowChecked={isRowChecked}
+        activeColInRow={activeColInRow}
+        editingColInRow={editingColInRow}
+        selectedColStart={selectedColStart}
+        selectedColEnd={selectedColEnd}
+        readOnly={readOnly}
+        canEditCell={canEditCell}
+        onRowHeaderPointerDown={onRowHeaderPointerDown}
+        onRowHeaderPointerEnter={onRowHeaderPointerEnter}
+        onRowHeaderPointerLeave={onRowHeaderPointerLeave}
+        onCellPointerDown={onCellPointerDown}
+        onCellPointerEnter={onCellPointerEnter}
+        onCellClick={onCellClick}
+        onCellDoubleClick={onCellDoubleClick}
+        renderCellContent={renderCellContent}
+        rowClassName={rowSlot.className}
+        rowStyle={rowSlot.style}
+        slots={slots}
+        unsavedCells={unsavedMarks?.getUnsavedCells(rowKey)}
+        unsavedTrackedColumns={unsavedMarks?.trackedColumns}
+        describeUnsavedCell={unsavedMarks?.describeCell}
+        unsavedRowDescription={unsavedMarks?.rowDescription}
+        closedTreeUnsavedDescription={
+          unsavedMarks?.closedTreeUnsaved?.has(rowKey) === true ? unsavedMarks.closedTreeDescription : undefined
+        }
+        addedRowDescription={unsavedMarks?.isAddedRow?.(rowKey) === true ? unsavedMarks.addedRowDescription : undefined}
+        describeOriginalValue={unsavedMarks?.describeOriginal}
+        activeCellDecorationText={activeColInRow >= 0 ? activeCellDecorationText : undefined}
+        treeColumnKey={treeRow ? treeColumnKey : undefined}
+        treeLevel={treeRow?.level}
+        treeExpanded={treeRow?.hasChildren ? treeRow.open : undefined}
+        treePosInSet={treeRow?.posInSet}
+        treeSetSize={treeRow?.setSize}
+        treeUnmatched={treeRow ? !treeRow.matched : false}
+        treeAggregates={treeRow?.aggregates}
+        cellSpans={cellSpans?.forRow(rowIndex)}
+        spanStickyTop={spanStickyTop}
+      />
+    );
+  };
+  // 追加(1.16.0 / セルの結合): 窓より上に左上がある縦の結合(窓の一番上の行の位置に描く)。
+  const spanGhostTop =
+    cellSpans && cellSpans.ghosts.length > 0
+      ? virtualRows.find((virtualRow) => virtualRow.index === cellSpans.windowFirstRow)
+      : undefined;
   return (
     <>
+      {spanGhostTop &&
+        cellSpans?.ghosts.map((ghost) => {
+          const ghostRow = rowModel.getRow(ghost.row);
+          return ghostRow && renderEntries.some((entry) => ghost.cols.has(entry.logicalIndex))
+            ? renderDataRow(ghost.row, ghostRow, spanGhostTop.start, spanGhostTop.size ?? rowHeight, ghost.cols)
+            : null;
+        })}
       {virtualRows.map((virtualRow) => {
         const rowIndex = virtualRow.index;
         // 変更(①-4): 可視判定を先に評価し、範囲外行は即 null にします(skeleton 描画判定の前段)。
@@ -1446,137 +1640,7 @@ export function GridBodyLayer<T>({
             />
           );
         }
-        const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
-        // 追加(context 拡張): source 行 index を解決します(clientSide = order[i] / serverSide =
-        //   恒等)。row が valid と確定した後のため in-bounds で undefined は実際には発生しません
-        //   (万一の OOB は view index へ倒します — 表示用コンテキスト専用のため誤書き込みの危険なし)。
-        const sourceRowIndex = rowModel.getSourceIndex(rowIndex) ?? rowIndex;
-
-        // 追加(行選択): この行がチェック選択されているか(O(1))。無効時は常に false。
-        const isRowChecked = enableRowSelection
-          ? resolveIsRowSelected(rowSelectionState, rowKey)
-          : false;
-
-        // 追加(11-A): この行に関係する選択状態だけをプリミティブへ分解します。
-        const isRowSelected =
-          selectionSnapshot.kind === 'row' &&
-          rowIndex >= selectionSnapshot.startRow &&
-          rowIndex <= selectionSnapshot.endRow;
-
-        const isInCellSelectionRowRange =
-          selectionSnapshot.kind === 'cell' &&
-          rowIndex >= selectionSnapshot.startRow &&
-          rowIndex <= selectionSnapshot.endRow;
-
-        const selectedColStart =
-          selectionSnapshot.kind === 'col'
-            ? selectionSnapshot.startCol
-            : isInCellSelectionRowRange
-              ? selectionSnapshot.startCol
-              : -1;
-        const selectedColEnd =
-          selectionSnapshot.kind === 'col'
-            ? selectionSnapshot.endCol
-            : isInCellSelectionRowRange
-              ? selectionSnapshot.endCol
-              : -1;
-
-        const activeColInRow =
-          activeCell && activeCell.row === rowIndex ? activeCell.col : -1;
-        const editingColInRow =
-          editingCell && editingCell.row === rowIndex ? editingCell.col : -1;
-
-        // 追加(UI CSS移行): 行ごとの条件付き className を本層(毎レンダー)で解決し、結果文字列を
-        //   memo 済み GridBodyRow へ渡します(関数を直接渡すと参照不安定で memo が壊れるため、
-        //   文字列へ解決してから渡すのが肝です)。
-        // 変更(proposals ⑤): 第 3 引数に RowStyleContext(source 基準の突き合わせ +
-        //   チェックボックス行選択状態)を渡します。
-        // 変更(slot-props): 返り値(string | { className, style })を解決し、className は文字列、
-        //   style はオブジェクトとして渡します(後者は memo 側で内容比較)。
-        // 追加(1.9.0 / ツリーデータ): 行の木の情報(プリミティブへ分けて渡す)。
-        const treeRow = treeColumnKey !== undefined ? rowModel.getTreeRow?.(rowIndex) : undefined;
-
-        const rowSlot = resolveSlotProps<CSSProperties>(
-          getRowClassName?.(row, rowIndex + rowOffset, {
-            row,
-            rowIndex: rowIndex + rowOffset,
-            sourceRowIndex,
-            rowKey,
-            isSelected: isRowChecked,
-          }),
-        );
-
-        return (
-          <GridBodyRow
-            key={String(rowKey)}
-            pane={pane}
-            ownsRowHeader={ownsRowHeader}
-            leadingWidth={leadingWidth}
-            rowIndex={rowIndex}
-            rowKey={rowKey}
-            sourceRowIndex={sourceRowIndex}
-            activeCellDomId={activeCellDomId}
-            cellEditorDomId={cellEditorDomId}
-            rowNumber={
-              labelViewIndexes
-                ? resolveDataRowNumber(labelViewIndexes, rowIndex + rowOffset)
-                : rowIndex + rowOffset + 1
-            }
-            ariaRowOffset={rowAriaOffset}
-              rowIndexOffset={rowOffset}
-            row={row}
-            top={virtualRow.start}
-            renderEntries={renderEntries}
-            rowHeight={rowSize}
-            autoHeight={autoHeight}
-            showCellOverflowTooltip={showCellOverflowTooltip}
-            showValidationMarks={showValidationMarks}
-            conditionalFormatStats={conditionalFormatStats}
-            conditionalFormatResolvers={conditionalFormatResolvers}
-            autoHeightMinHeight={rowHeight}
-            verticalAlign={verticalAlign}
-            rowHeaderCellStyle={rowHeaderCellStyle}
-            isRowHovered={hoveredRowIndex === rowIndex}
-            isWholeGridSelected={isWholeGridSelected}
-            isRowSelected={isRowSelected}
-            showRowCheckbox={enableRowSelection}
-            isRowChecked={isRowChecked}
-            activeColInRow={activeColInRow}
-            editingColInRow={editingColInRow}
-            selectedColStart={selectedColStart}
-            selectedColEnd={selectedColEnd}
-            readOnly={readOnly}
-            canEditCell={canEditCell}
-            onRowHeaderPointerDown={onRowHeaderPointerDown}
-            onRowHeaderPointerEnter={onRowHeaderPointerEnter}
-            onRowHeaderPointerLeave={onRowHeaderPointerLeave}
-            onCellPointerDown={onCellPointerDown}
-            onCellPointerEnter={onCellPointerEnter}
-            onCellClick={onCellClick}
-            onCellDoubleClick={onCellDoubleClick}
-            renderCellContent={renderCellContent}
-            rowClassName={rowSlot.className}
-            rowStyle={rowSlot.style}
-            slots={slots}
-            unsavedCells={unsavedMarks?.getUnsavedCells(rowKey)}
-            unsavedTrackedColumns={unsavedMarks?.trackedColumns}
-            describeUnsavedCell={unsavedMarks?.describeCell}
-            unsavedRowDescription={unsavedMarks?.rowDescription}
-            closedTreeUnsavedDescription={
-              unsavedMarks?.closedTreeUnsaved?.has(rowKey) === true ? unsavedMarks.closedTreeDescription : undefined
-            }
-            addedRowDescription={unsavedMarks?.isAddedRow?.(rowKey) === true ? unsavedMarks.addedRowDescription : undefined}
-            describeOriginalValue={unsavedMarks?.describeOriginal}
-            activeCellDecorationText={activeColInRow >= 0 ? activeCellDecorationText : undefined}
-            treeColumnKey={treeRow ? treeColumnKey : undefined}
-            treeLevel={treeRow?.level}
-            treeExpanded={treeRow?.hasChildren ? treeRow.open : undefined}
-            treePosInSet={treeRow?.posInSet}
-            treeSetSize={treeRow?.setSize}
-            treeUnmatched={treeRow ? !treeRow.matched : false}
-            treeAggregates={treeRow?.aggregates}
-          />
-        );
+        return renderDataRow(rowIndex, row, virtualRow.start, rowSize, null);
       })}
     </>
   );

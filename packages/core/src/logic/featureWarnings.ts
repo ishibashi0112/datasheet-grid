@@ -47,6 +47,8 @@ const FALLBACK_PROPS: Record<string, readonly [string, string]> = {
     '文字の入力欄で開き、セルは値を文字にして出します',
     'the cells open in a text box and show the values as text',
   ],
+  // 追加(1.16.0 / セルの結合)
+  'columns[].spanRows / colSpan': ['セルを結合せずに描きます', 'the cells are drawn without merging'],
 };
 
 // props: 使われているのに機能セットに無い prop の名前。feature: その prop の機能(機能セットのキー)。

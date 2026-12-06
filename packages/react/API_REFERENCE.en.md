@@ -1370,6 +1370,8 @@ class InventoryGrid extends HTMLElement {
 | `groupLabel` | `'value' \| 'formatted' \| CellValueFormatter<T>` | `'value'` | The heading text of row grouping group rows (since 1.1.0). `'value'` is the value's text (the same as up to 1.0), `'formatted'` the column's `valueFormatter` (the same display name as cells; the value's text if none), and a function its return value (`row` is the group's first row). Blank groups stay "(空白)" (blank). Subtotal row headings in exports follow the same rules as copy (`formatClipboardValue`). Details in "Columns whose value and label differ". |
 | `exportable` | `boolean` | `true` | `false` leaves this column out of CSV / TSV export (`exportCsv` / `downloadCsv`, including scope `'selection'`) and `getExportData` (since 1.3.0). Use it for columns of action buttons or internal-only IDs. Copying a selected range (`Ctrl/Cmd+C`) includes it as before (copies what you selected). To leave out rows, use the `isRowExportable` prop. |
 | `selectionAggregate` | `boolean` | `true` | `false` keeps this column's cells out of the sum / average of selection aggregates (`showSelectionAggregates`) (and the min / max of `slotContext.selectionAggregates`). They are still counted in the count (since 1.2.0). Use it for columns of digit strings that aren't numbers, such as JAN codes, postal codes and employee numbers. Has no effect on group aggregates and the total row (`aggFunc`). |
+| `spanRows` | `boolean \| ((params: GridSpanRowsParams<T>) => boolean)` | — | `true` merges adjacent rows with the same value into one tall cell, in the current order (after sorting, filtering and opening / closing) (since 1.16.0; with `/lite` it needs `cellSpanFeature`). Values are compared with `Object.is` (`Date` by time, arrays by contents), and empty values (`null` / `undefined` / `''` / an empty array) are never merged. A function receives `{ valueA, valueB, rowA, rowB, column }` (A is the upper row) and merges when it returns true. The row data is not changed, only how it looks. See "Merging cells". |
+| `colSpan` | `(ctx: GridColSpanContext<T>) => number` | — | Returns how many columns this cell uses (including itself; 1 or less does not merge) (since 1.16.0). `ctx` is `{ row, rowIndex, rowKey, column, value }`. Columns are counted among the visible ones, and a span never crosses a pinned boundary (left / center / right) or a synthetic column. Where it meets a vertical merge (`spanRows`), the vertical one wins. It is called per row, so keep it pure and cheap. The answer is remembered per row object (the same row object is not asked again when sorting changes its `rowIndex`), so decide it from `row` and `value`. See "Merging cells". |
 | `getValue` | `(row: T) => unknown` | `row[key]` | Value accessor. Writing to a column without `setValue` puts the value in `row[key]`, and the display (`getValue`) doesn't change. For computed columns, use `editable: false` or pass `setValue` (in development, one console.warn per column that added a property not on the row). |
 | `setValue` | `(row: T, value: unknown) => T` | — | Value writer (returns a new row). |
 | `renderCell` | `(ctx: CellRenderContext<T>) => ReactNode` | a plain `<span>` | Custom cell rendering. With the `detailRow` prop, `ctx.detail` (`{ expanded, expandable, toggle, setExpanded }`) lets you place the [expandable row](https://datasheet-grid.vercel.app/en/docs/guides/detail-row) toggle yourself. |
@@ -2194,6 +2196,37 @@ const columnGroups: GridColumnGroup[] = [
 - **Tool panel**: the "列" (Columns) tab lists columns grouped (nested groups indented one step each). A group's check is checked when all columns inside are shown and "−" when some are, and pressing it hides the columns inside together (when all are shown; the first column stays if no shown column would remain) or shows them together (while filtered by search, only the visible columns inside). Search matches group names too, and a column's grip can move it only within the same group (the same as dragging column headers).
 - **Screen readers**: `role="row"` per level, group headers are `role="columnheader"` + `aria-colspan` (see "Accessibility").
 
+### Merging cells (`spanRows` / `colSpan`)
+
+With a column's `spanRows: true`, adjacent rows with the same value in the current order (after sorting, filtering and opening / closing) become one tall cell. `colSpan` returns, per row, how many columns a cell uses to its right (since 1.16.0). The row data (`rows`) is not changed, only how it looks. With `/lite`, add `cellSpanFeature` (it is not in `standardFeatures`).
+
+```tsx
+const columns: GridColumn<Member>[] = [
+  { key: 'dept', title: 'Department', width: 120, spanRows: true },
+  // Merge teams only within the same department (same-named teams of other departments stay apart)
+  { key: 'team', title: 'Team', width: 120, spanRows: ({ rowA, rowB }) => rowA.dept === rowB.dept && rowA.team === rowB.team },
+  { key: 'name', title: 'Name', width: 160 },
+  // Subtotal rows stretch the note into the next column
+  { key: 'memo', title: 'Note', width: 240, colSpan: ({ row }) => (row.kind === 'subtotal' ? 2 : 1) },
+  { key: 'amount', title: 'Amount', width: 120 },
+];
+```
+
+| Situation | Behavior |
+| --- | --- |
+| When rows merge | `true` compares values with `Object.is` (`Date` by time, arrays by contents). Empty values (`null` / `undefined` / `''` / an empty array) never merge. A function receives `{ valueA, valueB, rowA, rowB, column }` (A is the upper row) and returns whether to merge |
+| Where merges break | Around group rows, label rows and the entry row, below a row whose detail row is open, where the tree depth changes in tree data, and at page boundaries (pagination). The tree column of tree data (`treeData.column`; writing `spanRows` / `colSpan` on it warns once in development) and the aggregate cells of rows with children never merge |
+| Horizontal merges | `colSpan` counts visible columns (when you hide a column, it uses the next visible column to the right) and never crosses a pinned boundary (left / center / right) or a synthetic column (the detail toggle, the row drag handle). Where it meets a vertical merge, the vertical one wins. The values of the hidden right-hand columns stay in the row data (plain copy, CSV and export output them), and `Delete`, paste and replace don't write them |
+| Text | Aligned to the top of the merge and, while scrolling vertically, stays at the top of the visible part of the merge. The row hover color is not painted on merged cells |
+| Selection and keys | Clicking anywhere in a merge makes its top-left cell active. A range selection grows to contain whole merges. When you enter a merge with the keys, the grid remembers the row (column) you entered from and leaves from there (same as Excel). `Home` / `End` / `Ctrl+←` / `Ctrl+→` also move from the row you entered from. A range grown with `Shift`+arrows or `Shift`+click is recomputed from the start and end before growing when you shrink it or select again. Clicking a merge taller than the view does not scroll (moving into it with the keys scrolls to its top-left when the top row is not visible). `PageDown` / `PageUp` move one page from the edge of the merge. When a value change makes a merge grow and the active cell or a range end becomes hidden by it, they move to the top-left. Passing a hidden cell to `startEditing` edits the merge's top-left |
+| Editing | The editor opens on the top visible row of the merge, one row tall (`multiline` uses the merge's height). Commits, checkboxes, paste, cut, `Delete` and replace write the same value to every merged row (one `onRowsChange`, one undo step), except rows where `canEditCell` returns `false` or `validate` rejects the value (the merge breaks there). The other fields of a `select` editor's `fillRow` are written to every row too. Pasted values that land on hidden parts of a merge (the second and later rows of a vertical merge, the right-hand columns of a horizontal merge) are not written; when they differ from the top-left value (for a horizontal merge, that cell's own value) they are reported to `onPasteSkipped` as `'readOnly'` (and a cut does not clear its source). Copying (or cutting) a single merge pastes as one value (pasted onto a merge it fills that merge and never spills into other merges). When the pasted range reaches only part of a merge below, rows outside the range are not rewritten and the merge splits there. Writes that change nothing don't call `onRowsChange` |
+| Copy and export | Plain copy, CSV / TSV and the `rows` of `getExportData` repeat the value on every row (columns hidden by a horizontal merge give that row's own value). Rich copy (`copyFormat: 'rich'`) writes `rowspan` / `colspan`. `getExportData({ includeCellSpans: true })` returns the merges in `cellSpans` (computed within the exported rows, not cut at page boundaries or below open detail rows; ready for Excel merged cells; see "Excel / spreadsheet export". With `/lite`, `exportFeature` is needed too) |
+| Find | A merged cell counts as one match (replace counts too; per page with pagination) |
+| Aggregates and change tracking | Selection aggregates (sum, average, count) count per row (a 3-row merge counts 3). The context menu's "Revert this cell" (`trackChanges`) reverts that cell on every row of the merge |
+| When it does not apply | serverSide (`dataSource`; warns once in development), while dragging a row (restored on drop), and the skeleton rows while loading. While merges exist, `animateRows` is off and `autoHeight` row heights are not driven by merged cells' contents |
+
+The public CSS is `.ssg-body-cell--spanned` on merged cells (with `aria-rowspan` / `aria-colspan` and `data-ssg-row-span` / `data-ssg-col-span`) and `.ssg-cell-span-content`, which keeps the text in view inside it.
+
 ### Tree data (`treeData`)
 
 Keep `rows` a flat array; when `treeData.getParentKey(row)` returns the key of the parent row (the `rowKeyGetter` value), the table becomes a hierarchy you can open and close (since 1.9.0).
@@ -2624,7 +2657,7 @@ Note for serverSide (SSRM): `'view'` skips unloaded rows (= loaded view rows onl
 | --- | --- |
 | `getExportData(options?)` | Returns formatted data of column metadata + 2D cells, independent of any serialization (pure, no side effects). |
 
-`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0).
+`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0).
 
 The return value `GridExportData`:
 
@@ -2640,6 +2673,8 @@ type GridExportData = {
   rowKeys?: (GridRowKey | null)[]; // only with includeRowKeys (since 1.14.0). Same length as rows, the row keys (null for rows that aren't data rows)
   unloadedRows?: number; // in serverSide, the number of rows not output because they weren't loaded (only when 1 or more; since 1.14.0). When rows is
   //   given, stops at the first unloaded row in the range (nothing after it is output)
+  cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // only with includeCellSpans (since 1.16.0).
+  //   The top-left position (within rows and columns) and size of each merge. Only merges between data rows; cut at the table's edge
 };
 ```
 
@@ -2697,6 +2732,21 @@ rows.forEach((r, i) => {
     excelRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F7' } };
   }
 });
+```
+
+#### Recipe: write merged cells as Excel merged cells (ExcelJS)
+
+In a grid with `spanRows` / `colSpan` columns, `includeCellSpans: true` also returns where the merges are; pass them to `mergeCells` (`rows` repeats the value on every merged row, so it doesn't matter which row's value Excel keeps).
+
+```ts
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS rows and columns start at 1. One header row, so data rows are + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
 ```
 
 #### Recipe: multiple sheets
@@ -3016,6 +3066,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `excelShortcuts` | `excelShortcutsFeature` | Excel keys (`excelShortcuts`'s `Ctrl+D` / `Ctrl+R` / the editor's `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`. Cutting with `Ctrl+X` is in the core) | +2.1KB |
 | `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
+| `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3023,10 +3074,10 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 236KB |
-| `/lite` with no features | About 119KB |
-| `/lite` + `standardFeatures` | About 145KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 150KB |
+| All-in-one (`SpreadsheetGrid`) | About 246KB |
+| `/lite` with no features | About 122KB |
+| `/lite` + `standardFeatures` | About 149KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 154KB |
 
 - Each feature's estimate is the increase when added alone to "no features"; combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).
@@ -3633,6 +3684,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-tree-toggle` | The open / close mark of tree data (a button on rows with visible children; `aria-expanded="true"` when open). |
 | `.ssg-body-row--tree-unmatched` | Parent rows that don't match the tree data filter (the parents up to matching rows; text `--ssg-tree-unmatched-text`). |
 | `.ssg-body-cell--tree-aggregate` | Aggregate cells on tree data rows with children (columns with an aggregate = `aggFunc`. The value is the aggregate of the rows below and can't be edited. A marker that doesn't change the look). |
+| `.ssg-body-cell--spanned` / `.ssg-cell-span-content` | A merged cell of cell merging (column `spanRows` / `colSpan`) (also has `.ssg-body-cell`, with `aria-rowspan` / `aria-colspan`) / the box for its text inside (stays at the top of the visible part of the merge while scrolling vertically; since 1.16.0). |
 | `.ssg-body-row--new` | The row element of the entry row (`newRow`) (`.ssg-body-row`; the state is the attribute `data-ssg-new-row`. Its cells have a background lightly mixed with the accent color; since 1.10.0). |
 | `.ssg-row-header-cell--new` | The row number of the entry row (「＊」 when empty, 「✎」 for a draft; the mark is in the accent color; since 1.10.0). |
 | `.ssg-new-row-placeholder` | The text in cells of an empty entry row (「ここに入力して行を追加」 (Type here to add a row); color `--ssg-readonly-text`; since 1.10.0). |
@@ -3654,6 +3706,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `[data-ssg-label-row]` | The row element of label rows (`.ssg-body-row`). |
 | `[data-ssg-new-row="empty" \| "draft"]` | The row element of the entry row (`newRow`) (`.ssg-body-row--new`). No values written / a draft (since 1.10.0). |
 | `[data-ssg-tree-level]` | Row elements of tree data (`treeData`) (`.ssg-body-row`). The value is the depth (top = 0; since 1.9.0). |
+| `[data-ssg-row-span]` / `[data-ssg-col-span]` | Merged cells (`.ssg-body-cell--spanned`). The value is the number of rows / columns used (`data-ssg-row-span` for vertical merges, `data-ssg-col-span` for horizontal ones; since 1.16.0). |
 | `[data-ssg-pinned="top" \| "bottom"]` | Row elements of pinned rows (`.ssg-pinned-row`). Top / bottom. |
 | `[data-ssg-col-group]` | Header cells of column groups (`.ssg-col-group-cell`). The value is the group's `key` (since 1.6.0). |
 | `[data-ssg-range-decoration]` | The frame of a range decoration (`.ssg-range-decoration`). The value is the decoration's `id` (since 1.13.0). |

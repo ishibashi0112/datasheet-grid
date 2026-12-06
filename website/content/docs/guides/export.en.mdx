@@ -114,6 +114,24 @@ const data = grid.getExportData({ includeColumnGroups: true });
 // data.columnGroups[0] = [{ key: 'tokyo', title: 'Tokyo warehouse', start: 1, span: 4 }, …] (start is the position of the output column)
 ```
 
+### Including merged cells (includeCellSpans)
+
+In tables with [merged cells](/en/docs/guides/cell-span) (a column's `spanRows` / `colSpan`), CSV / TSV and the `rows` of `getExportData` repeat the value on every merged row. `getExportData({ includeCellSpans: true })` returns where the merges are in `cellSpans` (`{ row, col, rowSpan, colSpan }`; `row` is the position in `rows`, `col` the position in `columns`), so you can merge the cells in Excel (since 1.16.0).
+
+```ts
+import ExcelJS from 'exceljs';
+
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const wb = new ExcelJS.Workbook();
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS rows and columns start at 1. Data rows are + 2 because of the one header row
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
+```
+
 ## Excel (xlsx) and others
 
 ```tsx tab="React"

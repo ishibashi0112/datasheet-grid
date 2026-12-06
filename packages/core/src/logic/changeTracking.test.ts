@@ -113,7 +113,12 @@ describe('buildRevertMenuItems', () => {
     ['x', new Map<string, unknown>([['a', 1], ['b', 'p']])],
     ['y', new Map<string, unknown>([['a', 2]])],
   ]);
-  const build = (target: GridContextMenuTarget<Row>, isTargetSelected: boolean, selection: Parameters<typeof buildRevertMenuItems>[0]['selection']) => {
+  const build = (
+    target: GridContextMenuTarget<Row>,
+    isTargetSelected: boolean,
+    selection: Parameters<typeof buildRevertMenuItems>[0]['selection'],
+    getSpan?: Parameters<typeof buildRevertMenuItems>[0]['getSpan'],
+  ) => {
     const revert = vi.fn();
     const items = buildRevertMenuItems<Row>({
       target,
@@ -125,6 +130,7 @@ describe('buildRevertMenuItems', () => {
       trackedColumns: tracked,
       revert,
       texts,
+      getSpan,
     }) as GridContextMenuActionItem[];
     return { items, revert };
   };
@@ -173,5 +179,18 @@ describe('buildRevertMenuItems', () => {
     expect(build(target, false, null).items.map((item) => item.id)).toEqual(['ssg-revert-row']);
     const { items } = build(target, true, { type: 'row', startRow: 0, endRow: 1 });
     expect(items.map((item) => item.id)).toEqual(['ssg-revert-row', 'ssg-revert-selection']);
+  });
+
+  it('縦の結合のセルの項目は結合のすべての行のセルを取り消し、結合だけを選んだ範囲の項目は出さない(1.16.0 の点検 CS1-01)', () => {
+    // 0〜1 行目の a 列が 1 つの結合(どちらも未保存)。
+    const getSpan = (row: number, col: number) => (col === 0 && row <= 1 ? { top: 0, bottom: 1, left: 0, right: 0 } : null);
+    const selection = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } } };
+    const { items, revert } = build(cellTarget(0, 0), true, selection, getSpan);
+    expect(items.map((item) => item.id)).toEqual(['ssg-revert-cell', 'ssg-revert-row']);
+    items[0]?.onSelect();
+    expect(revert).toHaveBeenLastCalledWith([
+      { rowKey: 'x', columnKey: 'a' },
+      { rowKey: 'y', columnKey: 'a' },
+    ]);
   });
 });

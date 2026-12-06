@@ -1,0 +1,18 @@
+const { open } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('fail=0&rows=60')
+  await page.evaluate(() => window.__app.grid().openFind({ query: '中番', replace: true }))
+  await page.waitForTimeout(800)
+  const bar = () => page.evaluate(() => document.querySelector('[class*="find-bar"]')?.innerText.replace(/\s+/g, ' '))
+  console.log('bar', await bar())
+  const exp = await page.evaluate(() => { const rows = window.__app.rows(); let m = 0, n = 0; rows.forEach((r, i) => { const p = rows[i - 1]; if (r.slot === '中番') { n++; if (!(p && p.store === r.store && p.date === r.date && p.slot === r.slot)) m++ } }); return { merges: m, rows: n } })
+  console.log('expected', JSON.stringify(exp))
+  // 1 つ置換
+  const r1 = await page.evaluate(() => window.__app.grid().replaceNext('遅番'))
+  await page.waitForTimeout(300)
+  console.log('replaceNext ->', JSON.stringify(r1), 'bar', await bar(), 'log', await page.evaluate(() => JSON.stringify(window.__rowsChangeLog.slice(-1))))
+  const r2 = await page.evaluate(() => window.__app.grid().replaceAll('遅番'))
+  await page.waitForTimeout(500)
+  console.log('replaceAll ->', JSON.stringify(r2), 'bar', await bar())
+  await browser.close()
+})()

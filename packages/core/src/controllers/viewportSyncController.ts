@@ -39,6 +39,10 @@ export type ViewportSyncArgs<T> = {
   // 追加(1.0 前の最終チェック FC-01): active cell が固定ペイン(左 / 右)にあるか。固定ペインは横にスクロールしないので
   //   縦だけ合わせます(従来は固定ペインでは矩形を渡さず、縦にも追従しなかった = ↓ / Enter で画面外へ出たまま打ち込めた)。
   activeCellPinned?: boolean;
+  // 追加(1.16.0 の別視点のレビュー): active cell が縦に結合したセルか(矩形は結合の描いている所)。押した結合は見えている所に
+  //   少しでもかかっていれば縦には動かしません(見えている結合の下の方を押すと、結合の左上へ飛んでいた)。キーで移った結合は
+  //   左上の行が見えていれば動かしません(1.16.0 の実アプリの点検 CS5-01)。
+  activeCellSpanned?: boolean | undefined;
   activeCell: CellCoord | null;
   verticalScaleFactor: number;
   // 追加(合計行 3A): 下端に固定する行(合計行)の高さ。スクロール可能な高さに足し、行を見せるときは
@@ -98,6 +102,7 @@ export const scrollCellIntoView = (
     | 'verticalScaleFactor'
     | 'footerHeight'
     | 'activeCellPinned'
+    | 'activeCellSpanned'
     | 'stickyTopInset'
   >,
 ): boolean => {
@@ -123,7 +128,18 @@ export const scrollCellIntoView = (
   const visibleBottom = currentScrollTop + viewportHeight;
   const alignedTop = () =>
     Math.max(cellTop - args.headerHeight - (args.stickyTopInset?.coveringRowAt(rect.top) ?? 0), 0);
-  if (cellTop < visibleTop) {
+  // 変更(1.16.0 の実アプリの点検 CS5-01): 押した結合(最後の操作がマウス / タッチ)は見えている所にかかっていれば縦は動かさず、
+  //   キーで移った結合は左上の行が見えていなければ左上へ合わせます(Ctrl+Home で、途中までスクロールした高い結合の左上へ移っても
+  //   表が上へ戻らなかった)。
+  const pointerDriven = scrollElement.closest('.ssg-shell')?.hasAttribute('data-ssg-pointer') === true;
+  if (
+    args.activeCellSpanned === true &&
+    cellTop < visibleBottom &&
+    cellBottom > visibleTop &&
+    (pointerDriven || cellTop >= visibleTop)
+  ) {
+    // 縦の結合が見えている所にかかっている: 縦は動かさない。
+  } else if (cellTop < visibleTop) {
     nextScrollTop = alignedTop();
   } else if (cellBottom > visibleBottom) {
     // 変更(段階 2 の確かめ直し N5-1): 見える高さより背の高い行(auto-height の長い文など)は、下端ではなく上端に合わせます

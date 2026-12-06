@@ -8,8 +8,11 @@ import type {
   GridColumn,
   GridGroupRow,
   GridExportData,
+  GridExportCellSpan,
   GridExportOptions,
   GridRowKey,
+  GridTreeRow,
+  RowModel,
   SpreadsheetGridHandle,
 } from '../model/gridTypes.unbound';
 import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../model/gridSelectors';
@@ -57,6 +60,8 @@ type ExportResolution<T> = {
   getTreeCell?: (rowIndex: number) => TreeExportCell | undefined;
   // 追加(1.14.0 / エージェントの道具): データの行の行のキー(getRow と同じ index 空間。includeRowKeys のとき使う)。
   getRowKey: (rowIndex: number) => GridRowKey | null;
+  // 追加(1.16.0 / セルの結合): getRow と同じ index 空間の行モデル(結合を求める元)。無ければ getRow から組む。
+  spanModel?: RowModel<T> | undefined;
 };
 
 // エクスポート用の「全展開」開閉状態(行グルーピングの 'view' 出力で使用)。
@@ -109,6 +114,7 @@ export const createExportCommands = <T,>(
     const pageOffset = pageModel.pageStart ?? 0;
     const fullModel = s.pagination ? s.pagination.fullRowModel : pageModel;
     const accessors = (model: typeof pageModel, offset: number) => ({
+      spanModel: model,
       getRow: (index: number) => model.getRow(index),
       getRowKey: (index: number): GridRowKey | null => model.getRowKey(index) ?? null,
       // 追加(1.9.0 / ツリーデータ): ビューの行の深さと集計値。
@@ -173,6 +179,7 @@ export const createExportCommands = <T,>(
           );
         }
         return {
+          spanModel: full.spanModel,
           getRow: full.getRow,
           getRowKey: full.getRowKey,
           startRow: 0,
@@ -488,7 +495,16 @@ export const createExportCommands = <T,>(
     const rowSlice = options?.rows;
     const pinned = rowSlice ? undefined : resolvePinned(scope, options?.includePinnedRows);
     const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
+    // 追加(1.16.0 / セルの結合): データの行の getRow の番号と rows の中の位置(includeCellSpans のとき)。
+    const spanRows: number[] | null = options?.includeCellSpans === true ? [] : null;
+    const spanOutputs: number[] = [];
     const data = buildGridExportData({
+      onDataRow: spanRows
+        ? (rowIndex, outputIndex) => {
+            spanRows.push(rowIndex);
+            spanOutputs.push(outputIndex);
+          }
+        : undefined,
       getRow: resolved.getRow,
       startRow: resolved.startRow,
       endRow: resolved.endRow,
@@ -506,7 +522,61 @@ export const createExportCommands = <T,>(
       rowSlice,
       isRowUnloaded: resolveUnloaded(scope),
     });
-    return groupRows ? { ...data, columnGroups: groupRows } : data;
+    const withGroups = groupRows ? { ...data, columnGroups: groupRows } : data;
+    return spanRows ? { ...withGroups, cellSpans: resolveExportCellSpans(resolved, exportColumns, spanRows, spanOutputs) } : withGroups;
+  };
+
+  // 追加(1.16.0 / セルの結合): 出した表の中の結合(rows と columns の中の位置)。結合は画面と同じ決まり(serverSide・機能が無い構成は空)。
+  const resolveExportCellSpans = (
+    resolved: ExportResolution<T>,
+    exportColumns: GridColumn<T>[],
+    dataRows: readonly number[],
+    outputs: readonly number[],
+  ): GridExportCellSpan[] => {
+    const s = getArgs();
+    const controller = s?.cellSpans;
+    if (!s || !controller || s.isServerSide || dataRows.length === 0) {
+      return [];
+    }
+    const model = resolved.spanModel ?? exportSpanModel(resolved);
+    const index = controller.resolveFull(model, null);
+    if (!index.active) {
+      return [];
+    }
+    const placements = index.spansIn(
+      dataRows,
+      exportColumns.map((column) => s.orderedColumns.indexOf(column)),
+    );
+    const out: GridExportCellSpan[] = [];
+    for (const placement of placements) {
+      const row = outputs[placement.row];
+      const last = outputs[placement.row + placement.rowSpan - 1];
+      // 間に別の種類の行(ラベル行・小計の行)が入ったら結ばない(結合はそこで切れているはず)。
+      if (row === undefined || last === undefined || last - row !== placement.rowSpan - 1) {
+        continue;
+      }
+      out.push({ row, col: placement.col, rowSpan: placement.rowSpan, colSpan: placement.colSpan });
+    }
+    out.sort((left, right) => left.row - right.row || left.col - right.col);
+    return out;
+  };
+
+  // getRow の番号の行モデル('raw' / 行グルーピング・ツリーデータの全部開いた並び。データの行でない行は getRow が undefined)。
+  const exportSpanModel = (resolved: ExportResolution<T>): RowModel<T> => {
+    const { getTreeCell } = resolved;
+    return {
+      getRowCount: () => resolved.endRow,
+      getRow: (index) => (index >= resolved.startRow ? resolved.getRow(index) : (undefined as unknown as T)),
+      getSourceIndex: (index) => index,
+      getRowKey: (index) => resolved.getRowKey(index) ?? index,
+      getTreeRow: getTreeCell
+        ? (index) => {
+            const cell = getTreeCell(index);
+            // 変更(1.16.0 の確かめ): 親の集計のセルは画面と同じく結ばない(集計も渡す)。
+            return cell ? ({ level: cell.level, aggregates: cell.aggregates } as GridTreeRow) : undefined;
+          }
+        : undefined,
+    };
   };
 
   return {

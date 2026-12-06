@@ -1,0 +1,18 @@
+const { open, shot, cellCenter } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open('', { context: { forcedColors: 'active' } })
+  let c = await cellCenter(page, 8, 'customer')
+  await page.mouse.click(c.x, c.y)
+  await page.waitForTimeout(200)
+  await shot(page, 'forced-click-span')
+  c = await cellCenter(page, 2, 'product')
+  await page.mouse.click(c.x, c.y)
+  await page.keyboard.down('Shift'); 
+  const c2 = await cellCenter(page, 8, 'orderDate')
+  await page.mouse.click(c2.x, c2.y)
+  await page.keyboard.up('Shift')
+  await page.waitForTimeout(200)
+  console.log(JSON.stringify(await page.evaluate(() => window.__grid.getSelection())))
+  await shot(page, 'forced-range')
+  await browser.close()
+})()

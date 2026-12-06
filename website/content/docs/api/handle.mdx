@@ -238,7 +238,7 @@ serverSide(SSRM)の注意: `'view'` は未ロード行をスキップ(= ロー�
 | --- | --- |
 | `getExportData(options?)` | 列メタ + 2 次元セルの、シリアライズ非依存な整形済みデータを返す(純粋・副作用なし)。 |
 
-`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)。
+`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)。
 
 戻り値 `GridExportData`:
 
@@ -254,6 +254,8 @@ type GridExportData = {
   rowKeys?: (GridRowKey | null)[]; // includeRowKeys のときだけ(1.14.0 から)。rows と同じ長さで、行キー(データの行でない行は null)
   unloadedRows?: number; // serverSide で読み込んでいないために出さなかった行の数(1 以上のときだけ。1.14.0 から)。rows を
   //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない)
+  cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // includeCellSpans のときだけ(1.16.0 から)。
+  //   セルの結合の左上の位置(rows と columns の中)と大きさ。データの行どうしの結合だけで、表の外へ出る所は切る
 };
 ```
 
@@ -311,6 +313,21 @@ rows.forEach((r, i) => {
     excelRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F7' } };
   }
 });
+```
+
+#### レシピ: 結合したセルを Excel の結合セルにする(ExcelJS)
+
+`spanRows` / `colSpan` の列があるグリッドでは `includeCellSpans: true` で結合の位置も受け取り、`mergeCells` に渡します(`rows` には結合した行にも同じ値が入っているので、どの行の値が残っても同じ)。
+
+```ts
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS の行と列は 1 から。見出しの 1 行のぶん、データの行は + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
 ```
 
 #### レシピ: マルチシート

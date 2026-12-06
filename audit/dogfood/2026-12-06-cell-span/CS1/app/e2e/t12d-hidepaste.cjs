@@ -1,0 +1,21 @@
+const { open, state, shot, clickCell, logSince } = require('./lib.cjs');
+(async () => {
+  const pr = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)));
+  const { browser, page, logs } = await open();
+  await clickCell(page, 5, 'dept');
+  await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(400);
+  await (await page.$('[role=menuitem]:has-text("列の表示")')).click(); await page.waitForTimeout(400);
+  const cb = await page.evaluate(() => { const t = [...document.querySelectorAll('*')].find((e) => e.childElementCount === 0 && e.textContent.trim() === '部署' && e.getBoundingClientRect().x > 1000); const r = t.getBoundingClientRect(); return { x: r.x - 20, y: r.y + r.height / 2 }; });
+  await page.mouse.click(cb.x, cb.y); await page.waitForTimeout(400);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  pr('after hide', await state(page), await page.evaluate(() => document.activeElement.className));
+  await shot(page, 't12d-after-hide');
+  await page.evaluate(() => navigator.clipboard.writeText('営業X'));
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(400);
+  const l = await logSince(page, 0);
+  pr('paste writes', l.map((e) => ({ n: e.n, first: e.ids[0], last: e.ids.at(-1), f: e.fields })));
+  pr('teams now', await page.evaluate(() => [...new Set(window.__rows().slice(0, 165).map((r) => r.team))]));
+  await shot(page, 't12d-after-paste');
+  console.log('LOGS', logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

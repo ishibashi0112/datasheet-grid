@@ -1,0 +1,10 @@
+const { open } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || 'fail=0')
+  const before = await page.evaluate(() => { const d = window.__app.grid().getExportData({ includeCellSpans: true }); return { keys: Object.keys(d), spans: d.cellSpans?.length, first: d.cellSpans?.[0] } })
+  await page.evaluate(() => window.__app.setShown(false)); await page.waitForTimeout(300)
+  const after = await page.evaluate(() => { const d = window.__app.grid().getExportData({ includeCellSpans: true }); const s = window.__app.grid().getState(); return { keys: Object.keys(d), spans: d.cellSpans === undefined ? 'undefined' : d.cellSpans.length, rows: d.rows.length, csvLines: window.__app.grid().exportCsv().split('\n').length } })
+  console.log('before hide', JSON.stringify(before)); console.log('after hide ', JSON.stringify(after))
+  console.log(logs.filter((l) => !l.includes('[vite]')).join('\n'))
+  await browser.close()
+})()

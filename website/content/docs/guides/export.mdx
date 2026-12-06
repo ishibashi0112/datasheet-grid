@@ -114,6 +114,24 @@ const data = grid.getExportData({ includeColumnGroups: true });
 // data.columnGroups[0] = [{ key: 'tokyo', title: '東京倉庫', start: 1, span: 4 }, …](start は出力の列の位置)
 ```
 
+### 結合したセルを含める(includeCellSpans)
+
+[セルの結合](/docs/guides/cell-span)(列の `spanRows` / `colSpan`)のある表では、CSV / TSV と `getExportData` の `rows` は結合した行にも同じ値を出します。`getExportData({ includeCellSpans: true })` の `cellSpans` に結合の位置(`{ row, col, rowSpan, colSpan }`。`row` は `rows` の位置、`col` は `columns` の位置)が入るので、Excel 側でセルを結合できます(1.16.0 から)。
+
+```ts
+import ExcelJS from 'exceljs';
+
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const wb = new ExcelJS.Workbook();
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS の行と列は 1 から。見出しの 1 行のぶん、データの行は + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
+```
+
 ## Excel(xlsx)など
 
 ```tsx tab="React"

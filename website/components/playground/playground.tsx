@@ -439,6 +439,9 @@ type Settings = {
   pinnedRows: boolean;
   // 追加(1.15.0): ページ送り(pagination)。ON で 1 ページ 50 行に区切り、下部バーの右にページ送りを出す。
   pagination: boolean;
+  // 追加(1.16.0): セルの結合(列の spanRows)。ON でカテゴリと状態の列の同じ値の続く行を縦に 1 つのセルにする
+  //   (カテゴリで並べ替えると結合が見える)。
+  cellSpan: boolean;
   // 追加(1.15.0): 読み込み中の表示(loading)。ON で表を薄くして列見出しの下に動く線を出し、編集を止める(行があるとき)。
   loading: boolean;
   // フィルハンドル。ON で選択範囲の右下の四角を引いて連続データ / コピーで埋める(readOnly では出ない)。
@@ -550,6 +553,7 @@ const DEFAULTS: Settings = {
   totalRow: false,
   pinnedRows: false,
   pagination: false,
+  cellSpan: false,
   loading: false,
   fillHandle: false,
   headerAlign: 'follow',
@@ -836,6 +840,15 @@ function buildSnippet(s: Settings, lang: Lang): string {
       ),
     );
   }
+  // 追加(1.16.0): セルの結合は列定義側の指定のため、ON のときはコメントで示す。
+  if (s.cellSpan) {
+    lines.push(
+      t(
+        '  // columns のカテゴリ列と状態列: spanRows: true(同じ値の続く行を縦に 1 つのセルに)',
+        '  // in columns, category and status: spanRows: true (merge runs of equal values vertically)',
+      ),
+    );
+  }
   // autoHeight / verticalAlign は既定 OFF / 未指定のため、指定したときだけスニペットへ載せる。
   if (s.autoHeight) {
     lines.push(
@@ -993,9 +1006,10 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
         }
         if (column.key === 'category') {
           // 追加(1.7.0): selectSearch ON で、候補に無い文字も入れられる検索の選択に(OFF は編集不可のまま)。
+          const spanned = { ...column, spanRows: settings.cellSpan || undefined };
           return settings.selectSearch
             ? {
-                ...column,
+                ...spanned,
                 editable: true,
                 editor: {
                   type: 'select',
@@ -1004,7 +1018,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
                   allowFreeText: true,
                 },
               }
-            : column;
+            : spanned;
         }
         if (column.key === 'status') {
           return {
@@ -1014,6 +1028,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
               ? { type: 'select', options: w.statuses.map((v) => ({ label: v, value: v })), search: true }
               : column.editor,
             conditionalFormat: settings.conditionalFormat ? { chips: data.chips } : undefined,
+            // 追加(1.16.0): セルの結合。
+            spanRows: settings.cellSpan || undefined,
           };
         }
         if (column.key === 'registered') {
@@ -1080,6 +1096,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       settings.treeData,
       settings.dateTimeEditors,
       settings.multiSelect,
+      settings.cellSpan,
     ],
   );
   // セル操作の通知のログ(新しい順に 5 件)。
@@ -1806,6 +1823,7 @@ export function Playground() {
           <Toggle name={t('合計行', 'Total row')} prop="totalRow" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
           <Toggle name={t('固定行', 'Pinned rows')} prop={t('pinnedTopRows ほか', 'pinnedTopRows etc.')} checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
           <Toggle name={t('ページ送り', 'Pagination')} prop="pagination" checked={settings.pagination} onChange={(v) => set('pagination', v)} />
+          <Toggle name={t('セルの結合', 'Merged cells')} prop="spanRows" checked={settings.cellSpan} onChange={(v) => set('cellSpan', v)} />
           <Toggle name={t('読み込み中', 'Loading')} prop="loading" checked={settings.loading} onChange={(v) => set('loading', v)} />
           <SelectField
             name={t('下の固定行の位置', 'Bottom pinned rows position')}

@@ -1,0 +1,18 @@
+const { chromium } = require('playwright')
+const BASE = process.env.BASE || 'http://127.0.0.1:5765'
+;(async () => {
+  const browser = await chromium.launch(); const page = await browser.newPage()
+  const logs = []; page.on('console', (m) => logs.push(m.text())); page.on('pageerror', (e) => logs.push('pageerror ' + e.message))
+  await page.goto(`${BASE}/min/${process.env.PAGE || "store-undo"}.html?${process.argv[2] || ''}`)
+  await page.waitForSelector('.ssg-body-cell')
+  await page.waitForTimeout(300)
+  const cell = await page.$('.ssg-body-row[data-row-key="3"] .ssg-body-cell[data-ssg-col-key="name"]')
+  await cell.click(); await page.keyboard.type('xyz'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  const a = await page.evaluate(() => window.__min.rows()[2].name)
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300)
+  const b = await page.evaluate(() => window.__min.rows()[2].name)
+  const canUndo = await page.evaluate(() => { const g = window.__min.grid(); return g.getUndoRedoState ? JSON.stringify(g.getUndoRedoState()) : (g.canUndo ? g.canUndo() : 'n/a') })
+  console.log('after edit:', a, ' after Ctrl+Z:', b, ' undoState:', canUndo)
+  console.log(logs.filter((l) => !l.includes('vite')).slice(0, 5).join('\n'))
+  await browser.close()
+})()

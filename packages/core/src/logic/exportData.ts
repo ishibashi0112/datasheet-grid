@@ -54,6 +54,8 @@ export type BuildGridExportDataParams<T> = {
   // 追加(1.14.0 / 実アプリの点検 AT2-02): serverSide の読み込んでいない行か(getRow が undefined の行のうち)。数えて
   //   unloadedRows に返し、rowSlice では位置として数えて、範囲の中で出会ったら止めます。
   isRowUnloaded?: ((rowIndex: number) => boolean) | undefined;
+  // 追加(1.16.0 / セルの結合): データの行を出すたびに、getRow の番号と rows の中の位置を知らせます(結合の位置を求める)。
+  onDataRow?: ((rowIndex: number, outputIndex: number) => void) | undefined;
 };
 
 // 行レンジ × 列集合から、列メタ(key / title)と 2 次元セル(value / text)を生成します。
@@ -74,6 +76,7 @@ export const buildGridExportData = <T,>({
   getRowKey,
   rowSlice,
   isRowUnloaded,
+  onDataRow,
 }: BuildGridExportDataParams<T>): GridExportData => {
   // 列メタは key(オブジェクト系ライブラリ用)と title(ヘッダー表示用)の双方を持たせます。
   const exportColumns = columns.map((column) => ({
@@ -161,6 +164,7 @@ export const buildGridExportData = <T,>({
       continue;
     }
     remaining -= 1;
+    onDataRow?.(rowIndex, rows.length);
     rowKinds?.push('data');
     rowKeys?.push(getRowKey?.(rowIndex) ?? null);
     if (getTreeCell) {

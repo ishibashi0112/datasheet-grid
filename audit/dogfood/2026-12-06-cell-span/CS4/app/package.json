@@ -1,0 +1,28 @@
+{
+  "name": "cs4-invoice",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5764 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 5764 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-1.15.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-core-1.15.0.tgz",
+    "exceljs": "^4.4.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^7.1.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

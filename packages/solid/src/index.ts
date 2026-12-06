@@ -29,6 +29,7 @@ export { changeTrackingFeature } from './features/changeTracking';
 export { diffViewFeature } from './features/diffView';
 export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { paginationFeature } from './features/pagination';
+export { cellSpanFeature } from './features/cellSpan';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';
@@ -75,6 +76,9 @@ export type {
   // 追加(1.7.0 / 検索できる選択エディタ): loadOptions の引数と fillRow の文脈。
   GridSelectLoadOptionsParams,
   GridSelectFillRowContext,
+  // 追加(1.16.0 / セルの結合): 列の spanRows の関数の引数と colSpan の引数。
+  GridSpanRowsParams,
+  GridColSpanContext,
   // 追加(validation): セル編集バリデーションの公開型族(GridColumn.validate / validationMode、
   //   handle.getInvalidCells、エディタ commit の結果)。
   GridValidationMode,
@@ -125,6 +129,8 @@ export type {
   ColumnGroupHeaderRenderContext,
   ColumnGroupOpenChangeParams,
   GridExportColumnGroup,
+  // 追加(1.16.0 / セルの結合): getExportData の結合。
+  GridExportCellSpan,
   // 追加(proposals ①): 条件付きセル className(cellClassName 関数版)の引数型です。
   //   CellRenderContext から setValue を除いた読み取り専用版。
   CellStyleContext,

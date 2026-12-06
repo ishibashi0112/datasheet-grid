@@ -1790,6 +1790,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-tree-toggle` | The open / close mark of tree data (a button on rows with visible children; `aria-expanded="true"` when open). |
 | `.ssg-body-row--tree-unmatched` | Parent rows that don't match the tree data filter (the parents up to matching rows; text `--ssg-tree-unmatched-text`). |
 | `.ssg-body-cell--tree-aggregate` | Aggregate cells on tree data rows with children (columns with an aggregate = `aggFunc`. The value is the aggregate of the rows below and can't be edited. A marker that doesn't change the look). |
+| `.ssg-body-cell--spanned` / `.ssg-cell-span-content` | A merged cell of cell merging (column `spanRows` / `colSpan`) (also has `.ssg-body-cell`, with `aria-rowspan` / `aria-colspan`) / the box for its text inside (stays at the top of the visible part of the merge while scrolling vertically; since 1.16.0). |
 | `.ssg-body-row--new` | The row element of the entry row (`newRow`) (`.ssg-body-row`; the state is the attribute `data-ssg-new-row`. Its cells have a background lightly mixed with the accent color; since 1.10.0). |
 | `.ssg-row-header-cell--new` | The row number of the entry row (「＊」 when empty, 「✎」 for a draft; the mark is in the accent color; since 1.10.0). |
 | `.ssg-new-row-placeholder` | The text in cells of an empty entry row (「ここに入力して行を追加」 (Type here to add a row); color `--ssg-readonly-text`; since 1.10.0). |
@@ -1811,6 +1812,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `[data-ssg-label-row]` | The row element of label rows (`.ssg-body-row`). |
 | `[data-ssg-new-row="empty" \| "draft"]` | The row element of the entry row (`newRow`) (`.ssg-body-row--new`). No values written / a draft (since 1.10.0). |
 | `[data-ssg-tree-level]` | Row elements of tree data (`treeData`) (`.ssg-body-row`). The value is the depth (top = 0; since 1.9.0). |
+| `[data-ssg-row-span]` / `[data-ssg-col-span]` | Merged cells (`.ssg-body-cell--spanned`). The value is the number of rows / columns used (`data-ssg-row-span` for vertical merges, `data-ssg-col-span` for horizontal ones; since 1.16.0). |
 | `[data-ssg-pinned="top" \| "bottom"]` | Row elements of pinned rows (`.ssg-pinned-row`). Top / bottom. |
 | `[data-ssg-col-group]` | Header cells of column groups (`.ssg-col-group-cell`). The value is the group's `key` (since 1.6.0). |
 | `[data-ssg-range-decoration]` | The frame of a range decoration (`.ssg-range-decoration`). The value is the decoration's `id` (since 1.13.0). |

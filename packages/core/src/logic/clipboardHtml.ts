@@ -57,8 +57,13 @@ export type ClipboardHtmlInput<T> = {
     | undefined;
   // 複数選択の値をつなぐ区切り(localeText の multiSelectSeparator)。
   separator?: string | undefined;
+  // 追加(1.16.0 / セルの結合): rows / columns の番号の結合(コピーする範囲で切ったもの)。結合の左上のセルは
+  //   rowspan / colspan を書き、結合に隠れたセルは書かない。値と見た目は左上のセル(画面と同じ)。
+  spans?: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
   colors: ClipboardHtmlColors;
 };
+
+export type ClipboardHtmlSpan = { rowSpan: number; colSpan: number } | 'covered' | null;
 
 const escapeHtml = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -83,7 +88,7 @@ const hasOwnCellLook = <T,>(column: GridColumn<T>, row: T | undefined): boolean 
   resolveColumnEditor(column, row)?.type === 'checkbox' || (column.valueFormatter === undefined && isMultiSelectCell(column, row));
 
 export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => {
-  const { columns, rows, header, groupAlign, conditionalFormat, separator, colors } = input;
+  const { columns, rows, header, groupAlign, conditionalFormat, separator, spans, colors } = input;
   const border = colors.background('var(--ssg-panel-border)');
   const borderStyle = border ? `border:1px solid ${border};` : 'border:1px solid;';
   const headBg = colors.background('var(--ssg-header-bg)');
@@ -130,10 +135,14 @@ export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => 
     }
   }
 
-  for (const entry of rows) {
+  rows.forEach((entry, rowIndex) => {
     const { row, aggregates } = entry;
     const cells: string[] = [];
-    for (const column of columns) {
+    columns.forEach((column, colIndex) => {
+      const span = spans ? spans(rowIndex, colIndex) : null;
+      if (span === 'covered') {
+        return;
+      }
       const isAggregate = aggregates !== undefined && Object.prototype.hasOwnProperty.call(aggregates, column.key);
       const value = isAggregate ? aggregates[column.key] : getCellValue(row, column);
       // 子を持つ行の集計のセルは画面と同じ書式(合計行・グループ行と同じ。件数は列の valueFormatter を通さない)。
@@ -177,10 +186,21 @@ export const buildClipboardHtml = <T,>(input: ClipboardHtmlInput<T>): string => 
       if (isTextCell(column, row, value)) {
         style += 'mso-number-format:"\\@";';
       }
-      cells.push(`<td style='${style}'>${cellHtml(text)}</td>`);
-    }
+      // 結合は上にそろえる(画面と同じ。貼り付け先の既定は上下の中央のことが多い)。
+      let spanAttrs = '';
+      if (span) {
+        if (span.rowSpan > 1) {
+          spanAttrs += ` rowspan="${span.rowSpan}"`;
+          style += 'vertical-align:top;';
+        }
+        if (span.colSpan > 1) {
+          spanAttrs += ` colspan="${span.colSpan}"`;
+        }
+      }
+      cells.push(`<td${spanAttrs} style='${style}'>${cellHtml(text)}</td>`);
+    });
     out.push(`<tr>${cells.join('')}</tr>`);
-  }
+  });
   out.push('</table>');
   return out.join('');
 };

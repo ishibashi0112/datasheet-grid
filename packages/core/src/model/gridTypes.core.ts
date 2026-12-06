@@ -1112,6 +1112,18 @@ export type GridExportColumnGroup = {
   span: number;
 };
 
+/** `getExportData({ includeCellSpans: true })` の結合の 1 つ(`rows` と `columns` の中の位置)。 */
+export type GridExportCellSpan = {
+  /** 結合の左上の行(`rows` の中の位置。0 から)。 */
+  row: number;
+  /** 結合の左上の列(`columns` の中の位置。0 から)。 */
+  col: number;
+  /** 何行ぶんか(1 以上)。 */
+  rowSpan: number;
+  /** 何列ぶんか(1 以上)。 */
+  colSpan: number;
+};
+
 // 追加(10-A): AG Grid 互換の列固定方向型です。
 //             'left' = 左固定、'right' = 右固定、undefined = 固定なし（中央スクロール）。
 export type GridColumnPinned = 'left' | 'right';
@@ -1829,6 +1841,36 @@ export type GridTreeOpenState = {
  * の「GridColumn props」表と同じ内容です。
  * 説明中の「〜節」「下記」は同ファイル内の節を指します。
  */
+// 追加(1.16.0 / セルの結合): 列の spanRows の関数に渡す隣り合う 2 行です。
+/** 列の `spanRows` の関数の引数(1.16.0 から)。上の行が A、下の行が B。 */
+export type GridSpanRowsParams<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 上の行の値(`getValue` があればその値)。 */
+  valueA: unknown;
+  /** 下の行の値。 */
+  valueB: unknown;
+  /** 上の行。 */
+  rowA: T;
+  /** 下の行。 */
+  rowB: T;
+  /** 列の定義。 */
+  column: GridColumn<T, F>;
+};
+
+// 追加(1.16.0 / セルの結合): 列の colSpan に渡すセルです。
+/** 列の `colSpan` の引数(1.16.0 から)。 */
+export type GridColSpanContext<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
+  /** 行。 */
+  row: T;
+  /** 表示の行の番号(全ページの通し番号。ハンドルと同じ)。 */
+  rowIndex: number;
+  /** 行のキー。 */
+  rowKey: GridRowKey;
+  /** 列の定義。 */
+  column: GridColumn<T, F>;
+  /** セルの値。 */
+  value: unknown;
+};
+
 export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   // 追加(非依存化 ⑤-1): 束ね型 F を推論可能にする型専用マーカーです(実行時には存在しません)。F は
   //   F['node'] / F['style'] の位置からは推論されないため、列(GridColumn<T, F>)を受け取る React 非依存の
@@ -2023,6 +2065,25 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * @defaultValue `true`
    */
   exportable?: boolean | undefined;
+  // 追加(1.16.0 / セルの結合): 今の並びで同じ値の行を縦に 1 つのセルにします(機能 cellSpan。core logic/cellSpans)。
+  /**
+   * `true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1
+   * つのセルにする(1.16.0 から。`/lite` では `cellSpanFeature` が要る)。値は `Object.is`
+   * で比べ(`Date` は時刻、配列は中身)、空の値(`null` / `undefined` / `''` / 空の配列)は結ばない。
+   * 関数なら `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて、その答えで結ぶ。
+   * 行のデータは変えず見え方だけを変える。詳細は「セルの結合」節。
+   */
+  spanRows?: boolean | ((params: GridSpanRowsParams<T, F>) => boolean) | undefined;
+  // 追加(1.16.0 / セルの結合): セルが右の列も使います(行ごとに呼ぶ。自分を含む列の数。1 以下は結ばない)。
+  /**
+   * このセルが使う列の数(自分を含む。1 以下は結ばない)を返す(1.16.0 から)。`ctx` は
+   * `{ row, rowIndex, rowKey, column, value }`。見えている列で数え、固定の境(左固定 / 中央 /
+   * 右固定)と合成列は越えない。縦の結合(`spanRows`)と重なったら縦が勝つ。
+   * 行ごとに呼ぶので純粋で軽いこと。答えは行のオブジェクトごとに覚える(同じ行のオブジェクトなら、
+   * 並べ替えで `rowIndex` が変わっても呼び直さない)ので、答えは `row` と `value` から決める。
+   * 詳細は「セルの結合」節。
+   */
+  colSpan?: ((ctx: GridColSpanContext<T, F>) => number) | undefined;
   /**
    * 値アクセサ。`setValue` の無い列へ書き込むと値は `row[key]` へ入り、表示(`getValue`)
    * は変わらない。計算列は `editable: false` にするか `setValue` を渡す(開発時は、
@@ -3617,6 +3678,8 @@ export type GridExportOptions = {
   rows?: { start: number; count: number } | undefined;
   // 追加(1.14.0): GridExportData.rowKeys に各行の行キーを入れるか(既定 false)。
   includeRowKeys?: boolean | undefined;
+  // 追加(1.16.0 / セルの結合): GridExportData.cellSpans に結合(spanRows / colSpan)を入れるか(既定 false)。
+  includeCellSpans?: boolean | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
@@ -3654,6 +3717,9 @@ export type GridExportData = {
   // 追加(1.14.0 / エージェントの道具の実アプリの点検 AT2-02): serverSide で読み込んでいないために出さなかった行の数(1 つ以上の
   //   ときだけ)。rows を指定したときは、範囲の中で最初の読み込んでいない行で止める(start と count は表示の位置で数える)。
   unloadedRows?: number | undefined;
+  // 追加(1.16.0 / セルの結合): 結合(includeCellSpans のときだけ)。位置は rows と columns の中(Excel の mergeCells の範囲)。
+  //   1 セルだけのもの・データの行でない行は入りません。値は結合のすべての行に入っています(rows はいつも行ごとの値)。
+  cellSpans?: GridExportCellSpan[] | undefined;
 };
 
 // 追加(state v2): 列メタのシリアライズ単位です(getState / applyState の GridState.columns 要素)。

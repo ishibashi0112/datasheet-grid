@@ -8,6 +8,12 @@
 //   SSG_DIFF_SCENARIOS=basic SSG_DIFF_SEEDS=20 SSG_DIFF_STEPS=300 node audit/harness/t-diff.mjs
 //   SSG_DIFF_SEED=7 SSG_DIFF_SCENARIOS=grouping SSG_DIFF_SEEDS=1 SSG_DIFF_VERBOSE=1 node audit/harness/t-diff.mjs  # 1 つを詳しく
 //
+//   追加(1.16.0 / セルの結合の回帰の確かめ): 同じフレームワークの前の版と今の版を比べるときは
+//     SSG_DIFF_REACT=<前の版のハーネス> SSG_DIFF_SOLID=<今の版のハーネス> SSG_DIFF_HTML=1 SSG_DIFF_LABELS=1.15.0,今
+//   で動かす(SSG_DIFF_HTML=1 は描いた DOM の全体(document.body の innerHTML。動きのクラスも含む)と通知の順番まで比べる)。
+//   SSG_DIFF_PROPS='{"pagination":true}' は始める前に __setProps へ渡す props(JSON)。シナリオの名前には
+//   `basic&tc=1&nr=1` のように URL の引数を続けて書ける。
+//
 //   比べないもの: 時刻(t)、スクロールとホバーの通知(onScroll / onHoveredRowChange。フレームの区切りで回数が変わる)と
 //   行 / 列のホバーの印のクラス(SSG_DIFF_KEEP_HOVER=1 で両方とも比べる)、
 //   動きのためのクラスと style(motion="off" にしてから始める)、要素の並びの順(セルの番地で並べ替えて比べる)。
@@ -23,6 +29,9 @@ const FIRST_SEED = Number(process.env.SSG_DIFF_SEED ?? 1);
 const STEPS = Number(process.env.SSG_DIFF_STEPS ?? 120);
 const VERBOSE = process.env.SSG_DIFF_VERBOSE === '1';
 const ROWS = Number(process.env.SSG_DIFF_ROWS ?? 60);
+const STRICT_HTML = process.env.SSG_DIFF_HTML === '1';
+const EXTRA_PROPS = process.env.SSG_DIFF_PROPS ? JSON.parse(process.env.SSG_DIFF_PROPS) : null;
+const [LEFT_LABEL, RIGHT_LABEL] = (process.env.SSG_DIFF_LABELS ?? 'React,Solid').split(',');
 
 function mulberry32(a) {
   return () => {
@@ -191,8 +200,16 @@ async function snapshot(page) {
     // 1 回の操作で別々の通知が呼ばれるときの順番は React 版と違うことがある(docs/solid/README.md「残した違い(通知の順番)」)
     //   ので、通知の名前で並べ替えて比べる(同じ名前の中の順番・中身・回数は比べる。sort は安定)。
     const keepHover = window.__diffKeepHover === true;
-    const events = window.__events
-      .splice(0)
+    const rawEvents = window.__events.splice(0);
+    if (window.__diffHtml === true) {
+      // ホバーの通知の回数はスクロールのフレームの区切りで変わるので、順番の比べからも外す(中身は events で比べる)。
+      window.__diffEventOrder.push(
+        ...rawEvents
+          .filter((e) => e.type !== 'onScroll' && (window.__diffKeepHover === true || e.type !== 'onHoveredRowChange'))
+          .map((e) => e.type),
+      );
+    }
+    const events = rawEvents
       .filter((e) => e.type !== 'onScroll' && (keepHover || e.type !== 'onHoveredRowChange'))
       .map((e) => `${e.type}:${JSON.stringify(e.payload ?? null)}`)
       .sort((a, b) => {
@@ -201,7 +218,19 @@ async function snapshot(page) {
         return left < right ? -1 : left > right ? 1 : 0;
       });
     const active = document.activeElement;
+    const strictHtml = window.__diffHtml === true;
     return {
+      // スクロールの間だけ付く印は止まってからの時間で外れるので比べない。
+      html: strictHtml
+        ? document.body.innerHTML
+            .replace(/ ssg-scroll-container--scrolling/g, '')
+            .replace(/\?t=\d+/g, '')
+            // はみ出しのツールチップはポインタが止まってからの時間で出る(同じ版どうしでも出たり出なかったりする)ので比べない。
+            .replace(/<div class="ssg-tooltip[^"]*"[^>]*>.*?<\/div>/g, '')
+        : null,
+      // 作った行とセルの要素の数(前の版と今の版で、同じ操作で作り直す要素が増えていないか。SSG_DIFF_HTML=1 のとき)。
+      created: strictHtml ? (window.__diffCreated.splice(0).join(',') || 'none') + (window.__diffResetCreated?.() ?? '') : null,
+      eventOrder: strictHtml ? window.__diffEventOrder.splice(0) : null,
       cells,
       editor: editor ? `${classes(editor)}=${editorInput && 'value' in editorInput ? editorInput.value : ''}` : null,
       popups,
@@ -247,6 +276,12 @@ function diffSnapshots(a, b) {
     const left = a[key];
     const right = b[key];
     if (JSON.stringify(left) === JSON.stringify(right)) continue;
+    if (key === 'html' && typeof left === 'string' && typeof right === 'string') {
+      let at = 0;
+      while (at < left.length && at < right.length && left[at] === right[at]) at += 1;
+      out[key] = { at, react: left.slice(Math.max(0, at - 300), at + 300), solid: right.slice(Math.max(0, at - 300), at + 300) };
+      continue;
+    }
     if (Array.isArray(left) && Array.isArray(right)) {
       const onlyLeft = left.filter((x) => !right.includes(x));
       const onlyRight = right.filter((x) => !left.includes(x));
@@ -287,18 +322,49 @@ async function openPage(browser, base, scenario) {
       window.__setRows(withLabels);
     }
   }, scenario);
+  if (EXTRA_PROPS) {
+    await page.evaluate((extra) => window.__setProps(extra), EXTRA_PROPS);
+  }
   await settle(page);
   await page.locator('.ssg-shell').first().focus();
-  await page.evaluate((keepHover) => {
-    window.__events.length = 0;
-    window.__errors.length = 0;
-    window.__diffKeepHover = keepHover;
-  }, process.env.SSG_DIFF_KEEP_HOVER === '1');
+  await page.evaluate(
+    ({ keepHover, strictHtml }) => {
+      window.__events.length = 0;
+      window.__errors.length = 0;
+      window.__diffKeepHover = keepHover;
+      window.__diffHtml = strictHtml;
+      window.__diffEventOrder = [];
+      window.__diffCreated = [];
+      if (strictHtml) {
+        const counts = { rows: 0, cells: 0 };
+        new MutationObserver((records) => {
+          for (const record of records) {
+            for (const node of record.addedNodes) {
+              if (!(node instanceof Element)) continue;
+              const all = [node, ...node.querySelectorAll('.ssg-body-row, .ssg-body-cell')];
+              for (const el of all) {
+                if (el.classList.contains('ssg-body-row')) counts.rows += 1;
+                else if (el.classList.contains('ssg-body-cell')) counts.cells += 1;
+              }
+            }
+          }
+          window.__diffCreated.length = 0;
+          window.__diffCreated.push(`rows=${counts.rows}`, `cells=${counts.cells}`);
+        }).observe(document.body, { childList: true, subtree: true });
+        // 比べるのは 1 手ごとの数なので、読んだら 0 に戻す。
+        window.__diffResetCreated = () => {
+          counts.rows = 0;
+          counts.cells = 0;
+        };
+      }
+    },
+    { keepHover: process.env.SSG_DIFF_KEEP_HOVER === '1', strictHtml: STRICT_HTML },
+  );
   return { page, pageErrors, close: () => context.close() };
 }
 
 const browser = await playwright.chromium.launch({ ...(CHROME ? { executablePath: CHROME } : {}), headless: true });
-console.log(`BROWSER chromium ${browser.version()} / React ${REACT_BASE} と Solid ${SOLID_BASE} を比べる`);
+console.log(`BROWSER chromium ${browser.version()} / ${LEFT_LABEL} ${REACT_BASE} と ${RIGHT_LABEL} ${SOLID_BASE} を比べる${STRICT_HTML ? '(DOM の全体と通知の順番まで)' : ''}`);
 const failures = [];
 let compared = 0;
 for (const scenario of SCENARIOS) {
@@ -327,8 +393,8 @@ for (const scenario of SCENARIOS) {
       if (VERBOSE) {
         console.log(`  ${i + 1} ${JSON.stringify(op)} ${ra}${Object.keys(diff).length ? ' 差あり' : ''}`);
         if (rs.events.length + ss.events.length > 0) {
-          console.log(`      React: ${rs.events.join(' / ').slice(0, 600)}`);
-          console.log(`      Solid: ${ss.events.join(' / ').slice(0, 600)}`);
+          console.log(`      ${LEFT_LABEL}: ${rs.events.join(' / ').slice(0, 600)}`);
+          console.log(`      ${RIGHT_LABEL}: ${ss.events.join(' / ').slice(0, 600)}`);
         }
       }
       if (Object.keys(diff).length > 0) {
