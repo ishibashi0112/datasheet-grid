@@ -47,6 +47,8 @@ export type HoverRowNotifierArgs = {
   onHoveredRowChange: ((index: number | null, meta: { source: 'pointer' }) => void) | undefined;
   // uncontrolled 表示用の内部 state setter(view スライス)。
   setHoveredRowIndex: (index: number | null) => void;
+  // 追加(1.15.0 / ページ送り): ページの最初の行の通し番号。行の番号はページの中の番号で受け取り、通知だけ通し番号にします。
+  rowOffset?: number | undefined;
 };
 
 export type HoverRowAction = number | null | ((current: number | null) => number | null);
@@ -60,6 +62,8 @@ export const createHoverRowNotifier = (): HoverRowNotifier => {
   let args: HoverRowNotifierArgs | null = null;
   // pointer 由来の現在値(pointerenter は同一行内のセル跨ぎでも来るため同値抑止の正本)。
   let pointerHoveredRow: number | null = null;
+  // 最後に通知したときのページの最初の行(ページが替わったら同じ番号の行でも別の行として通知する)。
+  let pointerRowOffset = 0;
   return {
     update: (next) => {
       args = next;
@@ -68,16 +72,18 @@ export const createHoverRowNotifier = (): HoverRowNotifier => {
       if (args === null || !args.enableRowHover) {
         return;
       }
+      const offset = args.rowOffset ?? 0;
       const current = pointerHoveredRow;
       const next = typeof action === 'function' ? action(current) : action;
-      if (next === current) {
+      if (next === current && (next === null || offset === pointerRowOffset)) {
         return;
       }
       pointerHoveredRow = next;
+      pointerRowOffset = offset;
       if (!args.isHoverControlled) {
         args.setHoveredRowIndex(next);
       }
-      args.onHoveredRowChange?.(next, { source: 'pointer' });
+      args.onHoveredRowChange?.(next === null ? null : next + offset, { source: 'pointer' });
     },
   };
 };

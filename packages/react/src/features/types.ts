@@ -53,6 +53,10 @@ import type {
   nextChangeNavAnnouncement,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/diffView';
 import type { resolveNewRowPlaceholder } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/newRow';
+import type {
+  resolveAutoPageSize,
+  resolvePaginationOptions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnPane, GridPaneLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { DetailRowExtra, RowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
@@ -75,6 +79,7 @@ import type {
   SpreadsheetGridProps,
 } from '../model/gridTypes';
 import type { GridFindBar } from '../view/GridFindBar';
+import type { GridPager } from '../view/GridPager';
 import type { GridFindReplaceSection, GridFindReplaceToggle, GridFindScopeOverlay } from '../view/GridFindReplace';
 import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
@@ -292,6 +297,8 @@ export type RowDragFeatureArgs<T> = Omit<
   localeTexts: ResolvedGridLocaleText;
   // 追加(1.13.0 のレビュー DB-1): 差分の表示で削除の行を出しているために止めているか(ハンドルの文言を変える)。
   blockedByRemovedRows?: boolean | undefined;
+  // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号(controller の index はページの中の番号)。
+  rowOffset?: number | undefined;
 };
 export type RowDragFeatureResult<T> = {
   // 行ドラッグハンドル列(合成列)のセルの中身。
@@ -490,6 +497,13 @@ export type ReactGridFeatures = {
   //   文言の既定。入力行は本体の行(GridBodyRow)が描く(この機能が無ければ行モデルに入力行が無いので描かない)。
   newRow?: NonNullable<GridCoreFeatures['newRow']> & FeatureLocaleDefaults & {
     resolveNewRowPlaceholder: typeof resolveNewRowPlaceholder;
+  } | undefined;
+  // ページ送り(1.15.0 / pagination): ページの包みとページの状態(core。行モデルを今のページだけにするコントローラ)+ prop の解決・
+  //   自動のページの大きさ・ページのボタンの並び + 下部バーの右(と下部バーを出さない表の帯)のページ送りの部品と文言の既定。
+  pagination?: NonNullable<GridCoreFeatures['pagination']> & FeatureLocaleDefaults & {
+    resolvePaginationOptions: typeof resolvePaginationOptions;
+    resolveAutoPageSize: typeof resolveAutoPageSize;
+    Pager: typeof GridPager;
   } | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。

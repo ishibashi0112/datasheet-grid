@@ -31,6 +31,9 @@ import { createDetailKeysPruner, findKeysIn } from '../logic/detailRow';
 
 export type RowSelectionCommandsArgs<T> = {
   rowModel: RowModel<T>;
+  // 追加(1.15.0 / ページ送り): ページの最初の行の通し番号。行番号の列から受け取る番号はページの中の番号で、rowModel が
+  //   区切る前の行モデルのときに足して通し番号にします(Shift で選ぶ範囲の起点がページをまたいでも同じ行を指すように)。
+  rowOffset?: number | undefined;
   // 現在の行選択状態(reducer が単一の作業状態)。
   rowSelectionState: RowSelectionState;
   rowSelectionMode: 'single' | 'multiple';
@@ -140,8 +143,9 @@ export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
     return keys;
   };
 
-  const handleGutterRowSelect = (viewIndex: number, opts: { shiftKey: boolean }) => {
-    const { rowModel, rowSelectionMode, rowSelectionState } = requireArgs();
+  const handleGutterRowSelect = (pageIndex: number, opts: { shiftKey: boolean }) => {
+    const { rowModel, rowSelectionMode, rowSelectionState, rowOffset = 0 } = requireArgs();
+    const viewIndex = pageIndex + rowOffset;
     const row = rowModel.getRow(viewIndex);
     if (!row) {
       return;
@@ -160,8 +164,9 @@ export const createRowSelectionCommands = <T,>(): RowSelectionCommands<T> => {
     commitRowSelection(toggleRowKey(rowSelectionState, rowKey));
   };
 
-  const handleGutterRowSelectDrag = (viewIndex: number) => {
-    const { rowModel, rowSelectionMode } = requireArgs();
+  const handleGutterRowSelectDrag = (pageIndex: number) => {
+    const { rowModel, rowSelectionMode, rowOffset = 0 } = requireArgs();
+    const viewIndex = pageIndex + rowOffset;
     const row = rowModel.getRow(viewIndex);
     if (!row) {
       return;

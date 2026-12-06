@@ -1170,11 +1170,26 @@ export const createGridApi = <T,>(
 
     // ── 追加(1.15.0 / ページ送り)──
     //   ページ送りが無い(pagination を渡していない・機能が無い)ときは何もしません(getPageInfo は null)。
+    //   編集中なら、先にフォーカスをグリッドへ戻してエディタを確定させます(ページを替えると編集を終えるので、打った値を残す)。
     setPage: (page) => {
-      args?.pagination?.controller.setPage(page);
+      const s = args;
+      if (!s?.pagination) {
+        return;
+      }
+      if (currentUi(s).editingCell !== null) {
+        s.focusGrid?.();
+      }
+      s.pagination.controller.setPage(page);
     },
     setPageSize: (pageSize) => {
-      args?.pagination?.controller.setPageSize(pageSize);
+      const s = args;
+      if (!s?.pagination) {
+        return;
+      }
+      if (currentUi(s).editingCell !== null) {
+        s.focusGrid?.();
+      }
+      s.pagination.controller.setPageSize(pageSize);
     },
     getPageInfo: () => args?.pagination?.controller.getPageInfo() ?? null,
 

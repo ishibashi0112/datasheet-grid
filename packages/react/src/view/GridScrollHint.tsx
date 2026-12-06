@@ -73,6 +73,10 @@ export type GridScrollHintProps<T> = {
   // 追加(audit V-11): ラベル行の view index(昇順)。指定時は行番号 / 総行数をラベル行を飛ばして数えます
   //   (行ヘッダーの番号・バーの件数と揃える)。
   labelViewIndexes?: ArrayLike<number> | null;
+  // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行番号とルーラーの目盛りに足す)と、全ページのデータの行の数
+  //   (バブルの総行数。ページ送りが無ければ省略 = 描いている行の数)。
+  rowOffset?: number;
+  totalDataRowCount?: number;
 };
 
 export function GridScrollHint<T>({
@@ -87,6 +91,8 @@ export function GridScrollHint<T>({
   rowModel,
   slot,
   labelViewIndexes,
+  rowOffset = 0,
+  totalDataRowCount,
 }: GridScrollHintProps<T>) {
   // 追加(英語対応): 文言(localeText)。
   const texts = useFeatureLocaleText<typeof DEFAULT_SCROLL_HINT_LOCALE_TEXT>();
@@ -210,10 +216,27 @@ export function GridScrollHint<T>({
   const rulerHeight = Math.max(viewportHeight - headerHeight, 0);
   // 追加(audit V-11): 行番号 / 総行数はラベル行を飛ばして数えます(行ヘッダーの番号・バーの件数と揃える)。
   //   ルーラーの目盛りも同じ件数で振ります(位置は比例の目安)。
-  const labelCount = labelViewIndexes?.length ?? 0;
+  // 変更(1.15.0 / ページ送り): ラベル行は描いている行(今のページ)の中のものだけを数え、行番号は通し番号にします。
+  const labelCount = useMemo(() => {
+    if (!labelViewIndexes) {
+      return 0;
+    }
+    let count = 0;
+    for (let k = 0; k < labelViewIndexes.length; k += 1) {
+      const index = labelViewIndexes[k] ?? -1;
+      if (index >= rowOffset && index < rowOffset + rowMetrics.rowCount) {
+        count += 1;
+      }
+    }
+    return count;
+  }, [labelViewIndexes, rowOffset, rowMetrics.rowCount]);
   const dataRowCount = Math.max(rowMetrics.rowCount - labelCount, 0);
+  const firstRowNumber =
+    labelViewIndexes && labelViewIndexes.length > 0 ? resolveDataRowNumber(labelViewIndexes, rowOffset) : rowOffset + 1;
   const rowNumberOf = (viewIndex: number): number =>
-    labelViewIndexes && labelCount > 0 ? resolveDataRowNumber(labelViewIndexes, viewIndex) : viewIndex + 1;
+    labelViewIndexes && labelViewIndexes.length > 0
+      ? resolveDataRowNumber(labelViewIndexes, viewIndex + rowOffset)
+      : viewIndex + rowOffset + 1;
   const rulerTicks = useMemo(
     () =>
       options.ruler
@@ -221,9 +244,10 @@ export function GridScrollHint<T>({
             rowCount: dataRowCount,
             rulerHeight,
             tenThousands: texts.scrollHintTenThousands,
+            labelOffset: firstRowNumber - 1,
           })
         : [],
-    [options.ruler, dataRowCount, rulerHeight, texts.scrollHintTenThousands],
+    [options.ruler, dataRowCount, rulerHeight, texts.scrollHintTenThousands, firstRowNumber],
   );
 
   if (track === null || rowMetrics.rowCount <= 0) {
@@ -254,7 +278,8 @@ export function GridScrollHint<T>({
   // SSRM 未ロード行 / グループ行は実行時 undefined(シーム契約)→ detail はフォールバック。
   const rowData = rowModel.getRow(topRowIndex) as T | undefined;
   const detail: ReactNode = resolveScrollHintDetail<T, ReactGridTypes>(options, {
-    rowIndex: topRowIndex,
+    // 変更(1.15.0 / ページ送り): renderHint の rowIndex は通し番号。
+    rowIndex: topRowIndex + rowOffset,
     rowData,
   });
 
@@ -281,7 +306,7 @@ export function GridScrollHint<T>({
       ),
       rowIndex: jumpRowIndex,
       detail: resolveScrollHintDetail<T, ReactGridTypes>(options, {
-        rowIndex: jumpRowIndex,
+        rowIndex: jumpRowIndex + rowOffset,
         rowData: rowModel.getRow(jumpRowIndex) as T | undefined,
       }),
     };
@@ -419,7 +444,7 @@ export function GridScrollHint<T>({
           <span className="ssg-scroll-hint-bubble-main">
             {formatLocaleText(texts.scrollHintRow, { row: rowNumberOf(topRowIndex).toLocaleString() })}
             <span className="ssg-scroll-hint-bubble-total">
-              {' '}/ {dataRowCount.toLocaleString()}
+              {' '}/ {(totalDataRowCount ?? dataRowCount).toLocaleString()}
             </span>
           </span>
           {detail !== null && (

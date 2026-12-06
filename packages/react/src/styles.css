@@ -4992,6 +4992,149 @@
     animation: none;
   }
 
+  /* 追加(1.15.0 / loading): 行がまだ無い読み込み中の骨組みの行(本体の高さぶん。行ではないので押しても何も起きない)。下部バーの
+     件数の所の「読み込み中」は件数の文字と同じ大きさで、少し薄くします。行があるときは取り直し(上の .ssg-refetch-*)と同じ面と線で、
+     ルートに .ssg-root--loading が付きます。 */
+  .ssg-body-row--placeholder {
+    pointer-events: none;
+  }
+  .ssg-bar-chip--loading {
+    color: var(--ssg-glyph);
+  }
+
+  /* 追加(1.15.0 / ページ送り): ページ送りの部品(既定の下部バーの右 = .ssg-pager--bar、下部バーを出さない表の下の帯 =
+     .ssg-pager--band)。並びは「1–50 / 1,234 行」・‹ 1 2 3 … 25 ›・「表示件数」。バー(と帯)をコンテナにして、幅が足りないと
+     「‹ 3 / 25 ›」へ縮めます(バーが 2 段に折り返して表の高さが変わらないように)。縮める幅は、バーの左に件数が出ているとき
+     (.ssg-pager--with-counts)・出ていないとき・帯で違います。 */
+  .ssg-bar--paged {
+    container: ssg-pager / inline-size;
+  }
+  .ssg-pager-band {
+    container: ssg-pager / inline-size;
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--ssg-bar-pad-y) var(--ssg-bar-pad-x);
+    border-top: 1px solid var(--ssg-divider);
+    background-color: var(--ssg-header-bg);
+  }
+  .ssg-pager {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    margin-left: auto;
+    color: var(--ssg-header-text);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .ssg-pager-pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .ssg-pager-button {
+    min-width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ssg-header-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ssg-pager-button--prev,
+  .ssg-pager-button--next {
+    font-size: 15px;
+  }
+  .ssg-pager-button:hover:not(:disabled) {
+    background-color: var(--ssg-header-hover-bg);
+  }
+  .ssg-pager-button:disabled {
+    color: var(--ssg-glyph-faint);
+    cursor: default;
+  }
+  .ssg-pager-button:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+  .ssg-pager-button[aria-current='page'] {
+    border-color: var(--ssg-icon-active-border);
+    background-color: var(--ssg-icon-active-bg);
+    color: var(--ssg-accent-strong);
+    font-weight: 600;
+  }
+  .ssg-pager-gap {
+    min-width: 14px;
+    text-align: center;
+    color: var(--ssg-glyph);
+  }
+  /* 縮めたときだけ出す「3 / 25」。 */
+  .ssg-pager-status {
+    display: none;
+    padding: 0 4px;
+  }
+  .ssg-pager-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ssg-pager-size-select {
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 2px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 5px;
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-cell-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .ssg-pager-size-select:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+  @container ssg-pager (max-width: 1000px) {
+    .ssg-pager--with-counts :is(.ssg-pager-range, .ssg-pager-button--page, .ssg-pager-gap, .ssg-pager-size) {
+      display: none;
+    }
+    .ssg-pager--with-counts .ssg-pager-status {
+      display: inline;
+    }
+  }
+  @container ssg-pager (max-width: 600px) {
+    .ssg-pager--bar :is(.ssg-pager-range, .ssg-pager-button--page, .ssg-pager-gap, .ssg-pager-size) {
+      display: none;
+    }
+    .ssg-pager--bar .ssg-pager-status {
+      display: inline;
+    }
+  }
+  @container ssg-pager (max-width: 480px) {
+    .ssg-pager--band :is(.ssg-pager-range, .ssg-pager-button--page, .ssg-pager-gap, .ssg-pager-size) {
+      display: none;
+    }
+    .ssg-pager--band .ssg-pager-status {
+      display: inline;
+    }
+  }
+  /* タッチの端末では押せる範囲を広げます(見た目の大きさは同じ。検索バーのボタンと同じ考え)。 */
+  @media (pointer: coarse) {
+    .ssg-pager-button {
+      position: relative;
+    }
+    .ssg-pager-button::after {
+      content: '';
+      position: absolute;
+      inset: -8px -2px;
+    }
+  }
+
   /* ── グリッド本体シェル / スクロール(SpreadsheetGrid) ── */
   /* cursor(計測中 progress)のみ inline。 */
   .ssg-shell {

@@ -97,6 +97,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
   ],
   // 追加(1.10.0 / 入力行)
   newRow: [{ prop: 'newRow', isUsed: (props) => props.newRow !== undefined && props.newRow !== false }],
+  // 追加(1.15.0 / ページ送り)
+  pagination: [{ prop: 'pagination', isUsed: (props) => props.pagination !== undefined && props.pagination !== false }],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

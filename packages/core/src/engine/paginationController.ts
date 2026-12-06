@@ -43,6 +43,9 @@ export type PaginationControllerArgs = {
   // 命令的なスクロールの印(onScroll の source: 'api')。
   markApiScroll?: (() => void) | undefined;
   onPageChange?: ((info: GridPageInfo) => void) | undefined;
+  // 入力行(newRow)を出しているか(最後のページの後ろに出る)。入力行で行にしてページの行の数を超えたら、新しい最後のページの
+  //   入力行へ移ります(引き継ぎ仕様の 6)。
+  hasNewRow?: boolean | undefined;
 };
 
 export type PaginationController<T> = {
@@ -196,8 +199,11 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
       return;
     }
     const ui = next.getUiState();
-    const statePage = ui.page;
-    const statePageSize = ui.pageSize;
+    // 変更(1.15.0 の結合テスト): 比べるのは描いたときの store の値(resolveWindow に渡した値)。今の store の値で比べると、同じ
+    //   コミットの前のレイアウト effect(元に戻すの行の付け替えなど)がページを替えたとき、まだ前のページを描いているのに替えた値を
+    //   控え、次の描画で「ページが変わらないまま先頭の行がずれた」と取り違えて、アクティブセルをページの先頭へ動かしていた。
+    const statePage = lastInputs !== null ? lastInputs.page : ui.page;
+    const statePageSize = lastInputs !== null ? lastInputs.pageSize : ui.pageSize;
     const before = drawnWindow;
     const stateChanged = before !== null && (statePage !== drawnStatePage || statePageSize !== drawnStatePageSize);
     drawnWindow = window;
@@ -211,6 +217,25 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
       next.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row));
       drawnStatePage = fix.page;
       drawnStatePageSize = fix.pageSize;
+    }
+    // 入力行で行にしてページの行の数を超えた(最後のページの入力行にいて、行が増えて最後のページが次へずれた): 新しい最後のページの
+    //   入力行へ移り、続けて打てるようにします(引き継ぎ仕様の 6)。
+    const activeBefore = next.getUiState().activeCell;
+    if (
+      next.hasNewRow === true &&
+      fix === null &&
+      before !== null &&
+      !stateChanged &&
+      before.page === before.pageCount - 1 &&
+      window.page === before.page &&
+      window.pageCount > before.pageCount &&
+      activeBefore !== null &&
+      activeBefore.row === before.count
+    ) {
+      const lastPage = window.pageCount - 1;
+      next.dispatch(gridActions.setPage(lastPage, ui.pageSize, window.rowCount - lastPage * window.pageSize));
+      revealing = false;
+      return;
     }
     if (before === null || before.firstRow === window.firstRow) {
       revealing = false;

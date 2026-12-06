@@ -31,14 +31,15 @@ const useRowDragFeature = <T,>({
   hasRowKeys,
   localeTexts,
   blockedByRemovedRows = false,
+  rowOffset = 0,
   ...controllerArgs
 }: RowDragFeatureArgs<T>): RowDragFeatureResult<T> => {
   // 変更(1.3.0 / Solid 版の品質の段 2-9): 落とせるかの判定 / ゴーストのラベル / 掴んだ行の控えと探し直しは core の
   //   logic/rowDragTarget(Solid 版と同じ処理)。ここはメモ化だけを持ちます(コントローラは関数が変わると答えの控えを捨てる /
   //   引いている間の行を探し直すので、変わる回数は前と同じ)。
   const canDropAt = useMemo(
-    () => createRowDropCheck(canDropRow, rows, resolveRowKey),
-    [canDropRow, rows, resolveRowKey],
+    () => createRowDropCheck(canDropRow, rows, resolveRowKey, rowOffset),
+    [canDropRow, rows, resolveRowKey, rowOffset],
   );
   const getRowDragLabel = useCallback(
     (viewIndex: number): string =>

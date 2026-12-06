@@ -173,6 +173,8 @@ export type ScrollHintRulerParams = {
   minTickSpacingPx?: number;
   // 追加(英語対応): 1 万の倍数の目盛りの書き方(未指定は既定の「N万」)。
   tenThousands?: GridLocaleTextTemplate<{ value: string; full: string }>;
+  // 追加(1.15.0 / ページ送り): 目盛りの数に足す数(ページの先頭の行の前の行の数。位置は描いている行の中のまま)。
+  labelOffset?: number;
 };
 
 // ルーラーの目盛り列を計算します。0 から rowCount まで、最小ラベル間隔を守る
@@ -183,6 +185,7 @@ export const computeScrollHintRulerTicks = ({
   rulerHeight,
   minTickSpacingPx = SCROLL_HINT_RULER_MIN_TICK_SPACING_PX,
   tenThousands,
+  labelOffset = 0,
 }: ScrollHintRulerParams): ScrollHintRulerTick[] => {
   if (rowCount <= 0 || rulerHeight <= 0) {
     return [];
@@ -196,7 +199,7 @@ export const computeScrollHintRulerTicks = ({
     ticks.push({
       row: value,
       y: (value / rowCount) * rulerHeight,
-      label: formatScrollHintRulerValue(value, useManUnit, tenThousands),
+      label: formatScrollHintRulerValue(value + labelOffset, useManUnit, tenThousands),
     });
   }
   return ticks;

@@ -5,6 +5,7 @@
 //     そのままページの中に収まる)。公開の座標(ハンドル・通知・renderCell の ctx・aria-rowindex・行番号)は全ページの通し番号で、
 //     ページの行モデルの pageStart を足して出します(toAbsoluteRow)。
 import type { GridPageInfo, GridPaginationOptions, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { LabelDisplay, StickyLabelMetrics, StickyLabelResolution } from './labelRows';
 
 // 1 ページの行の数の既定(AG Grid と MUI X の既定は 100。見本の A で決めた 50 にしています)と、「表示件数」の既定の選択肢。
 export const DEFAULT_PAGE_SIZE = 50;
@@ -207,3 +208,117 @@ export const normalizeStatePage = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
 export const normalizeStatePageSize = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value >= 1 ? Math.floor(value) : undefined;
+
+// 通し番号の行の塊(検索と置換の「選んだ範囲だけ」の範囲など)を、ページの中の番号へずらしてページの外を切り落とします。
+//   pageStart が 0 でページの行の数より外に出ないなら、渡した配列をそのまま返します。
+export const shiftRowRunsToPage = <R extends { startRow: number; endRow: number }>(
+  runs: readonly R[],
+  pageStart: number,
+  pageRowCount: number,
+): readonly R[] => {
+  if (pageStart === 0 && runs.every((run) => run.startRow >= 0 && run.endRow < pageRowCount)) {
+    return runs;
+  }
+  const out: R[] = [];
+  for (const run of runs) {
+    const startRow = Math.max(run.startRow - pageStart, 0);
+    const endRow = Math.min(run.endRow - pageStart, pageRowCount - 1);
+    if (startRow <= endRow) {
+      out.push({ ...run, startRow, endRow });
+    }
+  }
+  return out;
+};
+
+// 「表示件数」の選ぶ欄の数(選択肢に今の大きさが無ければ足して小さい順に。pageSize: 25 と既定の [20, 50, 100] など)。
+export const resolvePageSizeChoices = (options: readonly number[], current: number): readonly number[] =>
+  options.length === 0 || options.includes(current) ? options : [...options, current].sort((a, b) => a - b);
+
+// 「{from}–{to} / {total} 行」の値(1 始まり。行が無いときは null = pageRangeEmpty)。
+export const resolvePageRangeValues = (
+  info: Pick<GridPageInfo, 'firstRow' | 'pageSize' | 'rowCount'>,
+): { from: number; to: number; total: number } | null =>
+  info.rowCount <= 0
+    ? null
+    : {
+        from: info.firstRow + 1,
+        to: Math.min(info.firstRow + info.pageSize, info.rowCount),
+        total: info.rowCount,
+      };
+
+// 読み込み中で行が無い間に骨組みの行を描くための行モデル(count 行。行はどれも未ロード = getRow が undefined)。描く所(縦の
+//   配置と本体の層)だけに渡し、選択・キー操作・件数は空の行モデルのままにします。
+export const createLoadingPlaceholderRowModel = <T,>(count: number): RowModel<T> => ({
+  getRowCount: () => count,
+  getRow: () => undefined as unknown as T,
+  getSourceIndex: () => undefined as unknown as number,
+  getRowKey: (viewIndex) => viewIndex,
+});
+
+// ラベル行の表示(全部の行の番号)を今のページの中の番号にします(縦の配置のラベル行の高さに使う。ページの外のラベル行は除く)。
+export const sliceLabelDisplayForPage = <T,>(
+  display: LabelDisplay<T>,
+  window: Pick<PageWindow, 'firstRow' | 'count'>,
+): LabelDisplay<T> => {
+  const start = window.firstRow;
+  const end = start + window.count;
+  const labels: LabelDisplay<T>['labels'] = [];
+  const indexes: number[] = [];
+  for (let k = 0; k < display.labelViewIndexes.length; k += 1) {
+    const index = display.labelViewIndexes[k] ?? -1;
+    if (index >= start && index < end) {
+      const label = display.labels[k];
+      if (label !== undefined) {
+        labels.push(label);
+        indexes.push(index - start);
+      }
+    }
+  }
+  return { displayOrder: display.displayOrder, labels, labelViewIndexes: Int32Array.from(indexes) };
+};
+
+// ページの前のページから続く区切り(ラベル行)。ページがラベル行で始まらないとき、そのページの先頭の行より前の一番近いラベル行
+//   (全部の行の番号)。無ければ -1。
+export const resolveCarriedLabelIndex = (
+  fullLabelViewIndexes: ArrayLike<number>,
+  window: Pick<PageWindow, 'firstRow'>,
+): number => {
+  let carried = -1;
+  for (let k = 0; k < fullLabelViewIndexes.length; k += 1) {
+    const index = fullLabelViewIndexes[k] ?? -1;
+    if (index >= window.firstRow) {
+      return index === window.firstRow ? -1 : carried;
+    }
+    carried = index;
+  }
+  return carried;
+};
+
+// ページの中の縦固定のラベル行(labelRow.sticky)。ページの中のラベル行で決まらない(ページの先頭から最初のラベル行の前まで)
+//   ときは、前のページから続く区切りの名前を出します(引き継ぎ仕様の「ページの途中から始まる区切りでも、その区切りの名前を上に
+//   出す」)。スクロールが先頭(0)のときは出さない(ページの最初の行を隠さない)。続く区切りの labelViewIndex は負(ページの中の
+//   番号 = 通し番号 - ページの先頭の行)。resolve は機能 labelRow の resolveStickyLabel。
+export const resolvePagedStickyLabel = (
+  resolve: (indexes: ArrayLike<number>, metrics: StickyLabelMetrics, top: number) => StickyLabelResolution | null,
+  pageLabelViewIndexes: ArrayLike<number>,
+  carried: { viewIndex: number; height: number } | null,
+  rowMetrics: StickyLabelMetrics,
+  logicalScrollTop: number,
+): StickyLabelResolution | null => {
+  const inPage = pageLabelViewIndexes.length > 0 ? resolve(pageLabelViewIndexes, rowMetrics, logicalScrollTop) : null;
+  if (inPage !== null || carried === null || logicalScrollTop <= 0 || rowMetrics.rowCount <= 0) {
+    return inPage;
+  }
+  const first = pageLabelViewIndexes.length > 0 ? (pageLabelViewIndexes[0] ?? -1) : -1;
+  if (first >= 0 && rowMetrics.rowAtContentY(logicalScrollTop) >= first) {
+    return null;
+  }
+  let pushOffset = 0;
+  if (first >= 0) {
+    const nextTop = rowMetrics.rowTop(first) - logicalScrollTop;
+    if (nextTop < carried.height) {
+      pushOffset = Math.min(carried.height, Math.max(carried.height - nextTop, 0));
+    }
+  }
+  return { labelViewIndex: carried.viewIndex, height: carried.height, pushOffset };
+};

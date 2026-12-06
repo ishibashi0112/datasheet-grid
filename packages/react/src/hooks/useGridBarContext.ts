@@ -4,6 +4,7 @@ import type {
   GlobalFilterStatus,
   GridChangesSummary,
   GridColumn,
+  GridPaginationContext,
   GridSelectionAggregates,
   GridUiState,
   SpreadsheetGridSlotContext,
@@ -27,6 +28,9 @@ type GridSlotContextBase<T> = Omit<
   | 'selectionAggregates'
   // 追加(1.8.0): 変更の追跡の件数も最終 object でのみ付与します(要約は作り直さない)。
   | 'unsavedChanges'
+  // 追加(1.15.0): ページ送りと読み込み中も最終 object でのみ付与します。
+  | 'pagination'
+  | 'loading'
 >;
 
 type UseGridBarContextArgs<T> = {
@@ -56,6 +60,10 @@ type UseGridBarContextArgs<T> = {
   selectionAggregates?: GridSelectionAggregates | null;
   // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(trackChanges が効いていなければ null)。
   unsavedChanges?: GridChangesSummary | null;
+  // 追加(1.15.0 / ページ送り): 今のページと操作(効いていなければ null)。
+  pagination?: GridPaginationContext | null;
+  // 追加(1.15.0): loading prop の値。
+  loading?: boolean;
   // 追加(dogfood DF-20): フィルターが行に効くか(フィルターの機能が無い構成では false)。false のときは要約の
   //   「Filter: …」に状態のフィルターを数えません(slotContext の globalFilterText / columnFilterValues は状態のまま)。
   filtersApplied?: boolean;
@@ -83,6 +91,8 @@ export const useGridBarContext = <T,>({
   globalFilterProgress,
   selectionAggregates = null,
   unsavedChanges = null,
+  pagination = null,
+  loading = false,
   filtersApplied = true,
   columnTitles = null,
 }: UseGridBarContextArgs<T>) => {
@@ -178,6 +188,8 @@ export const useGridBarContext = <T,>({
       globalFilterProgress,
       selectionAggregates,
       unsavedChanges,
+      pagination,
+      loading,
     }),
     [
       derivedSummary,
@@ -188,6 +200,8 @@ export const useGridBarContext = <T,>({
       globalFilterProgress,
       selectionAggregates,
       unsavedChanges,
+      pagination,
+      loading,
     ],
   );
 

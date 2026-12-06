@@ -128,13 +128,13 @@ export type GridCoreFeatures = {
     createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
   };
   // 追加(1.10.0 / 入力行 newRow): 表の最後の入力行(行モデルに足す 1 行・下書き・行にする時)。無ければ入力行を出さない。
+  newRow?: {
+    createNewRowController: <T>() => NewRowController<T>;
+  };
   // 追加(1.15.0 / ページ送り pagination): 見た目の行を pageSize ごとに区切り、今のページだけを描く(行モデルの包み・ページの状態・
   //   ページを替える)。無ければページを区切らない(pagination を書いても全部の行)。
   pagination?: {
     createPaginationController: <T>() => PaginationController<T>;
-  };
-  newRow?: {
-    createNewRowController: <T>() => NewRowController<T>;
   };
 };
 

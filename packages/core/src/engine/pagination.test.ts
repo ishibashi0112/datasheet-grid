@@ -71,7 +71,7 @@ const setup = (count: number, pagination: Parameters<typeof resolvePaginationOpt
   const controller: PaginationController<Row> = createPaginationController<Row>();
   const api = createGridApi<Row>({ export: { createExportCommands } });
   const scrollContainerRef = { current: makeScrollElement() };
-  const onPageChange = vi.fn((_info: GridPageInfo) => {});
+  const onPageChange = vi.fn<(info: GridPageInfo) => void>();
   const options = resolvePaginationOptions(pagination);
   let window: PageWindow | null = null;
   const render = () => {
