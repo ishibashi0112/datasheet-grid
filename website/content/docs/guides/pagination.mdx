@@ -72,7 +72,7 @@ description: pagination で行をページに分けて 1 ページずつ見せ�
 
 ハンドルの `viewRowIndex`・通知や `renderCell` の `ctx.rowIndex`・`canEditCell`・行番号・`aria-rowindex` は、ページの中の番号ではなく**全ページの通し番号**です(1 ページ 50 行なら、2 ページ目の先頭は `50`)。ほかのページの行を指すと、グリッドがそのページへ替えてから動きます。
 
-```tsx
+```tsx tab="React"
 const grid = useRef<SpreadsheetGridHandle<Order>>(null);
 
 // 行キーで探して、そのページへ替えて選ぶ
@@ -83,12 +83,33 @@ grid.current?.setPage(0); // 1 ページ目へ
 grid.current?.setPageSize(100); // 1 ページ 100 行に
 grid.current?.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow }(ページ送りが無ければ null)
 ```
+```tsx tab="Solid"
+// let grid!: SpreadsheetGridHandle<Order> と <SpreadsheetGrid ref={grid} ... /> で受け取ったハンドル
+
+// 行キーで探して、そのページへ替えて選ぶ
+const index = grid.getViewRowIndex(orderId);
+if (index >= 0) grid.selectCell(index, 1, { scrollIntoView: true });
+
+grid.setPage(0); // 1 ページ目へ
+grid.setPageSize(100); // 1 ページ 100 行に
+grid.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow }(ページ送りが無ければ null)
+```
+
+`setPageSize` は `autoPageSize` の表では何もしません(数は表の高さで決まります)。
 
 ## ページを覚えておく(状態)
 
 `getState()` に `page` と `pageSize` が入るので、[状態の保存と復元](/docs/guides/state)と同じ書き方で、開き直したときに同じページへ戻せます。ページを替えたときも `onStateChange` が呼ばれます。
 
-```tsx
+```tsx tab="React"
+<SpreadsheetGrid
+  pagination
+  initialState={saved}
+  onStateChange={(state) => localStorage.setItem('orders-grid', JSON.stringify(state))}
+  // …
+/>
+```
+```tsx tab="Solid"
 <SpreadsheetGrid
   pagination
   initialState={saved}
@@ -200,8 +221,13 @@ onSettled(() => {
 
 ページ送りは機能の部品 `paginationFeature` です(`standardFeatures` には入っていません)。`loading` は本体にあるので、部品なしで使えます。
 
-```tsx
+```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, paginationFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, pagination: paginationFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, paginationFeature } from '@ishibashi0112/spreadsheet-grid-solid';
 
 const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, pagination: paginationFeature } });
 ```

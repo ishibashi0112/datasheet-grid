@@ -327,6 +327,7 @@ export const createInertPaginationController = <T,>(): PaginationController<T> =
   notify: noop,
   setPage: noop,
   setPageSize: noop,
+  applyState: noop,
   getPageInfo: () => null,
   currentWindow: () => null,
   reveal: (row) => row,

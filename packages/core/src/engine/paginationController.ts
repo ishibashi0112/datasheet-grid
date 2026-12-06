@@ -60,6 +60,8 @@ export type PaginationController<T> = {
   setPage: (page: number) => void;
   // 1 ページの行の数を替える(今のページの先頭の行が入るページへ)。
   setPageSize: (pageSize: number) => void;
+  // applyState のページと 1 ページの行の数(渡したものだけ。pageSize だけなら今のページの先頭の行が入るページへ。編集は終えない)。
+  applyState: (page: number | undefined, pageSize: number | undefined) => void;
   // 今のページ(store の今の値で。ページ送りが無ければ null)。
   getPageInfo: () => GridPageInfo | null;
   // 今のページ(store の今の値で決めた PageWindow。ページ送りが無ければ null)。
@@ -77,6 +79,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
   // resolveWindow の前回(同じなら同じ参照を返す。大きさだけ変わったときの先頭の行に使う)。
   let prevWindow: PageWindow | null = null;
   let prevStatePage = 0;
+  let prevStatePageSize: number | undefined;
   let prevOptionPageSize: number | null = null;
   // resolveWindow が決めた、store へ書き戻す値(寄せたページ・先頭の行のページ・pageSize を pagination.pageSize へ戻す)。
   type PageFix = { page: number; pageSize: number | undefined };
@@ -85,10 +88,13 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
   let drawnWindow: PageWindow | null = null;
   let drawnStatePage: number | undefined;
   let drawnStatePageSize: number | undefined;
+  // 前の描画で、最後のページの入力行にアクティブセルがあったか(Solid 版は表示行数の詰めが先に走ってアクティブセルを入力行から
+  //   外すので、描いた時点の値を控えておく)。
+  let drawnOnEntryRow = false;
   // reveal でページを替えた(行へスクロールするので先頭へ戻さない)。
   let revealing = false;
-  // onPageChange で最後に知らせた(最初の描画の値で始める = 最初は呼ばない)。
-  let notified: { page: number; pageSize: number } | null = null;
+  // onPageChange で最後に知らせた(最初の描画の値で始める = 最初は呼ばない)。provisional = 仮のページで控えた。
+  let notified: { page: number; pageSize: number; provisional: boolean } | null = null;
   let wrapped: { base: RowModel<T>; window: PageWindow; model: RowModel<T> } | null = null;
   // 前回の入力と結果(同じ入力ならそのまま返す。React の StrictMode などで同じ描画が 2 回走っても、2 回目に「pageSize を後から
   //   変えた」「大きさだけ変わった」を見失わないように)。
@@ -131,12 +137,27 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     const resetPageSize = prevOptionPageSize !== null && options.pageSize !== prevOptionPageSize;
     prevOptionPageSize = options.pageSize;
     const statePageSize = resetPageSize ? undefined : inputs.pageSize;
+    // 変更(1.15.0 のレビュー): 自動の大きさがまだ決まらない(最初の描画で本体を測る前)間は、pagination.pageSize で区切った仮の
+    //   ページにします。先頭の行の控え・寄せたページの書き戻しはしません(決まったときに initialState のページが前の先頭の行の
+    //   ページへ動いていた)。
+    if (options.autoPageSize && inputs.autoPageSize === null) {
+      pendingFix = resetPageSize ? { page: statePage, pageSize: undefined } : null;
+      return { ...resolvePageWindow(inputs.rowCount, statePage, options.pageSize), provisional: true };
+    }
     const size = options.autoPageSize
       ? (inputs.autoPageSize ?? options.pageSize)
       : normalizePageSize(statePageSize ?? options.pageSize, options.pageSize);
     let page = statePage;
     // 大きさだけが変わった(ページは store のまま)ときは、前の先頭の行が入るページへ(引き継ぎ仕様の 4 / 5、autoPageSize)。
-    if (prevWindow !== null && size !== prevWindow.pageSize && statePage === prevStatePage) {
+    // 変更(1.15.0 のレビュー): 大きさが替わったのが自動の大きさか pagination.pageSize のときだけ。store の pageSize を替えた
+    //   (表示件数・setPageSize・applyState)ときは、そこで渡したページのまま(applyState({ page: 3, pageSize: 20 }) が別の
+    //   ページになっていた)。
+    if (
+      prevWindow !== null &&
+      size !== prevWindow.pageSize &&
+      statePage === prevStatePage &&
+      (resetPageSize || options.autoPageSize || inputs.pageSize === prevStatePageSize)
+    ) {
       page = Math.floor(prevWindow.firstRow / size);
     }
     const next = resolvePageWindow(inputs.rowCount, page, size);
@@ -145,6 +166,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     pendingFix =
       desiredPage !== statePage || resetPageSize ? { page: desiredPage, pageSize: statePageSize } : null;
     prevStatePage = statePage;
+    prevStatePageSize = inputs.pageSize;
     if (isSamePageWindow(prevWindow, next)) {
       return prevWindow;
     }
@@ -195,6 +217,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     const window = next.window;
     if (window === null) {
       drawnWindow = null;
+      drawnOnEntryRow = false;
       revealing = false;
       return;
     }
@@ -204,8 +227,13 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     //   控え、次の描画で「ページが変わらないまま先頭の行がずれた」と取り違えて、アクティブセルをページの先頭へ動かしていた。
     const statePage = lastInputs !== null ? lastInputs.page : ui.page;
     const statePageSize = lastInputs !== null ? lastInputs.pageSize : ui.pageSize;
-    const before = drawnWindow;
+    // 仮のページ(自動の大きさが決まる前)は控えません(決まったページを最初の描画として扱う)。
+    const before = drawnWindow !== null && drawnWindow.provisional === true ? null : drawnWindow;
     const stateChanged = before !== null && (statePage !== drawnStatePage || statePageSize !== drawnStatePageSize);
+    const wasOnEntryRow = drawnOnEntryRow;
+    const activeNow = ui.activeCell;
+    drawnOnEntryRow =
+      next.hasNewRow === true && window.page === window.pageCount - 1 && activeNow !== null && activeNow.row === window.count;
     drawnWindow = window;
     drawnStatePage = statePage;
     drawnStatePageSize = statePageSize;
@@ -214,26 +242,29 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     if (fix !== null) {
       // 寄せたページ / 先頭の行のページ / pageSize の戻しを store へ。アクティブセルは下の付け替えで同じ行へ(reducer は先頭へ置く
       //   ので、先に書いてから付け替える)。
-      next.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row));
+      // 変更(1.15.0 のレビュー): 編集は終えません(editController が行のキーで付いていく / ほかのページへ出たら打ちかけを確定する)。
+      next.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row, true));
       drawnStatePage = fix.page;
       drawnStatePageSize = fix.pageSize;
     }
     // 入力行で行にしてページの行の数を超えた(最後のページの入力行にいて、行が増えて最後のページが次へずれた): 新しい最後のページの
     //   入力行へ移り、続けて打てるようにします(引き継ぎ仕様の 6)。
-    const activeBefore = next.getUiState().activeCell;
+    // 変更(1.15.0 のレビュー): 入力行にいたかは前の描画で控えた値で見ます(Solid 版は表示行数の詰めが先に走り、今のアクティブ
+    //   セルはもう入力行に無かった)。
     if (
       next.hasNewRow === true &&
       fix === null &&
       before !== null &&
       !stateChanged &&
+      wasOnEntryRow &&
       before.page === before.pageCount - 1 &&
       window.page === before.page &&
       window.pageCount > before.pageCount &&
-      activeBefore !== null &&
-      activeBefore.row === before.count
+      next.getUiState().activeCell !== null
     ) {
       const lastPage = window.pageCount - 1;
       next.dispatch(gridActions.setPage(lastPage, ui.pageSize, window.rowCount - lastPage * window.pageSize));
+      drawnOnEntryRow = true;
       revealing = false;
       return;
     }
@@ -269,14 +300,16 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
       notified = null;
       return;
     }
-    if (notified === null) {
-      notified = { page: window.page, pageSize: window.pageSize };
+    const provisional = window.provisional === true;
+    // 最初の描画と、仮のページから決まったページへ移ったとき(自動の大きさを測った)は控えるだけ。
+    if (notified === null || (notified.provisional && !provisional)) {
+      notified = { page: window.page, pageSize: window.pageSize, provisional };
       return;
     }
     if (notified.page === window.page && notified.pageSize === window.pageSize) {
       return;
     }
-    notified = { page: window.page, pageSize: window.pageSize };
+    notified = { page: window.page, pageSize: window.pageSize, provisional };
     args?.onPageChange?.(toGridPageInfo(window));
   };
 
@@ -303,6 +336,22 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     const absolute = active === null ? -1 : current.firstRow + active.row;
     const local = absolute - page * size;
     s.dispatch(gridActions.setPage(page, size, local >= 0 && local < size ? local : 0));
+  };
+
+  const applyState = (page: number | undefined, pageSize: number | undefined) => {
+    const s = args;
+    if (!s || (page === undefined && pageSize === undefined)) {
+      return;
+    }
+    const ui = s.getUiState();
+    let nextPage = page ?? ui.page ?? 0;
+    // pageSize だけのときは、今のページの先頭の行が入るページへ(表示件数を選んだときと同じ)。自動の大きさのときは pageSize を
+    //   使わないので、ページはそのまま。
+    const current = currentWindow();
+    if (page === undefined && pageSize !== undefined && current !== null && s.options !== null && !s.options.autoPageSize) {
+      nextPage = Math.floor(current.firstRow / normalizePageSize(pageSize, current.pageSize));
+    }
+    s.dispatch(gridActions.setPage(nextPage, pageSize ?? ui.pageSize, undefined, true));
   };
 
   const reveal = (absRow: number): number => {
@@ -337,6 +386,7 @@ export const createPaginationController = <T,>(): PaginationController<T> => {
     notify,
     setPage,
     setPageSize,
+    applyState,
     getPageInfo: () => {
       const current = currentWindow();
       return current === null ? null : toGridPageInfo(current);

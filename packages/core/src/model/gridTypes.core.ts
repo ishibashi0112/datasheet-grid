@@ -62,6 +62,9 @@ export type RowModel<T> = {
   //   rowIndex・ハンドル・通知・aria-rowindex・行番号)はこれを足して出します(logic/pagination の toAbsoluteRow)。グリッドの内部の口で、
   //   利用側が作る行モデルには要りません。
   pageStart?: number | undefined;
+  // 追加(1.15.0 のレビュー): ページ送りで、このページの後にまだページがあるとき true。貼り付けで末尾へ行を足すのは最後のページだけ
+  //   (途中のページの下端から先は次のページの行なので、足さずにページの中で止めます)。グリッドの内部の口です。
+  pageHasMore?: boolean | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
@@ -3901,7 +3904,8 @@ export type SpreadsheetGridHandle<T> = {
   setPage: (page: number) => void;
   /**
    * 1 ページの行の数を替える(正の整数。小数は切り捨て)。今のページの先頭の行が入るページを見せる。
-   * `pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。
+   * `pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。`autoPageSize`
+   * の表では何もしない(数は表の高さで決まる)。
    */
   setPageSize: (pageSize: number) => void;
   /**

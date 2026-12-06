@@ -2582,7 +2582,7 @@ const addRow = () => {
 | メソッド | 説明 |
 | --- | --- |
 | `setPage(page)` | ページを替える(0 始まり。範囲の外は端へ寄せる)。編集中ならその値を確定してから替え、アクティブセルがあれば新しいページの先頭の行の同じ列に置く。 |
-| `setPageSize(pageSize)` | 1 ページの行の数を替える(正の整数。小数は切り捨て)。今のページの先頭の行が入るページを見せる。`pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。 |
+| `setPageSize(pageSize)` | 1 ページの行の数を替える(正の整数。小数は切り捨て)。今のページの先頭の行が入るページを見せる。`pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。`autoPageSize` の表では何もしない(数は表の高さで決まる)。 |
 | `getPageInfo()` | 今のページ `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり、`rowCount` は区切る前の行の数 = 入力行は数えない、`firstRow` はこのページの先頭の行の通し番号)。 |
 
 ほかのメソッドの行の番号(`viewRowIndex`)は、ページ送りがあっても全ページの通し番号(`firstRow` から `firstRow + pageSize - 1` が今のページ)。ほかのページの行を指す `scrollToRow` / `selectCell` / `setActiveCell` / `startEditing` / `revealRow` などはそのページへ替えてから動き、`selectRange` の範囲は起点の行のページの中だけ(はみ出した分は端へ寄せる)。`getSelection()` などが返す番号も通し番号。
@@ -2765,7 +2765,7 @@ const buffer = await writeXlsx({
 行のグループ化(列の `rowGroup`)とグループの開閉は、既定では `GridState` に入らない。prop の `includeGroupingInState` を付けると入る(1.2.0 から): `columns` の各列のうち `rowGroup` を書いた列に `rowGroup`(`true` / `false`)が、`collapsedGroups` に折りたたんだグループのキー(`GridGroupRow.groupKey`)の配列が入り、グループの開閉でも `onStateChange` が呼ばれる。戻すときは、`restoreColumnsFromState(columns, saved)` が保存にある列の `rowGroup` を列定義へ当て(グループ化の階層は列の順なので並びも戻る。グループ元の列どうしの順は、固定のペインごとの並べ直しでも変えない)、`initialState` / `applyState` が `collapsedGroups` を戻す(`collapsedGroups` は渡したときだけ変える。今の行に無いキーは画面には効かないが `collapsedGroups` には残る = 絞り込みを外すと閉じたまま戻る。グループが入れ替わり続ける表では、保存する前に `getGroupRows()` にあるキーだけへ絞る)。`applyState` で `columns` を戻すときも `rowGroup` が戻る(`onColumnsChange` があるとき)。グループのキーは列のキーと値から作る文字列で、行を取り直しても変わらない(中の形は決まっていないので、自分で組み立てずに `getGroupRows()` / 保存した値から使う)。
 
 列のグループ(`columnGroups`)に開閉できるグループ(`collapsible`)があるときは、`closedColumnGroups` に閉じているグループのキーの配列が入り、開閉でも `onStateChange` が呼ばれる(1.6.0 から。開閉できるグループが無いときは入らない)。`initialState` / `applyState` で戻せる(渡したときだけ変える。今の定義に無いキーは無視)。
-ページ送り(`pagination`)が効いているときは、`page`(今のページ。0 始まり)と `pageSize`(1 ページの行の数)が入り、ページを替えても `onStateChange` が呼ばれる(1.15.0 から)。`initialState` / `applyState` で戻せる(絞り込み・並べ替えと一緒に渡しても、渡したページが残る。範囲の外のページは端へ寄せる)。
+ページ送り(`pagination`)が効いているときは、`page`(今のページ。0 始まり)と `pageSize`(1 ページの行の数)が入り、ページを替えても `onStateChange` が呼ばれる(1.15.0 から)。`initialState` / `applyState` で戻せる(絞り込み・並べ替えと一緒に渡しても、渡したページが残る。範囲の外のページは端へ寄せる。`pageSize` だけを渡すと、今のページの先頭の行が入るページを見せる。`autoPageSize` の表では `pageSize` を使わない)。
 
 ```tsx
 <SpreadsheetGrid

@@ -91,7 +91,14 @@ export type GridUiAction =
   // 追加(1.15.0 / ページ送り): ページと 1 ページの行の数(pageSize の undefined = pagination.pageSize の値へ戻す)を置き換えます。
   //   どちらかが変わったら、アクティブセルは新しいページの activeRow 行(省略 = 先頭の行)・同じ列へ、選択はその 1 セル(アクティブ
   //   セルが無ければ選択も外す)、編集とドラッグは終えます。
-  | { type: 'pagination/set'; page: number; pageSize: number | undefined; activeRow?: number | undefined }
+  | {
+      type: 'pagination/set';
+      page: number;
+      pageSize: number | undefined;
+      activeRow?: number | undefined;
+      // 編集を終えずに残す(エディタの控えが行のキーで付いていくか、ほかのページへ出たら打ちかけを確定する = editController)。
+      keepEdit?: boolean | undefined;
+    }
   | { type: 'detail/toggle'; rowKey: GridRowKey }
   | { type: 'detail/setExpanded'; rowKey: GridRowKey; expanded: boolean }
   | { type: 'detail/setKeys'; keys: ReadonlySet<GridRowKey> };
@@ -273,10 +280,18 @@ export const gridActions = {
     keys,
   }),
   // 追加(1.15.0 / ページ送り): ページ(0 始まり)と 1 ページの行の数(undefined = pagination.pageSize の値)。
-  setPage: (page: number, pageSize: number | undefined, activeRow?: number): GridUiAction =>
-    activeRow === undefined
-      ? { type: 'pagination/set', page, pageSize }
-      : { type: 'pagination/set', page, pageSize, activeRow },
+  //   keepEdit(1.15.0 のレビュー)= ページが勝手に替わる(行が減って寄せた・自動の大きさ)・applyState のときは編集を終えずに残し、
+  //   editController が行のキーで付いていく / 打ちかけを確定する(終えると打ちかけが消えていた)。
+  setPage: (page: number, pageSize: number | undefined, activeRow?: number, keepEdit?: boolean): GridUiAction => {
+    const action: Extract<GridUiAction, { type: 'pagination/set' }> = { type: 'pagination/set', page, pageSize };
+    if (activeRow !== undefined) {
+      action.activeRow = activeRow;
+    }
+    if (keepEdit === true) {
+      action.keepEdit = true;
+    }
+    return action;
+  },
   // 追加(detail ②): 展開行の反転 / 明示開閉 / 丸ごと置換です。
   toggleDetailRow: (rowKey: GridRowKey): GridUiAction => ({
     type: 'detail/toggle',

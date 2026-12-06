@@ -404,6 +404,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
               onCellPointerEnter={props.placeholderRows ? IGNORE_POINTER : props.onCellPointerEnter}
               slots={props.slots}
               placeholder={props.placeholderRows === true}
+              rowNumberOffset={rowOffset()}
             />
           );
         }

@@ -83,7 +83,13 @@ describe('wrapRowModelForPage', () => {
     expect(page.getRow(-1)).toBeUndefined();
     expect(page.getSourceIndex(4)).toBeUndefined();
     expect(page.getRowKey(1)).toBe(6);
+    // ページの外のキーは次のページの行を指さない(1.15.0 のレビュー)。
+    expect(page.getRowKey(4)).toBeUndefined();
+    expect(page.getRowKey(-1)).toBeUndefined();
     expect(page.pageStart).toBe(4);
+    // 後ろにまだページがあるか(最後のページだけ貼り付けで行を足す)。
+    expect(page.pageHasMore).toBe(true);
+    expect(wrapRowModelForPage(base, resolvePageWindow(10, 2, 4)).pageHasMore).toBe(false);
     expect(toAbsoluteRow(page, 2)).toBe(6);
     expect(toAbsoluteRow(base, 2)).toBe(2);
   });

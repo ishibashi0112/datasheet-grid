@@ -33,6 +33,7 @@ import {
   decideStateChangeEmit,
   extractColumnState,
   isSameFilterState,
+  isSameGridState,
   isSameSortState,
   resolveClosedColumnGroupsForState,
 } from '../logic/gridState';
@@ -138,6 +139,9 @@ export type StateChangeNotifierArgs<T> = {
   // 追加(1.15.0 / ページ送り): 描いたページ(ページ送りが効いているときだけ)。
   page?: number | undefined;
   pageSize?: number | undefined;
+  // 追加(1.15.0 のレビュー): ページが autoPageSize の仮のページか(大きさがまだ決まらない間)。仮のページから決まったページへ移った
+  //   ときは、ページと 1 ページの行の数だけが変わったなら呼ばずに控え直します(マウントの直後に呼ばない)。
+  pageProvisional?: boolean | undefined;
   onStateChange: ((state: GridState) => void) | undefined;
   // 追加(change-callbacks): フィルター / ソートのスライスだけを追う通知です(onStateChange は列幅 / 列メタでも
   //   呼ばれるため)。直前の update 引数と構造比較し、実際に変化したときだけ複製を渡します。初回は非発火。
@@ -165,7 +169,8 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
     Object.is(a.columnGroupTree, b.columnGroupTree) &&
     Object.is(a.closedTreeRows, b.closedTreeRows) &&
     a.page === b.page &&
-    a.pageSize === b.pageSize;
+    a.pageSize === b.pageSize &&
+    a.pageProvisional === b.pageProvisional;
   return {
     update: (next) => {
       const prev = last;
@@ -199,6 +204,17 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
         next.closedTreeRows ?? undefined,
         next.page !== undefined && next.pageSize !== undefined ? { page: next.page, pageSize: next.pageSize } : null,
       );
+      // 仮のページから決まったページへ移った: ページだけの違いなら控え直すだけ。
+      if (
+        prev?.pageProvisional === true &&
+        next.pageProvisional !== true &&
+        lastEmitted !== null &&
+        next.dragState === null &&
+        isSameGridState({ ...lastEmitted, page: current.page, pageSize: current.pageSize }, current)
+      ) {
+        lastEmitted = current;
+        return;
+      }
       const decision = decideStateChangeEmit(lastEmitted, current, next.dragState !== null);
       lastEmitted = decision.nextLast;
       if (decision.emit) {

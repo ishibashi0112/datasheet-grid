@@ -320,6 +320,17 @@ describe('命令的 API の行は通し番号', () => {
     expect(el.scrollTop).toBe(240);
   });
 
+  it('ページを替えて描く前にほかのページへ替えたら、待っていたスクロールはやめる(後でそのページへ戻っても動かない)', () => {
+    const grid = setup(100);
+    const el = grid.scrollContainerRef.current;
+    grid.handle.scrollToRow(58, { align: 'start' });
+    grid.handle.setPage(2);
+    grid.render();
+    grid.handle.setPage(5);
+    grid.render();
+    expect(el.scrollTop).toBe(0);
+  });
+
   it('startEditing でほかのページのセルは、ページを替えて描いてから始める', () => {
     const grid = setup(30);
     const args = grid.render();
@@ -374,6 +385,106 @@ describe('エクスポート', () => {
     grid.handle.getExportData({ scope: 'page' });
     expect(seen[0]).toBe(10);
     expect(seen.at(-1)).toBe(19);
+  });
+});
+
+describe('レビューの指摘(1.15.0)', () => {
+  it('applyState で page と pageSize を一緒に渡したらそのページ(先頭の行のページへ動かさない)', () => {
+    const grid = setup(100);
+    grid.handle.setPage(3);
+    grid.render();
+    grid.handle.applyState({ page: 3, pageSize: 20 });
+    grid.render();
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 3, pageSize: 20, firstRow: 60 });
+  });
+
+  it('applyState で pageSize だけなら今のページの先頭の行が入るページへ', () => {
+    const grid = setup(100);
+    grid.handle.setPage(3);
+    grid.render();
+    grid.handle.applyState({ pageSize: 20 });
+    grid.render();
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 1, pageSize: 20, firstRow: 20 });
+  });
+
+  it('autoPageSize: 大きさが決まる前の仮のページから決まったページへ移っても、ページは動かさず onPageChange も呼ばない', () => {
+    let ui: GridUiState = { ...createInitialGridUiState(), page: 3 };
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ autoPageSize: true });
+    const onPageChange = vi.fn();
+    const draw = (autoPageSize: number | null) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount: 1000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, onPageChange });
+      controller.notify();
+      return window;
+    };
+    const provisional = draw(null);
+    expect(provisional?.provisional).toBe(true);
+    expect(provisional?.page).toBe(3);
+    const measured = draw(12);
+    expect(measured?.provisional).toBeUndefined();
+    expect(measured).toMatchObject({ page: 3, pageSize: 12, firstRow: 36 });
+    expect(ui.page).toBe(3);
+    expect(onPageChange).not.toHaveBeenCalled();
+    // 決まった後に大きさが変わったら、前の先頭の行が入るページへ(今までどおり)。
+    expect(draw(18)).toMatchObject({ page: 2, pageSize: 18, firstRow: 36 });
+    expect(onPageChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('行が減ってページを寄せても、編集は終えずに残す(editController が行のキーで付いていく)', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ pageSize: 10 });
+    const draw = (rowCount: number) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+      return window;
+    };
+    draw(50);
+    dispatch(gridActions.setPage(4, undefined));
+    draw(50);
+    dispatch(gridActions.startSelection({ row: 2, col: 1 }));
+    dispatch(gridActions.endSelection());
+    dispatch(gridActions.startEdit({ row: 2, col: 1 }));
+    draw(25);
+    expect(ui.page).toBe(2);
+    expect(ui.editingCell).toEqual({ row: 2, col: 1 });
+    // 利用側がページを替えたときは今までどおり終える。
+    const ended = gridUiReducer(ui, gridActions.setPage(0, undefined));
+    expect(ended.editingCell).toBeNull();
+  });
+
+  it('入力行で行にしてページの行の数を超えたら、表示行数の詰めが先に走っても新しい最後のページの入力行へ', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ pageSize: 10 });
+    const draw = (rowCount: number) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, hasNewRow: true });
+      return window;
+    };
+    draw(20);
+    dispatch(gridActions.setPage(1, undefined));
+    draw(20);
+    // 最後のページ(2 ページ目 = 10 行)の入力行(ページの中の 10 行目)。
+    dispatch(gridActions.startSelection({ row: 10, col: 0 }));
+    dispatch(gridActions.endSelection());
+    draw(20);
+    // 行にした: 21 行になり 2 ページ目は最後のページではなくなる。Solid 版では表示行数の詰めが先に走り、アクティブセルを 9 行目へ寄せる。
+    dispatch(gridActions.startSelection({ row: 9, col: 0 }));
+    dispatch(gridActions.endSelection());
+    draw(21);
+    expect(ui.page).toBe(2);
+    expect(ui.activeCell).toEqual({ row: 1, col: 0 });
   });
 });
 

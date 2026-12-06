@@ -876,6 +876,8 @@ type GridBodySkeletonRowProps<T> = {
   slots?: GridResolvedSlots;
   // 追加(1.15.0 / loading): 行がまだ 1 行も無い読み込み中の骨組み(行ではないので読み上げず、行番号も出さない)。
   placeholder?: boolean;
+  // 追加(1.15.0 のレビュー): 行番号に足す数(ページ送りの今のページの先頭の行。serverSide + ページ送りの読み込み中の行も通し番号)。
+  rowNumberOffset?: number;
 };
 
 // プレースホルダーバーの幅を列ごとに少し変えて機械的な均一さを避けます(列 index 駆動で
@@ -901,6 +903,7 @@ function GridBodySkeletonRowInner<T>({
   onCellPointerEnter,
   slots,
   placeholder = false,
+  rowNumberOffset = 0,
 }: GridBodySkeletonRowProps<T>) {
   return (
     <div
@@ -948,7 +951,7 @@ function GridBodySkeletonRowInner<T>({
               disabled
             />
           ) : (
-            rowIndex + 1
+            rowIndex + rowNumberOffset + 1
           )}
         </div>
       )}
@@ -1438,6 +1441,7 @@ export function GridBodyLayer<T>({
               onCellPointerEnter={placeholderRows ? IGNORE_POINTER : onCellPointerEnter}
               slots={slots}
               placeholder={placeholderRows}
+              rowNumberOffset={rowOffset}
             />
           );
         }

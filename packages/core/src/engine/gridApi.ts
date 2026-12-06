@@ -473,18 +473,27 @@ export const createGridApi = <T,>(
   const flushAfterPage = () => {
     const s = args;
     const pending = afterPage;
-    if (!s || pending === null || (s.rowModel.pageStart ?? 0) !== pending.start) {
+    if (!s || pending === null) {
+      return;
+    }
+    if ((s.rowModel.pageStart ?? 0) !== pending.start) {
+      // 変更(1.15.0 のレビュー): 描く前にほかのページへ替えた(ページ送りのボタン・setPage)なら、やめます(後でそのページへ戻った
+      //   ときに、前のスクロールや編集の開始が動いていた)。
+      if ((paged(s)?.controller.currentWindow()?.firstRow ?? 0) !== pending.start) {
+        afterPage = null;
+      }
       return;
     }
     afterPage = null;
     pending.run();
   };
-  // 今のページを描いていればすぐ、ページを替えたら描いた後に。
+  // 今のページを描いていればすぐ、ページを替えたら描いた後に(新しい命令は待っている前の命令をやめる)。
   const onPage = (s: GridApiArgs<T>, switched: boolean, run: () => void) => {
     if (switched) {
       runAfterPage(s, run);
       return;
     }
+    afterPage = null;
     run();
   };
 
@@ -1384,9 +1393,16 @@ export const createGridApi = <T,>(
       }
       // 追加(1.15.0 / ページ送り): ページと 1 ページの行の数(渡したときだけ。絞り込み・並べ替えの後に = それで 1 ページ目へ
       //   戻した後に入れる)。範囲の外のページは描くときに端へ寄せます。
+      //   変更(1.15.0 のレビュー): pageSize だけなら今のページの先頭の行が入るページへ。編集は終えません(ほかのページへ出たら
+      //   打ちかけを確定する = 絞り込みと同じ)。
       if (patch.page !== undefined || patch.pageSize !== undefined) {
-        const latest = currentUi(s);
-        s.dispatch(gridActions.setPage(patch.page ?? latest.page ?? 0, patch.pageSize ?? latest.pageSize));
+        const p = paged(s);
+        if (p) {
+          p.controller.applyState(patch.page, patch.pageSize);
+        } else {
+          const latest = currentUi(s);
+          s.dispatch(gridActions.setPage(patch.page ?? latest.page ?? 0, patch.pageSize ?? latest.pageSize, undefined, true));
+        }
       }
     },
 

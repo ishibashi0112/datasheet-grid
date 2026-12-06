@@ -4,7 +4,7 @@
 //   - グリッドの中は「今のページだけの行モデル」(wrapRowModelForPage)で動きます(キー操作・選択・仮想スクロール・貼り付けの範囲が
 //     そのままページの中に収まる)。公開の座標(ハンドル・通知・renderCell の ctx・aria-rowindex・行番号)は全ページの通し番号で、
 //     ページの行モデルの pageStart を足して出します(toAbsoluteRow)。
-import type { GridPageInfo, GridPaginationOptions, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { GridPageInfo, GridPaginationOptions, GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import type { LabelDisplay, StickyLabelMetrics, StickyLabelResolution } from './labelRows';
 
 // 1 ページの行の数の既定(AG Grid と MUI X の既定は 100。見本の A で決めた 50 にしています)と、「表示件数」の既定の選択肢。
@@ -60,6 +60,9 @@ export const resolvePaginationOptions = (
 // 今のページ(GridPageInfo)+ このページの行の数(count)。
 export type PageWindow = GridPageInfo & {
   count: number;
+  // 追加(1.15.0 のレビュー): autoPageSize の大きさがまだ決まらない間の仮のページ(pagination.pageSize で区切る)。仮のページから
+  //   決まったページへ移るときは onPageChange / onStateChange を呼ばず、ページも動かしません(最初の描画の後の測り)。
+  provisional?: true | undefined;
 };
 
 // 行の数・ページ・1 ページの行の数から今のページを決めます(ページは範囲の中へ寄せる。行が無いときもページは 1 つ)。
@@ -98,7 +101,8 @@ export const isSamePageWindow = (a: PageWindow | null, b: PageWindow | null): bo
     a.pageSize === b.pageSize &&
     a.rowCount === b.rowCount &&
     a.firstRow === b.firstRow &&
-    a.count === b.count);
+    a.count === b.count &&
+    a.provisional === b.provisional);
 
 // 区切る前の行モデルを今のページだけの行モデルにします(番号はページの中の番号。範囲の外は undefined = 今までの OOB の契約)。
 //   newRow は包みません(入力行はページの包みの後に重ねる)。pageStart にこのページの先頭の行の番号を入れます。
@@ -113,12 +117,14 @@ export const wrapRowModelForPage = <T,>(base: RowModel<T>, window: PageWindow): 
     getRow: (viewIndex) => (inPage(viewIndex) ? base.getRow(start + viewIndex) : (undefined as unknown as T)),
     getSourceIndex: (viewIndex) =>
       inPage(viewIndex) ? base.getSourceIndex(start + viewIndex) : (undefined as unknown as number),
-    getRowKey: (viewIndex) => base.getRowKey(start + viewIndex),
+    // 変更(1.15.0 のレビュー): ページの外は undefined(次のページの行のキーを返さない)。
+    getRowKey: (viewIndex) => (inPage(viewIndex) ? base.getRowKey(start + viewIndex) : (undefined as unknown as GridRowKey)),
     getGroupRow: optional(base.getGroupRow),
     getLabelRow: optional(base.getLabelRow),
     getTreeRow: optional(base.getTreeRow),
     getRemovedRow: optional(base.getRemovedRow),
     pageStart: start,
+    pageHasMore: window.page < window.pageCount - 1,
   };
 };
 

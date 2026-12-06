@@ -2229,7 +2229,8 @@ function GridShellBody<T extends object>(
     onRowsChange: inOwnTick(props.onRowsChange),
     dispatch,
     // サーバーサイドは rows を持たず戻す先が無いので無効(React 版と同じ)。
-    enabled: (props.enableUndoRedo ?? true) && !readOnly() && !isServerSide(),
+    // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。
+    enabled: (props.enableUndoRedo ?? true) && !readOnly() && !loading() && !isServerSide(),
     limit: props.undoHistoryLimit ?? 100,
     onUndoRedoStateChange: inOwnTick(props.onUndoRedoStateChange),
     onAfterRestore: (activeCell: CellCoord | null) => {
@@ -2423,9 +2424,15 @@ function GridShellBody<T extends object>(
   //   スクロールを戻す・先頭の行がずれたらアクティブセルを同じ行へ・入力行で行にしてページを超えたら次のページへ)。React 版は描くたびに
   //   update するので、ここでは store のページと 1 ページの行の数も読み、寄せたページ(pageWindow が同じ参照のまま)でも update します。
   //   onPageChange は外部通知なのでふつうの effect(前に知らせたページと同じなら呼ばない)。
+  // 変更(1.15.0 のレビュー): アクティブセルの行も読みます(入力行にいたかを描いた時点で控える。行にして行の数が増えると、表示行数の
+  //   詰めが先にアクティブセルを入力行から外すので、update が走らないまま入力行へ移ると、新しい最後のページへ移れなかった)。
+  const paginationActiveRow = createMemo(() => ui().activeCell?.row);
   connectController(engine.pagination, () => {
     void uiPage();
     void uiPageSize();
+    if (paginationOptions() !== null) {
+      void paginationActiveRow();
+    }
     return {
       window: pageWindow(),
       options: paginationOptions(),
@@ -3716,6 +3723,11 @@ function GridShellBody<T extends object>(
       //   段の memo を読みません(読むとこの effect がほかの通知の effect の後ろに回り、onColumnGroupOpenChange との順番が
       //   React 版と変わっていた)。
       closedTreeRows: treeDataActive() ? treeClosedRowKeys() : null,
+      // 追加(1.15.0 のレビュー): ページと 1 ページの行の数(ページ送りのときだけ状態に入る。getState と同じ今のページ)。ページ送りの
+      //   無い表ではページの memo を読みません(木の段と同じく、読むとこの effect の順番が React 版と変わる)。
+      ...(paginationOptions() === null
+        ? null
+        : { page: pageWindow()?.page, pageSize: pageWindow()?.pageSize, pageProvisional: pageWindow()?.provisional === true }),
       onStateChange: inOwnTick(props.onStateChange),
       onFiltersChange: inOwnTick(props.onFiltersChange),
       onSortChange: inOwnTick(props.onSortChange),

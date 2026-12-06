@@ -890,7 +890,8 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     // 変更(audit L-05): 旧式 `startOriginalRowIndex + matrix.length` は view = source(恒等 order)を
     //   前提にしており、ソート / フィルター中は view 末尾を超えた行が追記されず静かに捨てられていた。
     //   ラベル行経路と同じ「view 行数を超えたぶんを末尾へ追記」に統一する(恒等 order では同値)。
-    const appendCount = Math.max(lastTargetViewIndex + 1 - viewRowCountForPaste, 0);
+    // 変更(1.15.0 のレビュー): ページ送りの途中のページでは足しません(下端から先は次のページの行。はみ出した文字は書かない)。
+    const appendCount = rowModel.pageHasMore === true ? 0 : Math.max(lastTargetViewIndex + 1 - viewRowCountForPaste, 0);
     const requiredOriginalRowCount = workingRows.length + appendCount;
     // 入力行から貼るときは、入力行の行(下書き / 作った行)を最初に足す行にします。
     const entryRow = fromEntry && appendCount > 0 ? entry?.peekRow() : undefined;

@@ -771,15 +771,17 @@ export const gridUiReducer = (
         return state;
       }
       const next: GridUiState = { ...state, page, pageSize: action.pageSize };
+      // keepEdit のときは編集を残します(editController が行のキーで付いていく / ほかのページへ出たら打ちかけを確定する)。
+      const editingCell = action.keepEdit === true ? state.editingCell : null;
       if (state.activeCell === null) {
-        return { ...next, selection: null, editingCell: null, dragState: null };
+        return { ...next, selection: null, editingCell, dragState: null };
       }
       const cell = { row: Math.max(0, action.activeRow ?? 0), col: state.activeCell.col };
       return {
         ...next,
         activeCell: cell,
         selection: { type: 'cell', range: { start: cell, end: cell } },
-        editingCell: null,
+        editingCell,
         dragState: null,
       };
     }

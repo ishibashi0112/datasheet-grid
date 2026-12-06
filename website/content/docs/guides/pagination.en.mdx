@@ -72,7 +72,7 @@ What gets split are the **displayed rows** after filtering, sorting and opening 
 
 The handle's `viewRowIndex`, `ctx.rowIndex` of callbacks and `renderCell`, `canEditCell`, row numbers and `aria-rowindex` are **continuous across all pages**, not positions within the page (with 50 rows per page, the first row of page 2 is `50`). Pointing at a row on another page makes the grid switch to that page first.
 
-```tsx
+```tsx tab="React"
 const grid = useRef<SpreadsheetGridHandle<Order>>(null);
 
 // Find a row by key, switch to its page and select it
@@ -83,12 +83,33 @@ grid.current?.setPage(0); // to page 1
 grid.current?.setPageSize(100); // 100 rows per page
 grid.current?.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow } (null without pagination)
 ```
+```tsx tab="Solid"
+// The handle received with let grid!: SpreadsheetGridHandle<Order> and <SpreadsheetGrid ref={grid} ... />
+
+// Find a row by key, switch to its page and select it
+const index = grid.getViewRowIndex(orderId);
+if (index >= 0) grid.selectCell(index, 1, { scrollIntoView: true });
+
+grid.setPage(0); // to page 1
+grid.setPageSize(100); // 100 rows per page
+grid.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow } (null without pagination)
+```
+
+`setPageSize` does nothing on an `autoPageSize` grid (the number follows the grid's height).
 
 ## Remembering the page (state)
 
 `getState()` includes `page` and `pageSize`, so you can come back to the same page the same way as [saving and restoring state](/en/docs/guides/state). Changing the page also calls `onStateChange`.
 
-```tsx
+```tsx tab="React"
+<SpreadsheetGrid
+  pagination
+  initialState={saved}
+  onStateChange={(state) => localStorage.setItem('orders-grid', JSON.stringify(state))}
+  // …
+/>
+```
+```tsx tab="Solid"
 <SpreadsheetGrid
   pagination
   initialState={saved}
@@ -200,8 +221,13 @@ onSettled(() => {
 
 Pagination is the feature part `paginationFeature` (not in `standardFeatures`). `loading` is in the core, so it works without a part.
 
-```tsx
+```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures, paginationFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, pagination: paginationFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, paginationFeature } from '@ishibashi0112/spreadsheet-grid-solid';
 
 const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, pagination: paginationFeature } });
 ```

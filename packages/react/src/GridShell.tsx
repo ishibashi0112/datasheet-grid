@@ -3275,7 +3275,8 @@ export function useGridShell<T extends object>({
   //   履歴に積みます。以降の各 controller へは onRowsChange の代わりに handleRowsChange を配ります
   //   (onRowsChange 未指定時は undefined のままで、各所の `if (!onRowsChange)` ガード挙動は不変)。
   //   serverSide は rows 配列を持たず undo の適用先がないため無効です。
-  const undoRedoEnabled = enableUndoRedo && !readOnly && !isServerSide;
+  // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。
+  const undoRedoEnabled = enableUndoRedo && !readOnly && !loading && !isServerSide;
   // 追加(1.9.0 の点検 T1-03 / T4-01): 元に戻した後のアクティブセルと選択を行のキーで今の並びへ付け替えるための位置の引き方
   //   (ツリーデータで閉じた親の中の行はその親)。
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます。
@@ -5872,6 +5873,10 @@ export function useGridShell<T extends object>({
       columnGroupTree,
       // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ状態に入る)。
       closedTreeRows: treeClosedRowKeys,
+      // 追加(1.15.0 のレビュー): ページと 1 ページの行の数(ページ送りのときだけ状態に入る。getState と同じ今のページ)。
+      page: pageWindow?.page,
+      pageSize: pageWindow?.pageSize,
+      pageProvisional: pageWindow?.provisional === true,
       onStateChange,
       onFiltersChange,
       onSortChange,

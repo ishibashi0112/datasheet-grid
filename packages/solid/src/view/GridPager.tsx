@@ -114,7 +114,14 @@ export function GridPager(props: GridPagerProps) {
             class="ssg-pager-size-select"
             onChange={(event) => props.info.setPageSize(Number(event.currentTarget.value))}
           >
-            <For each={choices()}>{(choice) => <option value={String(choice)}>{choice}</option>}</For>
+            {/* 変更(1.15.0 のレビュー): 選んだ件数の項目に selected(選択肢が後から描かれると select の value が先頭に戻っていた)。 */}
+            <For each={choices()}>
+              {(choice) => (
+                <option value={String(choice)} selected={choice === props.info.pageSize}>
+                  {choice}
+                </option>
+              )}
+            </For>
           </select>
         </label>
       </Show>

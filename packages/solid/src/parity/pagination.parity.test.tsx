@@ -200,6 +200,78 @@ describe('React 版と同じページ送り', () => {
   });
 });
 
+describe('React 版と同じページ送り(1.15.0 のレビューの指摘)', () => {
+  it('入力行で行にしたら新しい最後のページの入力行へ・途中のページの下端からの貼り付け・onStateChange のページ・表示件数の選択', async () => {
+    await expectParity({
+      features: ['pagination', 'newRow'],
+      watch: ['onPageChange', 'onStateChange'],
+      callOrder: 'byName',
+      props: () => {
+        let nextId = 100;
+        return {
+          rows: makeRows(40),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          createRow: () => ({ id: (nextId += 1), name: '', qty: 0 }),
+          newRow: true,
+          rowHeight: 30,
+          height: 360,
+          pagination: { pageSize: 20 },
+          onStateChange: () => {},
+        };
+      },
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'setPage', 1);
+        });
+        await ctx.act(() => {
+          call(ctx, 'focusNewRow');
+        });
+        logPage(ctx, '入力行へ');
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 40, 1);
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'F2' });
+        });
+        await ctx.act(() => {
+          const input = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+          if (!input) {
+            throw new Error(`[${ctx.framework}] エディタがありません`);
+          }
+          fireEvent.input(input, { target: { value: '新しい行' } });
+        });
+        await ctx.act(() => {
+          const input = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+          fireEvent.keyDown(input ?? ctx.shell(), { key: 'Enter' });
+        });
+        ctx.log('行の数', ctx.rows().length);
+        logPage(ctx, 'Enter で行にした(3 ページ目の入力行へ)');
+        ctx.snapshot('行にした後の最後のページ');
+        await ctx.act(() => {
+          call(ctx, 'setPage', 0);
+        });
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 19, 1);
+        });
+        await ctx.act(() => {
+          fireEvent.paste(ctx.shell(), { clipboardData: { getData: () => 'A\nB\nC' } });
+        });
+        ctx.log(
+          '途中のページの下端から貼った後',
+          ctx.rows().slice(18, 22).map((row) => (row as Row).name),
+        );
+        ctx.log('行の数(足さない)', ctx.rows().length);
+        await ctx.act(() => {
+          call(ctx, 'setPageSize', 50);
+        });
+        const select = ctx.container.querySelector<HTMLSelectElement>('.ssg-pager-size-select');
+        ctx.log('表示件数の選択', select?.value);
+      },
+    });
+  });
+});
+
 describe('React 版と同じ読み込み中の表示', () => {
   it('行が無い間の骨組み・行が届く・行があるときの面と線・止まる編集', async () => {
     await expectParity({

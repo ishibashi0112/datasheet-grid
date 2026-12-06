@@ -132,6 +132,24 @@ describe('createStateChangeNotifier', () => {
     expect(onSortChange.mock.calls[0][0]).not.toBe(sort);
     expect(onFiltersChange).toHaveBeenCalledTimes(1);
   });
+
+  // 追加(1.15.0 のレビュー): ページ送りのページは状態に入り、autoPageSize の仮のページから決まったページへ移ったときは呼ばない。
+  it('ページが変わったら通知し、仮のページから決まったページへ移ったときは控え直すだけ', () => {
+    const notifier = createStateChangeNotifier<Row>();
+    const onStateChange = vi.fn();
+    notifier.update({ ...base, page: 3, pageSize: 50, pageProvisional: true, onStateChange });
+    notifier.update({ ...base, page: 3, pageSize: 12, pageProvisional: false, onStateChange });
+    expect(onStateChange).not.toHaveBeenCalled();
+    notifier.update({ ...base, page: 4, pageSize: 12, pageProvisional: false, onStateChange });
+    expect(onStateChange).toHaveBeenCalledTimes(1);
+    expect(onStateChange.mock.calls[0][0]).toMatchObject({ page: 4, pageSize: 12 });
+    // 仮のページの間(jsdom など測れない)のページの変化は今までどおり知らせる。
+    const measuring = createStateChangeNotifier<Row>();
+    const onMeasuringChange = vi.fn();
+    measuring.update({ ...base, page: 0, pageSize: 50, pageProvisional: true, onStateChange: onMeasuringChange });
+    measuring.update({ ...base, page: 1, pageSize: 50, pageProvisional: true, onStateChange: onMeasuringChange });
+    expect(onMeasuringChange).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('セル操作の通知(G-1)', () => {

@@ -36,6 +36,8 @@ type GridBodySkeletonRowProps<T> = {
   slots: GridResolvedSlots;
   // 追加(1.15.0 / loading): 行がまだ 1 行も無い読み込み中の骨組み。
   placeholder?: boolean | undefined;
+  // 追加(1.15.0 のレビュー): 行番号に足す数(ページ送りの今のページの先頭の行。serverSide + ページ送りの読み込み中の行も通し番号)。
+  rowNumberOffset?: number | undefined;
 };
 
 // 帯の幅を列ごとに少し変えて、機械的にそろって見えないようにする(列の位置で決める。乱数は使わない)。
@@ -84,7 +86,7 @@ export function GridBodySkeletonRow<T>(props: GridBodySkeletonRowProps<T>) {
           }}
         >
           <Show when={!props.placeholder}>
-            <Show when={props.showRowCheckbox} fallback={props.rowIndex + 1}>
+            <Show when={props.showRowCheckbox} fallback={props.rowIndex + (props.rowNumberOffset ?? 0) + 1}>
               <RowSelectionCheckbox slot={props.slots.checkbox} state="unchecked" disabled />
             </Show>
           </Show>

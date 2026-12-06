@@ -9,7 +9,7 @@ import { createRef, useState } from 'react';
 import type { Ref } from 'react';
 import { SpreadsheetGrid } from './SpreadsheetGrid';
 import { installJsdomLayoutStubs } from './testing';
-import type { GridColumn, GridPageInfo, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
+import type { GridColumn, GridPageInfo, ServerSideDataSource, SpreadsheetGridHandle, SpreadsheetGridProps } from './model/gridTypes';
 
 type Row = { id: number; name: string; qty: number };
 
@@ -376,6 +376,102 @@ describe('pagination: 選択・コピー・ほかのページへの移動', () =
     expect(container.querySelector('[data-ssg-new-row]')).not.toBeNull();
     // ページの行の数(5)には数えない。
     expect(ref.current?.getPageInfo()).toMatchObject({ rowCount: 45, pageCount: 3 });
+  });
+});
+
+describe('pagination: レビューの指摘(1.15.0)', () => {
+  const paste = (container: HTMLElement, text: string) => {
+    const shell = container.querySelector('.ssg-shell') as HTMLElement;
+    act(() => {
+      fireEvent.paste(shell, { clipboardData: { getData: () => text } });
+    });
+  };
+
+  it('途中のページの下端から貼っても行を足さず、ページの中で止める(最後のページでは今までどおり足す)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    function Paged() {
+      const [rows, setRows] = useState<Row[]>(makeRows(45));
+      return (
+        <SpreadsheetGrid<Row>
+          ref={ref}
+          rows={rows}
+          columns={columns}
+          rowKeyGetter={(row) => row.id}
+          onRowsChange={(next) => {
+            onRowsChange(next);
+            setRows(next);
+          }}
+          createRow={() => ({ id: 1000 + Math.floor(Math.random() * 1000), name: '', qty: 0 })}
+          pagination={{ pageSize: 20 }}
+        />
+      );
+    }
+    const { container } = render(<Paged />);
+    act(() => {
+      ref.current?.selectCell(19, 1);
+    });
+    paste(container, 'A\nB\nC');
+    const written = onRowsChange.mock.lastCall?.[0] as Row[];
+    expect(written).toHaveLength(45);
+    expect(written[19]?.name).toBe('A');
+    // 次のページの行(21 行目)は書かない。
+    expect(written[20]?.name).toBe('row-21');
+    act(() => {
+      ref.current?.selectCell(44, 1);
+    });
+    paste(container, 'X\nY');
+    const appended = onRowsChange.mock.lastCall?.[0] as Row[];
+    expect(appended).toHaveLength(46);
+    expect(appended[44]?.name).toBe('X');
+    expect(appended[45]?.name).toBe('Y');
+  });
+
+  it('onStateChange にページと 1 ページの行の数が入る(最初の描画では呼ばない)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onStateChange = vi.fn();
+    render(<Harness gridRef={ref} extra={{ onStateChange }} />);
+    expect(onStateChange).not.toHaveBeenCalled();
+    act(() => {
+      ref.current?.setPage(1);
+    });
+    expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, pageSize: 20 }));
+  });
+
+  it('serverSide の読み込み中の行の行番号も通し番号', async () => {
+    const pending = new Promise<never>(() => {});
+    let calls = 0;
+    const dataSource: ServerSideDataSource<Row> = {
+      getRows: (params) => {
+        calls += 1;
+        if (calls > 1) {
+          return pending;
+        }
+        return Promise.resolve({
+          rows: makeRows(400).slice(params.startIndex, params.endIndex),
+          totalRowCount: 400,
+        });
+      },
+    };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        rows={[]}
+        columns={columns}
+        dataSource={dataSource}
+        rowKeyGetter={(row) => row.id}
+        pagination={{ pageSize: 20 }}
+      />,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    act(() => {
+      ref.current?.setPage(15);
+    });
+    const header = container.querySelector('[data-skeleton-row] .ssg-row-header-cell');
+    expect(header?.textContent).toBe('301');
   });
 });
 
