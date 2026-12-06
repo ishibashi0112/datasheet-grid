@@ -62,7 +62,7 @@ export function Inventory() {
 - **列の `width` は型の上で必須。** 伸縮させる列は `flex` も足します。列は既定で編集できます。止めるときは列の `editable: false` か `readOnly`、セルごとなら `canEditCell`、全体ならグリッドの `readOnly`。
 - **`rows` か `dataSource`。** `rows` はクライアントサイド、`dataSource` を渡すとサーバーサイド行モデルです。両方は渡しません。
 - **高さは `height` prop。** `'100%'` は上下のバーを含む全体の高さで、親に確定した高さが要ります。数値はスクロール領域だけの高さです。指定しないと、スクロール領域は 480px が上限です。
-- **位置は表示の位置。** `selectCell` などの `viewRowIndex` / `colIndex` は並べ替え・絞り込みの後の表示の位置で、`colIndex` はライブラリが足す列(行ドラッグのハンドル列など)も数えます。`getViewRowIndex(rowKey)` / `getColIndex(columnKey)` で引きます。
+- **位置は表示の位置。** `selectCell` などの `viewRowIndex` / `colIndex` は並べ替え・絞り込みの後の表示の位置で、`colIndex` はライブラリが足す列(行ドラッグのハンドル列など)も数えます。`getViewRowIndex(rowKey)` / `getColIndex(columnKey)` で引きます。ページ送り(`pagination`)の表でも行の位置は全ページの通し番号です。
 - **改行を含む値の列は `editor: { type: 'text', multiline: true }`。** 既定の 1 行の入力欄はブラウザが改行を消すので、直して確定すると改行が無くなります。
 - **行のクラスは行と各セルの両方に付く。** `getRowClassName` の class と style は行・「#」セル・各セルに付きます。行を薄くするなら class を返して `.ssg-body-row.<class> { opacity: 0.5 }` と書きます(style で `opacity` を書くと 2 回掛かります)。
 - **テスト(Vitest + jsdom)。** Vitest にも `@solidjs/vite-plugin` を入れ、`/testing` の `installJsdomLayoutStubs()` を呼びます。signal を変えた・イベントを送った後は、DOM を見る前に `flush()` を呼びます(React 版の `act()` の代わり)。
@@ -91,6 +91,8 @@ export function Inventory() {
 | 直したセルに未保存の印を付け、保存に送る内容を取り出す・保存済みにする・取り消す・サーバーの値を取り込む(`trackChanges` / `getChanges` / `markChangesSaved` / `revertChanges` / `applyRows` の `asSaved`) | 「変更の追跡(`trackChanges`)」 |
 | 前の版の行と今の行を比べて変更・追加・削除を色で見せる・変更を順に回る(`trackChanges={{ baseline }}` / `goToNextChange`) | 「変更の追跡(`trackChanges`)」の中の小見出し(差分の表示) |
 | 行と列のキーで決めた範囲に枠と名札を描く(`rangeDecorations`) | 「範囲の飾り(`rangeDecorations`)」 |
+| 行を読み込んでいる間に骨組みの行や動く線を出す(`loading`) | 「読み込み中の表示(`loading`)」 |
+| 行をページに分けて見せる・ページを替える(`pagination` / `setPage` / `getPageInfo`) | 「ページ送り(`pagination`)」 |
 | 表示の整形(桁区切りなど) | 「値フォーマッタ(UI 表示)」 |
 | 値はコード、画面は表示名の列 | 「値と表示名が別の列」 |
 | フィルターとソートの保存・復元 | 「状態の保存 / 復元」 |

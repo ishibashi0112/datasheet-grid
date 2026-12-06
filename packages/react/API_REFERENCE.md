@@ -91,6 +91,7 @@
 | `enableColumnHeaderHover` | `boolean` | `true` | 列ヘッダーのホバー時にヘッダーセルを薄くハイライト。 |
 | `noMatchingRowsText` | `string` | `localeText` の `noMatchingRows`(`'一致する行がありません'`) | フィルター結果 0 行時のオーバーレイ文言。serverSide(`dataSource`)では列 / グローバルフィルターが掛かった状態で 0 件のときにこちら、掛かっていなければ `noRowsText` を出す。 |
 | `noRowsText` | `string` | `localeText` の `noRows`(`'表示する行がありません'`) | rows が 0 件のときの文言。 |
+| `loading` | `boolean` | `false` | **読み込み中の表示**(1.15.0 から)。利用側が行を読み込んでいる間 `true` にする。行が無ければ本体に骨組みの行を出し(空の表の文は出さない)、行があれば見えている所を薄くして列見出しの下に動く線を出す(`serverSideRefetch="keep"` と同じ見た目)。行がある間は編集・貼り付け・`Delete`・フィルハンドル・置換をしない。表に `aria-busy`、既定の下部バーの件数の所は「読み込み中」。詳細は「読み込み中の表示(`loading`)」節。 |
 | `ariaLabel` | `string` | — | 表(`role="grid"` の要素。ツリーデータでは `role="treegrid"`)のアクセシブル名。スクリーンリーダーが表を読み上げるときの名前で、1 画面に複数のグリッドを置くときは付けておくと区別できる(「アクセシビリティ」節)。 |
 | `showTopBar` | `boolean` | `true` | 上部バー(ツールバー)の表示有無。`false` で `renderTopBar` / `enableGlobalFilter` に関わらず一切描画しない(表示のマスタースイッチ。矛盾指定時は `renderTopBar` より優先)。 |
 | `showTopBarSummary` | `boolean` | `true` | 既定トップバーの summary chips(件数/フィルター/ソート)の表示有無。`renderTopBar` 未指定時のみ有効。これと `showTopBarFilter` がともに非表示なら既定トップバーは描画されない(空バーを出さない)。 |
@@ -131,6 +132,8 @@
 | `onColumnGroupOpenChange` | `(params: ColumnGroupOpenChangeParams) => void` | — | 列のグループ(`collapsible`)を開閉したときの通知(1.6.0 から)。開閉のボタン・`setColumnGroupOpen`・`applyState` のどれでも、開閉が変わったグループごとに 1 回呼ぶ(最初の描画では呼ばない)。`params = { groupKey, open, closedGroups }`(`closedGroups` は閉じている開閉できるグループのキーの一覧)。 |
 | `treeData` | `GridTreeDataOptions<T>` | —(無効) | **ツリーデータ(親子のある行)**。平らな `rows` を、`getParentKey(row)` が返す親の行のキーで木にし、`column` の列のセルを深さぶん字下げして開閉の印を出す(1.9.0 から)。`rowKeyGetter` が要り、clientSide だけ。`{ getParentKey, column, defaultOpenDepth? }`(`defaultOpenDepth` は最初に開く深さ。既定 `'all'`)。並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を出す。`aggFunc` を書いた列は、子を持つ行のセルに下にある末端の行の集計を出す(読み取り専用)。`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えない(ツリーデータが勝ち、開発時に警告)。詳細は「ツリーデータ」節。 |
 | `onTreeRowOpenChange` | `(params: TreeRowOpenChangeParams) => void` | — | ツリーデータ(`treeData`)の行を開閉したときの通知(1.9.0 から)。`params = { rowKey, open }`。開閉の印・キー(`Alt+Shift+↓` / `Alt+Shift+↑`)・`setTreeRowOpen`・`revealRow`・検索の移動で開いた行ごとに 1 回呼ぶ。`expandAllTreeRows` / `collapseAllTreeRows` / `applyState` では呼ばない(今の開閉は `getState().closedTreeRows`)。 |
+| `pagination` | `boolean \| GridPaginationOptions` | —(無効) | **ページ送り**(1.15.0 から)。見た目の行を `pageSize` ごとに区切って 1 ページずつ見せ、既定の下部バーの右にページ送り(行の範囲・ページの番号・「表示件数」)を出す。`true` は既定(1 ページ 50 行・表示件数 `[20, 50, 100]`)。`GridPaginationOptions` = `{ pageSize?, pageSizeOptions?, autoPageSize? }`。ハンドルの行の番号は全ページの通し番号。詳細は「ページ送り(`pagination`)」節。 |
+| `onPageChange` | `(info: GridPageInfo) => void` | — | ページか 1 ページの行の数が変わったときに呼ばれる(1.15.0 から)。`GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり)。最初の描画では呼ばない。ページ送りのボタン・「表示件数」・ハンドル・絞り込みや並べ替えで 1 ページ目へ戻ったとき・行が減ってページを寄せたときに呼ぶ。 |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | —(無効) | **フィルハンドル**。選択範囲(無ければアクティブセル)の右下に小さな四角を出し、引いた先のセルを**連続データ**(1, 2, 3 … / 日付 / 曜日・月の名前 / `P-001` のような末尾の数)か**セルのコピー**で埋める(Excel のオートフィル)。ドラッグ中は埋める範囲を点線で、いちばん遠いセルへ入る値をポインタの近くに出し、`Ctrl`(Mac は `⌘`)で埋め方を入れ替え、`Escape` でやめる。離したあとは右下のボタンで「連続データ / セルのコピー」を選び直せる(元に戻す 1 回で埋める前へ)。ハンドルのダブルクリックで隣の列に値が続くところまで下へ埋める。書き込みは貼り付けと同じ規則(編集できないセル・`validate` の reject は飛ばす / undo の対象)。`readOnly` や書き込み先が無い(`onRowsChange` も `dataSource.updateRows` も無い)ときは出さない。`true` で既定、オブジェクトで `{ getFillValue? }`。詳細は「フィルハンドル」節。 |
 | `enableRowDrag` | `boolean` | `false` | **行ドラッグ並び替え**。先頭にドラッグハンドル列(幅 28px・タイトル無しの合成列。左固定列があれば左固定側)を挿入し、ハンドル(⋮⋮)を掴んで行を上下へ動かせる。確定時は `onRowsChange` へ移動後の**新配列**を渡し(履歴ラッパ経由 = undo/redo 対象)、続けて `onRowMove` を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 / `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 + 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/row-drag)。 |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | 全行可 | 行ごとのドラッグ可否。`false` の行にはハンドルを描画しない。`ctx = { rowKey, sourceRowIndex }`。 |
@@ -156,12 +159,14 @@
 | ボトムの行 / 列の件数だけ消す | `showBottomBarCounts={false}` |
 | 選択範囲の集計(平均 / データの個数 / 合計)を消す | `showSelectionAggregates={false}` |
 | 適用中の列フィルターをチップで常時表示 | `showFilterChipBar`(既定 OFF) |
+| ページ送りを自前の下部バーに描く | `renderBottomBar` の `ctx.pagination`(「ページ送り(`pagination`)」節) |
 | フィルター機能ごと無効 + summary は残す | `enableGlobalFilter={false}` |
 | 完全に自前のバー | `renderTopBar={(ctx) => …}` |
 
 `showTopBarSummary` と `showTopBarFilter`(実効は `showTopBarFilter && enableGlobalFilter`)がともに `false` の場合、既定トップバーは描画されない(空バーを出さない)。
 
 ボトムバーは行 / 列の件数を `showBottomBarCounts`、選択範囲の集計を `showSelectionAggregates` で出し分けできる(右側のセル / 範囲 / 選択の大きさ / 列数は対象外)。それ以外の内訳を変えたい場合は `renderBottomBar` を使う。
+ページ送り(`pagination`)があるときは、既定ボトムバーの右にページ送りを出す(1.15.0 から)。`showBottomBar={false}` の表は表の下の帯に出し、`renderBottomBar` の表は出さずに `ctx.pagination` を渡す(自前で描く)。
 
 ### 文言(`localeText`)と英語
 
@@ -199,6 +204,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | キー | 既定(日本語) | 英語(`localeTextEn`) | 説明 |
 | --- | --- | --- | --- |
 | `rowCount` | `行 {shown} / {total}` | `Rows {shown} of {total}` | 行の件数。`{shown}` = 表示中の行数、`{total}` = 全部の行数(ラベル行は数えない)。 |
+| `loadingRows` | `読み込み中` | `Loading…` | 読み込み中(`loading`)の既定の下部バーの件数の所の文字(1.15.0 から)。 |
 | `columnCount` | `列 {shown} / {total}` | `Columns {shown} of {total}` | 列の件数。`{shown}` = 表示中の列数、`{total}` = 全部の列数。 |
 | `filterSummary` | `絞り込み: {value}` | `Filter: {value}` | 絞り込みの要約。`{value}` は `none` / `filterGlobal` / `filterColumns`(両方なら ` + ` でつなぐ)。 |
 | `filterGlobal` | `「{text}」` | `"{text}"` | 検索欄の文字(`{text}`。長いと 16 文字で切る)。 |
@@ -224,6 +230,14 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `globalFilterLabel` | `表全体を検索` | `Search the whole table` | 上部バーの検索欄の読み上げの名前(placeholder を空にしたとき)。 |
 | `clearGlobalFilter` | `フィルターをクリア` | `Clear filter` | 上部バーの検索欄の × の読み上げの名前。 |
 | `toggleFilterPanel` | `フィルター管理パネルを開閉` | `Show or hide the filter panel` | 上部バーの絞り込みの要約(押せるとき)のツールチップと、読み上げの名前の後半(前半は見えている要約。1.0.2 から。1.0.1 まではこの文だけが名前)。 |
+| `paginationLabel` | `ページ` | `Pagination` | ページ送り(`pagination`)の読み上げの名前(`<nav aria-label>`。1.15.0 から)。 |
+| `pageRange` | `{from}–{to} / {total} 行` | `{from}–{to} of {total}` | ページ送りの今のページの行の範囲(ページを替えたときの読み上げにも使う)。`{from}` / `{to}` は 1 から数えた行、`{total}` は全ページの行の数。 |
+| `pageRangeEmpty` | `0 行` | `0 rows` | 同上で行が 0 のとき。 |
+| `previousPage` | `前のページ` | `Previous page` | ページ送りの ‹ のボタンの名前とツールチップ。 |
+| `nextPage` | `次のページ` | `Next page` | ページ送りの › のボタンの名前とツールチップ。 |
+| `goToPage` | `ページ {page}` | `Page {page}` | ページの番号のボタンの名前(`{page}` は 1 始まり)。 |
+| `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 狭い表で縮めたページ送りの「3 / 25」。 |
+| `pageSizeLabel` | `表示件数` | `Rows per page` | ページ送りの「表示件数」の選ぶ欄の名前。 |
 
 **共通**
 
@@ -794,6 +808,56 @@ gridRef.current?.goToNextChange();
 - **見た目**: 枠 `.ssg-range-decoration`(`[data-ssg-range-decoration]` に `id`。塗りは `.ssg-range-decoration--fill`、点線は `.ssg-range-decoration--dashed`)、名札 `.ssg-range-decoration-label`。
 - **`/lite`**: 機能の部品は `rangeDecorationsFeature`。無い構成では `rangeDecorations` は効かず、開発時に 1 回警告する。
 
+### 読み込み中の表示(`loading`)
+
+利用側が行を読み込んでいる間 `loading` を `true` にすると、グリッドが読み込み中の見た目を出す(1.15.0 から)。行を取ってくるのは今までどおりグリッドの外(取れたら `rows` を差し替える)。
+
+```tsx
+const [rows, setRows] = useState<Row[]>([]);
+const [loading, setLoading] = useState(true);
+useEffect(() => {
+  fetchRows().then((data) => {
+    setRows(data);
+    setLoading(false);
+  });
+}, []);
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} loading={loading} />;
+```
+
+- **行が無いとき**(最初の読み込み): 本体の高さぶんの骨組みの行(serverSide の読み込み中の行と同じ見た目)を出し、空の表の文(`noRows`)は出さない。骨組みの行は行として数えず(`aria-hidden`)、押しても何も起きない。既定の下部バーの件数の所は「読み込み中」(文言 `loadingRows`)。
+- **行があるとき**(読み込み直し): 今の行を残したまま本体の見えている所を薄くし、列見出しの下に動く線を出す(`serverSideRefetch="keep"` の取り直しと同じ見た目。トークン `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`、`motion` が `'off'` なら線は動かない)。その間は編集・貼り付け・`Delete`・フィルハンドル・置換をしない(読み取り専用の印は変えない)。選択・コピー・スクロール・並べ替え・絞り込みはできる。
+- **読み上げ**: 表に `aria-busy="true"`。ルートに `.ssg-root--loading`(どちらのときも)。
+- serverSide(`dataSource`)は読み込み中の行をグリッドが出すので要らない。
+- 本体の機能(`/lite` でも使える)。
+
+### ページ送り(`pagination`)
+
+見た目の行を `pageSize` ごとに区切り、1 ページずつ見せる(1.15.0 から)。既定の下部バーの右に、行の範囲「1–50 / 1234 行」・‹ 1 2 3 … 25 ›・「表示件数」の選ぶ欄が出る。
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  pagination={{ pageSize: 50, pageSizeOptions: [20, 50, 100] }}
+  onPageChange={(info) => console.log(`${info.page + 1} / ${info.pageCount}`)}
+/>
+```
+
+- **オプション**(`GridPaginationOptions`。`true` は既定のまま): `pageSize`(1 ページの行の数。既定 `50`。後から変えると「表示件数」もこの値へ戻し、今のページの先頭の行が入るページを見せる)、`pageSizeOptions`(「表示件数」で選べる数。既定 `[20, 50, 100]`。`false` で「表示件数」を出さない。今の 1 ページの行の数が選択肢に無ければ足して小さい順に並べる)、`autoPageSize`(本体の見える高さに収まる行の数を 1 ページにし、表の高さが変わると数え直す。「表示件数」は出さない。`autoHeight` の表では使えず `pageSize` で区切る = 開発時に警告)。
+- **区切り方**: 絞り込み・並べ替え・行グループやツリーの開閉の後の見た目の行を区切る。グループ行・ラベル行・差分の表示の削除の行も 1 行と数える(展開行の帯は数えない)。1 ページの中は今までどおり仮想スクロール。合計行・固定行はどのページにも出し、合計行の集計は全ページの行。入力行(`newRow`)は最後のページにだけ出す(行にしてページがあふれたら、新しい最後のページの入力行へ移る)。
+- **ページが変わるとき**: 絞り込み・並べ替えを変えると 1 ページ目へ戻る。行が減って今のページが無くなったら最後のページへ寄せる。ページを替えると、編集中の値は確定し、本体のスクロールは先頭へ戻り、アクティブセルがあれば新しいページの先頭の行の同じ列に置く(選択はその 1 セル)。`onPageChange` と `onStateChange` を呼ぶ(最初の描画では呼ばない)。
+- **キーと選択**: キー操作・範囲の選択・`Ctrl/Cmd+A`・コピー・貼り付け・`Delete`・フィルハンドル・行のドラッグは今のページの中だけ(`Ctrl/Cmd+End` はそのページの末尾)。ページを替えるキーは無い。
+- **ページをまたぐもの**: セル内検索(`find`)と置換はすべてのページを探し、当たったセルのページへ替える。元に戻す / やり直すは直したセルのページへ戻る。見出しのチェックボックスの行選択はすべてのページの行。`goToNextChange()` / `goToPrevChange()` もすべてのページを回る。
+- **行の番号**: ハンドル(`scrollToRow` / `selectCell` / `getRowKey` など)・通知・`renderCell` などの `ctx.rowIndex`・`canEditCell`・行番号・`aria-rowindex` は全ページの通し番号(1 ページ 50 行なら 2 ページ目の先頭は `50`)。ほかのページの行を指すとそのページへ替えてから動く(「命令的 API」の「ページ送り」)。
+- **エクスポート**: scope `'view'` は全ページ、`'page'` は今のページの行だけ。
+- **状態**: `getState()` に `page` / `pageSize` が入り、`applyState` / `initialState` で戻せる。
+- **下部バー**: 件数のチップ(`rowCount`)は全ページの数のまま。`showBottomBar={false}` の表は表の下の帯にページ送りを出し、`renderBottomBar` の表は出さずに `ctx.pagination`(`GridPaginationContext` = `GridPageInfo` と `pageSizeOptions` / `setPage` / `setPageSize`)を渡す。表が狭いとページ送りは「‹ 3 / 25 ›」に縮む。
+- **serverSide(`dataSource`)**: サーバーの件数を区切り、今のページのブロックだけを頼む。
+- **読み上げ**: `<nav>`(名前は `paginationLabel`)、今のページの番号のボタンに `aria-current="page"`、ページを替えると行の範囲を `aria-live` で読み上げる。
+- **見た目**: `.ssg-pager`(既定の下部バーの右は `.ssg-pager--bar`、表の下の帯 `.ssg-pager-band` の中は `.ssg-pager--band`)、ボタン `.ssg-pager-button`。
+- **`/lite`**: 機能の部品は `paginationFeature`(`standardFeatures` には入れない)。無い構成では `pagination` は効かず、開発時に 1 回警告する。
 ### セル操作の通知(`onCellClick` / `onCellDoubleClick` / `onActiveCellChange`)
 
 データセルのクリック / ダブルクリック / アクティブセルの変化を受け取る通知口。3 つとも省略可で、指定しなければ従来どおり(グリッドの既定の動作は変わらない)。
@@ -1174,6 +1238,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo(詳細は命令的 API の「undo / redo」節)。 |
 
 端の行 / 列はラベル行を飛ばし、先頭の列は操作用の合成列(行ドラッグのハンドル列・展開トグル列)を飛ばした最初の列(`←` ではこれらの列へも移れる。自動グループ列には止まる)。`Shift` で範囲を広げるときは今の範囲の終わりから動かす(ドラッグや `Shift`+クリックで選んだ範囲もそのまま広がる。キー操作だけで広げた範囲はこれまでどおり)。アクティブセルが無いとき(`Tab` でグリッドに入った直後など)の最初の矢印 / `Tab` / `Enter` / `PageUp` / `PageDown` は、先頭のセル(ラベル行を飛ばした最初の行 × 上の先頭の列)に止まる(編集は始めない。`Shift+Tab` はグリッドの外へ。`Ctrl/Cmd+End` などは無くても端へ)。キーボードでアクティブセルを動かしたときは、グリッドの中に加えて、グリッドを囲むスクロールする親やページも最小限スクロールしてアクティブセルを見せる(グリッドの下側がウィンドウの外にあるときなど。1.0.2 から。マウスで押したときと、フォーカスがグリッドの外にあるときの命令的な API では動かさない)。
+ページ送り(`pagination`)の表では、キー操作と範囲の選択は今のページの中だけ(`Ctrl/Cmd+End` はそのページの末尾のセル、`Ctrl/Cmd+A` はそのページの行。1.15.0 から)。ページを替えるキーは無い(ページ送りのボタンかハンドルの `setPage`)。
 
 マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。
 
@@ -1221,6 +1286,8 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 固定行(`pinnedTopRows` / `pinnedBottomRows`) | `role="row"`。上の固定行は見出し行の次(`aria-rowindex` は 2 から)、下の固定行はデータ行の後(合計行の前。`pinnedBottomRowsPlacement: 'belowTotal'` なら合計行の後)。行見出しは `role="rowheader"` で、ピンの印(`role="img"`)に `aria-label`(「上に固定 1」「下に固定 2」。`localeText` の `pinnedTopRow` / `pinnedBottomRow`)。行見出しの名前はこの印から決まる(1.2.0 から。1.1.0 は行見出しに `aria-label` で、文字の無い行見出しとして axe の `empty-table-header` になっていた)。セルは `role="gridcell"` + `aria-readonly`。 |
 | フィルハンドル(`fillHandle`) | ハンドルは `aria-hidden`(ポインタ操作。キーボードではコピー / 貼り付け)。埋めたあとのボタンは `aria-haspopup="menu"` / `aria-expanded` / `aria-label`(「オートフィル オプション(連続データ)」等)、メニューは `role="menu"`、項目は `role="menuitemradio"` + `aria-checked`。 |
 | 検索バー(`find`) | `role="search"`、`aria-label` は `localeText.findLabel`(既定 `セル内検索`)。入力欄にも `aria-label`。件数と置換の知らせは `aria-live="polite"`(同じ文の知らせが続いても届くよう、知らせのたびに文の要素を作り直す)。置換の段(`find={{ replace: true }}`)の ▸ は `aria-expanded`、置換 / すべて置換のボタンは使えないとき `aria-disabled="true"`(押したボタンのフォーカスは残る)。開くと検索の欄へフォーカスが移り(開いたまま `Ctrl/Cmd+F` / `Ctrl+H` / `openFind()` でも)、`Esc`(バーのどこからでも)で閉じてグリッドへ戻る。`Tab` の順は 検索の欄 → ↑ ↓ × → 置換後の欄 → 置換 → すべて置換 → 「選んだ範囲だけ」。1.12.0 から(バーは 1.0 から)。 |
+| ページ送り(`pagination`) | `<nav>`(`aria-label` は `localeText.paginationLabel`、既定 `ページ`)。番号のボタンの名前は「ページ 3」(`goToPage`)で、今のページに `aria-current="page"`。‹ › のボタンは端のページで `disabled`。ページを替えると行の範囲(「51–100 / 1234 行」)を `aria-live` で読み上げる(最初の描画では読まない)。表の `aria-rowcount` と行の `aria-rowindex` は全ページの通し番号(1.15.0 から)。 |
+| 読み込み中(`loading`) | 表に `aria-busy="true"`。行が無い間の骨組みの行は `aria-hidden`(行として数えない)。既定の下部バーの件数の所は「読み込み中」(1.15.0 から)。 |
 
 - 仮想化で描画していない行・列は DOM に無いため、表全体の中の位置は `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount` で伝える。
 - 制約: 固定列(`pinned`)があると、1 つの行が左 / 中央 / 右のペインごとの `role="row"` に分かれる(どれも同じ `aria-rowindex`。読み上げの順は DOM 順でペインごと)。展開行(`detailRow`)の帯は `aria-rowindex` を持たない(データ行の番号をずらさないため)。表の直後の空の要素(`Tab` で展開行のカードから表の外へ出るための目印)は、カードがあって `Tab` の順番に入っている間だけ `aria-hidden` を外す(1.3.0 から。フォーカスが来たらすぐ表の外の次の要素へ移す)。縦固定で複製したラベル行(`labelRow.sticky`)は `aria-hidden` で、中のボタン等は `tabindex="-1"`(Tab で止まらない。マウスでは押せる。本物のラベル行はそのまま)。
@@ -2508,6 +2575,17 @@ const addRow = () => {
 | `goToPrevChange()` | 同上で前の変更へ動く(端まで行ったら最後へ。1.13.0 から)。 |
 | `revertChanges(rowKeys?)` | 未保存のセルを保存済みの値へ戻す(1.8.0 から)。`trackChanges={{ rows: true }}` のときは足した行を消し、消した行を元の場所へ戻す(1.10.0 から)。省略ですべての行、配列でその行。1 回の変更として履歴に積み(`Ctrl/Cmd+Z` で戻せる)、`onRowsChange` を 1 回呼ぶ。戻すセルが無ければ何もしない。 |
 
+### ページ送り
+
+`pagination` が効いているときだけ動く(1.15.0 から。効いていなければ何もせず、`getPageInfo()` は `null`)。「ページ送り(`pagination`)」節も参照。
+
+| メソッド | 説明 |
+| --- | --- |
+| `setPage(page)` | ページを替える(0 始まり。範囲の外は端へ寄せる)。編集中ならその値を確定してから替え、アクティブセルがあれば新しいページの先頭の行の同じ列に置く。 |
+| `setPageSize(pageSize)` | 1 ページの行の数を替える(正の整数。小数は切り捨て)。今のページの先頭の行が入るページを見せる。`pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。 |
+| `getPageInfo()` | 今のページ `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり、`rowCount` は区切る前の行の数 = 入力行は数えない、`firstRow` はこのページの先頭の行の通し番号)。 |
+
+ほかのメソッドの行の番号(`viewRowIndex`)は、ページ送りがあっても全ページの通し番号(`firstRow` から `firstRow + pageSize - 1` が今のページ)。ほかのページの行を指す `scrollToRow` / `selectCell` / `setActiveCell` / `startEditing` / `revealRow` などはそのページへ替えてから動き、`selectRange` の範囲は起点の行のページの中だけ(はみ出した分は端へ寄せる)。`getSelection()` などが返す番号も通し番号。
 ### serverSide(SSRM)
 
 | メソッド | 説明 |
@@ -2528,10 +2606,11 @@ const addRow = () => {
 
 | scope | 意味 | スクロール位置 |
 | --- | --- | --- |
-| `'view'`(**既定**) | ビュー行全体(フィルター/ソート/列可視・固定順を反映。行グルーピング中は折りたたみに関係なく全 leaf 行) | 非依存 |
+| `'view'`(**既定**) | ビュー行全体(フィルター/ソート/列可視・固定順を反映。行グルーピング中は折りたたみに関係なく全 leaf 行。ページ送り(`pagination`)の表でも全ページ) | 非依存 |
 | `'raw'` | 全ソース行(`rows` 配列順)。**フィルターもソートも無視**(列は可視列・固定順に従う) | 非依存 |
 | `'rendered'` | 仮想化ウィンドウ(いま**描画中**の行のみ・オーバースキャン込み) | **依存** |
 | `'selection'` | 現在の選択範囲(セル/行/列)。選択なしは空 | — |
+| `'page'` | ページ送り(`pagination`)の今のページの行だけ(1.15.0 から。ページ送りが無い表では `'view'` と同じ。入力行は出さない) | 非依存 |
 
 表にない値(型を通さずに渡した、1.0.0 で消した `'all'` / `'visible'` など)は `'view'` として扱い、開発ビルドでだけ console に警告する。
 
@@ -2681,11 +2760,12 @@ const buffer = await writeXlsx({
 
 マウントの時点で戻す状態が分かっているときは、`applyState` の代わりに prop の `initialState` に渡す(最初の描画・サーバーの描画・serverSide の最初の `getRows` から効く。`columns` は使わない)。列の並び / 表示 / 固定(`columns`)も戻すときは、`restoreColumnsFromState(columns, saved)` で保存した列メタを列定義へ当てた配列を作り、`columns` prop に渡す(下の例。`applyState` と同じ規則で、保存に無い列は末尾、今の列に無い保存の列は捨てる。幅は `initialState` の `columnWidths` で戻すので列定義へは焼き込まない。保存した `columns` が無い / 読めないときは渡した配列をそのまま返す。readonly の配列も渡せる)。今の列に無い列の幅 / フィルター / ソートは捨てるが、マウント時は `onStateChange` を呼ばないので保存した値には残り、開くたびに開発時の警告が出る。消すときは、マウントの後に `getState()` の値で保存し直す。
 
-`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups?, closedTreeRows? }`(`closedTreeRows` はツリーデータ(`treeData`)のとき閉じている親の行のキー。1.9.0 から)。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
+`GridState`: `{ version, columnWidths, filters, sort, columns?, collapsedGroups?, closedColumnGroups?, closedTreeRows?, page?, pageSize? }`(`closedTreeRows` はツリーデータ(`treeData`)のとき閉じている親の行のキー。1.9.0 から)。`applyState` の引数の `GridStatePatch` は、その各フィールドを省略できる形(`filters` は `{ globalText?, columnFilters? }`)で、`getState()` の値はそのまま渡せる(全部のフィールドがあるので全部置き換わる)。`version` はマイグレーション用(現行 `2`)。`columns` は **列メタ(可視 / 順序 / ピン)のスナップショット**(`GridColumnState[]` = `{ key, visible?, pinned?, rowGroup? }`。`rowGroup` は `includeGroupingInState` のときだけ。配列順 = 列順)で、`getState()` は常に出力し、`applyState()` は **`onColumnsChange` が指定されているときだけ** `columns` prop へ反映する(並び / 表示 / 固定 / グループ化が今と同じなら `onColumnsChange` は呼ばない(1.3.0 から)。列順 / ピン / 可視も復元される点に注意。v1 形式 = `columns` 無しの保存値は列メタを触らない後方互換)。復元した `columns` 配列は固定列ごと(左固定 → 中央 → 右固定)の順に並べ直される(画面上の列順は同じ。列のドラッグ並べ替えと同じ規則で、2 回目以降の `applyState` では順序は変わらない)。`flex` / 列定義そのものは含めない。`activeCell` / `selection` などの一時 UI も含めない。`columnWidths` は**手動リサイズ / autoSize / `applyState` で幅が決まった列だけ**を持つ(それ以外の列は `width` / `flex` で描画され、エントリを持たない)。`columns` を同じ内容の別参照で渡し直しても消えず、列が削除されたとき・その列の `flex` / `pinned` 指定が変わったとき・`width` がエントリと異なる値に指定し直されたとき・列のリセット時にだけ捨てられる。そのため `applyState(getState())` は冪等で、保存値に既定幅が焼き込まれることもない(後からコードで `width` を変えれば、手動リサイズしていない列には反映される)。`custom` フィルターの `value`(`unknown`)は深いコピーをしないため、シリアライズ可能性は consumer 責務。`applyState` は壊れた / 部分的な入力にも耐える(非数値の幅・`kind` 無し / 未知 `kind` / 配列であるべき `values` が欠けた列フィルター・不正な `direction` は捨てる。`columns` に同じ `key` が重なっていたら最初の 1 つだけ使う)。
 
 行のグループ化(列の `rowGroup`)とグループの開閉は、既定では `GridState` に入らない。prop の `includeGroupingInState` を付けると入る(1.2.0 から): `columns` の各列のうち `rowGroup` を書いた列に `rowGroup`(`true` / `false`)が、`collapsedGroups` に折りたたんだグループのキー(`GridGroupRow.groupKey`)の配列が入り、グループの開閉でも `onStateChange` が呼ばれる。戻すときは、`restoreColumnsFromState(columns, saved)` が保存にある列の `rowGroup` を列定義へ当て(グループ化の階層は列の順なので並びも戻る。グループ元の列どうしの順は、固定のペインごとの並べ直しでも変えない)、`initialState` / `applyState` が `collapsedGroups` を戻す(`collapsedGroups` は渡したときだけ変える。今の行に無いキーは画面には効かないが `collapsedGroups` には残る = 絞り込みを外すと閉じたまま戻る。グループが入れ替わり続ける表では、保存する前に `getGroupRows()` にあるキーだけへ絞る)。`applyState` で `columns` を戻すときも `rowGroup` が戻る(`onColumnsChange` があるとき)。グループのキーは列のキーと値から作る文字列で、行を取り直しても変わらない(中の形は決まっていないので、自分で組み立てずに `getGroupRows()` / 保存した値から使う)。
 
 列のグループ(`columnGroups`)に開閉できるグループ(`collapsible`)があるときは、`closedColumnGroups` に閉じているグループのキーの配列が入り、開閉でも `onStateChange` が呼ばれる(1.6.0 から。開閉できるグループが無いときは入らない)。`initialState` / `applyState` で戻せる(渡したときだけ変える。今の定義に無いキーは無視)。
+ページ送り(`pagination`)が効いているときは、`page`(今のページ。0 始まり)と `pageSize`(1 ページの行の数)が入り、ページを替えても `onStateChange` が呼ばれる(1.15.0 から)。`initialState` / `applyState` で戻せる(絞り込み・並べ替えと一緒に渡しても、渡したページが残る。範囲の外のページは端へ寄せる)。
 
 ```tsx
 <SpreadsheetGrid
@@ -2935,6 +3015,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `newRow` | `newRowFeature` | 入力行(`newRow`、ハンドルの `focusNewRow` / `commitNewRow`) | +1.9KB |
 | `excelShortcuts` | `excelShortcutsFeature` | Excel のキー(`excelShortcuts` の `Ctrl+D` / `Ctrl+R` / エディタの `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`。`Ctrl+X` の切り取りは本体にある) | +2.1KB |
 | `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
+| `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +2.6KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3484,6 +3565,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-root` | グリッドのルート要素(`className` prop の付与先)。 |
 | `.ssg-root--fill-height` | `height` に `%` を含む値を渡したときのルート(flex column)。 |
 | `.ssg-root--refetching` | `serverSideRefetch="keep"` で、取り直しの間に前の行を見せているときのルート(このとき本体の見えている所を `--ssg-refetch-row-opacity` の濃さに薄く見せる)。 |
+| `.ssg-root--loading` | 読み込み中(`loading`)のルート(行が無い間の骨組みのときも、行があって薄く見せるときも。1.15.0 から)。 |
 | `.ssg-root--filling` | フィルハンドル(`fillHandle`)のドラッグ中のルート(カーソルを十字に固定)。 |
 | `.ssg-theme-dark` | `theme="dark"`(または `'auto'` のダーク解決)時に root と各ポータル(popover / menu / panel / ツールチップ)へ。 |
 | `.ssg-theme-class` | `theme="class"` のとき root と各ポータル(popover / menu / panel / ツールチップ / ドラッグのゴースト)と `GridAskBar` へ。祖先に `.dark` か `[data-theme="dark"]` があるとダークのプリセットになる(`:where` で定義)。 |
@@ -3494,7 +3576,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-filter-chip-bar` | フィルターチップバー。 |
 | `.ssg-empty-state` | 0 行時の空状態。 |
 | `.ssg-ssrm-error-bar` | SSRM の読み込みエラーバー。 |
-| `.ssg-refetch-bar` | `serverSideRefetch="keep"` で前の行を見せている間、列見出しの下に出る動く線(色は `--ssg-refetch-bar` / `--ssg-refetch-bar-track`)。 |
+| `.ssg-refetch-bar` | `serverSideRefetch="keep"` で前の行を見せている間と、読み込み中(`loading`)で行があるとき、列見出しの下に出る動く線(色は `--ssg-refetch-bar` / `--ssg-refetch-bar-track`)。 |
 | `.ssg-scroll-hint` | スクロール位置インジケーター(`scrollHint`)。 |
 | `.ssg-find-bar` | セル内検索(`find`)の検索バー。 |
 | `.ssg-find-mark` / `.ssg-find-mark--current` | セル内検索のヒット / 今のヒット(`<mark>`)。 |
@@ -3524,6 +3606,9 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-diff-original` | 差分の表示の `showOriginal` で変更のセルに並べる baseline の値(取り消し線。1.13.0 から)。 |
 | `.ssg-bar-chip--diff` | 既定の下部バーの差分の件数「追加 1 行・削除 2 行・変更 3 セル(2 行)」(1.13.0 から)。 |
 | `.ssg-bar-diff-nav-btn` | 同上の横の、変更を回る ▲ ▼ のボタン(1.13.0 から)。 |
+| `.ssg-pager` | ページ送り(`pagination`)の部品(`<nav>`)。既定の下部バーの右は `.ssg-pager--bar`、下部バーを出さない表の下の帯(`.ssg-pager-band`)の中は `.ssg-pager--band`(1.15.0 から)。 |
+| `.ssg-pager-button` | ページ送りのボタン(‹ は `.ssg-pager-button--prev`、› は `.ssg-pager-button--next`、番号は `.ssg-pager-button--page` で今のページは `[aria-current="page"]`)。 |
+| `.ssg-pager-range` / `.ssg-pager-size` | ページ送りの行の範囲の文字 / 「表示件数」の選ぶ欄(`<label>`。中の `<select>` は `.ssg-pager-size-select`)。 |
 | `.ssg-range-decoration` | 範囲の飾り(`rangeDecorations`)の枠(ペインごと。塗りは `.ssg-range-decoration--fill`、点線は `.ssg-range-decoration--dashed`。1.13.0 から)。 |
 | `.ssg-range-decoration-label` | 範囲の飾りの名札(1.13.0 から)。 |
 | `.ssg-body-cell--cf-bar` | 条件付き書式のデータバーがあるセル(帯は子要素 `.ssg-cf-bar`。負の値は `.ssg-cf-bar--negative`)。 |
@@ -3614,7 +3699,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | 検索とフィルハンドル | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`、`--ssg-fill-line` / `--ssg-fill-handle-ring` |
 | 差分の表示と範囲の飾り | `--ssg-diff-added` / `--ssg-diff-removed` / `--ssg-diff-changed`(差分の表示の追加の行 / 削除の行 / 変更のセルの色。塗りはこの色を薄く混ぜる)、`--ssg-range-decoration` / `--ssg-range-decoration-contrast`(範囲の飾りの既定の色 / 名札の文字。1.13.0 から) |
 | 条件付き書式 | `--ssg-cf-bar` / `--ssg-cf-bar-negative`(データバー)、`--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive`(カラースケール)、`--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg`(チップ) |
-| 読み込み中とスクロール位置 | `--ssg-skeleton-bar` / `--ssg-skeleton-bar-hi`(SSRM のスケルトン)、`--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`(`serverSideRefetch="keep"` の前の行の濃さ / 動く線 / 線の下地)、`--ssg-scrollhint-track-bg` / `--ssg-scrollhint-thumb` / `--ssg-scrollhint-thumb-active`(`scrollHint`) |
+| 読み込み中とスクロール位置 | `--ssg-skeleton-bar` / `--ssg-skeleton-bar-hi`(SSRM のスケルトン)、`--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`(`serverSideRefetch="keep"` と読み込み中(`loading`)の前の行の濃さ / 動く線 / 線の下地)、`--ssg-scrollhint-track-bg` / `--ssg-scrollhint-thumb` / `--ssg-scrollhint-thumb-active`(`scrollHint`) |
 | モーション | `--ssg-motion-fast` / `--ssg-motion-base` / `--ssg-motion-slow` / `--ssg-motion-ease` |
 
 ## 補助型(props で参照される shape)
@@ -3648,9 +3733,12 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - `GridScrollPosition = { top: number; left: number }`(`getScrollPosition` の返り値 / `setScrollPosition` の基準)
 - `GridScrollEventParams = { top: number; left: number; source: 'user' | 'api'; atBottom?: boolean }`(`onScroll` の引数。`source` の意味は props 表の `onScroll` 行を参照。`atBottom` は末尾にいるか = グリッドはいつも入れる。1.2.0 から)
 - `HeaderRenderContext<T> = { colIndex, width, column, filterValue?, isFiltered? }`
-- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges }`
+- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges, pagination, loading }`
   - `derivedSummary` は `SpreadsheetGridDerivedSummary`(行/列/フィルター/ソートの summary 文字列・選択統計などを内包)。helper を import せずトップ/ボトムバーで使える。
   - 開発ビルドでの注意: `ctx` や `rows` / `filteredRows` を子コンポーネントの props にそのまま渡す(`<MyBar ctx={ctx} />` / `<MyBar {...ctx} />` / `<MyBar rows={ctx.filteredRows} />`)と、React 19.2 以降の開発ビルドは Performance Track 向けに props の差分を取るため大きな配列を走査し、100 万行規模ではソート 1 回に数十秒かかることがある。子へは使う値だけを渡す(件数なら `ctx.filteredRows.length` や `derivedSummary`)。本番ビルドには影響しない。内蔵のトップ / ボトムバーも必要な値だけを受け取る。
   - `globalFilterStatus: GlobalFilterStatus`(`'idle' | 'filtering' | 'ready'`)/ `globalFilterProgress: number`(0..1)。グローバルテキストフィルタは行数が大きい(しきい値 50,000 行・条件は `rows.length > 50000`)とき、入力を主スレッドを塞がず時間分割で適用する。適用中は `status='filtering'`・`progress` が進捗(0..1)になる。空/無効は `'idle'`、確定は `'ready'`(progress=1)。50,000 行以下は同期適用のため即 `'ready'`(`'filtering'` を経由しない)。**ローディング表示はグリッドが本体に重ねる組み込み overlay(autosize の計測中 overlay と同じ作法)で行うため、トップバーやカスタム UI 側で扱う必要は通常ない。** この 2 値は、入力の無効化や独自インジケータなどカスタム UI を出したい場合の参照用に公開している。serverSide では基本 `'idle'` / `'ready'`(取得中表示は行スケルトンが担当)。
   - `selectionAggregates?: GridSelectionAggregates | null`(グリッドは常に入れる)。2 セル以上を選んでいるときの選択範囲の集計 `{ status: 'computing' | 'ready'; progress; cellCount; count; numericCount; sum; average; min; max; partial }`(`count` = 空でないセル数、`numericCount` = 数値として数えたセル数、数値が無ければ `sum` / `average` / `min` / `max` は `undefined`、`partial` = SSRM で未読み込みの行を飛ばした)。1 セル以下の選択 / `showSelectionAggregates={false}` / 出す先が無い(ボトムバー非表示で、`renderTopBar` も無い)ときは `null`。走査セル数が 50,000 を超える選択は時間分割で計算し、その間は `status: 'computing'`(値は未確定、`progress` は 0..1 を 5% 刻み)。同じ選択のまま値だけ変わったときは、計算し直すあいだも前の結果(`status: 'ready'`)のままで、終われば差し替わる。既定ボトムバーは平均 / データの個数 / 合計を出す(最小 / 最大はこの値でだけ参照できる)。
   - `unsavedChanges?: GridChangesSummary | null`(グリッドは常に入れる。1.8.0 から)。変更の追跡(`trackChanges`)の未保存の行とセルの数 `{ rowCount, cellCount }`(`trackChanges={{ rows: true }}` のときは `addedCount` / `removedCount` も。1.10.0 から)。`trackChanges` が効いていなければ `null`。
+  - `pagination?: GridPaginationContext | null`(グリッドは常に入れる。1.15.0 から)。ページ送り(`pagination`)の今のページと操作(`GridPageInfo` と `pageSizeOptions` / `setPage` / `setPageSize`)。ページ送りが効いていなければ `null`。`renderBottomBar` で差し替えた表はグリッドがページ送りを描かないので、これで描く(「ページ送り(`pagination`)」節)。
+  - `loading?: boolean`(グリッドは常に入れる。1.15.0 から)。`loading` prop の値。
+- `GridPaginationOptions = { pageSize?: number; pageSizeOptions?: readonly number[] | false; autoPageSize?: boolean }`(`pagination` のオブジェクトの形)/ `GridPageInfo = { page, pageCount, pageSize, rowCount, firstRow }`(`onPageChange` の引数・`getPageInfo()` の値)/ `GridPaginationContext = GridPageInfo & { pageSizeOptions, setPage, setPageSize }`(`renderBottomBar` の `ctx.pagination`)。どれも 1.15.0 から、バレルから公開。

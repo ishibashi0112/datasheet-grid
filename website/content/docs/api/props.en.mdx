@@ -93,6 +93,7 @@ description: Every prop of SpreadsheetGridProps<T> and its default
 | `enableColumnHeaderHover` | `boolean` | `true` | Faintly highlights the header cell on column header hover. |
 | `noMatchingRowsText` | `string` | `localeText`'s `noMatchingRows` (`'一致する行がありません'`) | The overlay text when filtering leaves 0 rows. In serverSide (`dataSource`), this shows for 0 results while column / global filters are applied, and `noRowsText` when they aren't. |
 | `noRowsText` | `string` | `localeText`'s `noRows` (`'表示する行がありません'`) | The text shown when rows is empty. |
+| `loading` | `boolean` | `false` | **Loading display** (since 1.15.0). Set it to `true` while your app is loading rows. With no rows, the body shows skeleton rows (no empty-table message); with rows, the visible part is dimmed and a moving line appears under the column headers (the same look as `serverSideRefetch="keep"`). While there are rows, editing, pasting, `Delete`, the fill handle and replacing are stopped. The table gets `aria-busy`, and the default bottom bar shows 「読み込み中」 where the counts are. Details in "Loading display (`loading`)". |
 | `ariaLabel` | `string` | — | The accessible name of the table (the element with `role="grid"`; `role="treegrid"` for tree data). This is the name screen readers announce for the table; when you put several grids on one screen, set it so they can be told apart (see "Accessibility"). |
 | `showTopBar` | `boolean` | `true` | Whether the top bar (toolbar) is shown. With `false`, nothing is rendered regardless of `renderTopBar` / `enableGlobalFilter` (the master switch for display; wins over `renderTopBar` when they conflict). |
 | `showTopBarSummary` | `boolean` | `true` | Whether the default top bar's summary chips (counts / filter / sort) are shown. Only when `renderTopBar` isn't given. When both this and `showTopBarFilter` are hidden, the default top bar isn't rendered (no empty bar). |
@@ -133,6 +134,8 @@ description: Every prop of SpreadsheetGridProps<T> and its default
 | `onColumnGroupOpenChange` | `(params: ColumnGroupOpenChangeParams) => void` | — | Reports opening / closing of column groups (`collapsible`) (since 1.6.0). Called once per group whose open state changed, whether through the open / close button, `setColumnGroupOpen` or `applyState` (not on the first render). `params = { groupKey, open, closedGroups }` (`closedGroups` lists the keys of closable groups that are closed). |
 | `treeData` | `GridTreeDataOptions<T>` | — (off) | **Tree data (rows with parents and children)**. Turns flat `rows` into a tree using the parent row key returned by `getParentKey(row)`, and indents the cells of the `column` column by depth with an open / close marker (since 1.9.0). Needs `rowKeyGetter`; clientSide only. `{ getParentKey, column, defaultOpenDepth? }` (`defaultOpenDepth` is the depth opened at first; default `'all'`). Sorting happens among siblings, and filtering shows the matching rows, the rows below them and their parents up the tree. Columns with `aggFunc` show the aggregate of the leaf rows below in the cells of rows that have children (readonly). Can't be used together with `rowGroup` / `labelRow` / `enableRowDrag` (tree data wins, with a development warning). Details are in "Tree data". |
 | `onTreeRowOpenChange` | `(params: TreeRowOpenChangeParams) => void` | — | Reports opening / closing of tree data (`treeData`) rows (since 1.9.0). `params = { rowKey, open }`. Called once per row opened or closed by the marker, the keys (`Alt+Shift+↓` / `Alt+Shift+↑`), `setTreeRowOpen`, `revealRow` or moving through find results. Not called for `expandAllTreeRows` / `collapseAllTreeRows` / `applyState` (the current state is `getState().closedTreeRows`). |
+| `pagination` | `boolean \| GridPaginationOptions` | — (off) | **Pagination** (since 1.15.0). Splits the displayed rows into pages of `pageSize` rows, shows one page at a time, and puts a pager (the row range, page numbers and 「表示件数」 = rows per page) at the right of the default bottom bar. `true` uses the defaults (50 rows per page, rows-per-page choices `[20, 50, 100]`). `GridPaginationOptions` = `{ pageSize?, pageSizeOptions?, autoPageSize? }`. Row numbers on the handle are continuous across all pages. Details in "Pagination (`pagination`)". |
+| `onPageChange` | `(info: GridPageInfo) => void` | — | Called when the page or the rows per page change (since 1.15.0). `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }` (`page` starts at 0). Not called on the first render. Called for the pager buttons, the rows-per-page choice, the handle, going back to the first page after filtering or sorting, and moving the page when rows decrease. |
 | `fillHandle` | `boolean \| FillHandleOptions<T>` | — (off) | **Fill handle**. Shows a small square at the bottom right of the selection (the active cell if nothing is selected), and fills the cells you drag over with a **series** (1, 2, 3 … / dates / weekday and month names / a trailing number such as `P-001`) or **copies of the cells** (Excel's AutoFill). While dragging, the fill range is drawn with a dashed line and the value for the farthest cell appears near the pointer; `Ctrl` (`⌘` on Mac) switches the fill mode, and `Escape` cancels. After releasing, the button at the bottom right lets you switch between "series / copy cells" (one undo goes back to before the fill). Double-clicking the handle fills down as far as the neighboring column has values. Writes follow the same rules as pasting (cells that can't be edited and `validate` rejections are skipped / undoable). Not shown when `readOnly` or when there is nowhere to write (neither `onRowsChange` nor `dataSource.updateRows`). `true` uses the defaults; an object takes `{ getFillValue? }`. Details are in "Fill handle". |
 | `enableRowDrag` | `boolean` | `false` | **Row drag to reorder**. Inserts a drag handle column at the start (28px wide, a synthetic column without a title; on the left pinned side if there are left-pinned columns), and grabbing the handle (⋮⋮) moves rows up and down. On commit, the **new array** after the move goes to `onRowsChange` (through the history wrapper = undo / redo applies), followed by `onRowMove`. clientSide (`rows` + `onRowsChange`) only; the handle column isn't shown with `dataSource` (serverSide) / while row grouping / without `onRowsChange`. While sorting / filtering is applied, the handle is dimmed with a tooltip giving the reason, and dragging is disabled (the column stays). Details are in "Row drag to reorder" and the [guide](/en/docs/guides/row-drag). |
 | `isRowDraggable` | `(row: T, ctx: RowDragContext) => boolean` | every row | Whether each row can be dragged. Rows returning `false` don't get a handle. `ctx = { rowKey, sourceRowIndex }`. |
@@ -158,12 +161,14 @@ The default top bar has two parts, **summary chips (left)** and **the global fil
 | Remove only the row / column counts at the bottom | `showBottomBarCounts={false}` |
 | Remove the selection aggregates (average / count / sum) | `showSelectionAggregates={false}` |
 | Always show the applied column filters as chips | `showFilterChipBar` (off by default) |
+| Draw the pager in your own bottom bar | `renderBottomBar`'s `ctx.pagination` ("Pagination (`pagination`)") |
 | Turn off the filter feature itself but keep the summary | `enableGlobalFilter={false}` |
 | A completely custom bar | `renderTopBar={(ctx) => …}` |
 
 When `showTopBarSummary` and `showTopBarFilter` (effectively `showTopBarFilter && enableGlobalFilter`) are both `false`, the default top bar isn't rendered (no empty bar).
 
 In the bottom bar, the row / column counts are controlled by `showBottomBarCounts` and the selection aggregates by `showSelectionAggregates` (the cell / range / selection size / column count on the right are not affected). To change anything else in it, use `renderBottomBar`.
+With pagination (`pagination`), the pager is shown at the right of the default bottom bar (since 1.15.0). Tables with `showBottomBar={false}` show it in a band below the table, and tables with `renderBottomBar` don't show it and pass `ctx.pagination` instead (draw it yourself).
 
 ### Text (`localeText`) and English
 
@@ -201,6 +206,7 @@ List of keys (default and English):
 | Key | Default (Japanese) | English (`localeTextEn`) | Description |
 | --- | --- | --- | --- |
 | `rowCount` | `行 {shown} / {total}` | `Rows {shown} of {total}` | The row count. `{shown}` = rows shown, `{total}` = all rows (label rows aren't counted). |
+| `loadingRows` | `読み込み中` | `Loading…` | The text where the counts are in the default bottom bar while loading (`loading`) (since 1.15.0). |
 | `columnCount` | `列 {shown} / {total}` | `Columns {shown} of {total}` | The column count. `{shown}` = columns shown, `{total}` = all columns. |
 | `filterSummary` | `絞り込み: {value}` | `Filter: {value}` | The filter summary. `{value}` is `none` / `filterGlobal` / `filterColumns` (joined with ` + ` when both). |
 | `filterGlobal` | `「{text}」` | `"{text}"` | The text in the search box (`{text}`; cut at 16 characters when long). |
@@ -226,6 +232,14 @@ List of keys (default and English):
 | `globalFilterLabel` | `表全体を検索` | `Search the whole table` | The name screen readers use for the search box in the top bar (when the placeholder is empty). |
 | `clearGlobalFilter` | `フィルターをクリア` | `Clear filter` | The name screen readers use for the × of the search box in the top bar. |
 | `toggleFilterPanel` | `フィルター管理パネルを開閉` | `Show or hide the filter panel` | The tooltip of the filter summary in the top bar (when it can be clicked), and the second half of its name for screen readers (the first half is the visible summary; since 1.0.2. Up to 1.0.1 this text alone was the name). |
+| `paginationLabel` | `ページ` | `Pagination` | The accessible name of the pager (`pagination`) (`<nav aria-label>`; since 1.15.0). |
+| `pageRange` | `{from}–{to} / {total} 行` | `{from}–{to} of {total}` | The row range of the current page in the pager (also read out when the page changes). `{from}` / `{to}` are rows counted from 1, `{total}` is the number of rows across all pages. |
+| `pageRangeEmpty` | `0 行` | `0 rows` | Same as above when there are no rows. |
+| `previousPage` | `前のページ` | `Previous page` | The name and tooltip of the pager's ‹ button. |
+| `nextPage` | `次のページ` | `Next page` | The name and tooltip of the pager's › button. |
+| `goToPage` | `ページ {page}` | `Page {page}` | The name of a page number button (`{page}` starts at 1). |
+| `pageOfPages` | `{page} / {pageCount}` | `{page} of {pageCount}` | 「3 / 25」 in the pager shrunk for narrow tables. |
+| `pageSizeLabel` | `表示件数` | `Rows per page` | The name of the pager's rows-per-page choice. |
 
 **Shared**
 
@@ -795,6 +809,57 @@ Draws a frame and a label on ranges given by row keys and column keys (since 1.1
 - **Count**: up to about 200 draw quickly. Over 1,000 warns once in development. Changing decorations doesn't redraw rows or cells (only the decoration layer). Arrays re-created on every render are compared by content (nothing happens if the content is the same).
 - **Look**: frame `.ssg-range-decoration` (`id` in `[data-ssg-range-decoration]`; fill is `.ssg-range-decoration--fill`, dotted is `.ssg-range-decoration--dashed`), label `.ssg-range-decoration-label`.
 - **`/lite`**: the feature part is `rangeDecorationsFeature`. In setups without it, `rangeDecorations` has no effect, with one development warning.
+
+### Loading display (`loading`)
+
+Set `loading` to `true` while your app is loading rows, and the grid shows a loading look (since 1.15.0). Fetching rows stays outside the grid as before (replace `rows` when they arrive).
+
+```tsx
+const [rows, setRows] = useState<Row[]>([]);
+const [loading, setLoading] = useState(true);
+useEffect(() => {
+  fetchRows().then((data) => {
+    setRows(data);
+    setLoading(false);
+  });
+}, []);
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} loading={loading} />;
+```
+
+- **With no rows** (the first load): skeleton rows fill the height of the body (the same look as serverSide's loading rows), and the empty-table message (`noRows`) isn't shown. Skeleton rows aren't counted as rows (`aria-hidden`), and clicking them does nothing. The default bottom bar shows 「読み込み中」 (text `loadingRows`) where the counts are.
+- **With rows** (reloading): the current rows stay, the visible part of the body is dimmed, and a moving line appears under the column headers (the same look as a refetch with `serverSideRefetch="keep"`; tokens `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`; the line doesn't move when `motion` is `'off'`). Meanwhile editing, pasting, `Delete`, the fill handle and replacing are stopped (the read-only marks don't change). Selecting, copying, scrolling, sorting and filtering still work.
+- **Screen readers**: the table gets `aria-busy="true"`. The root gets `.ssg-root--loading` (in both cases).
+- serverSide (`dataSource`) doesn't need it, because the grid shows loading rows itself.
+- It's part of the core (works with `/lite` too).
+
+### Pagination (`pagination`)
+
+Splits the displayed rows into pages of `pageSize` rows and shows one page at a time (since 1.15.0). The right of the default bottom bar shows the row range 「1–50 / 1234 行」, ‹ 1 2 3 … 25 › and the 「表示件数」 (rows per page) choice.
+
+```tsx
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  pagination={{ pageSize: 50, pageSizeOptions: [20, 50, 100] }}
+  onPageChange={(info) => console.log(`${info.page + 1} / ${info.pageCount}`)}
+/>
+```
+
+- **Options** (`GridPaginationOptions`; `true` keeps the defaults): `pageSize` (rows per page. Default `50`. Changing it later also resets the rows-per-page choice to this value and shows the page containing the current page's first row), `pageSizeOptions` (the numbers offered for rows per page. Default `[20, 50, 100]`. `false` hides the choice. If the current rows per page isn't among them, it is added in ascending order), `autoPageSize` (makes a page as many rows as fit in the visible height of the body, recounting when the table's height changes. The rows-per-page choice isn't shown. It doesn't work in `autoHeight` tables, which are split by `pageSize` instead = a development warning).
+- **How rows are split**: the displayed rows after filtering, sorting and opening / closing row groups or trees are split. Group rows, label rows and removed rows in the diff view count as one row each (detail row bands don't). Within a page, virtual scrolling works as before. The total row and pinned rows appear on every page, and the total row aggregates the rows of all pages. The entry row (`newRow`) appears only on the last page (when committing it overflows the page, you move to the entry row on the new last page).
+- **When the page changes**: changing filtering or sorting goes back to the first page. When rows decrease and the current page no longer exists, the last page is shown. Changing the page commits a value being edited, scrolls the body back to the top, and, if there is an active cell, puts it on the same column of the new page's first row (the selection is that one cell). `onPageChange` and `onStateChange` are called (not on the first render).
+- **Keys and selection**: key navigation, range selection, `Ctrl/Cmd+A`, copy, paste, `Delete`, the fill handle and row dragging stay within the current page (`Ctrl/Cmd+End` goes to the end of that page). There is no key to change pages.
+- **Things that span pages**: find (`find`) and replace search every page and switch to the page of the found cell. Undo / redo go back to the page of the changed cell. Row selection with the header checkbox covers the rows of all pages. `goToNextChange()` / `goToPrevChange()` also go through all pages.
+- **Row numbers**: the handle (`scrollToRow` / `selectCell` / `getRowKey` and so on), callbacks, `ctx.rowIndex` of `renderCell` and others, `canEditCell`, row numbers and `aria-rowindex` are continuous across all pages (with 50 rows per page, the first row of page 2 is `50`). Pointing at a row on another page switches to that page first ("Pagination" in "Imperative API").
+- **Export**: scope `'view'` is all pages, `'page'` is only the current page's rows.
+- **State**: `getState()` includes `page` / `pageSize`, which can be restored with `applyState` / `initialState`.
+- **Bottom bar**: the count chip (`rowCount`) keeps counting all pages. Tables with `showBottomBar={false}` show the pager in a band below the table; tables with `renderBottomBar` don't show it and pass `ctx.pagination` (`GridPaginationContext` = `GridPageInfo` plus `pageSizeOptions` / `setPage` / `setPageSize`). In a narrow table the pager shrinks to 「‹ 3 / 25 ›」.
+- **serverSide (`dataSource`)**: the server's row count is split into pages, and only the blocks of the current page are requested.
+- **Screen readers**: `<nav>` (named by `paginationLabel`), `aria-current="page"` on the current page's number button, and the row range is read out with `aria-live` when the page changes.
+- **Look**: `.ssg-pager` (`.ssg-pager--bar` at the right of the default bottom bar, `.ssg-pager--band` inside the band below the table `.ssg-pager-band`), buttons `.ssg-pager-button`.
+- **`/lite`**: the feature part is `paginationFeature` (not in `standardFeatures`). In setups without it, `pagination` has no effect, with one development warning.
 
 ### Cell event callbacks (`onCellClick` / `onCellDoubleClick` / `onActiveCellChange`)
 
@@ -1438,6 +1503,7 @@ Operations while the grid body has focus (not editing). They don't work while a 
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` / `Ctrl/Cmd+Y` | undo / redo (details in the imperative API's "undo / redo (edit history)" section). |
 
 Edge rows / columns skip label rows, and the first column is the first column after the operational synthetic columns (the row drag handle column, the expand toggle column) (`←` can still move onto them; it stops on the auto group column). When extending the range with `Shift`, it moves from the end of the current range (ranges selected by dragging or `Shift`+click extend as is too; ranges extended only with keys behave as before). When there is no active cell (right after entering the grid with `Tab` and so on), the first arrow / `Tab` / `Enter` / `PageUp` / `PageDown` stops on the first cell (the first row after label rows × the first column above) (it doesn't start editing; `Shift+Tab` leaves the grid; `Ctrl/Cmd+End` and the like go to the edge even without one). When the active cell is moved with the keyboard, besides the grid, scrolling parents around the grid and the page also scroll as little as needed to show the active cell (when the bottom of the grid is outside the window and so on; since 1.0.2. Not when pressing with the mouse, or for imperative API calls while focus is outside the grid).
+In tables with pagination (`pagination`), key navigation and range selection stay within the current page (`Ctrl/Cmd+End` goes to the last cell of that page, `Ctrl/Cmd+A` selects that page's rows; since 1.15.0). There is no key to change pages (use the pager buttons or the handle's `setPage`).
 
 Mouse: pressing a cell makes it the active cell, and dragging from there selects a range. `Shift`+pressing a cell selects from the anchor of the current range (the active cell if there is no range) to the pressed cell (the active cell stays at the anchor; the same anchor as `Shift`+arrow; with `enableRangeSelection={false}` only the pressed cell). Row numbers work the same: `Shift`+pressing a row number selects from the anchor of the current row range (the active cell's row if none) to the pressed row (in tables with `enableRowSelection`, a range of checkbox row selection). Pressing a column header selects that column, but `Shift`+pressing a column header adds that column to the sort instead of extending the range (each press cycles ascending → descending → off; other columns' sorts stay. With `enableSorting={false}` it selects the pressed column).
 
@@ -1485,6 +1551,8 @@ Following the WAI-ARIA grid pattern, the table, rows and cells get roles and sta
 | Pinned rows (`pinnedTopRows` / `pinnedBottomRows`) | `role="row"`. Top pinned rows come after the header row (`aria-rowindex` from 2), bottom pinned rows after the data rows (before the total row; after it with `pinnedBottomRowsPlacement: 'belowTotal'`). The row header is `role="rowheader"`, and the pin mark (`role="img"`) has `aria-label` ("上に固定 1" (pinned top 1), "下に固定 2" (pinned bottom 2); `localeText`'s `pinnedTopRow` / `pinnedBottomRow`). The row header's name comes from this mark (since 1.2.0; 1.1.0 put `aria-label` on the row header, which axe reported as a text-less row header, `empty-table-header`). Cells are `role="gridcell"` + `aria-readonly`. |
 | Fill handle (`fillHandle`) | The handle is `aria-hidden` (pointer only; with the keyboard, use copy / paste). The button after filling has `aria-haspopup="menu"` / `aria-expanded` / `aria-label` ("オートフィル オプション(連続データ)" (auto fill options, series) and so on), the menu is `role="menu"`, and items `role="menuitemradio"` + `aria-checked`. |
 | Find bar (`find`) | `role="search"`, `aria-label` is `localeText.findLabel` (default `セル内検索`). The input has an `aria-label` too. The count and replace notices are `aria-live="polite"` (the text element is re-created for every notice so repeated identical notices still get through). The replace row's (`find={{ replace: true }}`) ▸ has `aria-expanded`, and the replace / replace all buttons get `aria-disabled="true"` when unavailable (focus stays on a pressed button). Opening moves focus to the search field (also on `Ctrl/Cmd+F` / `Ctrl+H` / `openFind()` while open), and `Esc` (from anywhere in the bar) closes it and goes back to the grid. The `Tab` order is search field → ↑ ↓ × → replacement field → replace → replace all → "選んだ範囲だけ" (selection only). Since 1.12.0 (the bar since 1.0). |
+| Pagination (`pagination`) | `<nav>` (`aria-label` is `localeText.paginationLabel`, default `ページ`). Number buttons are named like 「ページ 3」 (`goToPage`), and the current page has `aria-current="page"`. The ‹ › buttons are `disabled` on the end pages. When the page changes, the row range (「51–100 / 1234 行」) is read out with `aria-live` (not on the first render). The table's `aria-rowcount` and the rows' `aria-rowindex` count across all pages (since 1.15.0). |
+| Loading (`loading`) | `aria-busy="true"` on the table. Skeleton rows shown while there are no rows are `aria-hidden` (not counted as rows). The default bottom bar shows 「読み込み中」 where the counts are (since 1.15.0). |
 
 - Rows and columns not rendered due to virtualization aren't in the DOM, so positions within the whole table are conveyed with `aria-rowindex` / `aria-colindex` / `aria-rowcount` / `aria-colcount`.
 - Limitations: with pinned columns (`pinned`), one row is split into a `role="row"` per left / center / right pane (all with the same `aria-rowindex`; reading order is DOM order, pane by pane). Expandable row (`detailRow`) bands have no `aria-rowindex` (so data row numbers don't shift). The empty element right after the table (a marker for leaving the table from an expandable row card with `Tab`) has `aria-hidden` removed only while there is a card in the `Tab` order (since 1.3.0; when focus arrives it moves straight to the next element outside the table). Label rows duplicated for sticky display (`labelRow.sticky`) are `aria-hidden`, and buttons inside are `tabindex="-1"` (Tab doesn't stop on them; they can be clicked; the real label rows are unchanged).
@@ -1654,6 +1722,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-root` | The grid's root element (where the `className` prop goes). |
 | `.ssg-root--fill-height` | The root when `height` is given a value containing `%` (flex column). |
 | `.ssg-root--refetching` | The root while the previous rows are shown during a refetch with `serverSideRefetch="keep"` (the visible part of the body is then dimmed to the strength of `--ssg-refetch-row-opacity`). |
+| `.ssg-root--loading` | The root while loading (`loading`) (both with skeleton rows while there are no rows and when the rows are dimmed; since 1.15.0). |
 | `.ssg-root--filling` | The root while dragging the fill handle (`fillHandle`) (fixes the cursor to a crosshair). |
 | `.ssg-theme-dark` | On the root and each portal (popover / menu / panel / tooltip) with `theme="dark"` (or `'auto'` resolved to dark). |
 | `.ssg-theme-class` | On the root, each portal (popover / menu / panel / tooltip / drag ghost) and `GridAskBar` with `theme="class"`. With `.dark` or `[data-theme="dark"]` on an ancestor, it becomes the dark preset (defined with `:where`). |
@@ -1664,7 +1733,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-filter-chip-bar` | The filter chip bar. |
 | `.ssg-empty-state` | The empty state with 0 rows. |
 | `.ssg-ssrm-error-bar` | The SSRM load error bar. |
-| `.ssg-refetch-bar` | The moving line under the column headers while the previous rows are shown with `serverSideRefetch="keep"` (colors `--ssg-refetch-bar` / `--ssg-refetch-bar-track`). |
+| `.ssg-refetch-bar` | The moving line under the column headers while the previous rows are shown with `serverSideRefetch="keep"` and while loading (`loading`) with rows (colors `--ssg-refetch-bar` / `--ssg-refetch-bar-track`). |
 | `.ssg-scroll-hint` | The scroll position indicator (`scrollHint`). |
 | `.ssg-find-bar` | The find bar of find in cells (`find`). |
 | `.ssg-find-mark` / `.ssg-find-mark--current` | A match / the current match of find in cells (`<mark>`). |
@@ -1694,6 +1763,9 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-diff-original` | The baseline value shown next to changed cells with the diff view's `showOriginal` (strikethrough; since 1.13.0). |
 | `.ssg-bar-chip--diff` | The diff counts in the default bottom bar, 「追加 1 行・削除 2 行・変更 3 セル(2 行)」 (Added 1 row, removed 2 rows, changed 3 cells (2 rows)) (since 1.13.0). |
 | `.ssg-bar-diff-nav-btn` | The ▲ ▼ buttons next to it that go around changes (since 1.13.0). |
+| `.ssg-pager` | The pager of pagination (`pagination`) (`<nav>`). `.ssg-pager--bar` at the right of the default bottom bar, `.ssg-pager--band` inside the band below tables without a bottom bar (`.ssg-pager-band`) (since 1.15.0). |
+| `.ssg-pager-button` | The pager's buttons (‹ is `.ssg-pager-button--prev`, › is `.ssg-pager-button--next`, numbers are `.ssg-pager-button--page`, and the current page has `[aria-current="page"]`). |
+| `.ssg-pager-range` / `.ssg-pager-size` | The pager's row range text / rows-per-page choice (`<label>`; the `<select>` inside is `.ssg-pager-size-select`). |
 | `.ssg-range-decoration` | The frame of a range decoration (`rangeDecorations`) (per pane. The fill is `.ssg-range-decoration--fill`, the dashed line `.ssg-range-decoration--dashed`; since 1.13.0). |
 | `.ssg-range-decoration-label` | The name tag of a range decoration (since 1.13.0). |
 | `.ssg-body-cell--cf-bar` | Cells with a conditional formatting data bar (the bar is the child element `.ssg-cf-bar`; negative values `.ssg-cf-bar--negative`). |
@@ -1784,7 +1856,7 @@ Parts shown outside the table (directly under `document.body` by default, or ins
 | Find and the fill handle | `--ssg-find-mark-bg` / `--ssg-find-mark-current-bg`, `--ssg-fill-line` / `--ssg-fill-handle-ring` |
 | Diff view and range decorations | `--ssg-diff-added` / `--ssg-diff-removed` / `--ssg-diff-changed` (the colors of added rows / removed rows / changed cells in the diff view; fills mix these lightly), `--ssg-range-decoration` / `--ssg-range-decoration-contrast` (the default color of range decorations / the name tag text; since 1.13.0) |
 | Conditional formatting | `--ssg-cf-bar` / `--ssg-cf-bar-negative` (data bars), `--ssg-cf-seq-min` / `--ssg-cf-seq-max` / `--ssg-cf-div-negative` / `--ssg-cf-div-mid` / `--ssg-cf-div-positive` (color scales), `--ssg-cf-neutral` / `--ssg-cf-neutral-bg` / `--ssg-cf-info` / `--ssg-cf-info-bg` / `--ssg-cf-good` / `--ssg-cf-good-bg` / `--ssg-cf-warning` / `--ssg-cf-warning-bg` / `--ssg-cf-critical` / `--ssg-cf-critical-bg` (chips) |
-| Loading and scroll position | `--ssg-skeleton-bar` / `--ssg-skeleton-bar-hi` (SSRM skeletons), `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track` (the strength of the previous rows / the moving line / the line's track with `serverSideRefetch="keep"`), `--ssg-scrollhint-track-bg` / `--ssg-scrollhint-thumb` / `--ssg-scrollhint-thumb-active` (`scrollHint`) |
+| Loading and scroll position | `--ssg-skeleton-bar` / `--ssg-skeleton-bar-hi` (SSRM skeletons), `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track` (the strength of the previous rows / the moving line / the line's track with `serverSideRefetch="keep"` and while loading (`loading`)), `--ssg-scrollhint-track-bg` / `--ssg-scrollhint-thumb` / `--ssg-scrollhint-thumb-active` (`scrollHint`) |
 | Motion | `--ssg-motion-fast` / `--ssg-motion-base` / `--ssg-motion-slow` / `--ssg-motion-ease` |
 
 ## Helper types (shapes referenced by props)
@@ -1818,9 +1890,12 @@ Parts shown outside the table (directly under `document.body` by default, or ins
 - `GridScrollPosition = { top: number; left: number }` (the return value of `getScrollPosition` / the basis of `setScrollPosition`)
 - `GridScrollEventParams = { top: number; left: number; source: 'user' | 'api'; atBottom?: boolean }` (the argument of `onScroll`. For the meaning of `source`, see the `onScroll` row of the props table. `atBottom` is whether it is at the end = the grid always sets it; since 1.2.0)
 - `HeaderRenderContext<T> = { colIndex, width, column, filterValue?, isFiltered? }`
-- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges }`
+- `SpreadsheetGridSlotContext<T> = { rows, filteredRows, columns, visibleColumns, globalFilterText, columnFilterValues, sortState, setGlobalFilterText, activeCell, selection, derivedSummary, globalFilterStatus, globalFilterProgress, selectionAggregates, unsavedChanges, pagination, loading }`
   - `derivedSummary` is `SpreadsheetGridDerivedSummary` (containing summary strings for rows / columns / filters / sort, selection stats and so on). Usable in the top / bottom bars without importing helpers.
   - Note for development builds: passing `ctx` or `rows` / `filteredRows` straight to child components' props (`<MyBar ctx={ctx} />` / `<MyBar {...ctx} />` / `<MyBar rows={ctx.filteredRows} />`) makes development builds of React 19.2 and later diff the props for the Performance Track, walking the large arrays, and at the scale of a million rows one sort can take tens of seconds. Pass children only the values they use (`ctx.filteredRows.length` or `derivedSummary` for counts). Production builds aren't affected. The built-in top / bottom bars also receive only the values they need.
   - `globalFilterStatus: GlobalFilterStatus` (`'idle' | 'filtering' | 'ready'`) / `globalFilterProgress: number` (0..1). When the number of rows is large (threshold 50,000 rows; the condition is `rows.length > 50000`), the global text filter applies the input split over time without blocking the main thread. While applying, `status='filtering'` and `progress` is the progress (0..1). Empty / off is `'idle'`, and settled is `'ready'` (progress=1). At 50,000 rows or fewer it applies synchronously, so it is `'ready'` right away (without going through `'filtering'`). **The loading display is done by a built-in overlay the grid lays over the body (the same approach as the autosize measuring overlay), so the top bar or custom UI usually doesn't need to handle it.** These 2 values are exposed for reference when you want custom UI such as disabling inputs or your own indicator. In serverSide it is basically `'idle'` / `'ready'` (row skeletons handle the loading display).
   - `selectionAggregates?: GridSelectionAggregates | null` (the grid always sets it). The aggregates of the selection when 2 or more cells are selected, `{ status: 'computing' | 'ready'; progress; cellCount; count; numericCount; sum; average; min; max; partial }` (`count` = the number of non-empty cells, `numericCount` = the number of cells counted as numbers; with no numbers, `sum` / `average` / `min` / `max` are `undefined`; `partial` = unloaded rows were skipped in SSRM). `null` for selections of 1 cell or fewer / `showSelectionAggregates={false}` / when there is nowhere to show it (the bottom bar is hidden and there is no `renderTopBar`). Selections scanning more than 50,000 cells are computed split over time, with `status: 'computing'` meanwhile (values not settled; `progress` is 0..1 in 5% steps). When only the values change with the same selection, the previous result (`status: 'ready'`) stays while recomputing and is replaced when done. The default bottom bar shows average / count / sum (min / max can be read only from this value).
   - `unsavedChanges?: GridChangesSummary | null` (the grid always sets it; since 1.8.0). The numbers of unsaved rows and cells in change tracking (`trackChanges`), `{ rowCount, cellCount }` (with `trackChanges={{ rows: true }}`, also `addedCount` / `removedCount`; since 1.10.0). `null` when `trackChanges` isn't in effect.
+  - `pagination?: GridPaginationContext | null` (the grid always sets it; since 1.15.0). The current page and its operations with pagination (`pagination`) (`GridPageInfo` plus `pageSizeOptions` / `setPage` / `setPageSize`). `null` when pagination isn't in effect. Tables that replace the bottom bar with `renderBottomBar` don't get a pager from the grid, so draw one with this ("Pagination (`pagination`)").
+  - `loading?: boolean` (the grid always sets it; since 1.15.0). The value of the `loading` prop.
+- `GridPaginationOptions = { pageSize?: number; pageSizeOptions?: readonly number[] | false; autoPageSize?: boolean }` (the object form of `pagination`) / `GridPageInfo = { page, pageCount, pageSize, rowCount, firstRow }` (the argument of `onPageChange` and the value of `getPageInfo()`) / `GridPaginationContext = GridPageInfo & { pageSizeOptions, setPage, setPageSize }` (`ctx.pagination` of `renderBottomBar`). All since 1.15.0, exported from the barrel.

@@ -1,0 +1,213 @@
+---
+title: ページ送りと読み込み中の表示
+description: pagination で行をページに分けて 1 ページずつ見せる・loading で読み込み中に骨組みの行や動く線を出す
+---
+
+`pagination` を付けると、見た目の行を `pageSize` ごとに区切って **1 ページずつ** 見せます。既定の下部バーの右に、行の範囲「1–50 / 1234 行」・ページの番号・「表示件数」が出ます。`loading` は利用側が行を読み込んでいる間の見た目で、行が無ければ骨組みの行を、行があれば薄くした表と動く線を出します。どちらも 1.15.0 からです。
+
+グリッドは 1 ページの中も仮想スクロールなので、100 万行でもページに分けずに見せられます([大きな表](/docs/guides/large-data))。ページ送りは「何ページ目の何行目」で話したい表や、紙の帳票に近い見せ方をしたいときに使います。
+
+## デモ(受注 1,234 行 > 1 ページ 50 行)
+
+<PaginationDemo />
+
+- 下部バーの右の ‹ › と番号でページを替えます。「表示件数」で 1 ページの行の数を 20 / 50 / 100 から選べます。
+- 見出しで並べ替える・「取引先」で絞り込むと 1 ページ目へ戻ります。
+- 矢印キー・`Ctrl+End`・`Ctrl+A`・コピー・貼り付けは今のページの中だけです。`Ctrl+F` の検索はすべてのページを探し、当たったセルのページへ替えます。
+- 「高さに合わせる」は、本体の見える高さに収まる行の数を 1 ページにします(`autoPageSize`)。
+- 「下部バーを出さない」にすると、ページ送りは表の下の帯に出ます。表の幅を狭くすると「‹ 3 / 25 ›」に縮みます。
+- 「読み込み直す」は行を残したまま表を薄くして列見出しの下に線を出し、「最初から読み込む」は行を空にして骨組みの行を出します(どちらも 1.5 秒後に行がそろいます)。
+
+## 使い方
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  pagination={{ pageSize: 50 }}
+  onPageChange={(info) => console.log(`${info.page + 1} / ${info.pageCount}`)}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  pagination={{ pageSize: 50 }}
+  onPageChange={(info) => console.log(`${info.page + 1} / ${info.pageCount}`)}
+/>
+```
+
+`pagination={true}` は既定のまま(1 ページ 50 行、「表示件数」は 20 / 50 / 100)です。
+
+| オプション | 既定 | 中身 |
+| --- | --- | --- |
+| `pageSize` | `50` | 1 ページの行の数。後から変えると「表示件数」もこの値へ戻り、今のページの先頭の行が入るページを見せます。 |
+| `pageSizeOptions` | `[20, 50, 100]` | 「表示件数」で選べる数。`false` で「表示件数」を出しません。今の 1 ページの行の数が選択肢に無ければ足して並べます。 |
+| `autoPageSize` | `false` | 本体の見える高さに収まる行の数を 1 ページにします(表の高さが変わると数え直す。「表示件数」は出さない)。行の高さが変わる表(`autoHeight`)では使えず、`pageSize` で区切ります。 |
+
+`onPageChange` は、ページか 1 ページの行の数が変わったときに `GridPageInfo`(`{ page, pageCount, pageSize, rowCount, firstRow }`。`page` は 0 から)を渡して呼ばれます。最初の描画では呼びません。
+
+## 何がページの中で、何がページをまたぐか
+
+区切るのは、絞り込み・並べ替え・行グループやツリーの開閉の後の**見た目の行**です。グループ行・ラベル行も 1 行と数えます(展開行の帯は数えません)。
+
+| ページの中だけ | すべてのページ |
+| --- | --- |
+| 矢印キー・`PageUp` / `PageDown`・`Ctrl+Home` / `Ctrl+End` | セル内検索(`find`)と置換(当たったセルのページへ替える) |
+| 範囲の選択・`Ctrl+A`・コピー・貼り付け・`Delete` | 元に戻す / やり直す(直したセルのページへ戻る) |
+| フィルハンドル・行のドラッグ | 見出しのチェックボックスの行選択 |
+| エクスポートの scope `'page'` | エクスポートの scope `'view'`(既定) |
+| | 合計行の集計・下部バーの件数「行 1234 / 1234」 |
+
+- 絞り込み・並べ替えを変えると 1 ページ目へ戻ります。行が減って今のページが無くなったら、最後のページへ寄せます。
+- ページを替えると、編集中の値は確定し、本体のスクロールは先頭へ戻ります。アクティブセルがあれば、新しいページの先頭の行の同じ列に置きます。
+- ページを替えるキーはありません(ページ送りのボタンか、ハンドルの `setPage`)。
+- 合計行・固定行はどのページにも出ます。[入力行](/docs/guides/new-row)は最後のページにだけ出ます。
+
+## 行の番号は全ページの通し番号
+
+ハンドルの `viewRowIndex`・通知や `renderCell` の `ctx.rowIndex`・`canEditCell`・行番号・`aria-rowindex` は、ページの中の番号ではなく**全ページの通し番号**です(1 ページ 50 行なら、2 ページ目の先頭は `50`)。ほかのページの行を指すと、グリッドがそのページへ替えてから動きます。
+
+```tsx
+const grid = useRef<SpreadsheetGridHandle<Order>>(null);
+
+// 行キーで探して、そのページへ替えて選ぶ
+const index = grid.current?.getViewRowIndex(orderId) ?? -1;
+if (index >= 0) grid.current?.selectCell(index, 1, { scrollIntoView: true });
+
+grid.current?.setPage(0); // 1 ページ目へ
+grid.current?.setPageSize(100); // 1 ページ 100 行に
+grid.current?.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow }(ページ送りが無ければ null)
+```
+
+## ページを覚えておく(状態)
+
+`getState()` に `page` と `pageSize` が入るので、[状態の保存と復元](/docs/guides/state)と同じ書き方で、開き直したときに同じページへ戻せます。ページを替えたときも `onStateChange` が呼ばれます。
+
+```tsx
+<SpreadsheetGrid
+  pagination
+  initialState={saved}
+  onStateChange={(state) => localStorage.setItem('orders-grid', JSON.stringify(state))}
+  // …
+/>
+```
+
+行を読み込む前(行が 0 の間)に渡したページは寄せずに残し、行がそろってから範囲の中へ寄せます。
+
+## 自前の下部バーにページ送りを描く
+
+`renderBottomBar` でバーを差し替えた表には、グリッドはページ送りを描きません。`ctx.pagination`(`GridPaginationContext` = 今のページと `setPage` / `setPageSize`)で自分で描きます。下部バーを出さない表(`showBottomBar={false}`)は、グリッドが表の下の帯にページ送りを出します。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  pagination
+  renderBottomBar={(ctx) => (
+    <div className="my-statusbar">
+      <span>{ctx.derivedSummary.rowSummaryText}</span>
+      <button
+        disabled={!ctx.pagination || ctx.pagination.page === 0}
+        onClick={() => ctx.pagination?.setPage(ctx.pagination.page - 1)}
+      >
+        前へ
+      </button>
+      <span>
+        {(ctx.pagination?.page ?? 0) + 1} / {ctx.pagination?.pageCount ?? 1}
+      </span>
+      <button
+        disabled={!ctx.pagination || ctx.pagination.page >= ctx.pagination.pageCount - 1}
+        onClick={() => ctx.pagination?.setPage(ctx.pagination.page + 1)}
+      >
+        次へ
+      </button>
+    </div>
+  )}
+  // …
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  pagination
+  renderBottomBar={(ctx) => (
+    <div class="my-statusbar">
+      <span>{ctx.derivedSummary.rowSummaryText}</span>
+      <button
+        disabled={!ctx.pagination || ctx.pagination.page === 0}
+        onClick={() => ctx.pagination?.setPage(ctx.pagination.page - 1)}
+      >
+        前へ
+      </button>
+      <span>
+        {(ctx.pagination?.page ?? 0) + 1} / {ctx.pagination?.pageCount ?? 1}
+      </span>
+      <button
+        disabled={!ctx.pagination || ctx.pagination.page >= ctx.pagination.pageCount - 1}
+        onClick={() => ctx.pagination?.setPage(ctx.pagination.page + 1)}
+      >
+        次へ
+      </button>
+    </div>
+  )}
+  // …
+/>
+```
+
+## serverSide と一緒に使う
+
+`dataSource` の表でも使えます。サーバーの件数をページに区切り、今のページの範囲のブロックだけを `getRows` で頼みます。
+
+## 読み込み中の表示(`loading`)
+
+行を取ってくるのは今までどおりグリッドの外です。取っている間だけ `loading` を `true` にします。
+
+```tsx tab="React"
+const [rows, setRows] = useState<Order[]>([]);
+const [loading, setLoading] = useState(true);
+
+useEffect(() => {
+  fetchOrders().then((data) => {
+    setRows(data);
+    setLoading(false);
+  });
+}, []);
+
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} loading={loading} />;
+```
+```tsx tab="Solid"
+const [rows, setRows] = createSignal<Order[]>([]);
+const [loading, setLoading] = createSignal(true);
+
+onSettled(() => {
+  fetchOrders().then((data) => {
+    setRows(data);
+    setLoading(false);
+  });
+});
+
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} loading={loading()} />;
+```
+
+- **行が無いとき**(最初の読み込み): 本体の高さぶんの骨組みの行を出し、「表示する行がありません」は出しません。下部バーの件数の所は「読み込み中」です。
+- **行があるとき**(読み込み直し): 今の行を残したまま表を薄くし、列見出しの下に動く線を出します。その間は編集・貼り付け・`Delete`・フィルハンドル・置換を止めます(選択・コピー・スクロール・並べ替え・絞り込みはできます)。
+- 表に `aria-busy="true"`、ルートに `.ssg-root--loading` が付きます。色は serverSide の取り直し(`serverSideRefetch="keep"`)と同じトークン `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track` で変えられます。
+- serverSide(`dataSource`)の表は、グリッドが読み込み中の行を自分で出すので要りません。
+
+## `/lite` で使う
+
+ページ送りは機能の部品 `paginationFeature` です(`standardFeatures` には入っていません)。`loading` は本体にあるので、部品なしで使えます。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, paginationFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, pagination: paginationFeature } });
+```
+
+## 関係する API
+
+- props: [`pagination` / `onPageChange` / `loading`](/docs/api/props#ページ送りpagination)
+- ハンドル: [`setPage` / `setPageSize` / `getPageInfo`](/docs/api/handle#ページ送り)
+- 文言: `loadingRows` / `paginationLabel` / `pageRange` / `pageSizeLabel` ほか([英語と文言](/docs/guides/localization))

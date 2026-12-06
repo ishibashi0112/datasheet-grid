@@ -3894,8 +3894,21 @@ export type SpreadsheetGridHandle<T> = {
   getRowCounts: () => GridRowCounts;
   // 追加(1.15.0 / ページ送り): ページを替える(0 始まり。範囲の外は端へ寄せる)/ 1 ページの行の数を替える / 今のページ。
   //   pagination が効いていなければ何もしない(getPageInfo は null)。
+  /**
+   * ページを替える(0 始まり。範囲の外は端へ寄せる)。編集中ならその値を確定してから替え、
+   * アクティブセルがあれば新しいページの先頭の行の同じ列に置く。
+   */
   setPage: (page: number) => void;
+  /**
+   * 1 ページの行の数を替える(正の整数。小数は切り捨て)。今のページの先頭の行が入るページを見せる。
+   * `pageSizeOptions` に無い数も使え、そのときは「表示件数」の選択肢に足して見せる。
+   */
   setPageSize: (pageSize: number) => void;
+  /**
+   * 今のページ `GridPageInfo` = `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0
+   * 始まり、`rowCount` は区切る前の行の数 = 入力行は数えない、`firstRow`
+   * はこのページの先頭の行の通し番号)。
+   */
   getPageInfo: () => GridPageInfo | null;
 
   // ── フォーカス / 編集の開始 ──
@@ -4719,11 +4732,36 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   // 追加(1.15.0 / 読み込み中の表示): 利用側が行を読み込んでいる間 true にします。行が無ければ骨組みの行(空の文言は出さない)、
   //   行があれば見えている所を薄くして列見出しの下に動く線(serverSideRefetch="keep" と同じ見た目)。表に aria-busy、ルートに
   //   .ssg-root--loading。行があるときは編集・貼り付け・削除・フィルハンドルを止める。
+  /**
+   * **読み込み中の表示**(1.15.0 から)。利用側が行を読み込んでいる間 `true` にする。
+   * 行が無ければ本体に骨組みの行を出し(空の表の文は出さない)、
+   * 行があれば見えている所を薄くして列見出しの下に動く線を出す(`serverSideRefetch="keep"`
+   * と同じ見た目)。行がある間は編集・貼り付け・`Delete`・フィルハンドル・置換をしない。表に
+   * `aria-busy`、既定の下部バーの件数の所は「読み込み中」。詳細は「読み込み中の表示(`loading`)」
+   * 節。
+   *
+   * @defaultValue `false`
+   */
   loading?: boolean | undefined;
   // 追加(1.15.0 / ページ送り): 見た目の行を pageSize ごとに区切り、下部バーの右にページ送りを出します。true は既定の設定
   //   (pageSize 50 / 表示件数 [20, 50, 100])。
+  /**
+   * **ページ送り**(1.15.0 から)。見た目の行を `pageSize` ごとに区切って 1 ページずつ見せ、
+   * 既定の下部バーの右にページ送り(行の範囲・ページの番号・「表示件数」)を出す。`true` は既定(1
+   * ページ 50 行・表示件数 `[20, 50, 100]`)。`GridPaginationOptions` =
+   * `{ pageSize?, pageSizeOptions?, autoPageSize? }`。ハンドルの行の番号は全ページの通し番号。
+   * 詳細は「ページ送り(`pagination`)」節。
+   *
+   * @defaultValue —(無効)
+   */
   pagination?: boolean | GridPaginationOptions | undefined;
   // 追加(1.15.0 / ページ送り): ページか 1 ページの行の数が変わったとき(最初の描画では呼ばない)。
+  /**
+   * ページか 1 ページの行の数が変わったときに呼ばれる(1.15.0 から)。`GridPageInfo` =
+   * `{ page, pageCount, pageSize, rowCount, firstRow }`(`page` は 0 始まり)。
+   * 最初の描画では呼ばない。ページ送りのボタン・「表示件数」・ハンドル・絞り込みや並べ替えで 1
+   * ページ目へ戻ったとき・行が減ってページを寄せたときに呼ぶ。
+   */
   onPageChange?: ((info: GridPageInfo) => void) | undefined;
   // 追加(batch 9): serverSide の getRows が reject したときの通知です(abort は失敗扱いにせず
   //   通知しません)。利用側のトースト / ログ用で、グリッド内蔵のエラーバー(再試行 UI)とは

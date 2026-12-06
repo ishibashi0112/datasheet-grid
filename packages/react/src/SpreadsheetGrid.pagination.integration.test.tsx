@@ -389,6 +389,8 @@ describe('loading: 読み込み中の表示', () => {
     expect(placeholders[0]?.getAttribute('aria-hidden')).toBe('true');
     expect(placeholders[0]?.getAttribute('role')).toBeNull();
     expect(container.querySelector('.ssg-empty-state')).toBeNull();
+    expect(container.querySelector('.ssg-root--loading')).not.toBeNull();
+    expect(container.querySelector('.ssg-refetch-veil')).toBeNull();
     expect(container.querySelector('.ssg-bar--bottom .ssg-bar-chip--loading')?.textContent).toBe('読み込み中');
     expect(grid(container).getAttribute('aria-busy')).toBe('true');
     // 骨組みの行は押しても何も起きない(アクティブセルを作らない)。

@@ -4949,7 +4949,7 @@ function GridShellBody<T extends object>(
             // 追加(1.5.0 / serverSideRefetch="keep"): 取り直しの間に前の行を見せている(行を薄くする)。
             'ssg-root--refetching': refetchingRows(),
             // 追加(1.15.0): 読み込み中(行があるとき。薄くする面と動く線は取り直しと同じ)。
-            'ssg-root--loading': loadingWithRows(),
+            'ssg-root--loading': loading(),
             // 追加(1.13.0 / 差分の表示): baseline と比べている(変更のセル・追加の行・削除の行を色で塗る。ユーザー判断 C)。
             'ssg-root--diff': diffActive(),
             'ssg-root--fill-height': heightLayout().fillParent,

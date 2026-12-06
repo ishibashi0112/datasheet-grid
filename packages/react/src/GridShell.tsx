@@ -5917,8 +5917,8 @@ export function useGridShell<T extends object>({
         dimReadOnlyCells && 'ssg-root--dim-readonly',
         // 追加(1.5.0 / serverSideRefetch="keep"): 取り直しの間に前の行を見せている(行を薄くする)。
         refetchingRows && 'ssg-root--refetching',
-        // 追加(1.15.0): 読み込み中(行があるとき。薄くする面と動く線は取り直しと同じ)。
-        loadingWithRows && 'ssg-root--loading',
+        // 追加(1.15.0): 読み込み中(行が無い間の骨組みのときも、行があって薄くする面と動く線のときも)。
+        loading && 'ssg-root--loading',
         // 追加(1.13.0 / 差分の表示): baseline と比べている(変更のセル・追加の行・削除の行を色で塗る。ユーザー判断 C)。
         diffActive && 'ssg-root--diff',
         // 追加(fill-height): '%' を含む height のときだけ flex column 化します(styles.css)。
