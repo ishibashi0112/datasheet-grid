@@ -12,7 +12,7 @@
 | 4 | ドキュメント(API リファレンス・ガイド `guides/pagination`・README・Skill・CHANGELOG)、サイトのデモとプレイグラウンド、型テスト | 済み(a495844) |
 | 5 | 別視点のレビュー 2 系統の修正・実ブラウザのハーネス `t-pagination.mjs` | 済み(19848b6。50 項目 × 6 通り) |
 | 6 | `audit:test` 全体・実アプリ 6 本の点検(PG1〜PG6)と所見の修正・ドキュメント | 済み(c69131d と次のコミット。高 0) |
-| 7 | 初期 JS の上限(実測 + 0.5KB をユーザーに聞く)・PR・マージの確認 | 作業中 |
+| 7 | 点検の記録・大きさの数字・PR #102・初期 JS の上限(実測 + 0.5KB。2026-12-06 カードでユーザーの OK)| 済み(865866c と次のコミット。マージの確認を待つ) |
 
 ## 決めたこと
 
@@ -34,7 +34,7 @@
 - ユニットと結合のテスト: core `logic/pagination.test.ts`・`engine/pagination.test.ts`(コントローラ・命令的 API・エクスポート・状態・点検の修正)、React 版 `SpreadsheetGrid.pagination.integration.test.tsx`(31 件)、Solid 版 `parity/pagination.parity.test.tsx`(8 場面)、型テスト(21 通りの `types:check`)。段 6 の後に `vp test` 339 ファイル / 3,811 件・Solid 版 510 件 + SSR 13 件。
 - ハーネス `t-pagination.mjs` 55 項目(段 5 の 50 項目に、ページで変わらない幅・900 / 700 / 480px の縮め方・端のページのフォーカス・行が無い読み込み中の行の範囲と上部バーを足し、古い縮め方の項目を直した): React 版・Solid 版 × Chromium / Firefox 161 / WebKitGTK で 55 / 55。
 - `audit:test` 全体(Chromium): React 版・Solid 版とも 1,626 / 1,626(段 5 の後)。
-- 初期 JS(`size:check`、2026-12-06 の dist): full 236.37 / lite 119.18 / standard 145.19 / solid-full 257.45 / solid-lite 127.50 / solid-standard 157.30KB(1.14.0 の上限 229.3 / 115.5 / 141.3 / 249.5 / 123.1 / 152.6KB を超える。ai 14.20 / ai-agent 16.89 / solid-ai 14.87KB は上限内)。`paginationFeature` を機能なしに足すと React 版 +3.36KB・Solid 版 +3.59KB、`standardFeatures` + `serverSideFeature` は 150.14KB。機能なしの lite が +4.3KB 増えたのは本体の配線(行モデルの包みの通り道・読み込み中の面と線と骨組み・`loading` の編集の止め・通し番号の行番号・ハンドルの `setPage` ほかの口)。
+- 初期 JS(`size:check`、2026-12-06 の dist): full 236.37 / lite 119.18 / standard 145.19 / solid-full 257.45 / solid-lite 127.50 / solid-standard 157.30KB(1.14.0 の上限 229.3 / 115.5 / 141.3 / 249.5 / 123.1 / 152.6KB を超えたので、ユーザーの OK で実測 + 0.5KB(切り上げ)= 236.9 / 119.7 / 145.7 / 258.0 / 128.1 / 157.8KB にした。ai 14.20 / ai-agent 16.89 / solid-ai 14.87KB は上限内)。`paginationFeature` を機能なしに足すと React 版 +3.36KB・Solid 版 +3.59KB、`standardFeatures` + `serverSideFeature` は 150.14KB。機能なしの lite が +4.3KB 増えたのは本体の配線(行モデルの包みの通り道・読み込み中の面と線と骨組み・`loading` の編集の止め・通し番号の行番号・ハンドルの `setPage` ほかの口)。
 
 ## 別視点のレビュー
 
