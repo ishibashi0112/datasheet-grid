@@ -355,7 +355,7 @@ export const buildFillEdits = <T,>({
         ? getFillValue({
             column,
             row,
-            rowIndex: viewIndex,
+            rowIndex: viewIndex + (rowModel.pageStart ?? 0),
             sourceValues,
             index,
             direction,
@@ -570,7 +570,7 @@ export const previewFillValue = <T,>({
       ? getFillValue({
           column,
           row,
-          rowIndex: viewIndex,
+          rowIndex: viewIndex + (rowModel.pageStart ?? 0),
           sourceValues,
           index: lastIndex,
           direction,

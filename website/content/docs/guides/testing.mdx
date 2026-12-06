@@ -132,6 +132,7 @@ expect(container.querySelectorAll('.ssg-body-cell.my-warn-cell')).toHaveLength(2
 
 - **スタブを大きくする**: `installJsdomLayoutStubs({ width: 3000, height: 4000 })` のように、表の全体が入る大きさにします(100 行 × 120px の列 20 本ならこれで全部描かれます)。
 - **スクロールする**: 表本体(`.ssg-scroll-container`)の `scrollTop` / `scrollLeft` を書いてから `fireEvent.scroll` を出します。
+- **ページ送りの表**(`pagination`): 描かれるのは今のページの行だけです。ページを替えるときは `getByRole('button', { name: 'ページ 2' })` を押すか、ハンドルの `setPage` を呼びます。ページの番号のボタンと行の範囲(「1–50 / 1234 行」)も数字の文字を持つので、`getByText` で数字を探すときは表(`getByRole('grid')`)の中を `within` で探します。
 
 ```tsx
 const scroller = container.querySelector<HTMLElement>('.ssg-scroll-container')!;

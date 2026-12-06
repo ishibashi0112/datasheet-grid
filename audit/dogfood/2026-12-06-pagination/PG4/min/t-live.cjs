@@ -1,0 +1,21 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+  await page.goto('http://localhost:5684/min-live.html');
+  await page.waitForSelector('.ssg-pager-button--page');
+  const read = () => page.evaluate(() => ({ visible: document.querySelector('.ssg-pager-range').textContent, live: document.querySelector('.ssg-pager [aria-live]').textContent, bar: document.querySelector('.ssg-bar-chip').textContent }));
+  await page.locator('.ssg-pager-button--page[aria-label="ページ 3"]').click();
+  await page.waitForTimeout(300);
+  console.log('page 3:', JSON.stringify(await read()));
+  await page.locator('.ssg-bar-input').fill('営業');
+  await page.waitForTimeout(800);
+  console.log('global filter 営業 (page 3 -> 1):', JSON.stringify(await read()));
+  await page.locator('.ssg-pager-button--next').click();
+  await page.waitForTimeout(300);
+  console.log('then next page:', JSON.stringify(await read()));
+  await page.locator('.ssg-bar-input').fill('');
+  await page.waitForTimeout(800);
+  console.log('clear filter (page 2 -> 1):', JSON.stringify(await read()));
+  await browser.close();
+})();

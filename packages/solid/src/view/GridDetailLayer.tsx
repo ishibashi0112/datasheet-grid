@@ -101,8 +101,9 @@ function DetailCard<T>(props: {
       return row() as T;
     },
     rowKey,
+    // 変更(1.15.0 / ページ送り): 通し番号(props.index はページの中の番号)。
     get rowIndex() {
-      return props.index();
+      return props.index() + (layer.rowModel.pageStart ?? 0);
     },
     get sourceRowIndex() {
       return sourceRowIndex();

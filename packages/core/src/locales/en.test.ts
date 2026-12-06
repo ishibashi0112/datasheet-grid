@@ -19,6 +19,7 @@ import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_GROUPING_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_NEW_ROW_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_PAGINATION_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_ROW_DRAG_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_SCROLL_HINT_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -64,6 +65,7 @@ const DEFAULT_TABLES = {
   grouping: DEFAULT_GROUPING_LOCALE_TEXT,
   multiSelect: DEFAULT_MULTI_SELECT_LOCALE_TEXT,
   newRow: DEFAULT_NEW_ROW_LOCALE_TEXT,
+  pagination: DEFAULT_PAGINATION_LOCALE_TEXT,
   pinnedRows: DEFAULT_PINNED_ROWS_LOCALE_TEXT,
   rowDrag: DEFAULT_ROW_DRAG_LOCALE_TEXT,
   scrollHint: DEFAULT_SCROLL_HINT_LOCALE_TEXT,

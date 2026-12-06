@@ -1,0 +1,40 @@
+const { open, waitLoaded, visibleCell, cellBox, SHOTS } = require('./lib.cjs');
+const last = (page) => page.evaluate(() => { const l = window.__pg1.log.rowsChanges; return l.length ? l[l.length - 1].changedIds : null; });
+const R = (page, ids) => page.evaluate((ids) => ids.map((id) => { const r = window.__pg1.getRows().find((x) => x.id === id); return `${id}:${r.customer}/${r.staff}`; }), ids);
+const sel = (page) => page.evaluate(() => JSON.stringify(window.__pg1.grid.current.getSelection()?.range));
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.goto('http://localhost:5681/?page=5&size=50');
+  await waitLoaded(page);
+  const ids = ['JO-00210', 'JO-00211', 'JO-00006', 'JO-00007'];
+  console.log('before', JSON.stringify(await R(page, ids)));
+  const a = await visibleCell(page, 'JO-00210', 'staff'); const b = await cellBox(page, 'JO-00211', 'staff');
+  await page.mouse.move(a.x, a.y); await page.mouse.down(); await page.mouse.move(b.x, b.y, { steps: 4 }); await page.mouse.up();
+  console.log('sel', await sel(page));
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(150);
+  console.log('clip', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())));
+  // A) 同じページの中で貼る(比較)
+  const c = await visibleCell(page, 'JO-00220', 'staff');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(300);
+  console.log('A) same page paste changed', JSON.stringify(await last(page)), JSON.stringify(await R(page, ['JO-00210', 'JO-00211', 'JO-00220', 'JO-00221'])));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  console.log('   undo', JSON.stringify(await R(page, ['JO-00210', 'JO-00211', 'JO-00220', 'JO-00221'])));
+  // B) もう一度切り取り → 1 ページ目で貼る
+  await page.evaluate(() => window.__pg1.grid.current.setPage(4)); await page.waitForTimeout(300);
+  const a2 = await visibleCell(page, 'JO-00210', 'staff'); const b2 = await cellBox(page, 'JO-00211', 'staff');
+  await page.mouse.move(a2.x, a2.y); await page.mouse.down(); await page.mouse.move(b2.x, b2.y, { steps: 4 }); await page.mouse.up();
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(150);
+  console.log('clip2', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())), 'copied range shown?', await page.evaluate(() => !!document.querySelector('[class*="copy-range"]')));
+  await page.click('.ssg-pager--bar button[aria-label="ページ 1"]'); await page.waitForTimeout(300);
+  console.log('   after page change: copied range shown?', await page.evaluate(() => !!document.querySelector('[class*="copy-range"]')));
+  const d = await visibleCell(page, 'JO-00006', 'staff');
+  await page.mouse.click(d.x, d.y);
+  console.log('   sel before paste', await sel(page));
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(300);
+  console.log('B) cross page paste changed', JSON.stringify(await last(page)), JSON.stringify(await R(page, ids)));
+  const r3 = await page.evaluate(() => window.__pg1.getRows().find((x) => x.id === 'JO-00006'));
+  console.log('   JO-00003 full', JSON.stringify(r3));
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

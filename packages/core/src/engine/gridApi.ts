@@ -78,6 +78,12 @@ import type { ResolvedGridLocaleText } from '../logic/localeText';
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
+import type { PaginationController } from './paginationController';
+import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
+
+// 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
+const statePageOf = (window: PageWindow | null): { page: number; pageSize: number } | null =>
+  window === null ? null : { page: window.keptPage ?? window.page, pageSize: window.pageSize };
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -162,6 +168,9 @@ export type GridApiArgs<T> = {
   //   始めたら true。編集できないセルは false)。
   focusGrid?: () => void;
   startEditCell?: (cell: CellCoord) => boolean;
+  // 追加(1.15.0 / ページ送り): そのセルの編集を始められるか(startEditCell と同じ判断を、渡した行モデルの番号で。始めない)。
+  //   ほかのページのセルへの startEditing() で、ページを替える前に見ます。
+  canStartEditCell?: ((cell: CellCoord, rowModel: RowModel<T>) => boolean) | undefined;
   // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決めるのに使います(無ければ false)。
   readOnly?: boolean | undefined;
   // 追加(段階 2 の確かめ直し C-N6): setDetailRowExpanded(key, false) / collapseAllDetailRows() で閉じる直前に、閉じる行の
@@ -190,6 +199,19 @@ export type GridApiArgs<T> = {
   //   その場で合わせ直すとブラウザが前の高さで止めてしまいます。DOM を書き終えた後に settleBottomPin() を呼びます。
   //   省略 = false(React 版。update の中で合わせ直す = 今までどおり)。
   deferBottomPin?: boolean | undefined;
+  // 追加(1.15.0 / ページ送り): ページ送りが効いているとき。rowModel は今のページだけ(番号はページの中)、fullRowModel は区切る前の
+  //   行モデル(番号は全ページの通し番号 = ハンドルの行の番号)。hasNewRow は入力行を出しているか(最後のページの後ろ。通し番号は
+  //   fullRowModel の行の数)。ハンドルの行の番号を受け取る / 返すメソッドは通し番号で、ほかのページの行を指したらページを替えます。
+  //   applyServerSideCellEdits は serverSide の書き込み口の通し番号の版(下の applyServerSideCellEdits はページの中の番号)。
+  pagination?:
+    | {
+        controller: PaginationController<T>;
+        fullRowModel: RowModel<T>;
+        hasNewRow: boolean;
+        applyServerSideCellEdits?: GridApiArgs<T>['applyServerSideCellEdits'] | undefined;
+      }
+    | null
+    | undefined;
   // scope='raw'(フィルター / ソート無視の全ソース行)の直接参照と、serverSide での 'raw' → 'view' フォールバック判定。
   rows: T[];
   isServerSide: boolean;
@@ -423,18 +445,100 @@ export const createGridApi = <T,>(
       unknownReveal = { rowKey, colIndex, rowModel: s.rowModel, until: Date.now() + UNKNOWN_REVEAL_MS };
     }
   };
+  // ── 追加(1.15.0 / ページ送り)──
+  //   ハンドルの行の番号は全ページの通し番号です(ページの中の番号 + 今のページの先頭の行)。ほかのページの行を指したらページを替え、
+  //   スクロールやセルの選択は替えたページを描いた後(次の update)にします。
+  const paged = (s: GridApiArgs<T>) =>
+    s.pagination && s.pagination.controller.currentWindow() !== null ? s.pagination : null;
+  // 区切る前の行モデル(ページ送りが無ければ rowModel)。
+  const fullModel = (s: GridApiArgs<T>): RowModel<T> => paged(s)?.fullRowModel ?? s.rowModel;
+  // 通し番号で数えた行の数(入力行を含む)。
+  const fullRowCount = (s: GridApiArgs<T>): number => {
+    const p = paged(s);
+    return p ? p.fullRowModel.getRowCount() + (p.hasNewRow ? 1 : 0) : s.viewRowCount;
+  };
+  // ページの中の番号 → 通し番号。
+  const absoluteRow = (s: GridApiArgs<T>, row: number): number => paged(s)?.controller.toAbsolute(row) ?? row;
+  // 通し番号 → ページの中の番号(ほかのページならページを替える。switched = 替えた)。
+  const localRow = (s: GridApiArgs<T>, row: number): { row: number; switched: boolean } => {
+    const p = paged(s);
+    if (!p) {
+      return { row, switched: false };
+    }
+    const before = p.controller.currentWindow()?.firstRow;
+    const local = p.controller.reveal(row);
+    return { row: local, switched: p.controller.currentWindow()?.firstRow !== before };
+  };
+  // ページを替えた後、そのページを描いてからすること(start = 替えたページの先頭の行)。
+  let afterPage: { start: number; run: () => void } | null = null;
+  const runAfterPage = (s: GridApiArgs<T>, run: () => void) => {
+    afterPage = { start: paged(s)?.controller.currentWindow()?.firstRow ?? 0, run };
+  };
+  const flushAfterPage = () => {
+    const s = args;
+    const pending = afterPage;
+    if (!s || pending === null) {
+      return;
+    }
+    if ((s.rowModel.pageStart ?? 0) !== pending.start) {
+      // 変更(1.15.0 のレビュー): 描く前にほかのページへ替えた(ページ送りのボタン・setPage)なら、やめます(後でそのページへ戻った
+      //   ときに、前のスクロールや編集の開始が動いていた)。
+      if ((paged(s)?.controller.currentWindow()?.firstRow ?? 0) !== pending.start) {
+        afterPage = null;
+      }
+      return;
+    }
+    afterPage = null;
+    pending.run();
+  };
+  // 今のページを描いていればすぐ、ページを替えたら描いた後に(新しい命令は待っている前の命令をやめる)。
+  const onPage = (s: GridApiArgs<T>, switched: boolean, run: () => void) => {
+    if (switched) {
+      runAfterPage(s, run);
+      return;
+    }
+    afterPage = null;
+    run();
+  };
+
+  // ページの中の番号のセルを 1 セル選びます(クリックと同じ)。scroll = 見える所へ。ページを替えた後は描いてから見える所へ(替えた
+  //   ページはスクロールの位置が前のページのままなので、頼まれなくても見せる)。
+  const selectCellOnPage = (s: GridApiArgs<T>, row: number, col: number, scroll: boolean, switched = false) => {
+    const cell = { row, col };
+    s.dispatch(gridActions.startSelection(cell));
+    s.dispatch(gridActions.endSelection());
+    if (scroll || switched) {
+      onPage(s, switched, () => scrollToCellInternal(row, col, 'auto'));
+    }
+  };
+  // 通し番号のセル → ページの中の番号(行の数で寄せ、ラベル行は step の向きのデータ行へ。ほかのページならページを替える)。
+  const locateCell = (s: GridApiArgs<T>, cell: CellCoord, step: 1 | -1 = 1) => {
+    const clamped = clampCellCoord(cell);
+    const absolute = toDataRow(s, clamped.row, step, fullModel(s), fullRowCount(s));
+    const located = localRow(s, absolute);
+    return { row: located.row, col: clamped.col, absolute, switched: located.switched };
+  };
+
   const flushPendingReveal = () => {
     const s = args;
+    flushAfterPage();
     const target = pendingReveal;
     if (!s || target === null) {
       return;
     }
     pendingReveal = null;
-    const viewIndex = findViewRowIndexByKey(s.rowModel, target.rowKey, new Map());
-    if (viewIndex < 0) {
+    const found = findViewRowIndexByKey(fullModel(s), target.rowKey, new Map());
+    if (found < 0) {
       deferUnknownReveal(target.rowKey, target.colIndex);
       return;
     }
+    // 追加(1.15.0 / ページ送り): ほかのページの行ならページを替え、そのページを描いた後にもう一度。
+    const located = localRow(s, found);
+    if (located.switched) {
+      pendingReveal = target;
+      return;
+    }
+    const viewIndex = located.row;
     // 追加(1.13.0 の実アプリでの点検 RD4-06): 差分の表示の削除の行はセルを選べないので、見える所へ動かして行に目印を付けるだけ
     //   にします(変更を回って着いたときと同じ)。これまでは次の行のセルを選び、そのまま打つと別の行を書き換えていた。
     if (s.rowModel.getRemovedRow?.(viewIndex) !== undefined) {
@@ -443,7 +547,7 @@ export const createGridApi = <T,>(
       return;
     }
     if (target.colIndex !== null) {
-      handle.selectCell(viewIndex, target.colIndex, { scrollIntoView: true });
+      selectCellOnPage(s, viewIndex, target.colIndex, true);
       return;
     }
     const align = 'auto';
@@ -485,7 +589,7 @@ export const createGridApi = <T,>(
     }
     // 追加(1.14.0 / エージェントの道具の別視点のレビュー M-1): 行グルーピングの閉じたグループの中の行は、そのグループ(と上の
     //   グループ)を開いてから見せます(エクスポートと read_rows は閉じたグループの中の行も出すので、そのキーで来る)。
-    if (s.groupTree && currentUi(s).collapsedGroupKeys.size > 0 && findViewRowIndexByKey(s.rowModel, rowKey, new Map()) < 0) {
+    if (s.groupTree && currentUi(s).collapsedGroupKeys.size > 0 && findViewRowIndexByKey(fullModel(s), rowKey, new Map()) < 0) {
       const sourceIndex = s.rows.findIndex((row, index) => s.resolvedRowKeyGetter(row, index) === rowKey);
       const collapsed = currentUi(s).collapsedGroupKeys;
       const closed = sourceIndex < 0 ? [] : findGroupKeyPath(s.groupTree, sourceIndex).filter((key) => collapsed.has(key));
@@ -615,16 +719,16 @@ export const createGridApi = <T,>(
   //   列は orderedColumns.length 基準。0 行 / 0 列なら 0)。
   // 追加(英語対応の確かめ直し): セルが 1 つも無い(0 行 / 0 列)か。0 行のときに selectRange / selectCell / setActiveCell を
   //   呼ぶと、クランプで無い 1 行目が選ばれ(バーに「F1」「1 セル」)、getSelection() が存在しない行を返していた。
-  const hasNoCells = (s: { viewRowCount: number; orderedColumns: readonly unknown[] }) =>
-    s.viewRowCount <= 0 || s.orderedColumns.length === 0;
+  const hasNoCells = (s: GridApiArgs<T>) => fullRowCount(s) <= 0 || s.orderedColumns.length === 0;
 
+  // 変更(1.15.0 / ページ送り): 行は通し番号の行の数で寄せます(ページ送りが無ければ viewRowCount と同じ)。
   const clampCellCoord = (cell: CellCoord): CellCoord => {
     const s = args;
     if (!s) {
       return cell;
     }
     return {
-      row: Math.min(Math.max(cell.row, 0), Math.max(s.viewRowCount - 1, 0)),
+      row: Math.min(Math.max(cell.row, 0), Math.max(fullRowCount(s) - 1, 0)),
       col: Math.min(Math.max(cell.col, 0), Math.max(s.orderedColumns.length - 1, 0)),
     };
   };
@@ -632,13 +736,20 @@ export const createGridApi = <T,>(
   // 追加(段階 2 の確かめ直し N2-1): 選択 / アクティブセルの API でラベル行(セルを持たない)を指したときの行です。step の向き
   //   (既定は下)のデータ行、無ければ逆の向きのデータ行へ寄せます(すべてラベル行ならそのまま)。これまではアクティブセルの枠が
   //   ラベル行に乗り、バーの番地は次のデータ行の番号で、↓ を押しても同じ番地のままでした。
-  const toDataRow = (s: GridApiArgs<T>, row: number, step: 1 | -1 = 1): number => {
-    const isLabel = (index: number) => s.rowModel.getLabelRow?.(index) !== undefined;
+  // 変更(1.15.0 / ページ送り): model / count を渡すと、その行モデルの番号で寄せます(ハンドルの通し番号は区切る前の行モデルで)。
+  const toDataRow = (
+    s: GridApiArgs<T>,
+    row: number,
+    step: 1 | -1 = 1,
+    model: RowModel<T> = s.rowModel,
+    count: number = s.viewRowCount,
+  ): number => {
+    const isLabel = (index: number) => model.getLabelRow?.(index) !== undefined;
     if (!isLabel(row)) {
       return row;
     }
     for (const direction of [step, -step]) {
-      for (let index = row + direction; index >= 0 && index < s.viewRowCount; index += direction) {
+      for (let index = row + direction; index >= 0 && index < count; index += direction) {
         if (!isLabel(index)) {
           return index;
         }
@@ -668,18 +779,21 @@ export const createGridApi = <T,>(
       return false;
     }
     const tracker = s.changeTracker;
-    const targets = collect(s.rowModel, s.orderedColumns, tracker);
+    // 変更(1.15.0 / ページ送り): 変更は全ページから探します(番号は通し番号。ほかのページの変更ならページを替える)。
+    const model = fullModel(s);
+    const targets = collect(model, s.orderedColumns, tracker);
     if (targets.length === 0) {
       return false;
     }
-    const active = currentUi(s).activeCell;
+    const localActive = currentUi(s).activeCell;
+    const active = localActive === null ? null : { row: absoluteRow(s, localActive.row), col: localActive.col };
     let from: { row: number; col: number } | null = null;
     const cursor = changeCursor;
     const sameActive =
       cursor !== null &&
       (cursor.active === null ? active === null : active !== null && active.row === cursor.active.row && active.col === cursor.active.col);
     if (cursor !== null && sameActive) {
-      const row = findViewRowIndexByKey(s.rowModel, cursor.rowKey, new Map());
+      const row = findViewRowIndexByKey(model, cursor.rowKey, new Map());
       if (row >= 0) {
         from = {
           row,
@@ -689,7 +803,7 @@ export const createGridApi = <T,>(
     }
     if (from === null && active !== null) {
       // 追加の行の中のセルにいるときは、その行(列 -1)にいるとみなします(前へで同じ行に戻らない)。
-      const key = s.rowModel.getRow(active.row) != null ? s.rowModel.getRowKey(active.row) : undefined;
+      const key = model.getRow(active.row) != null ? model.getRowKey(active.row) : undefined;
       from = { row: active.row, col: key !== undefined && tracker.isAddedRow(key) ? -1 : active.col };
     }
     const index = resolveChangeTargetIndex(targets, from, direction);
@@ -697,11 +811,12 @@ export const createGridApi = <T,>(
     if (target === undefined) {
       return false;
     }
-    const rowKey = s.rowModel.getRowKey(target.row);
+    const rowKey = model.getRowKey(target.row);
     const dataCol = resolveFirstDataColIndex(s.orderedColumns);
+    const located = localRow(s, target.row);
     if (target.kind === 'removed') {
       // 削除の行にはアクティブセルを置かない(ラベル行と同じく読み飛ばす)。見える所へ動かし、行に目印を付けます。
-      scrollToCellInternal(target.row, active?.col ?? dataCol, 'auto');
+      onPage(s, located.switched, () => scrollToCellInternal(located.row, active?.col ?? dataCol, 'auto'));
       s.setChangeNavRow?.(rowKey);
       changeCursor = { rowKey, columnKey: null, active: active === null ? null : { ...active } };
       s.announceChangeNav?.(target, index + 1, targets.length);
@@ -710,9 +825,9 @@ export const createGridApi = <T,>(
     const activeColIsData = active !== null && active.col >= dataCol && active.col < s.orderedColumns.length;
     const col = target.col >= 0 ? target.col : activeColIsData ? active.col : dataCol;
     s.setChangeNavRow?.(null);
-    s.dispatch(gridActions.startSelection({ row: target.row, col }));
+    s.dispatch(gridActions.startSelection({ row: located.row, col }));
     s.dispatch(gridActions.endSelection());
-    scrollToCellInternal(target.row, col, 'auto');
+    onPage(s, located.switched, () => scrollToCellInternal(located.row, col, 'auto'));
     changeCursor = {
       rowKey,
       columnKey: target.col >= 0 ? (s.orderedColumns[target.col]?.key ?? null) : null,
@@ -727,13 +842,26 @@ export const createGridApi = <T,>(
   let rowKeyIndexCache: { model: RowModel<T> | null; map: Map<GridRowKey, number> } = { model: null, map: new Map() };
 
   const handle: SpreadsheetGridHandle<T> = {
+    // 変更(1.15.0 / ページ送り): 行は通し番号。ほかのページの行ならページを替え、描いてからスクロールします。
     scrollToRow: (viewRowIndex, scrollOptions) => {
+      const s = args;
+      if (!s) {
+        return;
+      }
       const align = scrollOptions?.align ?? 'auto';
-      applyScroll(verticalTargetFor(viewRowIndex, align), null, align);
+      const located = localRow(s, viewRowIndex);
+      onPage(s, located.switched, () => applyScroll(verticalTargetFor(located.row, align), null, align));
     },
 
-    scrollToCell: (viewRowIndex, colIndex, scrollOptions) =>
-      scrollToCellInternal(viewRowIndex, colIndex, scrollOptions?.align ?? 'auto'),
+    scrollToCell: (viewRowIndex, colIndex, scrollOptions) => {
+      const s = args;
+      if (!s) {
+        return;
+      }
+      const align = scrollOptions?.align ?? 'auto';
+      const located = localRow(s, viewRowIndex);
+      onPage(s, located.switched, () => scrollToCellInternal(located.row, colIndex, align));
+    },
 
     scrollToTop: () => {
       const el = args?.scrollContainerRef.current ?? null;
@@ -787,14 +915,18 @@ export const createGridApi = <T,>(
       if (!s || s.windowLastRow < s.windowFirstRow) {
         return null;
       }
-      return { startIndex: s.windowFirstRow, endIndex: s.windowLastRow + 1 };
+      // 変更(1.15.0 / ページ送り): 通し番号(描いたページの先頭の行を足す)。
+      const offset = s.rowModel.pageStart ?? 0;
+      return { startIndex: s.windowFirstRow + offset, endIndex: s.windowLastRow + 1 + offset };
     },
 
     // 変更(作り直しの確認 N-3): 読み取りは store の今の値から(selectCell / setActiveCell / applyState の直後に
     //   読むと、次の描画まで 1 つ前の値を返していた)。下の選択・行選択・展開行の読み取りも同じです。
+    // 変更(1.15.0 / ページ送り): 行は通し番号。
     getActiveCell: () => {
-      const cell = args ? currentUi(args).activeCell : null;
-      return cell ? { row: cell.row, col: cell.col } : null;
+      const s = args;
+      const cell = s ? currentUi(s).activeCell : null;
+      return s && cell ? { row: absoluteRow(s, cell.row), col: cell.col } : null;
     },
 
     setActiveCell: (cell, cellOptions) => {
@@ -806,24 +938,51 @@ export const createGridApi = <T,>(
       if (cell && hasNoCells(s)) {
         return;
       }
+      if (!cell) {
+        s.dispatch(gridActions.activateCell(null));
+        return;
+      }
       // 変更(audit B-05): 範囲外 index はビュー座標内へクランプする(API_REFERENCE「範囲外 index は内部で
       //   クランプ / 無視する」との整合。旧実装は reducer へそのまま入り getActiveCell が範囲外を返していた)。
-      const inView = cell ? clampCellCoord(cell) : null;
       // 変更(N2-1): ラベル行を指したら下のデータ行(無ければ上)へ寄せます。
-      const clamped = inView ? { row: toDataRow(s, inView.row), col: inView.col } : null;
+      // 変更(1.15.0 / ページ送り): 行は通し番号。ほかのページならページを替えます(選択はそのセル 1 つ)。
+      const located = locateCell(s, cell);
+      const clamped = { row: located.row, col: located.col };
       // 追加(1.10.0 の別視点のレビュー RA-7): 入力行を指したときは選択も 1 セルに置き直します(範囲を選んでいる間は、
       //   アクティブセルだけを入力行へ送ると最後のデータの行へ寄せられていた。focusNewRow と同じ送り方)。
-      if (clamped !== null && clamped.row === s.rowModel.newRow?.index) {
+      const isNewRow = paged(s)
+        ? paged(s)?.hasNewRow === true && located.absolute === fullModel(s).getRowCount()
+        : clamped.row === s.rowModel.newRow?.index;
+      if (isNewRow || located.switched) {
         s.dispatch(gridActions.startSelection(clamped));
         s.dispatch(gridActions.endSelection());
       }
       s.dispatch(gridActions.activateCell(clamped));
-      if (clamped && cellOptions?.scrollIntoView) {
-        scrollToCellInternal(clamped.row, clamped.col, 'auto');
+      if (cellOptions?.scrollIntoView || located.switched) {
+        onPage(s, located.switched, () => scrollToCellInternal(clamped.row, clamped.col, 'auto'));
       }
     },
 
-    getSelection: () => (args ? currentUi(args).selection : null),
+    // 変更(1.15.0 / ページ送り): 行は通し番号(選択は今のページの中だけ)。
+    getSelection: () => {
+      const s = args;
+      const selection = s ? currentUi(s).selection : null;
+      if (!s || selection === null || !paged(s)) {
+        return selection;
+      }
+      const offset = absoluteRow(s, 0);
+      if (selection.type === 'cell') {
+        const { start, end } = selection.range;
+        return {
+          type: 'cell',
+          range: { start: { row: start.row + offset, col: start.col }, end: { row: end.row + offset, col: end.col } },
+        };
+      }
+      if (selection.type === 'row') {
+        return { ...selection, startRow: selection.startRow + offset, endRow: selection.endRow + offset };
+      }
+      return selection;
+    },
 
     // ── フォーカス / 編集の開始(dogfood DU-02)──
     focus: () => {
@@ -843,18 +1002,56 @@ export const createGridApi = <T,>(
       if (ui.editingCell !== null) {
         return false;
       }
+      // 変更(1.15.0 / ページ送り): 行は通し番号。
       const target =
-        viewRowIndex === undefined || colIndex === undefined ? ui.activeCell : { row: viewRowIndex, col: colIndex };
+        viewRowIndex === undefined || colIndex === undefined
+          ? ui.activeCell && { row: absoluteRow(s, ui.activeCell.row), col: ui.activeCell.col }
+          : { row: viewRowIndex, col: colIndex };
       if (
         !target ||
         !Number.isInteger(target.row) ||
         !Number.isInteger(target.col) ||
         target.row < 0 ||
-        target.row >= s.viewRowCount ||
+        target.row >= fullRowCount(s) ||
         target.col < 0 ||
         target.col >= s.orderedColumns.length
       ) {
         return false;
+      }
+      const p = paged(s);
+      if (p) {
+        // ほかのページのセルは、区切る前の行モデルで編集できるかを見てからページを替え、描いてから始めます。
+        const start = s.startEditCell;
+        const current = p.controller.currentWindow();
+        const onOtherPage =
+          current !== null && (target.row < current.firstRow || target.row >= current.firstRow + current.count);
+        if (onOtherPage) {
+          // 入力行(区切る前の行モデルの後ろ)は描いたページで見ます。
+          const isNewRow = p.hasNewRow && target.row >= p.fullRowModel.getRowCount();
+          if (!isNewRow && !(s.canStartEditCell?.(target, p.fullRowModel) ?? false)) {
+            return false;
+          }
+          const located = localRow(s, target.row);
+          const local = { row: located.row, col: target.col };
+          selectCellOnPage(s, local.row, local.col, false);
+          runAfterPage(s, () => {
+            const latest = args;
+            if (latest?.startEditCell?.(local)) {
+              scrollToCellInternal(local.row, local.col, 'auto');
+              latest.focusGrid?.();
+            }
+          });
+          return true;
+        }
+        const local = { row: target.row - (current?.firstRow ?? 0), col: target.col };
+        if (!start(local)) {
+          return false;
+        }
+        s.dispatch(gridActions.startSelection(local));
+        s.dispatch(gridActions.endSelection());
+        scrollToCellInternal(local.row, local.col, 'auto');
+        s.focusGrid?.();
+        return true;
       }
       if (!s.startEditCell(target)) {
         return false;
@@ -870,6 +1067,19 @@ export const createGridApi = <T,>(
     // 追加(1.10.0 / 入力行): 入力行の最初の編集できるセルへ移り、見える位置へスクロールします(フォーカスもグリッドへ)。
     focusNewRow: () => {
       const s = args;
+      const p = s ? paged(s) : null;
+      // 追加(1.15.0 / ページ送り): 入力行は最後のページだけ。ほかのページにいたら最後のページへ替え、描いてから移ります。
+      if (s && p && p.hasNewRow && s.rowModel.newRow === undefined) {
+        const col = resolveFirstEditableColIndex(s.orderedColumns, s.readOnly);
+        if (col < 0) {
+          return false;
+        }
+        localRow(s, p.fullRowModel.getRowCount());
+        runAfterPage(s, () => {
+          handle.focusNewRow();
+        });
+        return true;
+      }
       const entry = s?.rowModel.newRow;
       if (!s || !entry) {
         return false;
@@ -909,17 +1119,19 @@ export const createGridApi = <T,>(
         return -1;
       }
       // 行モデルが変わったら(並び / 絞り込み / データの変化)キャッシュを捨てます。
-      if (rowKeyIndexCache.model !== s.rowModel) {
-        rowKeyIndexCache = { model: s.rowModel, map: new Map() };
+      // 変更(1.15.0 / ページ送り): 区切る前の行モデルで探します(通し番号)。
+      const model = fullModel(s);
+      if (rowKeyIndexCache.model !== model) {
+        rowKeyIndexCache = { model, map: new Map() };
       }
-      return findViewRowIndexByKey(s.rowModel, rowKey, rowKeyIndexCache.map);
+      return findViewRowIndexByKey(model, rowKey, rowKeyIndexCache.map);
     },
     getColIndex: (columnKey) => args?.orderedColumns.findIndex((column) => column.key === columnKey) ?? -1,
     // 追加(段階 2 N-4): 行番号の列と同じ式(GridBodyLayer の rowNumber)。ラベル行のキーと表示に無い行は null。
     getRowNumber: (rowKey) => {
       const s = args;
       const viewIndex = handle.getViewRowIndex(rowKey);
-      if (!s || viewIndex < 0 || s.rowModel.getLabelRow?.(viewIndex) !== undefined) {
+      if (!s || viewIndex < 0 || fullModel(s).getLabelRow?.(viewIndex) !== undefined) {
         return null;
       }
       return s.labelViewIndexes ? resolveDataRowNumber(s.labelViewIndexes, viewIndex) : viewIndex + 1;
@@ -927,19 +1139,24 @@ export const createGridApi = <T,>(
     // 追加(1.14.0 / エージェントの道具): 表示位置 → 行キー(getViewRowIndex の逆)。グループ行・入力行・serverSide の読み込んで
     //   いない行・範囲外は null
     //   (別視点のレビュー L-2: グループ行と入力行は内部のキーを返していた)。
+    // 変更(1.15.0 / ページ送り): 行は通し番号(区切る前の行モデルで)。
     getRowKey: (viewRowIndex) => {
       const s = args;
-      if (!s || !Number.isInteger(viewRowIndex) || viewRowIndex < 0 || viewRowIndex >= s.viewRowCount) {
+      if (!s || !Number.isInteger(viewRowIndex) || viewRowIndex < 0 || viewRowIndex >= fullRowCount(s)) {
         return null;
       }
-      if (s.rowModel.newRow?.index === viewRowIndex || (!s.isServerSide && s.rowModel.getSourceIndex(viewRowIndex) === undefined)) {
+      const model = fullModel(s);
+      if (viewRowIndex >= model.getRowCount()) {
+        return null;
+      }
+      if (model.newRow?.index === viewRowIndex || (!s.isServerSide && model.getSourceIndex(viewRowIndex) === undefined)) {
         return null;
       }
       // 追加(実アプリの点検 AT2-03): serverSide の読み込んでいない行は null(行のキーの代わりに位置の数を返していた)。
-      if (s.isServerSide && s.rowModel.getRow(viewRowIndex) == null && s.rowModel.getLabelRow?.(viewRowIndex) === undefined) {
+      if (s.isServerSide && model.getRow(viewRowIndex) == null && model.getLabelRow?.(viewRowIndex) === undefined) {
         return null;
       }
-      return s.rowModel.getRowKey(viewRowIndex) ?? null;
+      return model.getRowKey(viewRowIndex) ?? null;
     },
     // 追加(1.14.0): 下部バーの「行 3 / 12」と同じ数(シェルの slotContext の件数と同じ式)。
     getRowCounts: () => {
@@ -950,7 +1167,9 @@ export const createGridApi = <T,>(
       if (s.isServerSide) {
         // 追加(別視点のレビュー M-4): 条件を変えた後の取り直しを待つ間(debounce)とブロックの読み込み中は loading。
         const loading = isServerSideQueryPending() || (s.serverSideLoading?.() ?? false);
-        return { shown: s.viewRowCount, total: s.viewRowCount, loading };
+        // 変更(1.15.0 の実アプリの点検 PG6-01): ページ送りの表もサーバーの件数(今のページの行の数を返していた)。
+        const count = paged(s)?.fullRowModel.getRowCount() ?? s.viewRowCount;
+        return { shown: count, total: count, loading };
       }
       const labels = s.labelRowExport;
       let total = s.rows.length;
@@ -964,20 +1183,41 @@ export const createGridApi = <T,>(
       return { shown: s.leafRowCount, total, loading: false };
     },
 
+    // ── 追加(1.15.0 / ページ送り)──
+    //   ページ送りが無い(pagination を渡していない・機能が無い)ときは何もしません(getPageInfo は null)。
+    //   編集中なら、先にフォーカスをグリッドへ戻してエディタを確定させます(ページを替えると編集を終えるので、打った値を残す)。
+    setPage: (page) => {
+      const s = args;
+      if (!s?.pagination) {
+        return;
+      }
+      if (currentUi(s).editingCell !== null) {
+        s.focusGrid?.();
+      }
+      s.pagination.controller.setPage(page);
+    },
+    setPageSize: (pageSize) => {
+      const s = args;
+      if (!s?.pagination) {
+        return;
+      }
+      if (currentUi(s).editingCell !== null) {
+        s.focusGrid?.();
+      }
+      s.pagination.controller.setPageSize(pageSize);
+    },
+    getPageInfo: () => args?.pagination?.controller.getPageInfo() ?? null,
+
     selectCell: (viewRowIndex, colIndex, cellOptions) => {
       const s = args;
       if (!s || hasNoCells(s)) {
         return;
       }
-      const inView = clampCellCoord({ row: viewRowIndex, col: colIndex });
       // 変更(N2-1): ラベル行を指したら下のデータ行(無ければ上)へ寄せます。
-      const cell = { row: toDataRow(s, inView.row), col: inView.col };
+      // 変更(1.15.0 / ページ送り): 行は通し番号。ほかのページならページを替えます。
+      const located = locateCell(s, { row: viewRowIndex, col: colIndex });
       // クリック相当: pointerdown(start)→ pointerup(end)。activeCell=cell / 単一セル選択 / dragState クリア。
-      s.dispatch(gridActions.startSelection(cell));
-      s.dispatch(gridActions.endSelection());
-      if (cellOptions?.scrollIntoView) {
-        scrollToCellInternal(cell.row, cell.col, 'auto');
-      }
+      selectCellOnPage(s, located.row, located.col, cellOptions?.scrollIntoView ?? false, located.switched);
     },
 
     selectRange: (range, rangeOptions) => {
@@ -987,9 +1227,27 @@ export const createGridApi = <T,>(
       }
       let start = clampCellCoord(range.start);
       let end = clampCellCoord(range.end);
+      // 追加(1.15.0 / ページ送り): 行は通し番号。範囲は起点のページの中だけです(ほかのページへはみ出した分は端へ寄せる)。
+      //   起点がほかのページならページを替えます。
+      let switched = false;
+      let pageModel = s.rowModel;
+      let pageRows = s.viewRowCount;
+      const p = paged(s);
+      if (p) {
+        const startAbs = toDataRow(s, start.row, end.row < start.row ? -1 : 1, p.fullRowModel, fullRowCount(s));
+        const located = localRow(s, startAbs);
+        switched = located.switched;
+        const firstRow = startAbs - located.row;
+        const window = p.controller.currentWindow();
+        pageModel = window === null ? s.rowModel : wrapRowModelForPage(p.fullRowModel, window);
+        pageRows = window === null ? 1 : window.count + (p.hasNewRow && window.page === window.pageCount - 1 ? 1 : 0);
+        const toLocal = (row: number) => Math.min(Math.max(row - firstRow, 0), Math.max(pageRows - 1, 0));
+        start = { row: toLocal(start.row), col: start.col };
+        end = { row: toLocal(end.row), col: end.col };
+      }
       // 変更(N2-1): 範囲はそのまま、起点がラベル行ならアクティブセルだけを範囲の向き(無ければ逆)のデータ行へ寄せます
       //   (全選択の後と同じ考え方)。
-      const activeRow = toDataRow(s, start.row, end.row < start.row ? -1 : 1);
+      const activeRow = toDataRow(s, start.row, end.row < start.row ? -1 : 1, pageModel, pageRows);
       // 変更(N3-1): ラベル行だけの範囲(寄せた先が範囲の外)は、寄せたデータ行の同じ列の範囲にします。これまでは 0 セルの範囲が
       //   残り、アクティブセルは範囲の外、バーの番地は逆向き(「A11:B10」)、そこから Shift+↓ でラベル行に乗っていました。
       if (activeRow < Math.min(start.row, end.row) || activeRow > Math.max(start.row, end.row)) {
@@ -1003,8 +1261,9 @@ export const createGridApi = <T,>(
       if (activeRow !== start.row) {
         s.dispatch(gridActions.activateCell({ row: activeRow, col: start.col }));
       }
-      if (rangeOptions?.scrollIntoView) {
-        scrollToCellInternal(end.row, end.col, 'auto');
+      if (rangeOptions?.scrollIntoView || switched) {
+        const endCell = end;
+        onPage(s, switched, () => scrollToCellInternal(endCell.row, endCell.col, 'auto'));
       }
     },
 
@@ -1076,6 +1335,9 @@ export const createGridApi = <T,>(
         resolveClosedColumnGroupsForState(s.columnGroupTree, ui.closedColumnGroupKeys),
         // 追加(1.9.0 / ツリーデータ): 閉じている親の行(ツリーデータのときだけ)。
         s.treeData?.getClosedRowKeys(ui.treeOpen) ?? undefined,
+        // 追加(1.15.0 / ページ送り): 今のページと 1 ページの行の数(ページ送りが効いているときだけ)。
+        //   変更(1.15.0 の実アプリの点検): 行が 0 の間(読み込み前)は store に残しているページ(initialState のページ)。
+        statePageOf(paged(s)?.controller.currentWindow() ?? null),
       );
     },
 
@@ -1135,6 +1397,19 @@ export const createGridApi = <T,>(
       // 追加(1.9.0 / ツリーデータ): 閉じている親の行(渡したときだけ。ほかの行は開く)。
       if (patch.closedTreeRows) {
         s.dispatch(gridActions.setClosedTreeRowKeys(patch.closedTreeRows));
+      }
+      // 追加(1.15.0 / ページ送り): ページと 1 ページの行の数(渡したときだけ。絞り込み・並べ替えの後に = それで 1 ページ目へ
+      //   戻した後に入れる)。範囲の外のページは描くときに端へ寄せます。
+      //   変更(1.15.0 のレビュー): pageSize だけなら今のページの先頭の行が入るページへ。編集は終えません(ほかのページへ出たら
+      //   打ちかけを確定する = 絞り込みと同じ)。
+      if (patch.page !== undefined || patch.pageSize !== undefined) {
+        const p = paged(s);
+        if (p) {
+          p.controller.applyState(patch.page, patch.pageSize);
+        } else {
+          const latest = currentUi(s);
+          s.dispatch(gridActions.setPage(patch.page ?? latest.page ?? 0, patch.pageSize ?? latest.pageSize, undefined, true));
+        }
       }
     },
 
@@ -1219,13 +1494,15 @@ export const createGridApi = <T,>(
         return Array.from(sel.keys);
       }
       const keys: GridRowKey[] = [];
-      const count = s.rowModel.getRowCount();
+      // 変更(1.15.0 / ページ送り): 全ページの行から。
+      const model = fullModel(s);
+      const count = model.getRowCount();
       for (let i = 0; i < count; i += 1) {
-        const row = s.rowModel.getRow(i);
+        const row = model.getRow(i);
         if (!row) {
           continue;
         }
-        const key = s.rowModel.getRowKey(i) ?? i;
+        const key = model.getRowKey(i) ?? i;
         if (!sel.keys.has(key)) {
           keys.push(key);
         }
@@ -1239,13 +1516,15 @@ export const createGridApi = <T,>(
       }
       const sel = currentRowSelection(s);
       const result: T[] = [];
-      const count = s.rowModel.getRowCount();
+      // 変更(1.15.0 / ページ送り): 全ページの行から。
+      const model = fullModel(s);
+      const count = model.getRowCount();
       for (let i = 0; i < count; i += 1) {
-        const row = s.rowModel.getRow(i);
+        const row = model.getRow(i);
         if (!row) {
           continue;
         }
-        const key = s.rowModel.getRowKey(i) ?? i;
+        const key = model.getRowKey(i) ?? i;
         if (resolveIsRowSelected(sel, key)) {
           result.push(row);
         }
@@ -1321,7 +1600,13 @@ export const createGridApi = <T,>(
       if (!s || !Array.isArray(edits) || edits.length === 0) {
         return { written: 0, skipped, marked };
       }
-      const serverWrite = s.isServerSide ? s.applyServerSideCellEdits : undefined;
+      // 変更(1.15.0 / ページ送り): 行は全ページから(番号は通し番号。serverSide の書き込みも通し番号の口で)。
+      const model = fullModel(s);
+      const serverWrite = s.isServerSide
+        ? paged(s)
+          ? paged(s)?.applyServerSideCellEdits
+          : s.applyServerSideCellEdits
+        : undefined;
       const clientWrite = s.isServerSide ? undefined : s.applyRowsChange;
       const canWrite = serverWrite !== undefined || clientWrite !== undefined;
       const permissions = { readOnly: s.readOnly, canEditCell: s.canEditCell };
@@ -1342,12 +1627,12 @@ export const createGridApi = <T,>(
         const rowKey = edit?.rowKey;
         const columnKey = typeof edit?.columnKey === 'string' ? edit.columnKey : String(edit?.columnKey);
         const viewIndex = rowKey === undefined || rowKey === null ? -1 : handle.getViewRowIndex(rowKey);
-        const row = viewIndex >= 0 ? s.rowModel.getRow(viewIndex) : undefined;
+        const row = viewIndex >= 0 ? model.getRow(viewIndex) : undefined;
         const isDataRow =
           row !== undefined &&
-          s.rowModel.getLabelRow?.(viewIndex) === undefined &&
-          s.rowModel.newRow?.index !== viewIndex &&
-          (s.isServerSide || s.rowModel.getSourceIndex(viewIndex) !== undefined);
+          model.getLabelRow?.(viewIndex) === undefined &&
+          model.newRow?.index !== viewIndex &&
+          (s.isServerSide || model.getSourceIndex(viewIndex) !== undefined);
         if (!isDataRow) {
           skipped.push({ rowKey, columnKey, reason: 'notShown' });
           continue;
@@ -1373,7 +1658,7 @@ export const createGridApi = <T,>(
           row,
           value: write.edit.value,
           editable:
-            canWrite && isViewCellEditable(permissions, s.rowModel, write.viewIndex, write.colIndex, row, column),
+            canWrite && isViewCellEditable(permissions, model, write.viewIndex, write.colIndex, row, column),
           validationTexts: s.localeTexts,
         });
       };
@@ -1381,7 +1666,7 @@ export const createGridApi = <T,>(
         const serverEdits: ServerSideCellEditInput<T>[] = [];
         const accepted: PendingWrite[] = [];
         for (const write of pending) {
-          const row = s.rowModel.getRow(write.viewIndex) as T;
+          const row = model.getRow(write.viewIndex) as T;
           const decision = decide(row, write);
           if (decision.action === 'skip') {
             skip(write, decision.reason, decision.message);
@@ -1416,7 +1701,7 @@ export const createGridApi = <T,>(
       const applyEdits = (prev: readonly T[]): readonly T[] => {
         const drafts = new Map<number, CellWriteDraft<T>>();
         const sourceIndexOf = (write: PendingWrite): number | undefined => {
-          const index = s.rowModel.getSourceIndex(write.viewIndex);
+          const index = model.getSourceIndex(write.viewIndex);
           if (index === undefined) {
             return undefined;
           }

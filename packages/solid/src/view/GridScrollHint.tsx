@@ -52,6 +52,10 @@ export type GridScrollHintProps<T> = {
   slot?: GridResolvedSlot | undefined;
   // ラベル行の表示の index(昇順)。あれば行番号 / 総行数をラベル行を飛ばして数える(行見出しの番号・バーの件数とそろえる)。
   labelViewIndexes?: ArrayLike<number> | null | undefined;
+  // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行番号とルーラーの目盛りに足す)と、全ページのデータの行の数
+  //   (バブルの総行数。ページ送りが無ければ省略 = 描いている行の数。React 版と同じ)。
+  rowOffset?: number | undefined;
+  totalDataRowCount?: number | undefined;
 };
 
 export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
@@ -164,18 +168,42 @@ export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
   // ルーラーの目盛り(スクロールでは変わらない。行数と見える高さが変わったときだけ求め直す)。
   const rulerHeight = () => Math.max(props.viewportHeight - props.headerHeight, 0);
   // 行番号 / 総行数はラベル行を飛ばして数える(行見出しの番号・バーの件数とそろえる)。
-  const labelCount = () => props.labelViewIndexes?.length ?? 0;
+  // 変更(1.15.0 / ページ送り): ラベル行は描いている行(今のページ)の中のものだけを数え、行番号は通し番号にします(React 版と同じ)。
+  const rowOffset = () => props.rowOffset ?? 0;
+  const labelCount = createMemo(() => {
+    const labels = props.labelViewIndexes;
+    if (!labels) {
+      return 0;
+    }
+    const first = rowOffset();
+    const end = first + props.rowMetrics.rowCount;
+    let count = 0;
+    for (let k = 0; k < labels.length; k += 1) {
+      const index = labels[k] ?? -1;
+      if (index >= first && index < end) {
+        count += 1;
+      }
+    }
+    return count;
+  });
   const dataRowCount = createMemo(() => Math.max(props.rowMetrics.rowCount - labelCount(), 0));
   const rowNumberOf = (viewIndex: number): number => {
     const labels = props.labelViewIndexes;
-    return labels && labels.length > 0 ? resolveDataRowNumber(labels, viewIndex) : viewIndex + 1;
+    return labels && labels.length > 0
+      ? resolveDataRowNumber(labels, viewIndex + rowOffset())
+      : viewIndex + rowOffset() + 1;
   };
+  const firstRowNumber = createMemo(() => {
+    const labels = props.labelViewIndexes;
+    return labels && labels.length > 0 ? resolveDataRowNumber(labels, rowOffset()) : rowOffset() + 1;
+  });
   const rulerTicks = createMemo(() =>
     props.options.ruler
       ? computeScrollHintRulerTicks({
           rowCount: dataRowCount(),
           rulerHeight: rulerHeight(),
           tenThousands: texts().scrollHintTenThousands,
+          labelOffset: firstRowNumber() - 1,
         })
       : [],
   );
@@ -202,7 +230,8 @@ export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
   // 行の補足(hintColumn / renderHint)。先頭の行が変わったときだけ求める(SSRM の読み込み前の行 / グループ行は undefined)。
   const detailOf = (rowIndex: number): JSX.Element | string | null =>
     resolveScrollHintDetail<T, SolidGridTypes>(props.options, {
-      rowIndex,
+      // 変更(1.15.0 / ページ送り): renderHint の rowIndex は通し番号。
+      rowIndex: rowIndex + rowOffset(),
       rowData: props.rowModel.getRow(rowIndex) as T | undefined,
     });
   const detail = createMemo(() => detailOf(topRowIndex()));
@@ -338,7 +367,7 @@ export function GridScrollHint<T>(props: GridScrollHintProps<T>) {
             <span class="ssg-scroll-hint-bubble-main">
               {formatLocaleText(texts().scrollHintRow, { row: rowNumberOf(topRowIndex()).toLocaleString() })}
               <span class="ssg-scroll-hint-bubble-total">
-                {' '}/ {dataRowCount().toLocaleString()}
+                {' '}/ {(props.totalDataRowCount ?? dataRowCount()).toLocaleString()}
               </span>
             </span>
             <Show when={detail() !== null}>

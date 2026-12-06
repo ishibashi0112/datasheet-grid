@@ -24,6 +24,7 @@ import { imeDirectInputFeature } from './imeDirectInput';
 import { labelRowFeature } from './labelRow';
 import { motionExtrasFeature } from './motionExtras';
 import { newRowFeature } from './newRow';
+import { paginationFeature } from './pagination';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -58,6 +59,7 @@ export const fullGridFeatures = {
   rangeDecorations: rangeDecorationsFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
+  pagination: paginationFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

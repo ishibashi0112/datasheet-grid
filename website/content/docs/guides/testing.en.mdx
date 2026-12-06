@@ -132,6 +132,7 @@ To render every row and column, or to check rows further down, do one of these.
 
 - **Make the stubs larger**: a size that fits the whole table, like `installJsdomLayoutStubs({ width: 3000, height: 4000 })` (for 100 rows × 20 columns of 120px, this renders everything).
 - **Scroll**: write `scrollTop` / `scrollLeft` of the table body (`.ssg-scroll-container`), then fire `fireEvent.scroll`.
+- **Paginated tables** (`pagination`): only the current page's rows are rendered. To change pages, press `getByRole('button', { name: 'ページ 2' })` (`'Page 2'` with `localeTextEn`) or call the handle's `setPage`. The page number buttons and the row range (「1–50 / 1234 行」) also contain digits, so when you look for numbers with `getByText`, search inside the table (`getByRole('grid')`) with `within`.
 
 ```tsx
 const scroller = container.querySelector<HTMLElement>('.ssg-scroll-container')!;

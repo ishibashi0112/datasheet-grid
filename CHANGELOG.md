@@ -11,6 +11,18 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 読み込み中の表示。prop `loading` を `true` にすると、行が無い間は本体に骨組みの行を出し(空の表の文は出しません)、行があるときは見えている所を薄くして列見出しの下に動く線を出します(`serverSideRefetch="keep"` と同じ見た目)。行がある間は編集・貼り付け・`Delete`・フィルハンドル・置換を止めます(読み込みが始まったときに開いていたエディタは、確定すると書きます)。表に `aria-busy`、ルートに `.ssg-root--loading`、既定の上部バーと下部バーの件数の所(行が無いときはページ送りの行の範囲も)に「読み込み中」(文言 `loadingRows`)。本体の機能で、`/lite` でも使えます。
+- ページ送り。prop `pagination`(`true` か `{ pageSize, pageSizeOptions, autoPageSize }`。既定は 1 ページ 50 行・表示件数 `[20, 50, 100]`)で、見た目の行をページに区切って 1 ページずつ見せ、既定の下部バーの右にページ送り(行の範囲・ページの番号・「表示件数」)を出します。
+  - 絞り込み・並べ替えを変えると 1 ページ目へ戻り、行が減って今のページが無くなったら最後のページへ寄せます。キー操作・範囲の選択・コピー・貼り付け・フィルハンドルは今のページの中、セル内検索と置換・元に戻す / やり直す・変更を回る ▲ ▼ はすべてのページから探してそのページへ替えます。
+  - ハンドル・通知・`renderCell` などの行の番号と行番号・`aria-rowindex` は全ページの通し番号で、ほかのページの行を指すハンドルのメソッド(`scrollToRow` / `selectCell` / `revealRow` など)はそのページへ替えてから動きます。
+  - `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`、状態の `page` / `pageSize`(`getState` / `applyState` / `initialState`)、エクスポートの scope `'page'`(今のページだけ。`'view'` は全ページ)、`renderBottomBar` の `ctx.pagination` / `ctx.loading`。
+  - 下部バーを出さない表(`showBottomBar={false}`)は表の下の帯にページ送りを出し、ページを替えても幅は変わらず、下部バーに収まらなければバーの次の段へ折り返し、狭い表では番号のボタンを「3 / 25」に替えます。serverSide(`dataSource`)でも使えます(今のページのブロックだけを頼みます)。
+  - 型 `GridPaginationOptions` / `GridPageInfo` / `GridPaginationContext`、公開の CSS `.ssg-pager` ほか、文言 8 キー、`/lite` の `paginationFeature`(`standardFeatures` には入れません)、core の `GridCoreFeatures.pagination`。
+
 ## 1.14.0 — 2026-12-04
 
 ### 追加

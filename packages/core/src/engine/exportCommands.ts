@@ -65,7 +65,14 @@ const NO_COLLAPSED_GROUPS: ReadonlySet<string> = new Set();
 // 追加(1.0.0): scope の値を 4 つに限ります。型を通さずに渡された値(JavaScript からの呼び出しや、保存した設定。
 //   1.0.0 で消した 'all' / 'visible' など)は、分岐ごとにばらばらに扱われないよう 'view' として扱い、開発時だけ警告します。
 const toKnownExportScope = (scope: CsvExportScope | undefined): CsvExportScope => {
-  if (scope === undefined || scope === 'view' || scope === 'raw' || scope === 'rendered' || scope === 'selection') {
+  if (
+    scope === undefined ||
+    scope === 'view' ||
+    scope === 'raw' ||
+    scope === 'rendered' ||
+    scope === 'selection' ||
+    scope === 'page'
+  ) {
     return scope ?? 'view';
   }
   if (process.env.NODE_ENV !== 'production') {
@@ -96,17 +103,38 @@ export const createExportCommands = <T,>(
     if (!s) {
       return null;
     }
-    const getViewRow = (index: number) => s.rowModel.getRow(index);
-    const getViewRowKey = (index: number): GridRowKey | null => s.rowModel.getRowKey(index) ?? null;
-    // 追加(1.9.0 / ツリーデータ): ビューの行の深さと集計値。
+    // 追加(1.15.0 / ページ送り): 'view'(と serverSide の 'raw')は全ページ = 区切る前の行モデル、'page' / 'rendered' /
+    //   'selection' は今のページの行モデル(番号はページの中。isRowExportable の viewRowIndex は通し番号へ足す)。
+    const pageModel = s.rowModel;
+    const pageOffset = pageModel.pageStart ?? 0;
+    const fullModel = s.pagination ? s.pagination.fullRowModel : pageModel;
+    const accessors = (model: typeof pageModel, offset: number) => ({
+      getRow: (index: number) => model.getRow(index),
+      getRowKey: (index: number): GridRowKey | null => model.getRowKey(index) ?? null,
+      // 追加(1.9.0 / ツリーデータ): ビューの行の深さと集計値。
+      getTreeCell:
+        tree && model.getTreeRow
+          ? (index: number): TreeExportCell | undefined => {
+              const treeRow = model.getTreeRow?.(index);
+              return treeRow ? { level: treeRow.level, aggregates: treeRow.aggregates } : undefined;
+            }
+          : undefined,
+      getLabelLine:
+        includeLabelRows && labelExport && model.getLabelRow
+          ? (index: number): LabelExportLine | undefined => {
+              const label = model.getLabelRow?.(index);
+              return label ? toLabelLine(label.row) : undefined;
+            }
+          : undefined,
+      isRowIncluded: isRowExportableProp
+        ? (row: T, viewIndex: number) =>
+            isRowExportableProp(row, {
+              viewRowIndex: viewIndex + offset,
+              rowKey: model.getRowKey(viewIndex) ?? viewIndex + offset,
+            })
+        : undefined,
+    });
     const tree = s.treeData;
-    const getViewTreeCell =
-      tree && s.rowModel.getTreeRow
-        ? (index: number): TreeExportCell | undefined => {
-            const treeRow = s.rowModel.getTreeRow?.(index);
-            return treeRow ? { level: treeRow.level, aggregates: treeRow.aggregates } : undefined;
-          }
-        : undefined;
     // 追加(label-row ④): ラベル行の出力値(includeLabelRows 時)。文字列は先頭列へ、配列は列順にそのまま。
     const labelExport = s.labelRowExport;
     const toLabelLine = (row: T): LabelExportLine => {
@@ -116,21 +144,11 @@ export const createExportCommands = <T,>(
       const text = labelExport.exportText ? labelExport.exportText(row) : labelExport.getLabel(row);
       return typeof text === 'string' ? [text] : text;
     };
-    const getViewLabelLine =
-      includeLabelRows && labelExport && s.rowModel.getLabelRow
-        ? (index: number): LabelExportLine | undefined => {
-            const label = s.rowModel.getLabelRow?.(index);
-            return label ? toLabelLine(label.row) : undefined;
-          }
-        : undefined;
     const isRowExportableProp = s.isRowExportable;
-    const isRowIncludedView = isRowExportableProp
-      ? (row: T, viewIndex: number) =>
-          isRowExportableProp(row, {
-            viewRowIndex: viewIndex,
-            rowKey: s.rowModel.getRowKey(viewIndex) ?? viewIndex,
-          })
-      : undefined;
+    const page = accessors(pageModel, pageOffset);
+    const full = accessors(fullModel, 0);
+    // 区切る前の行の数(入力行は数えない。ページ送りが無ければ今までどおり viewRowCount)。
+    const fullRowCount = s.pagination ? fullModel.getRowCount() : s.viewRowCount;
     const isRowIncludedRaw = isRowExportableProp
       ? (row: T, sourceIndex: number) =>
           isRowExportableProp(row, {
@@ -155,12 +173,12 @@ export const createExportCommands = <T,>(
           );
         }
         return {
-          getRow: getViewRow,
-          getRowKey: getViewRowKey,
+          getRow: full.getRow,
+          getRowKey: full.getRowKey,
           startRow: 0,
-          endRow: s.viewRowCount,
+          endRow: fullRowCount,
           columns: s.orderedColumns,
-          isRowIncluded: isRowIncludedView,
+          isRowIncluded: full.isRowIncluded,
         };
       }
       // 追加(label-row ④): rows 配列にはラベル行が混在するため、データ行としては出さず(undefined)、
@@ -189,14 +207,19 @@ export const createExportCommands = <T,>(
     }
     if (scope === 'rendered') {
       return {
-        getRow: getViewRow,
-        getRowKey: getViewRowKey,
+        ...page,
         startRow: s.windowFirstRow,
         endRow: s.windowLastRow >= s.windowFirstRow ? s.windowLastRow + 1 : s.windowFirstRow,
         columns: withGroupColumns(s.orderedColumns),
-        isRowIncluded: isRowIncludedView,
-        getLabelLine: getViewLabelLine,
-        getTreeCell: getViewTreeCell,
+      };
+    }
+    // 追加(1.15.0 / ページ送り): 今のページの行だけ(入力行は出さない)。ページ送りが無ければ 'view' と同じ。
+    if (scope === 'page' && s.pagination) {
+      return {
+        ...page,
+        startRow: 0,
+        endRow: pageModel.newRow ? pageModel.newRow.index : s.viewRowCount,
+        columns: withGroupColumns(s.orderedColumns),
       };
     }
     if (scope === 'selection') {
@@ -209,39 +232,27 @@ export const createExportCommands = <T,>(
       if (sel.type === 'cell') {
         const r = normalizeCellRange(sel.range);
         return {
-          getRow: getViewRow,
-          getRowKey: getViewRowKey,
+          ...page,
           startRow: r.start.row,
           endRow: r.end.row + 1,
           columns: s.orderedColumns.slice(r.start.col, r.end.col + 1),
-          isRowIncluded: isRowIncludedView,
-          getLabelLine: getViewLabelLine,
-          getTreeCell: getViewTreeCell,
         };
       }
       if (sel.type === 'row') {
         const r = normalizeRowRange(sel.startRow, sel.endRow);
         return {
-          getRow: getViewRow,
-          getRowKey: getViewRowKey,
+          ...page,
           startRow: r.startRow,
           endRow: r.endRow + 1,
           columns: withGroupColumns(s.orderedColumns),
-          isRowIncluded: isRowIncludedView,
-          getLabelLine: getViewLabelLine,
-          getTreeCell: getViewTreeCell,
         };
       }
       const r = normalizeColumnRange(sel.startCol, sel.endCol);
       return {
-        getRow: getViewRow,
-        getRowKey: getViewRowKey,
+        ...page,
         startRow: 0,
         endRow: s.viewRowCount,
         columns: s.orderedColumns.slice(r.startCol, r.endCol + 1),
-        isRowIncluded: isRowIncludedView,
-        getLabelLine: getViewLabelLine,
-        getTreeCell: getViewTreeCell,
       };
     }
     // 'view' + 行グルーピング: 開閉状態に関わらず、フィルター / ソート後の leaf 行をすべて出力します
@@ -352,14 +363,10 @@ export const createExportCommands = <T,>(
       };
     }
     return {
-      getRow: getViewRow,
-      getRowKey: getViewRowKey,
+      ...full,
       startRow: 0,
-      endRow: s.viewRowCount,
+      endRow: fullRowCount,
       columns: s.orderedColumns,
-      isRowIncluded: isRowIncludedView,
-      getLabelLine: getViewLabelLine,
-      getTreeCell: getViewTreeCell,
     };
   };
 
@@ -465,7 +472,9 @@ export const createExportCommands = <T,>(
     if (!s?.isServerSide || scope === 'rendered') {
       return undefined;
     }
-    return (rowIndex) => s.rowModel.getRow(rowIndex) == null && s.rowModel.getLabelRow?.(rowIndex) === undefined;
+    // 変更(1.15.0 / ページ送り): 'view' / 'raw' は全ページの行モデルの番号、'page' / 'selection' は今のページの番号。
+    const model = s.pagination && (scope === 'view' || scope === 'raw') ? s.pagination.fullRowModel : s.rowModel;
+    return (rowIndex) => model.getRow(rowIndex) == null && model.getLabelRow?.(rowIndex) === undefined;
   };
 
   const buildExportData = (options?: GridExportOptions): GridExportData => {

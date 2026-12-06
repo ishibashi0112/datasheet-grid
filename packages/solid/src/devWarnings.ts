@@ -104,6 +104,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   ],
   // 追加(1.13.0 / 範囲の飾り)
   rangeDecorations: [{ prop: 'rangeDecorations', isUsed: (props) => (props.rangeDecorations?.length ?? 0) > 0 }],
+  // 追加(1.15.0 / ページ送り)
+  pagination: [{ prop: 'pagination', isUsed: (props) => props.pagination !== undefined && props.pagination !== false }],
   // 追加(1.10.0 / Excel のキー): 切り取り以外のキーを効かせたとき(切り取りは本体なので、既定の省略では警告しない)。
   excelShortcuts: [
     {
@@ -322,6 +324,8 @@ export type ShellDevWarningArgs = {
   // 追加(1.13.0 のレビュー DA-6): rowKeyGetter が無いときの警告の文(機能が無ければ undefined)と、rowKeyGetter があるか。
   rangeDecorationWithoutRowKeysWarning: string | undefined;
   hasRowKeyGetter: () => boolean;
+  // 追加(1.15.0 / ページ送り): autoPageSize を autoHeight の表で使った(pageSize で区切る)。
+  autoPageSizeWithAutoHeight: () => boolean;
 };
 
 // シェルの警告(React 版の GridShell.tsx の useEffect と同じ条件と回数)。
@@ -380,6 +384,17 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
       }
     },
   );
+  // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
+  createChangeEffect(args.autoPageSizeWithAutoHeight, (conflict) => {
+    if (conflict) {
+      warnOncePerGrid(
+        warned,
+        'autoPageSizeAutoHeight',
+        '[SpreadsheetGrid] pagination の autoPageSize は autoHeight(行の高さが変わる表)では使えません。pageSize で区切ります。\n' +
+          '[SpreadsheetGrid] pagination.autoPageSize does not work with autoHeight (rows of varying height). The grid uses pageSize instead.',
+      );
+    }
+  });
   // 展開行が描けない高さ(行の高さの合計 + 帯の高さが上限を超える。開いた状態は保つ)。
   createChangeEffect(
     () => args.detailRowEnabled() && args.detailExtraCount() > 0 && !args.detailActive(),

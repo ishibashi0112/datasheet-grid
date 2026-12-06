@@ -32,6 +32,8 @@ type GridBodyGroupRowProps<T> = {
   entries: readonly PaneColumnEntry<T>[];
   // aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset: number;
+  // 追加(1.15.0 の実アプリの点検 PG6-02): 行番号に足す数(ページ送りの今のページの先頭の行。React 版と同じ)。
+  rowNumberOffset?: number | undefined;
   isRowHovered: boolean;
   // 行の選択のチェックボックスを出す表か(グループ行は選べないので、行番号の欄は空にする)。
   showRowCheckbox: boolean;
@@ -96,7 +98,7 @@ export function GridBodyGroupRow<T>(props: GridBodyGroupRowProps<T>) {
             height: px(props.rowHeight),
           }}
         >
-          {props.showRowCheckbox ? null : props.rowIndex + 1}
+          {props.showRowCheckbox ? null : props.rowIndex + (props.rowNumberOffset ?? 0) + 1}
         </div>
       </Show>
       <For each={props.entries} keyed={(entry) => entry.column.key}>

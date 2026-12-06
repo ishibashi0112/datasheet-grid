@@ -171,6 +171,9 @@ type GridBodyRowProps<T> = {
   rowNumber: number;
   // 追加(1.1.0 / 固定行): aria-rowindex に足す数(上の固定行の数。見出し行 = 1 の次から数える)。
   ariaRowOffset?: number;
+  // 追加(1.15.0 / ページ送り): 利用側へ渡す行の番号(canEditCell / cellClassName / cellNote の ctx)に足す数(今のページの先頭の
+  //   行の通し番号。ページ送りが無ければ 0)。data-row-index はページの中の番号のまま。
+  rowIndexOffset?: number;
   row: T;
   // virtualRow.start(scrollMargin=headerHeight 込み)。行全体の translateY に使います。
   top: number;
@@ -314,6 +317,7 @@ function GridBodyRowInner<T>({
   cellEditorDomId,
   rowNumber,
   ariaRowOffset = 0,
+  rowIndexOffset = 0,
   row,
   top,
   renderEntries,
@@ -526,7 +530,7 @@ function GridBodyRowInner<T>({
           ? !isColumnEditable(readOnly, column)
           : !isCellEditable(
               { readOnly, canEditCell },
-              rowIndex,
+              rowIndex + rowIndexOffset,
               colIndex,
               row,
               column,
@@ -567,7 +571,7 @@ function GridBodyRowInner<T>({
           (typeof columnCellClassName === 'function' || columnCellNote)
             ? {
                 row,
-                rowIndex,
+                rowIndex: rowIndex + rowIndexOffset,
                 // 追加(context 拡張): source 行基準の突き合わせ用(view index と別空間)。
                 sourceRowIndex,
                 rowKey,
@@ -870,6 +874,10 @@ type GridBodySkeletonRowProps<T> = {
   // 追加(UI CSS移行): 本体スロット(skeleton も同じ .ssg-body-cell / .ssg-body-row を使うため)。
   // 変更(slot-props): classNames 由来の解決済みスロット表(参照は親で署名 memo 済み)。
   slots?: GridResolvedSlots;
+  // 追加(1.15.0 / loading): 行がまだ 1 行も無い読み込み中の骨組み(行ではないので読み上げず、行番号も出さない)。
+  placeholder?: boolean;
+  // 追加(1.15.0 のレビュー): 行番号に足す数(ページ送りの今のページの先頭の行。serverSide + ページ送りの読み込み中の行も通し番号)。
+  rowNumberOffset?: number;
 };
 
 // プレースホルダーバーの幅を列ごとに少し変えて機械的な均一さを避けます(列 index 駆動で
@@ -894,6 +902,8 @@ function GridBodySkeletonRowInner<T>({
   onCellPointerDown,
   onCellPointerEnter,
   slots,
+  placeholder = false,
+  rowNumberOffset = 0,
 }: GridBodySkeletonRowProps<T>) {
   return (
     <div
@@ -901,10 +911,12 @@ function GridBodySkeletonRowInner<T>({
       data-row-index={rowIndex}
       data-skeleton-row=""
       // 追加(audit V-05): 読み込み中の行(aria-busy)。
-      role="row"
-      aria-rowindex={rowIndex + 2 + ariaRowOffset}
-      aria-busy="true"
-      className={cx('ssg-body-row', slots?.bodyRow?.className)}
+      // 変更(1.15.0 / loading): 行が無い読み込み中の骨組みは読み上げない(表の aria-busy で読み込み中を伝える)。
+      role={placeholder ? undefined : 'row'}
+      aria-rowindex={placeholder ? undefined : rowIndex + 2 + ariaRowOffset}
+      aria-busy={placeholder ? undefined : 'true'}
+      aria-hidden={placeholder || undefined}
+      className={cx('ssg-body-row', placeholder && 'ssg-body-row--placeholder', slots?.bodyRow?.className)}
       style={{
         ...slots?.bodyRow?.style,
         height: rowHeight,
@@ -913,8 +925,8 @@ function GridBodySkeletonRowInner<T>({
     >
       {ownsRowHeader && (
         <div
-          role="rowheader"
-          aria-colindex={1}
+          role={placeholder ? undefined : 'rowheader'}
+          aria-colindex={placeholder ? undefined : 1}
           onPointerDown={(event) => onRowHeaderPointerDown(rowIndex, event)}
           onPointerEnter={(event) => onRowHeaderPointerEnter(rowIndex, event)}
           onPointerLeave={() => onRowHeaderPointerLeave(rowIndex)}
@@ -932,14 +944,14 @@ function GridBodySkeletonRowInner<T>({
             height: rowHeight,
           }}
         >
-          {showRowCheckbox ? (
+          {placeholder ? null : showRowCheckbox ? (
             <RowSelectionCheckbox
               slot={slots?.checkbox}
               state="unchecked"
               disabled
             />
           ) : (
-            rowIndex + 1
+            rowIndex + rowNumberOffset + 1
           )}
         </div>
       )}
@@ -957,8 +969,8 @@ function GridBodySkeletonRowInner<T>({
         return (
           <div
             key={`skeleton-${pane}-${colIndex}`}
-            role="gridcell"
-            aria-colindex={colIndex + 2}
+            role={placeholder ? undefined : 'gridcell'}
+            aria-colindex={placeholder ? undefined : colIndex + 2}
             className={cx(
               'ssg-body-cell',
               isRowHovered && 'ssg-body-cell--row-hovered',
@@ -1035,6 +1047,8 @@ type GridBodyLayerProps<T> = {
   // 追加(①-4): serverSide(SSRM)モードか。true のとき未ロード行をスケルトン描画します。
   //   未指定時 false(clientSide は従来どおり未ロード=OOB を null 返し)。
   isServerSide?: boolean;
+  // 追加(1.15.0 / 読み込み中): 読み込み中で行が無い間の骨組みの行(行モデルは未ロードの行だけ)。押しても何もしない。
+  placeholderRows?: boolean;
   // 追加(grouping ③): 折りたたみ中のグループキー集合(シェブロン方向の導出用)と開閉トグルです。
   //   グルーピング無効時は未指定で、コスト・挙動とも従来どおりです(rowModel.getGroupRow が
   //   無ければグループ行分岐は評価されません)。
@@ -1134,6 +1148,7 @@ export function GridBodyLayer<T>({
   unsavedMarks,
   treeColumnKey,
   isServerSide = false,
+  placeholderRows = false,
   collapsedGroupKeys,
   onGroupToggle,
   GroupRow,
@@ -1167,6 +1182,10 @@ export function GridBodyLayer<T>({
   activeCellDomId,
   cellEditorDomId,
 }: GridBodyLayerProps<T>) {
+  // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行モデルはページの中の番号)。aria-rowindex・行番号・利用側へ
+  //   渡す行の番号に足します。
+  const rowOffset = rowModel.pageStart ?? 0;
+  const rowAriaOffset = ariaRowOffset + rowOffset;
   return (
     <>
       {virtualRows.map((virtualRow) => {
@@ -1197,7 +1216,8 @@ export function GridBodyLayer<T>({
               rowIndex={rowIndex}
               top={virtualRow.start}
               rowHeight={rowSize}
-              ariaRowOffset={ariaRowOffset}
+              ariaRowOffset={rowAriaOffset}
+              rowNumberOffset={rowOffset}
               renderEntries={renderEntries}
               rowHeaderCellStyle={rowHeaderCellStyle}
               isRowHovered={hoveredRowIndex === rowIndex}
@@ -1233,7 +1253,8 @@ export function GridBodyLayer<T>({
               activeCellDomId={activeCellDomId}
               cellEditorDomId={cellEditorDomId}
               rowNumber={0}
-              ariaRowOffset={ariaRowOffset}
+              ariaRowOffset={rowAriaOffset}
+              rowIndexOffset={rowOffset}
               row={removedRow}
               top={virtualRow.start}
               renderEntries={renderEntries}
@@ -1288,7 +1309,7 @@ export function GridBodyLayer<T>({
               rowKey={labelRowKey}
               top={virtualRow.start}
               rowHeight={rowSize}
-              ariaRowOffset={ariaRowOffset}
+              ariaRowOffset={rowAriaOffset}
               rowHeaderCellStyle={rowHeaderCellStyle}
               labelRow={labelRow}
               renderContent={labelRowLayer.renderContent}
@@ -1317,9 +1338,9 @@ export function GridBodyLayer<T>({
           const entrySlot =
             draft && entryRow !== undefined
               ? resolveSlotProps<CSSProperties>(
-                  getRowClassName?.(entryRow, rowIndex, {
+                  getRowClassName?.(entryRow, rowIndex + rowOffset, {
                     row: entryRow,
-                    rowIndex,
+                    rowIndex: rowIndex + rowOffset,
                     sourceRowIndex: -1,
                     rowKey: entryKey,
                     isSelected: false,
@@ -1337,8 +1358,9 @@ export function GridBodyLayer<T>({
               sourceRowIndex={-1}
               activeCellDomId={activeCellDomId}
               cellEditorDomId={cellEditorDomId}
-              rowNumber={rowIndex + 1}
-              ariaRowOffset={ariaRowOffset}
+              rowNumber={rowIndex + rowOffset + 1}
+              ariaRowOffset={rowAriaOffset}
+              rowIndexOffset={rowOffset}
               row={(draft ? entryRow : undefined) ?? (EMPTY_NEW_ROW as T)}
               top={virtualRow.start}
               renderEntries={renderEntries}
@@ -1408,17 +1430,19 @@ export function GridBodyLayer<T>({
               rowIndex={rowIndex}
               top={virtualRow.start}
               rowHeight={rowSize}
-              ariaRowOffset={ariaRowOffset}
+              ariaRowOffset={rowAriaOffset}
               renderEntries={renderEntries}
               rowHeaderCellStyle={rowHeaderCellStyle}
-              isRowHovered={hoveredRowIndex === rowIndex}
+              isRowHovered={!placeholderRows && hoveredRowIndex === rowIndex}
               showRowCheckbox={enableRowSelection}
-              onRowHeaderPointerDown={onRowHeaderPointerDown}
-              onRowHeaderPointerEnter={onRowHeaderPointerEnter}
-              onRowHeaderPointerLeave={onRowHeaderPointerLeave}
-              onCellPointerDown={onCellPointerDown}
-              onCellPointerEnter={onCellPointerEnter}
+              onRowHeaderPointerDown={placeholderRows ? IGNORE_POINTER : onRowHeaderPointerDown}
+              onRowHeaderPointerEnter={placeholderRows ? IGNORE_POINTER : onRowHeaderPointerEnter}
+              onRowHeaderPointerLeave={placeholderRows ? IGNORE_POINTER : onRowHeaderPointerLeave}
+              onCellPointerDown={placeholderRows ? IGNORE_POINTER : onCellPointerDown}
+              onCellPointerEnter={placeholderRows ? IGNORE_POINTER : onCellPointerEnter}
               slots={slots}
+              placeholder={placeholderRows}
+              rowNumberOffset={rowOffset}
             />
           );
         }
@@ -1473,9 +1497,9 @@ export function GridBodyLayer<T>({
         const treeRow = treeColumnKey !== undefined ? rowModel.getTreeRow?.(rowIndex) : undefined;
 
         const rowSlot = resolveSlotProps<CSSProperties>(
-          getRowClassName?.(row, rowIndex, {
+          getRowClassName?.(row, rowIndex + rowOffset, {
             row,
-            rowIndex,
+            rowIndex: rowIndex + rowOffset,
             sourceRowIndex,
             rowKey,
             isSelected: isRowChecked,
@@ -1493,8 +1517,13 @@ export function GridBodyLayer<T>({
             sourceRowIndex={sourceRowIndex}
             activeCellDomId={activeCellDomId}
             cellEditorDomId={cellEditorDomId}
-            rowNumber={labelViewIndexes ? resolveDataRowNumber(labelViewIndexes, rowIndex) : rowIndex + 1}
-            ariaRowOffset={ariaRowOffset}
+            rowNumber={
+              labelViewIndexes
+                ? resolveDataRowNumber(labelViewIndexes, rowIndex + rowOffset)
+                : rowIndex + rowOffset + 1
+            }
+            ariaRowOffset={rowAriaOffset}
+              rowIndexOffset={rowOffset}
             row={row}
             top={virtualRow.start}
             renderEntries={renderEntries}

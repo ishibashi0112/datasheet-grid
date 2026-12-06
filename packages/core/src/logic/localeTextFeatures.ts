@@ -229,3 +229,15 @@ export const DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT = {
   timeEditorList: '{column} の時刻',
   dateTimeEditorTime: '時刻',
 } satisfies Partial<GridLocaleText>;
+
+// 追加(1.15.0): ページ送り(pagination の機能)の下部バーの右の部品
+export const DEFAULT_PAGINATION_LOCALE_TEXT = {
+  paginationLabel: 'ページ',
+  pageRange: '{from}–{to} / {total} 行',
+  pageRangeEmpty: '0 行',
+  previousPage: '前のページ',
+  nextPage: '次のページ',
+  goToPage: 'ページ {page}',
+  pageOfPages: '{page} / {pageCount}',
+  pageSizeLabel: '表示件数',
+} satisfies Partial<GridLocaleText>;

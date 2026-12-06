@@ -1,0 +1,26 @@
+const { open, waitLoaded, pageInfo, visibleRows, cellBox, SHOTS } = require('./lib.cjs')
+const mod = 'Control'
+;(async () => {
+  const { browser, page, logs } = await open('?fail=0&delay=300')
+  await waitLoaded(page)
+  let b = await cellBox(page, 1, 'name'); await page.mouse.click(b.x, b.y)
+  await page.keyboard.press(mod + '+f')
+  await page.waitForTimeout(300)
+  console.log(await page.evaluate(() => document.querySelector('[class*="find-bar"], [class*="findbar"], [role="search"]')?.outerHTML.slice(0, 2500)))
+  let t0 = Date.now()
+  await page.keyboard.type('P-099990')
+  await page.waitForFunction(() => window.__grid.getPageInfo().page !== 0, null, { timeout: 15000 }).catch(() => console.log('no page change by typing'))
+  console.log('typing -> page', JSON.stringify(await pageInfo(page)), Date.now() - t0, 'ms')
+  const active = await page.evaluate(() => window.__grid.getActiveCell())
+  console.log('active', JSON.stringify(active))
+  await page.screenshot({ path: SHOTS + 'find-far.png' })
+  // 次の当たり: P-099990 は 1 件だけ → Enter でも同じ
+  // 置換: 店頭のみ → 店頭限定
+  await page.keyboard.press(mod + '+a')
+  await page.keyboard.type('店頭のみ')
+  await page.waitForTimeout(1500)
+  const status = await page.evaluate(() => document.querySelector('[class*="find-bar"]')?.textContent)
+  console.log('find status', status, JSON.stringify(await pageInfo(page)))
+  console.log('LOGS', logs.join('\n'))
+  await browser.close()
+})()

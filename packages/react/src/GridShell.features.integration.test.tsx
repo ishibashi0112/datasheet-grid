@@ -27,6 +27,7 @@ import { multiSelectFeature } from './features/multiSelect';
 import { treeDataFeature } from './features/treeData';
 import { diffViewFeature } from './features/diffView';
 import { rangeDecorationsFeature } from './features/rangeDecorations';
+import { paginationFeature } from './features/pagination';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -81,6 +82,7 @@ const ExcelShortcutsOnlyGrid = createSpreadsheetGrid({ features: { excelShortcut
 const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature } });
 const DiffViewGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature, diffView: diffViewFeature } });
 const RangeDecorationsOnlyGrid = createSpreadsheetGrid({ features: { rangeDecorations: rangeDecorationsFeature } });
+const PaginationOnlyGrid = createSpreadsheetGrid({ features: { pagination: paginationFeature } });
 const DateTimeEditorsOnlyGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 const MultiSelectOnlyGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
@@ -826,6 +828,39 @@ describe('差し込み式: rangeDecorations', () => {
     expect(container.querySelector('.ssg-range-decoration[data-ssg-range-decoration="a"] .ssg-range-decoration-label')?.textContent).toBe(
       '名札',
     );
+  });
+});
+
+// 追加(1.15.0): ページ送り。
+describe('差し込み式: pagination', () => {
+  const manyRows: Row[] = Array.from({ length: 45 }, (_, index) => ({ id: index + 1, name: `row-${index + 1}` }));
+
+  it('機能セットに無ければ全部の行を 1 つの表で見せ、ページ送りの部品を出さず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={manyRows} columns={columns} rowKeyGetter={(r) => r.id} pagination={{ pageSize: 20 }} />,
+    );
+    expect(container.querySelector('.ssg-pager')).toBeNull();
+    expect(ref.current?.getPageInfo()).toBeNull();
+    expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('46');
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`pagination`'))).toHaveLength(1);
+  });
+
+  it('pagination だけを入れた構成では行をページに分け、下部バーの右にページ送りが出る', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <PaginationOnlyGrid ref={ref} rows={manyRows} columns={columns} rowKeyGetter={(r) => r.id} pagination={{ pageSize: 20 }} />,
+    );
+    expect(ref.current?.getPageInfo()).toEqual({ page: 0, pageCount: 3, pageSize: 20, rowCount: 45, firstRow: 0 });
+    const pager = container.querySelector('.ssg-bar--bottom .ssg-pager');
+    expect(pager?.getAttribute('aria-label')).toBe('ページ');
+    expect(pager?.querySelector('[aria-current="page"]')?.textContent).toBe('1');
+    act(() => {
+      fireEvent.click(pager?.querySelector('.ssg-pager-button--next') as Element);
+    });
+    expect(ref.current?.getPageInfo()?.page).toBe(1);
+    expect(container.querySelector('.ssg-pager [aria-current="page"]')?.textContent).toBe('2');
   });
 });
 

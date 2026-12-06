@@ -437,6 +437,10 @@ type Settings = {
   totalRow: boolean;
   // 固定行(1.1.0)。ON で上に「目標」、下に「前年」の行を固定する(表示だけ。本体とは別の配列 pinnedTopRows / pinnedBottomRows)。
   pinnedRows: boolean;
+  // 追加(1.15.0): ページ送り(pagination)。ON で 1 ページ 50 行に区切り、下部バーの右にページ送りを出す。
+  pagination: boolean;
+  // 追加(1.15.0): 読み込み中の表示(loading)。ON で表を薄くして列見出しの下に動く線を出し、編集を止める(行があるとき)。
+  loading: boolean;
   // フィルハンドル。ON で選択範囲の右下の四角を引いて連続データ / コピーで埋める(readOnly では出ない)。
   fillHandle: boolean;
   // 列見出しの寄せ(GridColumn.headerAlign)。'follow' は未指定(列の align に合わせる = 既定)、ほかは全列へ書く。
@@ -545,6 +549,8 @@ const DEFAULTS: Settings = {
   conditionalFormat: false,
   totalRow: false,
   pinnedRows: false,
+  pagination: false,
+  loading: false,
   fillHandle: false,
   headerAlign: 'follow',
   autoHeight: false,
@@ -759,6 +765,8 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.richCopy ? ['  copyFormat="rich"'] : []),
     ...(s.copyHeaders ? ['  copyHeaders'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
+    ...(s.pagination ? ['  pagination'] : []),
+    ...(s.loading ? ['  loading'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
     ...(s.pasteFillsSelection ? [] : ['  pasteFillsSelection={false}']),
     ...(s.strictEditors
@@ -1290,6 +1298,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
           : undefined
       }
       treeData={settings.treeData ? PLAYGROUND_TREE_DATA : undefined}
+      pagination={settings.pagination}
+      loading={settings.loading}
       createRow={createRow}
       newRow={settings.newRow}
       excelShortcuts={settings.excelShortcuts ? true : undefined}
@@ -1795,6 +1805,8 @@ export function Playground() {
           <Toggle name={t('ツリーデータ', 'Tree data')} prop="treeData" checked={settings.treeData} onChange={(v) => set('treeData', v)} />
           <Toggle name={t('合計行', 'Total row')} prop="totalRow" checked={settings.totalRow} onChange={(v) => set('totalRow', v)} />
           <Toggle name={t('固定行', 'Pinned rows')} prop={t('pinnedTopRows ほか', 'pinnedTopRows etc.')} checked={settings.pinnedRows} onChange={(v) => set('pinnedRows', v)} />
+          <Toggle name={t('ページ送り', 'Pagination')} prop="pagination" checked={settings.pagination} onChange={(v) => set('pagination', v)} />
+          <Toggle name={t('読み込み中', 'Loading')} prop="loading" checked={settings.loading} onChange={(v) => set('loading', v)} />
           <SelectField
             name={t('下の固定行の位置', 'Bottom pinned rows position')}
             prop="pinnedBottomRowsPlacement"

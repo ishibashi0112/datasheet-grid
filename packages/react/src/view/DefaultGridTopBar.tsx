@@ -66,6 +66,8 @@ type DefaultGridTopBarProps = {
   onFilterSummaryClick?: () => void;
   // 追加(1.1.0 の確かめ直し L-b): フィルター管理のパネルが開いているか(要約のボタンの aria-expanded)。
   filterPanelOpen?: boolean;
+  // 追加(1.15.0 の実アプリの点検): 件数の所に出す「読み込み中」(loading のとき。無ければ null = 件数。下部バーと同じ)。
+  loadingText?: string | null;
   // 追加(slot-props): classNames.toolbar の解決済みスロット(既定バーの root .ssg-bar--top へ)。
   slot?: GridResolvedSlot;
 };
@@ -94,6 +96,7 @@ export function DefaultGridTopBar({
   globalFilterIcon,
   onFilterSummaryClick,
   filterPanelOpen = false,
+  loadingText = null,
   slot,
 }: DefaultGridTopBarProps) {
   const texts = useGridLocaleText();
@@ -116,8 +119,10 @@ export function DefaultGridTopBar({
             {/* 変更(段階 2 DU-18): 何も表さない「Toolbar」の見出しを消しました。 */}
             {showCounts ? (
               <>
-                <span className="ssg-bar-chip ssg-bar-chip--emphasis">
-                  {derivedSummary.rowSummaryText}
+                <span
+                  className={cx('ssg-bar-chip', 'ssg-bar-chip--emphasis', loadingText !== null && 'ssg-bar-chip--loading')}
+                >
+                  {loadingText ?? derivedSummary.rowSummaryText}
                 </span>
 
                 <span className="ssg-bar-chip ssg-bar-chip--emphasis">

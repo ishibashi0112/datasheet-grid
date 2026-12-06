@@ -1,0 +1,30 @@
+const P = require('./pglib.cjs');
+(async () => {
+  const port = Number(process.argv[2] || 5686);
+  const { browser, page, msgs } = await P.open(port, 'ssrm', { query: 'delay=300&saveDelay=200' });
+  await page.waitForTimeout(1500);
+  const H = (fn, a) => page.evaluate(fn, a);
+  console.log('counts p0', await H(() => window.__h.ssrm.getRowCounts()), await H(() => document.querySelector('.ssg-bottom-bar, .ssg-statusbar')?.textContent || [...document.querySelectorAll('[class*="bar"]')].map(e=>e.className).join(',')));
+  if (port === 5686) await H(() => window.__h.ssrm.setPage(36));
+  else await H(() => window.__h.ssrm.scrollToRow(3600, { align: 'start' }));
+  await page.waitForTimeout(800);
+  console.log('counts p36', await H(() => window.__h.ssrm.getRowCounts()));
+  await P.takeLog(page);
+  const vr = await P.visibleRows(page, 1);
+  console.log('vr', vr);
+  await P.clickCell(page, Number(vr[0][0]), 'stock');
+  await page.waitForTimeout(200);
+  console.log('active', await H(() => window.__h.ssrm.getActiveCell()), await H(() => document.activeElement?.className));
+  await page.keyboard.type('123');
+  await page.waitForTimeout(200);
+  console.log('editor?', await H(() => document.activeElement?.tagName + ' ' + document.activeElement?.getAttribute('aria-label')));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(800);
+  console.log((await P.takeLog(page)).map((l) => l.name + JSON.stringify(l.data).slice(0, 150)));
+  console.log('cell', await P.cellText(page, Number(vr[0][0]), 'stock'));
+  const csv = await H(() => window.__h.ssrm.exportCsv({ scope: 'view' }).trim().split('\n'));
+  console.log('csv view', csv.length, csv.slice(0, 2), csv.slice(-2));
+  if (port === 5686) { const c2 = await H(() => window.__h.ssrm.exportCsv({ scope: 'page' }).trim().split('\n')); console.log('csv page', c2.length, c2.slice(-2)); }
+  console.log(msgs);
+  await browser.close();
+})();

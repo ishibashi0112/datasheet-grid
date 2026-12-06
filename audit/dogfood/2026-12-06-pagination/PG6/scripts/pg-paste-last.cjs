@@ -1,0 +1,31 @@
+const P = require('./pglib.cjs');
+(async () => {
+  const { browser, page, msgs } = await P.open(5686, 'orders', { query: 'delay=200&bar=default' });
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForFunction(() => window.__log?.some((l) => l.name === 'loaded'));
+  await page.waitForTimeout(400);
+  const H = (fn, a) => page.evaluate(fn, a);
+  await H(() => window.__h.orders.setPage(23));
+  await page.waitForTimeout(300);
+  await H(() => window.__h.orders.scrollToRow(1199));
+  await page.waitForTimeout(300);
+  await H(() => navigator.clipboard.writeText('x1\nx2\nx3\nx4'));
+  await P.clickCell(page, 49, 'memo');
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('last page paste', JSON.stringify(await P.changes(page)), JSON.stringify(await P.pageInfo(page)));
+  console.log((await P.takeLog(page)).filter((l) => l.name !== 'canEditCell').map((l) => l.name + JSON.stringify(l.data).slice(0, 100)));
+  // 2 ページ目の末尾 → はみ出し(このとき onPasteSkipped などの通知は?)
+  await H(() => window.__h.orders.setPage(1));
+  await page.waitForTimeout(300);
+  await H(() => window.__h.orders.scrollToRow(99));
+  await page.waitForTimeout(300);
+  await P.clickCell(page, 49, 'memo');
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('p2 end paste', JSON.stringify(await P.changes(page)).slice(0, 300));
+  await page.screenshot({ path: '../shots/pg-paste-p2end.png' });
+  console.log(msgs);
+  await browser.close();
+})();

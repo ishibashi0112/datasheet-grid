@@ -1,0 +1,62 @@
+const { open, shot, BASE, interesting, clickCell, state } = require('./helpers.cjs');
+const log = (...a) => console.log(...a);
+const pick = (page, keys, col) => page.evaluate(({ keys, col }) => {
+  const d = window.__grid.getExportData({ scope: 'view', includeRowKeys: true });
+  const ci = d.header ? d.header.indexOf(col) : ['id', 'name', 'warehouse', 'qty', 'unitPrice', 'updatedAt'].indexOf(col);
+  const out = {};
+  d.rowKeys.forEach((k, i) => { if (keys.includes(k)) out[k] = d.rows[i][ci].value; });
+  return out;
+}, { keys, col });
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.request.delete(BASE + '/api/debug');
+  await page.goto(BASE + '/?page=2');
+  await page.waitForSelector('.ssg-pager');
+  await page.waitForTimeout(1500);
+  const keys = ['SKU-00051', 'SKU-00052', 'SKU-00053', 'SKU-00098', 'SKU-00099', 'SKU-00100', 'SKU-00101', 'SKU-00102'];
+  log('before', JSON.stringify(await pick(page, keys, 'qty')));
+  await clickCell(page, 'SKU-00051', 'qty');
+  await clickCell(page, 'SKU-00053', 'qty', { modifiers: ['Shift'] });
+  log('sel', JSON.stringify((await state(page)).sel));
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(200);
+  log('clipboard', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())));
+  await page.evaluate(() => window.__grid.scrollToRow(98));
+  await page.waitForTimeout(300);
+  await clickCell(page, 'SKU-00099', 'qty');
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(300);
+  log('after paste', JSON.stringify(await pick(page, keys, 'qty')), JSON.stringify(await state(page)));
+  log('save label', await page.getByTestId('save').textContent());
+
+  // Ctrl+A then Delete on page 2 name column? -> Ctrl+A selects page rows; check rows on other pages untouched
+  await clickCell(page, 'SKU-00099', 'unitPrice');
+  await page.keyboard.press('Control+a');
+  await page.waitForTimeout(100);
+  log('ctrl+a sel', JSON.stringify((await state(page)).sel));
+  await page.keyboard.press('Control+c');
+  await page.waitForTimeout(200);
+  const clip = await page.evaluate(() => navigator.clipboard.readText());
+  log('ctrl+a copy lines', clip.split('\n').length, JSON.stringify(clip.split('\n')[0]), JSON.stringify(clip.split('\n').slice(-1)[0]));
+  // Ctrl+End -> end of page
+  await page.keyboard.press('Escape');
+  await clickCell(page, 'SKU-00099', 'qty');
+  await page.keyboard.press('Control+End');
+  await page.waitForTimeout(200);
+  log('ctrl+end', JSON.stringify((await state(page)).active));
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  log('down at end', JSON.stringify((await state(page)).active), JSON.stringify((await state(page)).pageInfo));
+  await page.keyboard.press('Control+Home');
+  await page.waitForTimeout(200);
+  log('ctrl+home', JSON.stringify((await state(page)).active));
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(200);
+  log('pagedown x3', JSON.stringify((await state(page)).active), JSON.stringify((await state(page)).pageInfo));
+  log('--- console ---');
+  log(interesting(logs).join('\n'));
+  await browser.close();
+})();

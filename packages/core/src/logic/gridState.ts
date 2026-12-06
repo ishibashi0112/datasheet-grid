@@ -208,6 +208,8 @@ export const buildGridState = (
   closedColumnGroups?: Iterable<string>,
   // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ渡す)。
   closedTreeRows?: Iterable<GridRowKey>,
+  // 追加(1.15.0 / ページ送り): 今のページと 1 ページの行の数(ページ送りが効いているときだけ渡す)。
+  pagination?: { page: number; pageSize: number } | null,
 ): GridState => {
   const state: GridState = {
     version,
@@ -229,6 +231,10 @@ export const buildGridState = (
   }
   if (closedTreeRows !== undefined) {
     state.closedTreeRows = Array.from(closedTreeRows);
+  }
+  if (pagination) {
+    state.page = pagination.page;
+    state.pageSize = pagination.pageSize;
   }
   return state;
 };
@@ -371,6 +377,13 @@ export const migrateGridState = (input: unknown): GridState => {
       ),
     );
   }
+  // 追加(1.15.0 / ページ送り): page は 0 以上の数、pageSize は 1 以上の数のときだけ(小数は切り捨て)。
+  if (typeof source.page === 'number' && Number.isFinite(source.page) && source.page >= 0) {
+    state.page = Math.floor(source.page);
+  }
+  if (typeof source.pageSize === 'number' && Number.isFinite(source.pageSize) && source.pageSize >= 1) {
+    state.pageSize = Math.floor(source.pageSize);
+  }
   return state;
 };
 
@@ -388,6 +401,8 @@ export type NormalizedGridStatePatch = {
   collapsedGroups?: string[];
   closedColumnGroups?: string[];
   closedTreeRows?: GridRowKey[];
+  page?: number;
+  pageSize?: number;
 };
 
 export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch => {
@@ -432,6 +447,12 @@ export const migrateGridStatePatch = (input: unknown): NormalizedGridStatePatch 
   }
   if (full.closedTreeRows !== undefined) {
     patch.closedTreeRows = full.closedTreeRows;
+  }
+  if (full.page !== undefined) {
+    patch.page = full.page;
+  }
+  if (full.pageSize !== undefined) {
+    patch.pageSize = full.pageSize;
   }
   return patch;
 };
@@ -887,6 +908,10 @@ export const isSameGridState = (a: GridState, b: GridState): boolean => {
   }
   // 追加(1.9.0 / ツリーデータ): 閉じている親の行(順は問わない)。
   if (!isSameStringSet(a.closedTreeRows, b.closedTreeRows)) {
+    return false;
+  }
+  // 追加(1.15.0 / ページ送り): 今のページと 1 ページの行の数。
+  if (a.page !== b.page || a.pageSize !== b.pageSize) {
     return false;
   }
   return true;

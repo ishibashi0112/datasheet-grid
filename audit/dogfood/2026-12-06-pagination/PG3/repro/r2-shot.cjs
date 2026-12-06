@@ -1,0 +1,13 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await (await browser.newContext({ viewport: { width: 610, height: 800 } })).newPage()
+  await page.goto('http://localhost:5683/min.html?rows=100000&auto=1')
+  await page.waitForFunction(() => window.__mgrid && window.__mgrid.getPageInfo())
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: __dirname + '/../shots/r2-610-page1.png', clip: { x: 0, y: 560, width: 610, height: 240 } })
+  await page.evaluate(() => window.__mgrid.setPage(4999))
+  await page.waitForTimeout(500)
+  await page.screenshot({ path: __dirname + '/../shots/r2-610-page5000.png', clip: { x: 0, y: 560, width: 610, height: 240 } })
+  await browser.close()
+})()

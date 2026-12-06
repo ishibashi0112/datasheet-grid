@@ -74,6 +74,10 @@ export type GridCopiedRangeView = {
   collapsedGroupKeys: unknown;
   viewRowCount: number;
   columns: unknown;
+  // 追加(1.15.0 の実アプリの点検 PG1-02 / PG1-03): ページ送りの今のページの先頭の行(通し番号。ページ送りが無ければ 0)。
+  //   ほかのページへ替えたら点線を描かず、切り取りもふつうの貼り付けにします(ページの中の番号で控えているので、同じ位置の
+  //   別の行に点線が出ていた)。
+  pageStart?: number | undefined;
 };
 // 追加(1.10.0 / Excel のキー): 切り取った元。範囲はビューの座標(両端を含む)で、行と列はキーでも控えます(貼るときに同じ行と
 //   列のままかを確かめる)。text はクリップボードへ入れた文字です。
@@ -94,7 +98,8 @@ export const isCopiedRangeCurrent = (copied: GridCopiedRange, view: GridCopiedRa
   copied.view.filters === view.filters &&
   copied.view.collapsedGroupKeys === view.collapsedGroupKeys &&
   copied.view.viewRowCount === view.viewRowCount &&
-  copied.view.columns === view.columns;
+  copied.view.columns === view.columns &&
+  (copied.view.pageStart ?? 0) === (view.pageStart ?? 0);
 
 export const createInitialGridViewState = (): GridViewState => ({
   scrollTop: 0,

@@ -1,0 +1,23 @@
+const { open } = require('./common.cjs');
+(async () => {
+  const mode = process.argv[2] || 'signal';
+  const { browser, page, logs } = await open(`http://localhost:5685/?mode=${mode}&delay=2500&savefail=0`);
+  const log = (...a) => console.log(...a);
+  const probe = () => page.evaluate(() => ({ root: !!document.querySelector('.ssg-root--loading'), busy: document.querySelector('[role="grid"]').getAttribute('aria-busy'), fetches: window.__pg5.serverLog.length }));
+  await page.waitForFunction(() => window.__pg5.rows().length > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  log('idle', JSON.stringify(await probe()));
+  await page.evaluate(() => { window.__pg5.reload(); });
+  await page.waitForTimeout(300);
+  log('evaluate reload +300', JSON.stringify(await probe()));
+  await page.waitForTimeout(3000);
+  log('after', JSON.stringify(await probe()));
+  await page.click('[data-testid="reload"]');
+  await page.waitForTimeout(300);
+  log('button reload +300', JSON.stringify(await probe()));
+  await page.waitForTimeout(3000);
+  await page.evaluate(() => { window.__pg5.reload(); });
+  await page.waitForTimeout(300);
+  log('evaluate reload again +300', JSON.stringify(await probe()));
+  await browser.close();
+})();

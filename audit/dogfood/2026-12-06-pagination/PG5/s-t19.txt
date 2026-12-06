@@ -1,0 +1,20 @@
+initial {"pages":[],"states":[]}
+click page 5 {"pages":["4/60@50"],"states":["4@50:0"]}
+size 100 {"pages":["2/30@100"],"states":["2@100:0"]}
+sort {"pages":["0/30@100"],"states":["0@100:1"]}
+setPage(20) {"pages":["20/30@100"],"states":["20@100:1"]}
+setPage(20) again {"pages":[],"states":[]}
+setPage(999) {"pages":["29/30@100"],"states":["29@100:1"]}
+setPage(-3) {"pages":["0/30@100"],"states":["0@100:1"]}
+setPageSize(33.7) {"pages":["0/91@33"],"states":["0@33:1"]}
+options 20,33,50,100 {"page":0,"pageCount":91,"pageSize":33,"rowCount":3000,"firstRow":0}
+setPageSize(0) {"pages":[],"states":[]}
+after 0 {"page":0,"pageCount":91,"pageSize":33,"rowCount":3000,"firstRow":0}
+setPage(5) {"pages":["5/91@33"],"states":["5@33:1"]}
+global filter {"pages":["0/5@33"],"states":["0@33:1"]}
+after filter {"page":0,"pageCount":5,"pageSize":33,"rowCount":140,"firstRow":0}
+shop change {"pages":[],"states":[]}
+after shop {"page":0,"pageCount":1,"pageSize":33,"rowCount":26,"firstRow":0}
+applyState page 3 {"pages":[],"states":[]}
+applyState {"page":0,"pageCount":1,"pageSize":33,"rowCount":26,"firstRow":0}
+

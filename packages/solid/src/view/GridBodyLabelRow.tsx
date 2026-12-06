@@ -55,6 +55,8 @@ type GridBodyLabelRowProps<T> = {
   top: number;
   // aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset: number;
+  // 追加(1.15.0 / ページ送り): render の ctx.rowIndex に足す数(今のページの先頭の行の通し番号。data-row-index はページの中の番号)。
+  rowIndexOffset?: number | undefined;
   rowHeight: number;
   rowHeaderWidth: number;
   labelRow: GridLabelRow<T>;
@@ -71,7 +73,7 @@ type GridBodyLabelRowProps<T> = {
 export function GridBodyLabelRow<T>(props: GridBodyLabelRowProps<T>) {
   const ctx = createLabelRowRenderContext<T>(
     () => props.labelRow,
-    () => props.rowIndex,
+    () => props.rowIndex + (props.rowIndexOffset ?? 0),
     () => props.rowKey,
   );
   return (

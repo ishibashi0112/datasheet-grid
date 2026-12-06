@@ -28,7 +28,8 @@ export const resolveRowDragLabel = <T,>(
   viewIndex: number,
   fallbackTemplate: GridLocaleTextTemplate<{ row: number }>,
 ): string => {
-  const fallback = formatLocaleText(fallbackTemplate, { row: viewIndex + 1 });
+  // 変更(1.15.0 / ページ送り): 行の番号は通し番号(viewIndex はページの中の番号)。
+  const fallback = formatLocaleText(fallbackTemplate, { row: viewIndex + (rowModel.pageStart ?? 0) + 1 });
   const row = rowModel.getRow(viewIndex);
   if (!row) {
     return fallback;
@@ -44,14 +45,19 @@ export const resolveRowDragLabel = <T,>(
 // 追加(1.2.0 / 2026-11-09 実アプリの総点検 E-07): canDropRow を controller のスロット(行 i の上の境界が i)で聞ける形に
 //   します。toIndex は onRowMove と同じ(動かした後の位置)、rowAbove / rowBelow は落とした後に掴んだ行のすぐ上 / 下の行。
 //   canDropRow が無ければ undefined(どこへでも落とせる)。
+// 変更(1.15.0 / ページ送り): rowOffset = ページの先頭の行の通し番号。コントローラの index とスロットはページの中の番号なので、
+//   足して rows の index にします(ページ送りでは表示順が rows の順のときだけ動くのは同じ)。
 export const createRowDropCheck = <T,>(
   canDropRow: SpreadsheetGridProps<T>['canDropRow'],
   rows: readonly T[],
   resolveRowKey: (row: T, index: number) => GridRowKey,
+  rowOffset = 0,
 ): ((fromIndex: number, slot: number) => boolean) | undefined =>
   canDropRow === undefined
     ? undefined
-    : (fromIndex, slot) => {
+    : (pageFromIndex, pageSlot) => {
+        const fromIndex = pageFromIndex + rowOffset;
+        const slot = pageSlot + rowOffset;
         const toIndex = resolveMoveTargetIndex(fromIndex, slot);
         const row = rows[fromIndex];
         if (toIndex === null || row === undefined) return false;

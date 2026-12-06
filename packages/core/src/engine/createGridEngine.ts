@@ -30,11 +30,14 @@ import type { FindReplaceController } from '../controllers/findReplaceController
 import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
+import type { PaginationController } from './paginationController';
+import { normalizeStatePage, normalizeStatePageSize, shiftSelectionRows } from '../logic/pagination';
 import {
   createInertAutoHeightMeasurer,
   createInertChangeTracker,
   createInertExcelShortcutCommands,
   createInertNewRowController,
+  createInertPaginationController,
   createInertChangeHighlightController,
   createInertConditionalFormatStatsResolver,
   createInertDateRolloverStore,
@@ -150,6 +153,8 @@ export type GridEngine<T> = {
   excelShortcuts: ExcelShortcutCommands<T>;
   // 追加(1.10.0 / 入力行): 入力行(機能 newRow。無ければ代役 = 入力行を足さない)。
   newRow: NewRowController<T>;
+  // 追加(1.15.0 / ページ送り): ページ送り(機能 pagination。無ければ代役 = ページを区切らない)。
+  pagination: PaginationController<T>;
   // 追加(F-3): 条件付き書式の列ごとの min / max(ビュー行から集計。内容が同じなら前回の参照)。
   resolveConditionalFormatStats: ConditionalFormatStatsResolver<T>;
   // 追加(合計行 3A): 合計行のセル値(フィルター後のデータ行から集計。内容が同じなら前回の参照)。
@@ -275,6 +280,16 @@ const resolveInitialUiState = (
   if (patch.closedTreeRows) {
     state = gridUiReducer(state, gridActions.setClosedTreeRowKeys(patch.closedTreeRows));
   }
+  // 追加(1.15.0 / ページ送り): ページと 1 ページの行の数(ページ送りが無い表では使われない。範囲の外は描くときに寄せる)。
+  if (patch.page !== undefined || patch.pageSize !== undefined) {
+    state = gridUiReducer(
+      state,
+      gridActions.setPage(
+        normalizeStatePage(patch.page ?? state.page),
+        normalizeStatePageSize(patch.pageSize ?? state.pageSize),
+      ),
+    );
+  }
   return state;
 };
 
@@ -293,6 +308,9 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 列のグループの開閉(閉じているグループが変わった操作)のときだけ、アクティブセルと選択を列の key で付け替えます。
   // 追加(1.10.0 / 入力行): 範囲の選択を入力行の外へ寄せます(入力行にはアクティブセルだけが入る)。
   const newRow = init.features.newRow?.createNewRowController<T>() ?? createInertNewRowController<T>();
+  // 追加(1.15.0 / ページ送り): 機能 pagination が無ければ代役(ページを区切らない)。
+  const pagination =
+    init.features.pagination?.createPaginationController<T>() ?? createInertPaginationController<T>();
   // 木の開閉の後の表示の行の数(入力行の位置。followingReducer が開閉のときだけ書く)。
   let treeAfterRows: number | null = null;
   const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
@@ -301,14 +319,29 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     return newRow.confineSelection(next, treeAfterRows === null ? undefined : { afterRows: treeAfterRows, previous: state });
   };
   const followingReducer = (state: GridUiState, action: GridUiAction): GridUiState => {
-    const next = gridUiReducer(state, action);
+    let next = gridUiReducer(state, action);
+    // 追加(1.15.0 / ページ送り): 絞り込みか並べ替えが変わったら 1 ページ目へ(行の並びが変わり、今のページの番号に意味が無くなるため)。
+    if ((next.filters !== state.filters || next.sort !== state.sort) && (next.page ?? 0) !== 0) {
+      next = { ...next, page: 0 };
+    }
     // 追加(1.9.0 / ツリーデータ): 木の開閉が変わったら、開閉の前と後の表示の順で、アクティブセルと選択を行で付け替えます(閉じて
     //   隠れた行にあったものは閉じた親へ)。後の表示の順は行パイプラインの memo に残るので、次の描画はそれをそのまま使います。
     if (next.treeOpen !== state.treeOpen && init.features.treeData) {
       const before = rowPipeline.previewTreeDisplay(state.treeOpen);
       const after = rowPipeline.previewTreeDisplay(next.treeOpen);
-      const followed = before && after ? init.features.treeData.followTreeRowsAfterToggle(next, before, after) : next;
-      treeAfterRows = after ? after.order.length : null;
+      // 追加(1.15.0 / ページ送り): 付け替えは全部の行の番号で動くので、ページの中の番号を通し番号にしてから付け替え、ページの中へ
+      //   戻します(ページはそのまま。ページの外へ出た行は端の行へ寄せる)。
+      const page = pagination.currentWindow();
+      const offset = page?.firstRow ?? 0;
+      const absolute = page !== null ? shiftSelectionRows(next, offset) : next;
+      const followedAbsolute =
+        before && after ? init.features.treeData.followTreeRowsAfterToggle(absolute, before, after) : absolute;
+      const pageRows = page !== null && after ? Math.max(0, Math.min(page.pageSize, after.order.length - offset)) : undefined;
+      let followed = followedAbsolute;
+      if (page !== null) {
+        followed = followedAbsolute === absolute ? next : shiftSelectionRows(followedAbsolute, -offset, pageRows);
+      }
+      treeAfterRows = after ? after.order.length - offset : null;
       // 追加(1.9.0 の実アプリの点検 T2-01〜03): 付いていって動いたアクティブセルへはスクロールしない('row' でも付いていき直さない)。
       if (followed.activeCell !== null && followed.activeCell !== next.activeCell) {
         activeRowFollow.noteFollowMove(followed.activeCell);
@@ -408,6 +441,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     excelShortcuts:
       init.features.excelShortcuts?.createExcelShortcutCommands<T>() ?? createInertExcelShortcutCommands<T>(),
     newRow,
+    pagination,
     // 変更(差し込み式 段階 2): 機能セットに conditionalFormat が無ければ代役(常に空)。
     resolveConditionalFormatStats:
       init.features.conditionalFormat?.createConditionalFormatStatsResolver<T>() ??
@@ -430,6 +464,7 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
     find.dispose();
     findReplace.dispose();
     changeTracker.dispose();
+    pagination.dispose();
       serverSideQueryStore.dispose();
       dateRollover.dispose();
       imeInput.dispose();

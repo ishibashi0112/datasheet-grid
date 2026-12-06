@@ -4992,6 +4992,184 @@
     animation: none;
   }
 
+  /* 追加(1.15.0 / loading): 行がまだ無い読み込み中の骨組みの行(本体の高さぶん。行ではないので押しても何も起きない)。下部バーの
+     件数の所の「読み込み中」は件数の文字と同じ大きさで、少し薄くします。行があるときは取り直し(上の .ssg-refetch-*)と同じ面と線です。
+     読み込み中はどちらもルートに .ssg-root--loading が付きます(利用側の目印。グリッドの CSS では使っていない)。 */
+  .ssg-body-row--placeholder {
+    pointer-events: none;
+  }
+  /* 変更(1.15.0 の実アプリの点検 PG4-04): 「読み込み中」の文字はほかの件数と同じ色(薄い色はコントラストが 2.45:1 だった)。 */
+  /* 追加(1.15.0 の実アプリの点検 PG4-05): ハイコントラスト(forced-colors)では背景の色が消えるので、骨組みの棒・取り直しの線・
+     今のページの番号をシステムの色で描きます(serverSide の骨組みと取り直しの線も同じ)。 */
+  @media (forced-colors: active) {
+    .ssg-skeleton-bar,
+    .ssg-refetch-bar::after {
+      forced-color-adjust: none;
+      background-image: none;
+      background-color: GrayText;
+    }
+    .ssg-refetch-bar::after {
+      background-color: Highlight;
+    }
+    .ssg-pager-button[aria-current='page'] {
+      border-color: Highlight;
+      outline: 1px solid Highlight;
+    }
+  }
+
+  /* 追加(1.15.0 / ページ送り): ページ送りの部品(既定の下部バーの右 = .ssg-pager--bar、下部バーを出さない表の下の帯 =
+     .ssg-pager--band)。並びは「1–50 / 1,234 行」・‹ 1 2 3 … 25 ›・「表示件数」。
+     変更(1.15.0 の実アプリの点検 PG2-04 / PG3-02 / PG4-02): 幅はページで変えません(行の範囲と「3 / 25」は一番長い文字の幅 =
+     data-ssg-pager-sizer の見本を見えない形で重ねる、番号のボタンと「…」はページの数の桁の幅 = --ssg-pager-digits)。下部バーの
+     中で収まらないときは、縮めずにバーの次の段へ折り返します(表示件数と番号のボタンを残す)。縮めるのはページ送りだけでも
+     収まらない狭い表で、番号のボタン(「3 / 25」を出す)→ 行の範囲 → 表示件数の順に隠します。 */
+  .ssg-bar--paged {
+    container: ssg-pager / inline-size;
+  }
+  .ssg-pager-band {
+    container: ssg-pager / inline-size;
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--ssg-bar-pad-y) var(--ssg-bar-pad-x);
+    border-top: 1px solid var(--ssg-divider);
+    background-color: var(--ssg-header-bg);
+  }
+  .ssg-pager {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: none;
+    margin-left: auto;
+    color: var(--ssg-header-text);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  /* 行の範囲と「3 / 25」: 文字と見本(::after。見えない)を同じ升に重ね、見本の幅を取る。 */
+  .ssg-pager-range,
+  .ssg-pager-status {
+    display: inline-grid;
+    justify-items: end;
+  }
+  .ssg-pager-range > span,
+  .ssg-pager-status > span,
+  .ssg-pager-range::after,
+  .ssg-pager-status::after {
+    grid-area: 1 / 1;
+  }
+  .ssg-pager-range::after,
+  .ssg-pager-status::after {
+    content: attr(data-ssg-pager-sizer);
+    visibility: hidden;
+  }
+  .ssg-pager-pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .ssg-pager-button {
+    min-width: 22px;
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ssg-header-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* 番号のボタンと「…」は同じ幅(ページの数の桁 + 余白。今のページの太字の数字も収まる 1.1ch)。ページが 8 以上なら並びは
+     いつも 7 つなので、幅が変わらない。 */
+  .ssg-pager-button--page,
+  .ssg-pager-gap {
+    min-width: max(22px, calc(var(--ssg-pager-digits, 1) * 1.1ch + 12px));
+  }
+  .ssg-pager-button--prev,
+  .ssg-pager-button--next {
+    font-size: 15px;
+  }
+  .ssg-pager-button:hover:not(:disabled) {
+    background-color: var(--ssg-header-hover-bg);
+  }
+  .ssg-pager-button:disabled {
+    color: var(--ssg-glyph-faint);
+    cursor: default;
+  }
+  .ssg-pager-button:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+  .ssg-pager-button[aria-current='page'] {
+    border-color: var(--ssg-icon-active-border);
+    background-color: var(--ssg-icon-active-bg);
+    color: var(--ssg-accent-strong);
+    font-weight: 600;
+  }
+  .ssg-pager-gap {
+    box-sizing: border-box;
+    text-align: center;
+    color: var(--ssg-glyph);
+  }
+  /* 縮めたときだけ出す「3 / 25」。 */
+  .ssg-pager-status {
+    display: none;
+    padding: 0 4px;
+  }
+  .ssg-pager-size {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ssg-pager-size-select {
+    height: 22px;
+    box-sizing: border-box;
+    padding: 0 2px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 5px;
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-cell-text);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+  .ssg-pager-size-select:focus-visible {
+    outline: 2px solid var(--ssg-accent);
+    outline-offset: 1px;
+  }
+  /* 縮める 3 段(コンテナ = 下部バーか帯の幅)。1,000,000 行(7 桁)のページ送りが 1 段に収まる幅で決めています。 */
+  @container ssg-pager (max-width: 760px) {
+    .ssg-pager :is(.ssg-pager-button--page, .ssg-pager-gap) {
+      display: none;
+    }
+    .ssg-pager .ssg-pager-status {
+      display: inline-grid;
+    }
+  }
+  @container ssg-pager (max-width: 500px) {
+    .ssg-pager .ssg-pager-range {
+      display: none;
+    }
+  }
+  @container ssg-pager (max-width: 300px) {
+    .ssg-pager .ssg-pager-size {
+      display: none;
+    }
+  }
+  /* タッチの端末では押せる範囲を広げます(見た目の大きさは同じ。検索バーのボタンと同じ考え)。 */
+  @media (pointer: coarse) {
+    .ssg-pager-button {
+      position: relative;
+    }
+    .ssg-pager-button::after {
+      content: '';
+      position: absolute;
+      inset: -8px -2px;
+    }
+  }
+
   /* ── グリッド本体シェル / スクロール(SpreadsheetGrid) ── */
   /* cursor(計測中 progress)のみ inline。 */
   .ssg-shell {

@@ -1,0 +1,110 @@
+const { open, shot, visibleRows, verifyRendered, cellAtHeader, pagerClick, wheelBody, firstVisibleHeader } = require('./common.cjs');
+(async () => {
+  const mode = process.argv[2] || 'signal';
+  const base = process.argv[3] || 'http://localhost:5685';
+  const { browser, page, logs } = await open(`${base}/?mode=${mode}&delay=300&savefail=0`);
+  await page.waitForFunction(() => window.__pg5.rows().length > 0);
+  await page.waitForTimeout(500);
+  const log = (...a) => console.log(...a);
+  const lastChange = () => page.evaluate(() => window.__pg5.debug.rowsChanges.at(-1));
+  const nChanges = () => page.evaluate(() => window.__pg5.debug.rowsChanges.length);
+  const info = () => page.evaluate(() => window.__pg5.grid().getPageInfo());
+  const keysRange = (a, b) => page.evaluate(([a, b]) => { const g = window.__pg5.grid(); const out = []; for (let i = a; i <= b; i++) out.push(Number(g.getRowKey(i - 1))); return out; }, [a, b]);
+  // 1) 編集中にページを替える
+  await pagerClick(page, 'ページ 2');
+  await page.waitForTimeout(300);
+  let c = await cellAtHeader(page, 52, 'memo');
+  const k52 = c.key;
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('F2');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('打ちかけ');
+  await pagerClick(page, '次のページ');
+  await page.waitForTimeout(300);
+  log('edit then next page: key', k52, 'last', JSON.stringify(await lastChange()), 'memo', await page.evaluate((k) => window.__pg5.rows().find((r) => String(r.id) === k).memo, k52), 'page', (await info()).page);
+  log('active after page change', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())));
+  // 2) Ctrl+End / PageDown / Ctrl+Home(3 ページ目)
+  log('focus after pager click', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
+  c = await cellAtHeader(page, 105, 'memo');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('Control+End');
+  await page.waitForTimeout(200);
+  log('ctrl+end', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())), (await info()).page);
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await page.keyboard.press('PageDown');
+  await page.waitForTimeout(200);
+  log('3x pagedown', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())), (await info()).page);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(100);
+  log('arrowdown at page end', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())), (await info()).page);
+  // 3) フィルハンドル: 3 ページ目の 147 の人数から下へ、ページの外まで引く
+  await wheelBody(page, 10);
+  c = await cellAtHeader(page, 147, 'people');
+  await page.mouse.click(c.x, c.y);
+  await page.waitForTimeout(150);
+  const handle = await page.evaluate(() => { const h = document.querySelector('.ssg-fill-handle, [class*="fill-handle"]'); if (!h) return null; const b = h.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, cls: h.className }; });
+  log('fill handle', JSON.stringify(handle));
+  if (handle) {
+    const before = await nChanges();
+    const expectKeys = await keysRange(148, 150);
+    await page.mouse.move(handle.x, handle.y);
+    await page.mouse.down();
+    const pager = await page.locator('.ssg-pager').boundingBox();
+    for (let i = 1; i <= 10; i++) { await page.mouse.move(handle.x, handle.y + i * 30); await page.waitForTimeout(30); }
+    await page.mouse.move(handle.x, pager.y + 10);
+    await page.waitForTimeout(600);
+    await shot(page, `t05-${mode}-fill-drag.png`);
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    log('fill: changes', (await nChanges()) - before, 'expect keys (148-150)', JSON.stringify(expectKeys), 'last', JSON.stringify(await lastChange()), 'page', (await info()).page);
+  }
+  // 4) 検索と置換(すべてのページ)
+  const memoHits = await page.evaluate(() => window.__pg5.rows().filter((r) => r.memo === '記念日').map((r) => r.id));
+  log('rows with memo 記念日', memoHits.length);
+  c = await cellAtHeader(page, 140, 'customer');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('Control+H');
+  await page.waitForTimeout(300);
+  await page.keyboard.type('記念日');
+  await page.waitForTimeout(800);
+  log('after typing query: page', (await info()).page, 'sel', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())));
+  await shot(page, `t05-${mode}-find.png`);
+  const findBar = await page.evaluate(() => document.querySelector('.ssg-find-bar')?.textContent);
+  log('find bar', findBar);
+  const pagesSeen = [];
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); await page.waitForTimeout(250); pagesSeen.push((await info()).page); }
+  log('pages while Enter in find', JSON.stringify(pagesSeen), 'sel', JSON.stringify(await page.evaluate(() => window.__pg5.grid().getSelection())));
+  log('verify', JSON.stringify(await verifyRendered(page)));
+  // 置換の入力欄
+  const replaceInput = page.locator('.ssg-find-bar input').nth(1);
+  await replaceInput.click();
+  await page.keyboard.type('記念日(ケーキ)');
+  const replaceButtons = await page.evaluate(() => [...document.querySelectorAll('.ssg-find-bar button')].map((b) => b.getAttribute('aria-label') || b.textContent));
+  log('find bar buttons', JSON.stringify(replaceButtons));
+  const before = await nChanges();
+  await page.locator('.ssg-find-bar button', { hasText: 'すべて置換' }).first().click();
+  await page.waitForTimeout(1500);
+  const after = await nChanges();
+  const lc = await lastChange();
+  const changed = new Set(lc.changedIds);
+  log('replace all: onRowsChange calls', after - before, 'changed', lc.changedIds.length, 'all hits included', memoHits.every((id) => changed.has(id)), 'extra', lc.changedIds.filter((id) => !memoHits.includes(id)).length, 'page', (await info()).page);
+  log('find bar after', await page.evaluate(() => document.querySelector('.ssg-find-bar')?.textContent));
+  log('focus before Escape', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  log('focus after Escape', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)));
+  log('getChanges count', await page.evaluate(() => window.__pg5.grid().getChanges().rowCount));
+  c = await cellAtHeader(page, await firstVisibleHeader(page), 'customer');
+  await page.mouse.click(c.x, c.y);
+  const n0 = await nChanges();
+  log('focus before undo', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200)), JSON.stringify(c), 'find bar open?', await page.evaluate(() => !!document.querySelector('.ssg-find-bar')));
+  await shot(page, `t05-${mode}-before-undo.png`);
+  await page.keyboard.press('Control+Z');
+  await page.waitForTimeout(800);
+  log('rowsChanges calls during undo', (await nChanges()) - n0, 'memo 記念日 count now', await page.evaluate(() => window.__pg5.rows().filter((r) => r.memo === '記念日').length));
+  log('undo replace all', JSON.stringify((await lastChange()).changedIds.length), 'page', (await info()).page, 'getChanges', await page.evaluate(() => window.__pg5.grid().getChanges().rowCount));
+  log('LOGS\n' + logs.filter((l) => !l.includes('[vite]')).join('\n').slice(0, 3000));
+  await browser.close();
+})();

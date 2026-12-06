@@ -1,0 +1,16 @@
+P1 {"info":{"page":0,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":0},"count":38,"first":"1","last":"38","problems":[]}
+P1 scrolled {"info":{"page":0,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":0},"count":36,"first":"15","last":"50","problems":[]}
+P2 {"info":{"page":1,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":50},"count":38,"first":"51","last":"88","problems":[]}
+selection after page change {"type":"cell","range":{"start":{"row":50,"col":3},"end":{"row":50,"col":3}}}
+aria-selected cells ["1844:customer"]
+P2 scrolled {"info":{"page":1,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":50},"count":36,"first":"65","last":"100","problems":[]}
+P5 {"info":{"page":4,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":200},"count":38,"first":"201","last":"238","problems":[]}
+scroll after P5 {"top":0,"left":0}
+P60 {"info":{"page":59,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2950},"count":38,"first":"2951","last":"2988","problems":[]}
+after 8 prev {"info":{"page":51,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2550},"count":38,"first":"2551","last":"2588","problems":[]}
+pageEvents [1,4,59,58,57,56,55,54,53,52,51]
+size100 {"info":{"page":25,"pageCount":30,"pageSize":100,"rowCount":3000,"firstRow":2500},"count":58,"first":"2516","last":"2573","problems":[]}
+size100 scrolled {"info":{"page":25,"pageCount":30,"pageSize":100,"rowCount":3000,"firstRow":2500},"count":36,"first":"2565","last":"2600","problems":[]}
+pageEvents [{"page":1,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":50},{"page":4,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":200},{"page":59,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2950},{"page":58,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2900},{"page":57,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2850},{"page":56,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2800},{"page":55,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2750},{"page":54,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2700},{"page":53,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2650},{"page":52,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2600},{"page":51,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":2550},{"page":25,"pageCount":30,"pageSize":100,"rowCount":3000,"firstRow":2500}]
+LOGS
+

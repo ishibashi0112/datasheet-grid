@@ -229,6 +229,9 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
       getLabelRow: base.getLabelRow,
       getTreeRow: base.getTreeRow,
       getRemovedRow: base.getRemovedRow,
+      // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号をそのまま。
+      pageStart: base.pageStart,
+      pageHasMore: base.pageHasMore,
       newRow: access(index),
     };
   };
@@ -427,6 +430,10 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
     // アクティブセルが入力行から出た(編集もしていない)なら、下書きを行にします。
     const live = next.getUiState();
     if (hasDraft() && index >= 0 && !isOnRow(live.activeCell, index) && !isOnRow(live.editingCell, index)) {
+      commit();
+    } else if (hasDraft() && index < 0 && live.editingCell === null) {
+      // 追加(1.15.0 / ページ送り): 入力行を出していない(最後のページでない・行の無い読み込み中)のに下書きが残っていれば行にします
+      //   (下書きのまま別のページへ替えた)。
       commit();
     }
   };

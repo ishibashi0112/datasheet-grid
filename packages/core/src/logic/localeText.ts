@@ -40,6 +40,8 @@ export const DEFAULT_GRID_LOCALE_TEXT = {
   noOptions: '候補がありません',
   noRows: '表示する行がありません',
   noMatchingRows: '一致する行がありません',
+  // 追加(1.15.0 / 読み込み中の表示): 下部バーの件数の所と読み上げ。
+  loadingRows: '読み込み中',
   selectAllRows: 'すべての行を選択',
   selectRow: '行 {row} を選択',
   sortedAscending: '昇順で並び替え中',
