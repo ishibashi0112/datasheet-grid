@@ -3015,18 +3015,18 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `newRow` | `newRowFeature` | The entry row (`newRow`, the handle's `focusNewRow` / `commitNewRow`) | +1.9KB |
 | `excelShortcuts` | `excelShortcutsFeature` | Excel keys (`excelShortcuts`'s `Ctrl+D` / `Ctrl+R` / the editor's `Ctrl+Enter` / `Ctrl+;` / `Shift+Space` / `Ctrl+Space`. Cutting with `Ctrl+X` is in the core) | +2.1KB |
 | `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
-| `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +2.6KB |
+| `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
-Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-02 dist):
+Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `@tanstack/virtual-core` included; measured on the 2026-12-06 dist):
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 226KB |
-| `/lite` with no features | About 113KB |
-| `/lite` + `standardFeatures` | About 138KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 143KB |
+| All-in-one (`SpreadsheetGrid`) | About 236KB |
+| `/lite` with no features | About 119KB |
+| `/lite` + `standardFeatures` | About 145KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 150KB |
 
 - Each feature's estimate is the increase when added alone to "no features"; combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).

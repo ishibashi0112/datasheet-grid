@@ -3,8 +3,8 @@
 //   今のページの aria-current・読み上げ)/ 1 ページの行だけを描き、行番号と aria-rowindex は通し番号 / ボタン・番号・表示件数・
 //   ハンドルでページを替える(onPageChange・スクロールを先頭へ・アクティブセルは新しいページの先頭の行)/ キーと全選択と
 //   コピーはページの中だけ / ほかのページのセルを選ぶ・検索・元に戻すはそのページへ替える / 絞り込みで 1 ページ目 /
-//   途中のページの下端から貼っても行を足さない・最後のページでは足す / 状態(getState・onStateChange)/ 表が狭いと
-//   「‹ 3 / 5 ›」に縮む(バー・帯)/ 下部バーを出さない表の帯 / 入力行は最後のページだけ / autoPageSize / serverSide の
+//   途中のページの下端から貼っても行を足さない・最後のページでは足す / 状態(getState・onStateChange)/ ページ送りの
+//   幅はページで変えず、狭い表では「‹ 3 / 5 ›」に段階的に縮む(バー・帯)/ 下部バーを出さない表の帯 / 入力行は最後のページだけ / autoPageSize / serverSide の
 //   通し番号(読み込み中の行も)。読み込み中: 行が無い間の骨組み(読み上げない)・「読み込み中」・空の表の文を出さない /
 //   行があるときの面と線・編集と元に戻すを止める(選択とコピーはできる)/ 外すと元に戻すが効く。
 //   React 版と Solid 版(SSG_AUDIT_FRAMEWORK=solid)の両方で回す。スクリーンショットは .out/pagination-*.png。
@@ -259,26 +259,72 @@ const rowHeaderText = (page, viewIndex) =>
   check("エクスポート: 'view' は全ページ(230)、'page' は今のページ(50)", exported.view === 230 && exported.page === 50, JSON.stringify({ view: exported.view, page: exported.page }));
   check('状態: getState と onStateChange にページと 1 ページの行の数', exported.state.page === 2 && exported.state.pageSize === 50 && exported.lastState?.page === 2, JSON.stringify({ page: exported.state.page, last: exported.lastState?.page }));
 
-  // 表が狭いと「‹ 3 / 5 ›」に縮む(件数のあるバーは 1000px 以下)。
+  // 変更(1.15.0 の実アプリの点検 PG2-04 / PG3-02 / PG4-02): ページを替えてもページ送りの幅は変わらない。
+  const navWidth = () => page.evaluate(() => Math.round(document.querySelector('.ssg-pager').getBoundingClientRect().width * 10) / 10);
+  const widths = [];
+  for (const target of [0, 1, 4, 2]) {
+    await page.evaluate((p) => window.__grid.setPage(p), target);
+    await waitIdle(page, 120);
+    widths.push(await navWidth());
+  }
+  check('ページを替えてもページ送りの幅は同じ', widths.every((w) => w === widths[0]), JSON.stringify(widths));
+
+  // 変更(同): 狭い表では縮める前にバーの次の段へ折り返し、760px 以下で番号のボタンを「3 / 5」に、500px 以下で行の範囲を隠す。
   const setWidth = (width) =>
     page.evaluate((w) => {
       document.querySelector('.ssg-root').style.width = w === null ? '' : `${w}px`;
     }, width);
+  const overflow = () =>
+    page.evaluate(() => {
+      const nav = document.querySelector('.ssg-pager').getBoundingClientRect();
+      const bar = document.querySelector('.ssg-bar--bottom').getBoundingClientRect();
+      return Math.round(nav.right - bar.right);
+    });
   await setWidth(900);
+  await waitIdle(page, 200);
+  const mid = await readPager(page);
+  check(
+    '900px: 縮めずに全部を出し、バーの中に収まる',
+    mid.rangeVisible && mid.pagesVisible && mid.sizeVisible && !mid.statusVisible && (await overflow()) <= 0,
+    JSON.stringify(mid),
+  );
+  await setWidth(700);
   await waitIdle(page, 200);
   const narrow = await readPager(page);
   check(
-    '狭い表(900px): 行の範囲・番号・表示件数を隠し「‹ 3 / 5 ›」',
-    !narrow.rangeVisible && !narrow.pagesVisible && !narrow.sizeVisible && narrow.statusVisible && narrow.status === '3 / 5' && narrow.prevVisible,
+    '700px: 番号のボタンを「3 / 5」にし、行の範囲と表示件数は残す',
+    narrow.rangeVisible && !narrow.pagesVisible && narrow.sizeVisible && narrow.statusVisible && narrow.status === '3 / 5' && narrow.prevVisible,
     JSON.stringify(narrow),
   );
   await page.screenshot({ path: `${OUT}pagination-${tag}-narrow.png` });
+  await setWidth(480);
+  await waitIdle(page, 200);
+  const narrower = await readPager(page);
+  check(
+    '480px: 行の範囲も隠す(表示件数は残す)',
+    !narrower.rangeVisible && narrower.statusVisible && narrower.sizeVisible && (await overflow()) <= 0,
+    JSON.stringify(narrower),
+  );
   await setWidth(null);
   await waitIdle(page, 200);
   const wide = await readPager(page);
   check('広い表に戻すと全部を出す', wide.rangeVisible && wide.pagesVisible && wide.sizeVisible && !wide.statusVisible, JSON.stringify(wide));
 
-  // 下部バーを出さない表: 表の下の帯(480px 以下で縮む)。
+  // 追加(1.15.0 の実アプリの点検 PG4-03): › で最後のページへ移って押せなくなったら、今のページの番号のボタンへフォーカス。
+  await page.evaluate(() => window.__grid.setPage(3));
+  await waitIdle(page, 150);
+  await page.focus('.ssg-pager-button--next');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 200);
+  const focused = await page.evaluate(() => {
+    const el = document.activeElement;
+    return { cls: el?.className ?? null, text: el?.textContent ?? null, current: el?.getAttribute('aria-current') ?? null };
+  });
+  check('› で最後のページへ: フォーカスは今のページの番号のボタンへ', focused.current === 'page' && focused.text === '5', JSON.stringify(focused));
+  await page.evaluate(() => window.__grid.setPage(2));
+  await waitIdle(page, 150);
+
+  // 下部バーを出さない表: 表の下の帯(同じ幅で縮める)。
   await page.evaluate(() => window.__setProps({ showBottomBar: false }));
   await waitIdle(page, 200);
   const band = await readPager(page);
@@ -288,13 +334,13 @@ const rowHeaderText = (page, viewIndex) =>
     return band && shell ? { bandTop: Math.round(band.top), shellBottom: Math.round(shell.bottom) } : null;
   });
   check('帯: 下部バーを出さない表は表の下の帯にページ送り', band.band && band.variant === 'band' && bandBox !== null && bandBox.bandTop >= bandBox.shellBottom - 1, JSON.stringify({ band, bandBox }));
+  await setWidth(800);
+  await waitIdle(page, 200);
+  check('帯: 800px ではまだ全部を出す', (await readPager(page)).pagesVisible);
   await setWidth(600);
   await waitIdle(page, 200);
-  check('帯: 600px ではまだ全部を出す', (await readPager(page)).pagesVisible);
-  await setWidth(470);
-  await waitIdle(page, 200);
   const bandNarrow = await readPager(page);
-  check('帯: 470px では「‹ 3 / 5 ›」', !bandNarrow.pagesVisible && bandNarrow.statusVisible, JSON.stringify(bandNarrow));
+  check('帯: 600px では「3 / 5」と行の範囲', !bandNarrow.pagesVisible && bandNarrow.statusVisible && bandNarrow.rangeVisible, JSON.stringify(bandNarrow));
   await page.screenshot({ path: `${OUT}pagination-${tag}-band.png` });
   await setWidth(null);
   await page.evaluate(() => window.__setProps({ showBottomBar: true, theme: 'dark' }));
@@ -496,8 +542,13 @@ const rowHeaderText = (page, viewIndex) =>
     chip: document.querySelector('.ssg-bar-chip--loading')?.textContent ?? null,
     pager: document.querySelector('nav.ssg-pager') !== null,
     skeletons: document.querySelectorAll('[data-skeleton-row][data-pane="center"]').length,
+    range: document.querySelector('.ssg-pager-range > span')?.textContent ?? null,
+    topChip: document.querySelector('.ssg-bar--top .ssg-bar-chip--loading')?.textContent ?? null,
+    live: document.querySelector('nav.ssg-pager [aria-live]')?.textContent ?? null,
   }));
   check('ページ送りと一緒: 件数の所に「読み込み中」・ページ送りと骨組み', pagedLoading.chip === '読み込み中' && pagedLoading.pager && pagedLoading.skeletons > 0, JSON.stringify(pagedLoading));
+  // 追加(1.15.0 の実アプリの点検 PG1-06 ほか): 行の範囲と上部バーの件数も「読み込み中」で、「0 行」を読み上げない。
+  check('行が無い読み込み中: ページ送りの行の範囲と上部バーの件数も「読み込み中」', pagedLoading.range === '読み込み中' && pagedLoading.topChip === '読み込み中' && pagedLoading.live === '', JSON.stringify(pagedLoading));
   check('読み込み中: ページの例外なし', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors).slice(0, 3).join(' / '));
   await close();
 }
