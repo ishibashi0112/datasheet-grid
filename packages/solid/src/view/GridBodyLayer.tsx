@@ -255,6 +255,8 @@ type GridBodyLayerProps<T> = {
   activeCellDecorationText?: string | undefined;
   // 読み込み中の行の部品(サーバーサイドのときだけ。機能 features/serverSide)。
   skeletonRow: NonNullable<SolidGridFeatures['serverSide']>['BodySkeletonRow'] | undefined;
+  // 追加(1.15.0 / 読み込み中): 読み込み中で行が無い間の骨組みの行(行モデルは未ロードの行だけ)。押しても何もしない。
+  placeholderRows?: boolean | undefined;
   ariaRowOffset: number;
   activeCell: CellCoord | null;
   editingCell: CellCoord | null;
@@ -368,6 +370,10 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   // 追加(1.9.0 / ツリーデータ): 木の列の key。切り替わったら行のセルを作り直します(セルの形 = cellShapeOf が変わる。行は
   //   作り直さない)。
   const treeKey = createMemo(() => props.treeColumnKey);
+  // 追加(1.15.0 / ページ送り): 今のページの先頭の行の通し番号(行モデルはページの中の番号)。aria-rowindex・行番号・利用側へ渡す
+  //   行の番号・検索の当たり(通し番号で引く)に足します(React 版と同じ)。
+  const rowOffset = createMemo(() => props.rowModel.pageStart ?? 0);
+  const rowAriaOffset = createMemo(() => props.ariaRowOffset + rowOffset());
   return (
     <For each={slotted().state.items} keyed={(item) => item.slot}>
       {(item) => {
@@ -386,17 +392,18 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
               rowIndex={rowIndex()}
               top={item().start}
               rowHeight={item().size ?? props.rowHeight}
-              ariaRowOffset={props.ariaRowOffset}
+              ariaRowOffset={rowAriaOffset()}
               rowHeaderWidth={props.rowHeaderWidth}
               entries={props.entries}
-              isRowHovered={props.hoveredRowIndex === rowIndex()}
+              isRowHovered={!props.placeholderRows && props.hoveredRowIndex === rowIndex()}
               showRowCheckbox={props.enableRowSelection}
-              onRowHeaderPointerDown={props.onRowHeaderPointerDown}
-              onRowHeaderPointerEnter={props.onRowHeaderPointerEnter}
-              onRowHeaderPointerLeave={props.onRowHeaderPointerLeave}
-              onCellPointerDown={props.onCellPointerDown}
-              onCellPointerEnter={props.onCellPointerEnter}
+              onRowHeaderPointerDown={props.placeholderRows ? IGNORE_POINTER : props.onRowHeaderPointerDown}
+              onRowHeaderPointerEnter={props.placeholderRows ? IGNORE_POINTER : props.onRowHeaderPointerEnter}
+              onRowHeaderPointerLeave={props.placeholderRows ? IGNORE_POINTER : props.onRowHeaderPointerLeave}
+              onCellPointerDown={props.placeholderRows ? IGNORE_POINTER : props.onCellPointerDown}
+              onCellPointerEnter={props.placeholderRows ? IGNORE_POINTER : props.onCellPointerEnter}
               slots={props.slots}
+              placeholder={props.placeholderRows === true}
             />
           );
         }
@@ -441,7 +448,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     rowHeight={item().size ?? props.rowHeight}
                     rowHeaderWidth={props.rowHeaderWidth}
                     entries={props.entries}
-                    ariaRowOffset={props.ariaRowOffset}
+                    ariaRowOffset={rowAriaOffset()}
                     isRowHovered={props.hoveredRowIndex === rowIndex()}
                     showRowCheckbox={props.enableRowSelection}
                     groupRow={group()}
@@ -471,7 +478,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     rowIndex={rowIndex()}
                     rowKey={labelRowKey()}
                     top={item().start}
-                    ariaRowOffset={props.ariaRowOffset}
+                    ariaRowOffset={rowAriaOffset()}
+                    rowIndexOffset={rowOffset()}
                     rowHeight={item().size ?? props.rowHeight}
                     rowHeaderWidth={props.rowHeaderWidth}
                     labelRow={label()}
@@ -554,7 +562,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 );
                 // セル内検索: この行のヒットと、この行にカレントのヒットがあればその番号(無ければ null)。どちらも行ごとの memo に
                 //   して、セルは行の値だけを読みます(ヒットの表やカレントの番号をセルごとに読むと、1 回の検索に数千の購読が付く)。
-                const rowFindHits = createMemo(() => props.findIndex.get(rowIndex()));
+                // 変更(1.15.0 / ページ送り): 当たりの表は通し番号(全ページを探す)。
+                const rowFindHits = createMemo(() => props.findIndex.get(rowIndex() + rowOffset()));
                 const rowFindCurrent = createMemo((): number | null => {
                   const hits = rowFindHits();
                   const current = hits ? props.findCurrentIndex : null;
@@ -581,17 +590,20 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   newRowBlank() || isRemoved
                     ? EMPTY_SLOT
                     : resolveSlotProps<JSX.CSSProperties>(
-                        props.getRowClassName?.(currentRow(), rowIndex(), {
+                        props.getRowClassName?.(currentRow(), rowIndex() + rowOffset(), {
                           row: currentRow(),
-                          rowIndex: rowIndex(),
+                          rowIndex: rowIndex() + rowOffset(),
                           sourceRowIndex: sourceRowIndex(),
                           rowKey: rowKey(),
                           isSelected: isRowChecked(),
                         }),
                       ),
                 );
+                // 変更(1.15.0 / ページ送り): 行番号は通し番号。
                 const rowNumber = () =>
-                  props.labelViewIndexes ? resolveDataRowNumber(props.labelViewIndexes, rowIndex()) : rowIndex() + 1;
+                  props.labelViewIndexes
+                    ? resolveDataRowNumber(props.labelViewIndexes, rowIndex() + rowOffset())
+                    : rowIndex() + rowOffset() + 1;
                 // 追加(1.8.0 / 変更の追跡): この行の未保存のセル(控えのある列で、今の値が保存済みの値と違う = 打ち直して元の値へ
                 //   戻したセルは入らない。React 版と同じく値で決める)と、その説明。印を描かない間は memo を作らない。
                 // 変更(1.10.0 / 入力行): 入力行には未保存の印を付けない(まだ行ではない。React 版と同じ)。
@@ -727,7 +739,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     return (
                       !isColumnEditable(env.readOnly, unbound()) ||
                       (env.canEditCell !== undefined &&
-                        !isCellEditable(env, rowIndex(), colIndex(), currentRow(), unbound(), {
+                        !isCellEditable(env, rowIndex() + rowOffset(), colIndex(), currentRow(), unbound(), {
                           sourceRowIndex: sourceRowIndex(),
                           rowKey: rowKey(),
                         }))
@@ -839,7 +851,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                           !isColumnEditable(env.readOnly, unbound()) ||
                           (env.canEditCell !== undefined &&
                             !newRowBlank() &&
-                            !isCellEditable(env, rowIndex(), colIndex(), currentRow(), unbound(), {
+                            !isCellEditable(env, rowIndex() + rowOffset(), colIndex(), currentRow(), unbound(), {
                               sourceRowIndex: sourceRowIndex(),
                               rowKey: rowKey(),
                             }))
@@ -910,7 +922,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => !decorOff() && needsStyleContext(),
                         (): CellStyleContext<T, SolidGridTypes> | null => ({
                           row: currentRow(),
-                          rowIndex: rowIndex(),
+                          rowIndex: rowIndex() + rowOffset(),
                           sourceRowIndex: sourceRowIndex(),
                           rowKey: rowKey(),
                           colIndex: colIndex(),
@@ -1161,7 +1173,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     data-pane={props.pane}
                     data-row-index={rowIndex()}
                     role="row"
-                    aria-rowindex={rowIndex() + 2 + props.ariaRowOffset}
+                    aria-rowindex={rowIndex() + 2 + rowAriaOffset()}
                     aria-selected={
                       props.enableRowSelection && !isEntry && !isRemoved ? (isRowChecked() ? 'true' : 'false') : undefined
                     }

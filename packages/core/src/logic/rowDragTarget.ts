@@ -28,7 +28,8 @@ export const resolveRowDragLabel = <T,>(
   viewIndex: number,
   fallbackTemplate: GridLocaleTextTemplate<{ row: number }>,
 ): string => {
-  const fallback = formatLocaleText(fallbackTemplate, { row: viewIndex + 1 });
+  // 変更(1.15.0 / ページ送り): 行の番号は通し番号(viewIndex はページの中の番号)。
+  const fallback = formatLocaleText(fallbackTemplate, { row: viewIndex + (rowModel.pageStart ?? 0) + 1 });
   const row = rowModel.getRow(viewIndex);
   if (!row) {
     return fallback;

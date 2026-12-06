@@ -1,0 +1,253 @@
+// 追加(1.15.0 / ページ送りと読み込み中): React 版と Solid 版の pagination と loading を同じ操作で動かして、DOM と通知が同じかを
+//   見ます。下部バーの右のページ送り(行の範囲・番号のボタン・表示件数)・ページを替える 3 つの入口(ボタン・表示件数・ハンドル)・
+//   onPageChange・通し番号の行番号と aria-rowindex・ほかのページのセルを選ぶ・ページの端で止まるキー・下部バーを出さない表の帯・
+//   renderBottomBar の ctx.pagination・機能なしの構成・行の無い読み込み中の骨組み・行のある読み込み中の面と線。
+import { beforeAll, describe, it } from 'vitest';
+import { fireEvent } from '@solidjs/testing-library';
+import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
+import { expectParity, type ParityContext } from './harness';
+
+type Row = { id: number; name: string; qty: number };
+
+beforeAll(() => {
+  installJsdomLayoutStubs({ width: 900, height: 400 });
+});
+
+const makeRows = (count: number): Row[] =>
+  Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `品目 ${i + 1}`, qty: (i * 7) % 50 }));
+
+const columns = [
+  { key: 'id', title: 'ID', width: 60 },
+  { key: 'name', title: '品名', width: 140 },
+  { key: 'qty', title: '数量', width: 100, align: 'right', editor: { type: 'number' } },
+];
+
+const call = (ctx: ParityContext, name: string, ...args: unknown[]) =>
+  (ctx.handle()[name] as unknown as (...a: unknown[]) => unknown)(...args);
+
+const pagerButton = (ctx: ParityContext, selector: string): HTMLElement => {
+  const element = ctx.container.querySelector<HTMLElement>(selector);
+  if (!element) {
+    throw new Error(`[${ctx.framework}] ${selector} がありません`);
+  }
+  return element;
+};
+
+const logPage = (ctx: ParityContext, label: string) => {
+  ctx.log(label, {
+    page: call(ctx, 'getPageInfo'),
+    active: call(ctx, 'getActiveCell'),
+    selection: call(ctx, 'getSelection'),
+  });
+};
+
+describe('React 版と同じページ送り', () => {
+  it('下部バーのページ送り・ボタン・表示件数・ハンドル・onPageChange', async () => {
+    await expectParity({
+      features: ['pagination', 'export'],
+      watch: ['onPageChange', 'onActiveCellChange'],
+      // onPageChange と onActiveCellChange はどちらも描いた後の通知で、2 つの間の順番は React 版と違う(docs/solid/README.md の
+      //   「残した違い(通知の順番)」)。それぞれの中身・回数・順番は比べる。
+      callOrder: 'byName',
+      props: () => ({
+        rows: makeRows(95),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        pagination: { pageSize: 20 },
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('はじめ(1 ページ目)');
+        // 両方とも描かずに同じ、を見逃さない。
+        if (!ctx.container.querySelector('nav.ssg-pager')) {
+          throw new Error(`[${ctx.framework}] ページ送りがありません`);
+        }
+        logPage(ctx, 'はじめ');
+        ctx.track('次へのボタン', () => ctx.container.querySelector('.ssg-pager-button--next'));
+        await ctx.act(() => {
+          fireEvent.click(pagerButton(ctx, '.ssg-pager-button--next'));
+        });
+        ctx.snapshot('次へ(2 ページ目)');
+        logPage(ctx, '次へ');
+        await ctx.act(() => {
+          const button = Array.from(ctx.container.querySelectorAll('.ssg-pager-button--page')).find(
+            (element) => element.textContent === '5',
+          );
+          if (!button) {
+            throw new Error(`[${ctx.framework}] 5 ページ目のボタンがありません`);
+          }
+          fireEvent.click(button);
+        });
+        ctx.snapshot('5 ページ目の番号');
+        await ctx.act(() => {
+          const select = pagerButton(ctx, '.ssg-pager-size-select') as HTMLSelectElement;
+          select.value = '50';
+          fireEvent.change(select);
+        });
+        ctx.snapshot('表示件数 50(先頭の行が入るページ)');
+        logPage(ctx, '表示件数 50');
+        await ctx.act(() => {
+          call(ctx, 'setPageSize', 20);
+        });
+        await ctx.act(() => {
+          call(ctx, 'setPage', 0);
+        });
+        ctx.snapshot('ハンドルで 1 ページ目');
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 63, 1);
+        });
+        ctx.snapshot('ほかのページのセルを選ぶ(4 ページ目へ)');
+        logPage(ctx, 'selectCell(63, 1)');
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'End', ctrlKey: true });
+        });
+        logPage(ctx, 'Ctrl+End はページの最後の行');
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'a', ctrlKey: true });
+        });
+        logPage(ctx, 'Ctrl+A はページの中だけ');
+        await ctx.act(() => {
+          call(ctx, 'setPage', 99);
+        });
+        ctx.snapshot('範囲の外は最後のページ');
+        logPage(ctx, 'setPage(99)');
+        ctx.log('エクスポート page', (call(ctx, 'getExportData', { scope: 'page' }) as { rows: unknown[] }).rows.length);
+        ctx.log('エクスポート view', (call(ctx, 'getExportData', { scope: 'view' }) as { rows: unknown[] }).rows.length);
+      },
+    });
+  });
+
+  it('絞り込みで 1 ページ目・行が減ったら寄せる・状態の保存と戻し', async () => {
+    await expectParity({
+      features: ['pagination', 'filtering'],
+      watch: ['onPageChange'],
+      props: () => ({
+        rows: makeRows(60),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        pagination: { pageSize: 20, pageSizeOptions: false },
+      }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'setPage', 2);
+        });
+        ctx.snapshot('3 ページ目(表示件数なし)');
+        ctx.log('getState', call(ctx, 'getState'));
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '品目 1' } });
+        });
+        ctx.snapshot('絞り込みで 1 ページ目');
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '' }, page: 2 });
+        });
+        await ctx.setProps({ rows: makeRows(30) });
+        ctx.snapshot('行が減って最後のページへ寄せた');
+        logPage(ctx, '行が減った');
+      },
+    });
+  });
+
+  it('下部バーを出さない表の帯・件数なし・renderBottomBar の ctx.pagination・機能なし', async () => {
+    const { createElement } = await import('react');
+    type BarContext = { pagination?: { page: number; pageCount: number } | null; loading?: boolean };
+    const describeBar = (ctx: BarContext) =>
+      `page=${ctx.pagination ? `${ctx.pagination.page + 1}/${ctx.pagination.pageCount}` : 'null'} loading=${String(ctx.loading)}`;
+    const reactBar = (ctx: BarContext) => createElement('div', { className: 'my-bottom' }, describeBar(ctx));
+    const solidBar = (ctx: BarContext) => <div class="my-bottom">{describeBar(ctx)}</div>;
+    await expectParity({
+      features: ['pagination'],
+      props: () => ({
+        rows: makeRows(45),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        pagination: true,
+        showBottomBar: false,
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('下部バーなし = 帯');
+        await ctx.setProps({ showBottomBar: true, showBottomBarCounts: false, pagination: { pageSize: 20 } });
+        ctx.snapshot('件数なしのバー');
+        await ctx.setProps({ renderBottomBar: ctx.framework === 'react' ? reactBar : solidBar });
+        await ctx.act(() => {
+          call(ctx, 'setPage', 1);
+        });
+        ctx.snapshot('renderBottomBar(部品は描かず ctx.pagination)');
+      },
+    });
+  });
+
+  it('機能なしの構成では区切らない(開発時に警告)', async () => {
+    await expectParity({
+      allowMissingFeatures: ['pagination'],
+      props: () => ({
+        rows: makeRows(45),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        pagination: { pageSize: 20 },
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('機能なし');
+        ctx.log('getPageInfo', call(ctx, 'getPageInfo'));
+      },
+    });
+  });
+});
+
+describe('React 版と同じ読み込み中の表示', () => {
+  it('行が無い間の骨組み・行が届く・行があるときの面と線・止まる編集', async () => {
+    await expectParity({
+      props: () => ({
+        rows: [] as Row[],
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        loading: true,
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('行が無い読み込み中(骨組み)');
+        if (ctx.container.querySelectorAll('.ssg-body-row--placeholder').length === 0) {
+          throw new Error(`[${ctx.framework}] 骨組みの行がありません`);
+        }
+        await ctx.setProps({ rows: makeRows(5), loading: false });
+        ctx.snapshot('行が届いた');
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 1, 1);
+        });
+        await ctx.setProps({ loading: true });
+        ctx.snapshot('行のある読み込み中(面と線)');
+        ctx.log('startEditing は止まる', call(ctx, 'startEditing'));
+        await ctx.setProps({ loading: false });
+        ctx.log('読み込み中でなければ編集できる', call(ctx, 'startEditing'));
+        ctx.snapshot('読み込み中でない');
+      },
+    });
+  });
+
+  it('ページ送りと一緒に(件数の所に「読み込み中」)', async () => {
+    await expectParity({
+      features: ['pagination'],
+      props: () => ({
+        rows: [] as Row[],
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        loading: true,
+        pagination: { pageSize: 20 },
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('行が無い読み込み中のページ送り');
+        await ctx.setProps({ rows: makeRows(50), loading: false });
+        ctx.snapshot('行が届いたページ送り');
+      },
+    });
+  });
+});

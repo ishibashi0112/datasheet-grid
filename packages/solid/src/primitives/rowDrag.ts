@@ -37,6 +37,8 @@ export type RowDragInputs<T> = {
   hasRowKeys: () => boolean;
   // 「行 N」(ゴーストに出す値が無いとき)。
   dragRowLabel: () => string;
+  // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号(controller の index はページの中の番号)。
+  rowOffset?: (() => number) | undefined;
 };
 
 export type RowDrag = {
@@ -54,7 +56,9 @@ export function createRowDrag<T>(inputs: RowDragInputs<T>): RowDrag {
   // 変更(1.3.0 / 段 2-9): 落とせるかの判定 / ゴーストのラベル / 掴んだ行の控えと探し直しは core の logic/rowDragTarget
   //   (React 版と同じ処理)。ここは作り直す時機だけを持ちます。
   // 落とせるかの判定は canDropRow / rows / 行のキーの関数が変わったときだけ作り直します。
-  const canDropAt = createMemo(() => createRowDropCheck(inputs.canDropRow(), inputs.rows(), inputs.resolveRowKey()));
+  const canDropAt = createMemo(() =>
+    createRowDropCheck(inputs.canDropRow(), inputs.rows(), inputs.resolveRowKey(), inputs.rowOffset?.() ?? 0),
+  );
   // ゴーストのラベル / 掴んだ行の控えは、呼ばれた時点の行モデルで答えます。
   const getRowDragLabel = (viewIndex: number): string =>
     resolveRowDragLabel(untrack(inputs.rowModel), untrack(inputs.visibleColumns), viewIndex, untrack(inputs.dragRowLabel));

@@ -24,6 +24,7 @@ import type {
   GridContextMenuTarget,
   GridLabelRow,
   GridRangeDecoration,
+  GridPaginationContext,
   GridRowKey,
   GridSelectEditorOption,
   CellTreeContext,
@@ -147,7 +148,18 @@ import { createPointerInteractionsController } from '@ishibashi0112/spreadsheet-
 import {
   createHistoryController,
   createHistoryRowLocator,
+  pageHistoryRowLocator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/historyController';
+// 追加(1.15.0 / ページ送り): ページの中の番号と通し番号の読み替え・読み込み中の骨組みの行・ページをまたぐラベル行の固定(React 版と同じ)。
+import {
+  createLoadingPlaceholderRowModel,
+  resolveCarriedLabelIndex,
+  resolveLoadingPlaceholderRows,
+  resolvePagedStickyLabel,
+  shiftRowRunsToPage,
+  shiftSelectionRows,
+  sliceLabelDisplayForPage,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
 import {
   createScrollScaleAnchor,
   createViewportSyncController,
@@ -199,6 +211,8 @@ import {
   type GridBodyRemovedRowLayer,
 } from './view/GridBodyLayer';
 import type { GridLabelRowRenderContent } from './view/GridBodyLabelRow';
+// 追加(1.15.0 / loading): 行が無い読み込み中の骨組みの行(serverSide の機能が無い構成でも描くので本体で読み込む。React 版と同じ)。
+import { GridBodySkeletonRow } from './view/GridBodySkeletonRow';
 import type { GridStickyLabelEntry } from './view/GridStickyLabelLayer';
 import { Overlay, type OverlayRect } from './view/Overlay';
 import { GridDetailLayer } from './view/GridDetailLayer';
@@ -291,6 +305,9 @@ const SLOT_CONTEXT_KEYS = Object.keys({
   globalFilterProgress: true,
   selectionAggregates: true,
   unsavedChanges: true,
+  // 追加(1.15.0): ページ送り(効いていなければ null)と読み込み中。
+  pagination: true,
+  loading: true,
 } satisfies Record<keyof SpreadsheetGridSlotContext<unknown>, true>) as (keyof SpreadsheetGridSlotContext<unknown>)[];
 // 追加(段 3-3 / S1-21): バーの文脈の derivedSummary も項目ごとに読んだときに引く(1 つの値のままだと、本体で並びの要約だけを
 //   読んでも、アクティブセルの番地など要約のどれかが変わるたびにバーを作り直していた)。
@@ -949,7 +966,9 @@ function GridShellBody<T extends object>(
   //   フィルハンドルを止める(前の行の位置は新しい結果と合わない。行モデルも書かない)。表示(セルの読み取り専用の印 /
   //   aria-readonly / renderCell の readOnly)は変えない(React 版と同じ)。
   const refetchingRows = createMemo(() => isServerSide() && serverSide !== undefined && serverSide.refetching());
-  const editLocked = () => readOnly() || refetchingRows();
+  // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない。React 版と同じ)。
+  const loading = () => props.loading ?? false;
+  const editLocked = () => readOnly() || refetchingRows() || loading();
   // 以降はすべてこの行モデル越しに読む。サーバーサイドでラベル行を使うときは述語のラッパ(ラベル行では getRow が undefined、
   //   getLabelRow が記述子)を被せる(React 版と同じ)。
   const baseRowModel = createMemo(() => {
@@ -982,7 +1001,48 @@ function GridShellBody<T extends object>(
       !readOnly() &&
       !newRowHasRowGroup(),
   );
-  const rowModel = createMemo(() => engine.newRow.wrapRowModel(baseRowModel(), newRowActive()));
+  // ── 追加(1.15.0): ページ送り(pagination)と読み込み中(loading)。React 版と同じ ──
+  //   ページ送りの実体は engine.pagination(core engine/paginationController。機能 pagination が無ければ代役 = 区切らない)。
+  //   区切る前の行モデル(baseRowModel)を今のページだけの行モデルに包み(番号はページの中の番号)、入力行はその後ろ = 最後のページ
+  //   だけに重ねます。公開の行の番号(ハンドル・通知・renderCell の ctx・aria-rowindex・行番号)は rowModel().pageStart を足した通し番号。
+  const paginationParts = features.pagination;
+  const paginationOptions = createMemo(() =>
+    paginationParts ? paginationParts.resolvePaginationOptions(props.pagination) : null,
+  );
+  // 行の高さが変わる表(autoHeight)では autoPageSize を使わず pageSize(開発時に 1 回警告)。
+  const autoPageSizeWanted = () => paginationOptions()?.autoPageSize === true;
+  const autoPageSizeValue = createMemo(() =>
+    autoPageSizeWanted() && !(props.autoHeight ?? false) && paginationParts
+      ? paginationParts.resolveAutoPageSize(viewportHeight() - headerHeight(), rowHeight())
+      : null,
+  );
+  const baseRowCount = createMemo(() => baseRowModel().getRowCount());
+  const uiPage = createMemo(() => ui().page);
+  const uiPageSize = createMemo(() => ui().pageSize);
+  const pageWindow = createMemo(() =>
+    engine.pagination.resolveWindow({
+      active: paginationOptions() !== null,
+      options: paginationOptions(),
+      rowCount: baseRowCount(),
+      page: uiPage(),
+      pageSize: uiPageSize(),
+      autoPageSize: autoPageSizeValue(),
+    }),
+  );
+  const pageRowModel = createMemo(() => engine.pagination.wrapRowModel(baseRowModel(), pageWindow()));
+  // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
+  const loadingEmpty = createMemo(() => loading() && baseRowCount() === 0);
+  const loadingWithRows = createMemo(() => loading() && baseRowCount() > 0);
+  // 入力行は最後のページにだけ出します(ページの行の数には数えない)。読み込み中で行が無い間は出しません。
+  const newRowShown = createMemo(() => {
+    const window = pageWindow();
+    return newRowActive() && !loadingEmpty() && (window === null || window.page === window.pageCount - 1);
+  });
+  const rowModel = createMemo(() => engine.newRow.wrapRowModel(pageRowModel(), newRowShown()));
+  // 区切る前の行モデル(検索・条件付き書式の min / max・列幅の自動調整・行選択のすべて選ぶ)。ページ送りが無ければ rowModel のまま。
+  const fullRowModel = createMemo(() => (pageWindow() === null ? rowModel() : baseRowModel()));
+  // このページの先頭の行の通し番号(ページ送りが無ければ 0)。
+  const pageStart = createMemo(() => rowModel().pageStart ?? 0);
   // 入力行の描画設定(行番号の読み上げの名前と、列ごとの空の入力行の文字。React 版と同じ)。
   const newRowLayer = createMemo((): GridBodyNewRowLayer<T> | undefined => {
     if (!newRowActive() || newRowParts === undefined) {
@@ -1017,10 +1077,29 @@ function GridShellBody<T extends object>(
   });
   // サーバーサイドのセルの書き込み口(書き戻し先があるときだけ。編集 / 貼り付け / 消去 / チェックボックスは rows を作り直す代わりに
   //   ここへ書く。楽観更新・ロールバック・失敗の通知はコントローラ)。
-  const applyServerSideCellEdits = createMemo(() =>
+  // 変更(1.15.0 / ページ送り): グリッドの中の書き込み(ページの中の番号)はページの先頭の行の番号を足して書きます(serverSide の
+  //   行モデルは全部の行の番号)。命令的 API の setCellValues は全部の行の番号のまま(applyServerSideCellEditsAbsolute)。
+  const applyServerSideCellEditsAbsolute = createMemo(() =>
     isServerSide() && serverSide?.canUpdateRows() ? serverSide.applyCellEdits : undefined,
   );
+  const applyServerSideCellEdits = createMemo(() => {
+    const absolute = applyServerSideCellEditsAbsolute();
+    const offset = pageStart();
+    return absolute === undefined || offset === 0
+      ? absolute
+      : (edits: Parameters<typeof absolute>[0], onSettled?: (saved: boolean) => void) =>
+          absolute(
+            edits.map((edit) => ({ ...edit, viewIndex: edit.viewIndex + offset })),
+            onSettled,
+          );
+  });
   const viewRowCount = createMemo(() => rowModel().getRowCount());
+  // 追加(1.15.0 / ページ送り): 読み上げの行の数(aria-rowcount と本体より下の行の aria-rowindex)。行の aria-rowindex は通し番号なので、
+  //   ページ送りのときは全ページの行(入力行を含む)で数えます(React 版と同じ)。
+  const ariaBodyRowCount = createMemo(() => {
+    const window = pageWindow();
+    return window === null ? viewRowCount() : window.rowCount + (newRowActive() && !loadingEmpty() ? 1 : 0);
+  });
   const viewColCount = () => orderedColumns().length;
   const order = () => orderResolution().order;
   // グループのツリー(命令的 API の一括の開閉 / getGroupRows。グループ化していなければ null)と、グループ行を除くデータ行の数
@@ -1039,11 +1118,10 @@ function GridShellBody<T extends object>(
       return tree.visibility.matchedCount;
     }
     // 変更(1.10.0 / 入力行): 入力行は数えません(データの行の数。React 版と同じ)。
+    // 変更(1.15.0 / ページ送り): 区切る前の行の数(入力行は数えない)。
     return clientRowModel().groupedDisplay || clientRowModel().labelDisplay || removedViewIndexes()
       ? order().length
-      : newRowActive()
-        ? viewRowCount() - 1
-        : viewRowCount();
+      : baseRowCount();
   });
   // グループ行の開閉(開閉のボタン / 行のダブルクリック / アクティブセルの Enter・Space)。
   const handleGroupToggle = (groupKey: string) => dispatch(gridActions.toggleGroupCollapsed(groupKey));
@@ -1091,18 +1169,34 @@ function GridShellBody<T extends object>(
   //   false にし、エンジンの実測は代役(測らない)、縦のレイアウトも auto-height を使わない(React 版と同じ)。
   //   実測の version(prefix の更新)/ nonce(中身の変化)を購読して、縦のレイアウトの計算し直しと測り直しのきっかけにします。
   const autoHeightSnapshot = createExternalStoreSignal(engine.autoHeightMeasurer, 'autoHeightStore');
+  // 追加(1.15.0 / 読み込み中): 行が無い間は骨組みの行を描きます(縦の配置と本体の層だけに、未ロードの行だけの行モデルを渡す)。
+  //   ページ送りのときのラベル行の高さは今のページの中の番号で(React 版と同じ)。
+  const loadingPlaceholderCount = createMemo(() =>
+    loadingEmpty() ? resolveLoadingPlaceholderRows(viewportHeight() - headerHeight(), rowHeight()) : 0,
+  );
+  const loadingPlaceholderModel = createMemo(() => {
+    const count = loadingPlaceholderCount();
+    return count > 0 ? createLoadingPlaceholderRowModel<T>(count) : null;
+  });
+  const layoutRowModel = createMemo(() => loadingPlaceholderModel() ?? rowModel());
+  const layoutRowCount = createMemo(() => (loadingPlaceholderModel() ? loadingPlaceholderCount() : viewRowCount()));
+  const pageLabelDisplay = createMemo(() => {
+    const display = labelDisplay();
+    const window = pageWindow();
+    return display && window ? sliceLabelDisplayForPage(display, window) : display;
+  });
   const vertical = createMemo(() =>
     engine.resolveVerticalLayout({
       isServerSide: isServerSide(),
       autoHeight: props.autoHeight ?? false,
       visibleColumns: visibleColumns(),
-      viewRowCount: viewRowCount(),
+      viewRowCount: layoutRowCount(),
       estimateRowHeight: props.estimateRowHeight ?? rowHeight(),
       rowHeight: rowHeight(),
       headerHeight: headerHeight(),
       viewportHeight: viewportHeight(),
       scrollTop: viewScrollTop(),
-      rowModel: rowModel(),
+      rowModel: layoutRowModel(),
       measuredHeights: engine.autoHeightMeasurer.measuredHeights,
       autoHeightVersion: autoHeightSnapshot().version,
       detailRowEnabled: detailRowEnabled(),
@@ -1110,7 +1204,7 @@ function GridShellBody<T extends object>(
       detailHeight: props.detailRow?.height ?? DEFAULT_DETAIL_ROW_HEIGHT,
       detailIsExpandable: props.detailRow?.isExpandable,
       detailIndexCacheRef: engine.detailIndexCache,
-      labelDisplay: labelDisplay(),
+      labelDisplay: pageLabelDisplay(),
       labelRowHeight: labelRowHeightOption(),
       maxBodyPx: viewMaxBodyPx(),
     }),
@@ -1128,6 +1222,8 @@ function GridShellBody<T extends object>(
     detailRowEnabled,
     detailExtraCount: () => vertical().detailExtras.length,
     detailActive: () => vertical().detailActive,
+    // 追加(1.15.0 / ページ送り): autoPageSize は行の高さが変わる表では使えない(pageSize で区切る)。
+    autoPageSizeWithAutoHeight: () => autoPageSizeWanted() && (props.autoHeight ?? false),
     maxBodyPx: () => viewMaxBodyPx() ?? MAX_BODY_PX,
     globalFilterText,
     columnFilterCount: () => Object.keys(columnFilters()).length,
@@ -1204,17 +1300,47 @@ function GridShellBody<T extends object>(
   // ラベル行の縦スクロールの固定(labelRow.sticky)。scrollTop(論理)から今のセクションのラベル行と押し上げる量を求めて、各ペインの
   //   固定の層へ渡します。固定の帯がヘッダーの直下で行を隠す高さ(stickyTopInset)は、アクティブセルの追従と scrollToRow /
   //   scrollToCell が上へ見せる行を帯の裏に置かないために使います(React 版と同じ)。
+  // 変更(1.15.0 / ページ送り): ラベル行は今のページの中の番号で決め、ページがラベル行で始まらないときは前のページから続く区切りの
+  //   名前を出します(スクロールが先頭のときは出さない。labelViewIndex は負 = ページの中の番号。React 版と同じ)。
+  const carriedStickyLabel = createMemo(() => {
+    const display = labelDisplay();
+    const window = pageWindow();
+    if (!labelSticky() || !display || !window || !labelRowFeature) {
+      return null;
+    }
+    const index = resolveCarriedLabelIndex(display.labelViewIndexes, window);
+    const base = baseRowModel();
+    const descriptor = index >= 0 ? base.getLabelRow?.(index) : undefined;
+    if (!descriptor) {
+      return null;
+    }
+    const heightOption = labelRowHeightOption();
+    const height = typeof heightOption === 'function' ? heightOption(descriptor.row) : (heightOption ?? rowHeight());
+    return {
+      viewIndex: index - window.firstRow,
+      height,
+      descriptor,
+      rowKey: base.getRowKey(index) ?? index,
+    };
+  });
   const stickyLabelIndexes = createMemo(() => {
-    const indexes = labelViewIndexes();
-    return labelSticky() && labelRowFeature && indexes && indexes.length > 0 ? indexes : null;
+    // ページ送りのときは今のページの中のラベル行(番号はページの中の番号)。
+    const indexes = pageLabelDisplay()?.labelViewIndexes;
+    if (!labelSticky() || !labelRowFeature || !indexes) {
+      return null;
+    }
+    return indexes.length > 0 || carriedStickyLabel() !== null ? indexes : null;
   });
   const stickyLabelEntry = createMemo((): GridStickyLabelEntry<T> | null => {
     const indexes = stickyLabelIndexes();
     if (!indexes || !labelRowFeature) {
       return null;
     }
-    const resolution = labelRowFeature.resolveStickyLabel(
+    const carriedLabel = carriedStickyLabel();
+    const resolution = resolvePagedStickyLabel(
+      labelRowFeature.resolveStickyLabel,
       indexes,
+      carriedLabel,
       vertical().rowMetrics,
       physicalToLogicalScrollTop(viewScrollTop(), vertical().verticalScaleFactor),
     );
@@ -1222,14 +1348,15 @@ function GridShellBody<T extends object>(
       return null;
     }
     const model = rowModel();
-    const descriptor = model.getLabelRow?.(resolution.labelViewIndex);
+    const carried = carriedLabel !== null && resolution.labelViewIndex === carriedLabel.viewIndex;
+    const descriptor = carried ? carriedLabel.descriptor : model.getLabelRow?.(resolution.labelViewIndex);
     if (!descriptor) {
       return null;
     }
     return {
       labelRow: descriptor,
       rowIndex: resolution.labelViewIndex,
-      rowKey: model.getRowKey(resolution.labelViewIndex) ?? resolution.labelViewIndex,
+      rowKey: carried ? carriedLabel.rowKey : (model.getRowKey(resolution.labelViewIndex) ?? resolution.labelViewIndex),
       height: resolution.height,
       pushOffset: resolution.pushOffset,
     };
@@ -1241,20 +1368,24 @@ function GridShellBody<T extends object>(
       return undefined;
     }
     const rowMetrics = vertical().rowMetrics;
+    const carriedLabel = carriedStickyLabel();
+    const resolveAt = (top: number) =>
+      resolvePagedStickyLabel(feature.resolveStickyLabel, indexes, carriedLabel, rowMetrics, top);
     return {
       visibleAt: (logicalScrollTop) => {
-        const resolution = feature.resolveStickyLabel(indexes, rowMetrics, logicalScrollTop);
+        const resolution = resolveAt(logicalScrollTop);
         return resolution ? Math.max(resolution.height - resolution.pushOffset, 0) : 0;
       },
       // 上端が rowTop の行を可視域の先頭に置いたときの帯(その行が属するセクションのラベル。行がラベル行なら無し)。
-      coveringRowAt: (rowTop) => feature.resolveStickyLabel(indexes, rowMetrics, rowTop)?.height ?? 0,
+      coveringRowAt: (rowTop) => resolveAt(rowTop)?.height ?? 0,
     };
   });
   // 条件付き書式の機能(機能セットは作ったときに決まる)と、列ごとの min / max(ビューの行から。中身が同じなら同じ参照)。
   const conditionalFormatFeature = features.conditionalFormat;
   // 追加(1.11.0 / 複数選択): セルのチップとエディタの部品(機能が無ければセルは文字、エディタは文字の入力欄)。
   const multiSelectParts = features.multiSelect;
-  const conditionalFormatStats = createMemo(() => engine.resolveConditionalFormatStats(rowModel(), orderedColumns()));
+  // 変更(1.15.0 / ページ送り): min / max は全ページの行で(ページを替えてもデータバーの長さと色が変わらないように。React 版と同じ)。
+  const conditionalFormatStats = createMemo(() => engine.resolveConditionalFormatStats(fullRowModel(), orderedColumns()));
   // 合計行のセルの値(フィルター後のデータ行 = order から集計)と見出しを出す列。中身が同じなら同じ参照(React 版と同じ)。
   const totalRowCells = createMemo(() =>
     totalRowEnabled()
@@ -1304,7 +1435,8 @@ function GridShellBody<T extends object>(
     if (!chipFeature) {
       return undefined;
     }
-    const model = rowModel();
+    // 変更(1.15.0 / ページ送り): 列幅の自動調整は全ページの行で測るので、区切る前の行モデル(番号は通し番号)。
+    const model = fullRowModel();
     const columnsNow = orderedColumns();
     const keyGetter = resolvedRowKeyGetter();
     const topCount = pinnedTopCount();
@@ -1354,7 +1486,8 @@ function GridShellBody<T extends object>(
     };
   });
   const columnAutosize = columnAutosizeFeature?.createColumnAutosize<T>(() => ({
-    rowModel: rowModel(),
+    // 変更(1.15.0 / ページ送り): 全ページの行で測ります(ページを替えても列の幅が変わらないように)。
+    rowModel: fullRowModel(),
     gridRootRef,
     columnWidths: paneResolution().effectiveColumnWidths,
     dispatch,
@@ -1411,8 +1544,9 @@ function GridShellBody<T extends object>(
   // 描く行(React 版の GridBodyLayer が virtualRowIndexes に無い行を飛ばすのと同じ)と、対応に使う rowKey。
   const bodyRows = createMemo((): GridBodyRowItem[] => {
     const { virtualRows, virtualRowIndexes } = vertical();
-    const model = rowModel();
-    const serverSideActive = isServerSide();
+    // 変更(1.15.0 / 読み込み中): 行が無い読み込み中は骨組みの行だけの行モデル(すべて読み込み中の行)。
+    const model = layoutRowModel();
+    const serverSideActive = isServerSide() || loadingEmpty();
     const items: GridBodyRowItem[] = [];
     // 追加(1.10.0 / 入力行): 入力行の番号(無ければ -1)。キーは入力行で一定(打っている間に要素を作り直さない。React 版の key と同じ)。
     const entryIndex = model.newRow?.index ?? -1;
@@ -1533,13 +1667,14 @@ function GridShellBody<T extends object>(
   //   query が変わってキャッシュを捨てた直後に窓が同じでも(先頭のまま件数も同じなど)読み込み直すため。
   const windowFirstRow = createMemo(() => vertical().windowFirstRow);
   const windowLastRow = createMemo(() => vertical().windowLastRow);
+  // 変更(1.15.0 / ページ送り): 窓はページの中の番号なので、ページの先頭の行を足して通し番号のブロックを頼みます(React 版と同じ)。
   createEffect(
-    () => [isServerSide(), windowFirstRow(), windowLastRow(), serverSideQueryKey()] as const,
-    ([serverSideActive, firstRow, lastRow]) => {
+    () => [isServerSide(), windowFirstRow(), windowLastRow(), pageStart(), serverSideQueryKey()] as const,
+    ([serverSideActive, firstRow, lastRow, offset]) => {
       if (!serverSideActive || !serverSide || lastRow < firstRow) {
         return;
       }
-      serverSide.requestRange(firstRow, lastRow + 1);
+      serverSide.requestRange(firstRow + offset, lastRow + 1 + offset);
     },
     { name: 'serverSideRequestRange' },
   );
@@ -1776,10 +1911,19 @@ function GridShellBody<T extends object>(
     isHoverControlled: props.hoveredRowIndex !== undefined,
     onHoveredRowChange: inOwnTick(props.onHoveredRowChange),
     setHoveredRowIndex: viewSetters.setHoveredRowIndex,
+    // 追加(1.15.0 / ページ送り): 通知する行の番号は通し番号(ホバーの行はページの中の番号)。
+    rowOffset: pageStart(),
   }), 'render', 'hoverRowNotifier');
   const applyHoveredRowChange = engine.hoverRowNotifier.applyHoveredRowChange;
   const resolvedHoveredRowIndex = () =>
-    !enableRowHover() ? null : props.hoveredRowIndex !== undefined ? props.hoveredRowIndex : view().hoveredRowIndex;
+    !enableRowHover()
+      ? null
+      : props.hoveredRowIndex !== undefined
+        ? // 追加(1.15.0 / ページ送り): hoveredRowIndex prop は通し番号。行はページの中の番号で比べます。
+          props.hoveredRowIndex === null
+          ? null
+          : props.hoveredRowIndex - pageStart()
+        : view().hoveredRowIndex;
 
   // ── アクティブセルを動かしたときに見える範囲へスクロール(core の viewportSyncController) ──
   const viewportSync = createViewportSyncController<T>();
@@ -1869,7 +2013,9 @@ function GridShellBody<T extends object>(
   });
   const rowSelectionCommands = engine.rowSelectionCommands;
   connectController(rowSelectionCommands, () => ({
-    rowModel: rowModel(),
+    // 変更(1.15.0 / ページ送り): 区切る前の行モデルと、ページの先頭の行の通し番号(Shift の範囲はページをまたげる)。
+    rowModel: fullRowModel(),
+    rowOffset: pageStart(),
     rowSelectionState: ui().rowSelection,
     rowSelectionMode: rowSelectionMode(),
     onRowSelectionChange: inOwnTick(props.onRowSelectionChange),
@@ -2071,7 +2217,11 @@ function GridShellBody<T extends object>(
 
   // ── 元に戻す(履歴) ──
   const history = createHistoryController<T>();
-  const historyRowLocator = createMemo(() => createHistoryRowLocator(rowModel(), treeStage()));
+  // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます(React 版と同じ)。
+  const historyRowLocator = createMemo(() => {
+    const locator = createHistoryRowLocator(fullRowModel(), treeStage());
+    return pageWindow() === null ? locator : pageHistoryRowLocator(locator, pageStart(), engine.pagination.reveal);
+  });
   connectController(history, () => ({
     rows: rows(),
     selection: ui().selection,
@@ -2269,6 +2419,34 @@ function GridShellBody<T extends object>(
     'effect',
     'newRowDraftNotifier',
   );
+  // 追加(1.15.0 / ページ送り): ページ送りの接続(描いた後に、寄せたページを store へ書き戻す・利用側が替えたページの先頭へ
+  //   スクロールを戻す・先頭の行がずれたらアクティブセルを同じ行へ・入力行で行にしてページを超えたら次のページへ)。React 版は描くたびに
+  //   update するので、ここでは store のページと 1 ページの行の数も読み、寄せたページ(pageWindow が同じ参照のまま)でも update します。
+  //   onPageChange は外部通知なのでふつうの effect(前に知らせたページと同じなら呼ばない)。
+  connectController(engine.pagination, () => {
+    void uiPage();
+    void uiPageSize();
+    return {
+      window: pageWindow(),
+      options: paginationOptions(),
+      dispatch,
+      getUiState: store.getState,
+      scrollContainerRef,
+      markApiScroll: engine.scrollSync.markApiScroll,
+      onPageChange: inOwnTick(props.onPageChange),
+      hasNewRow: newRowActive() && !loadingEmpty(),
+    };
+  }, 'render', 'pagination');
+  connectController(
+    { update: () => engine.pagination.notify() },
+    () => {
+      void pageWindow();
+      void props.onPageChange;
+      return null;
+    },
+    'effect',
+    'paginationNotifier',
+  );
 
   // ── セルの操作(編集の開始 / チェックボックス / 削除 / 全選択。core engine/cellCommands で React 版と共用)──
   const cells = createCellCommands<T>();
@@ -2422,7 +2600,9 @@ function GridShellBody<T extends object>(
     const treeRowModel = findTreeRowModel();
     return {
       enabled: findEnabled(),
-      rowModel: treeRowModel ?? rowModel(),
+      // 変更(1.15.0 / ページ送り): 全ページを探します(当たりの行は通し番号。ほかのページの当たりへはハンドルの selectCell がページを
+      //   替えて移る。React 版と同じ)。
+      rowModel: treeRowModel ?? fullRowModel(),
       columns: orderedColumns(),
       caseSensitive: findOptions()?.caseSensitive ?? false,
       // 条件付き書式の機能が無ければチップもデータバーも描かれないので、値の文字を探す(React 版 1.0.2 / QB-1)。
@@ -2459,7 +2639,7 @@ function GridShellBody<T extends object>(
       enabled: findReplaceEnabled(),
       find: engine.find,
       rows: rows(),
-      rowModel: treeRowModel ?? rowModel(),
+      rowModel: treeRowModel ?? fullRowModel(),
       columns: orderedColumns(),
       caseSensitive: findOptions()?.caseSensitive ?? false,
       conditionalFormat: conditionalFormatFeature !== undefined,
@@ -2470,8 +2650,13 @@ function GridShellBody<T extends object>(
       canEditCell: canEditCell(),
       // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
       commitRows: (nextRows: T[]) => handleRowsChange()?.(nextRows),
-      getSelection: () => store.getState().selection,
-      viewRowCount: viewRowCount(),
+      // 変更(1.15.0 / ページ送り): 選んだ範囲は通し番号で(探す行モデルが全ページのため。React 版と同じ)。
+      getSelection: () => {
+        const offset = untrack(pageStart);
+        const selection = store.getState().selection;
+        return offset === 0 ? selection : shiftSelectionRows({ activeCell: null, selection }, offset).selection;
+      },
+      viewRowCount: fullRowModel().getRowCount(),
       viewSignature: [state.sort, state.filters, state.collapsedGroupKeys, orderedColumnKeys()],
     };
   }, 'render', 'findReplace');
@@ -2496,7 +2681,8 @@ function GridShellBody<T extends object>(
       return null;
     }
     const v = vertical();
-    return resolveRowRunsPaneRects(findScopeRowRuns(scope), scope.startCol, scope.endCol, {
+    // 変更(1.15.0 / ページ送り): 範囲は通し番号なので、今のページの中の番号へ寄せます(ページの外は描かない)。
+    return resolveRowRunsPaneRects(shiftRowRunsToPage(findScopeRowRuns(scope), pageStart(), viewRowCount()), scope.startCol, scope.endCol, {
       paneLayout: paneLayout(),
       viewRowCount: viewRowCount(),
       windowFirstRow: v.windowFirstRow,
@@ -3213,7 +3399,12 @@ function GridShellBody<T extends object>(
   // ドラッグで離したとき: 行のホバーを外し、離した行(動かした先)をアクティブセルにする。列は今のアクティブセルの列(無いか
   //   合成列なら先頭のデータ列)で、横の見える範囲に丸ごと無ければ、丸ごと見えている先頭のデータ列、それも無ければいちばん
   //   広く見えているデータ列(React 版の GridShell.tsx の commitRowMoveFromDrag と同じ判断。1.0.2 の RV-F3 / QA-6)。
-  const commitRowMoveFromDrag = (fromIndex: number, toIndex: number) => {
+  // 変更(1.15.0 / ページ送り): ドラッグの index はページの中の番号なので、ページの先頭の行を足して rows の index にします
+  //   (ページ送りでもドラッグはページの中だけ。React 版と同じ)。
+  const commitRowMoveFromDrag = (pageFromIndex: number, pageToIndex: number) => {
+    const offset = untrack(pageStart);
+    const fromIndex = pageFromIndex + offset;
+    const toIndex = pageToIndex + offset;
     const moved = commitRowMove(fromIndex, toIndex);
     applyHoveredRowChange(null);
     const columnsNow = orderedColumns();
@@ -3296,6 +3487,7 @@ function GridShellBody<T extends object>(
     resolveRowKey: resolvedRowKeyGetter,
     hasRowKeys: () => props.rowKeyGetter !== undefined,
     dragRowLabel: () => (localeTexts() as unknown as { dragRowLabel: string }).dragRowLabel,
+    rowOffset: pageStart,
   });
   // 行ドロップの位置のガイド線(各ペインの本体の層。左端のペインはキャップ付き)。キャップの有無は class の中で読む(呼ぶ側の式で
   //   読むと、列幅などでペインの解決が変わるたびに要素ごと作り直し、コントローラが書いた位置が消えるため)。
@@ -3382,6 +3574,17 @@ function GridShellBody<T extends object>(
     focusGrid: () => gridRootRef.current?.focus({ preventScroll: true }),
     beforeDetailRowsCollapse: detailRows.returnFocusFromCards,
     startEditCell: tryStartEditCell,
+    // 追加(1.15.0 / ページ送り): ほかのページのセルの編集を始められるか(ページを替える前に確かめる)と、ページ送りの接続(React 版と同じ)。
+    canStartEditCell: cells.canStartEdit,
+    pagination:
+      pageWindow() === null
+        ? null
+        : {
+            controller: engine.pagination,
+            fullRowModel: baseRowModel(),
+            hasNewRow: newRowActive() && !loadingEmpty(),
+            applyServerSideCellEdits: applyServerSideCellEditsAbsolute(),
+          },
     // 列のグループ(1.6.0): setColumnGroupOpen / getState の closedColumnGroups / エクスポートの段。
     columnGroupTree: columnGroupTree(),
     headerHeight: headerHeight(),
@@ -3578,6 +3781,14 @@ function GridShellBody<T extends object>(
   );
   // 番地と行数はラベル行を飛ばして数えます(行見出しの番号とそろえる)。
   const rowNumberer = createMemo(() => createDataRowNumberer(labelViewIndexes()));
+  // 追加(1.15.0 / ページ送り): バーの番地と slotContext の activeCell / selection は通し番号(ページの中の番号に pageStart を足す。
+  //   React 版と同じ)。
+  const barSelection = createMemo(() => {
+    const offset = pageStart();
+    const activeCell = ui().activeCell;
+    const selection = ui().selection;
+    return offset === 0 ? { activeCell, selection } : shiftSelectionRows({ activeCell, selection }, offset);
+  });
   const slotContextBase = createMemo(() => ({
     rows: rows(),
     columns: props.columns as GridColumn<T>[],
@@ -3585,8 +3796,8 @@ function GridShellBody<T extends object>(
     globalFilterText: globalFilterText(),
     columnFilterValues: columnFilters(),
     sortState: ui().sort,
-    activeCell: ui().activeCell,
-    selection: ui().selection,
+    activeCell: barSelection().activeCell,
+    selection: barSelection().selection,
   }));
   // フィルターの機能が無い構成ではフィルターが行に効かないので、状態にあっても「絞り込み: …」に数えない(React 版の
   //   filtersApplied)。
@@ -3607,7 +3818,8 @@ function GridShellBody<T extends object>(
       // 件数はグループ行 / ラベル行を除くデータ行の数(slotContext.filteredRows と同じ)。分母(総データ行数)はラベル行を除く
       //   (ラベル行が無ければ rows の数)。サーバーサイドは rows が空なので、サーバーが返した今の条件での件数(React 版と同じ)。
       leafRowCount(),
-      isServerSide() ? viewRowCount() : labelLayout()?.dataRowCount,
+      // 変更(1.15.0 / ページ送り): サーバーサイドの分母は区切る前の行の数(React 版と同じ)。
+      isServerSide() ? baseRowCount() : labelLayout()?.dataRowCount,
       columnNamer(),
       rowNumberer(),
       localeTexts(),
@@ -3632,6 +3844,24 @@ function GridShellBody<T extends object>(
       }))
     : () => null;
   const liveDerivedSummary = createLiveObject(DERIVED_SUMMARY_KEYS, derivedSummary);
+  // 追加(1.15.0 / ページ送り): 下部バー(既定のページ送りの部品と renderBottomBar の ctx.pagination)へ渡す今のページと操作(React 版と同じ)。
+  const paginationContext = createMemo((): GridPaginationContext | null => {
+    const window = pageWindow();
+    const options = paginationOptions();
+    return window === null || options === null
+      ? null
+      : {
+          page: window.page,
+          pageCount: window.pageCount,
+          pageSize: window.pageSize,
+          rowCount: window.rowCount,
+          firstRow: window.firstRow,
+          pageSizeOptions: options.pageSizeOptions,
+          // ハンドルと同じ(編集中ならエディタを確定してから替える)。
+          setPage: engine.gridApi.handle.setPage,
+          setPageSize: engine.gridApi.handle.setPageSize,
+        };
+  });
   const slotContext = createMemo((): SpreadsheetGridSlotContext<T> => {
     const filteredRows = getFilteredRows();
     return {
@@ -3646,6 +3876,9 @@ function GridShellBody<T extends object>(
       selectionAggregates: selectionAggregates(),
       // 追加(1.8.0): 変更の追跡の件数(効いていなければ null)。
       unsavedChanges: unsavedChanges(),
+      // 追加(1.15.0): ページ送り(効いていなければ null)と読み込み中。
+      pagination: paginationContext(),
+      loading: loading(),
     };
   });
   // 利用側のバー(renderTopBar / renderBottomBar)へ渡す文脈。値は読んだときに引く形にして、状態が変わるたびにはバーの関数を
@@ -3737,8 +3970,28 @@ function GridShellBody<T extends object>(
       </Show>
     );
   };
+  // 追加(1.15.0 / ページ送り): 既定の下部バーの右のページ送り(renderBottomBar で差し替えた表では描かず ctx.pagination を渡す)と、
+  //   下部バーを出さない表の下の帯(ページを替える手段が無くなるため。React 版と同じ)。部品は 1 回だけ作り、ページは props の式が
+  //   追う(作り直すと押したボタンのフォーカスが外れる)。
+  const Pager = paginationParts?.Pager;
+  const barPager = (): JSX.Element =>
+    Pager ? (
+      <Show when={paginationContext()}>
+        {(info) => <Pager info={info()} variant="bar" withCounts={props.showBottomBarCounts ?? true} />}
+      </Show>
+    ) : null;
+  const pagerBand = (): JSX.Element =>
+    Pager ? (
+      <Show when={paginationContext()}>
+        {(info) => (
+          <div class="ssg-pager-band">
+            <Pager info={info()} variant="band" />
+          </div>
+        )}
+      </Show>
+    ) : null;
   const bottomBar = () => (
-    <Show when={props.showBottomBar ?? true}>
+    <Show when={props.showBottomBar ?? true} fallback={pagerBand()}>
       <Show
         when={renderBottomBarFn() !== undefined}
         fallback={
@@ -3754,6 +4007,9 @@ function GridShellBody<T extends object>(
                 : null
             }
             diffChip={diffBarChip()}
+            loadingText={loading() ? localeTexts().loadingRows : null}
+            pager={barPager()}
+            paged={paginationContext() !== null}
           />
         }
       >
@@ -3825,7 +4081,8 @@ function GridShellBody<T extends object>(
     const { sourceRowIndex, rowKey } = resolveCanEditCellContext(model, cell.row);
     return {
       row,
-      rowIndex: cell.row,
+      // 変更(1.15.0 / ページ送り): custom エディタの ctx.rowIndex は通し番号。
+      rowIndex: cell.row + (model.pageStart ?? 0),
       sourceRowIndex,
       rowKey,
       colIndex: cell.col,
@@ -4024,9 +4281,11 @@ function GridShellBody<T extends object>(
       };
       // 展開トグル列(合成列)。開閉できる行だけ ▸ / ▾ を出し、読み上げの名前は「行 7 の詳細を開く」(行見出しと同じ番号)。
       if (column.key === DETAIL_TOGGLE_COLUMN_KEY) {
+        // 変更(1.15.0 / ページ送り): 行の番号は通し番号。
         const rowNumber = () => {
           const indexes = labelViewIndexes();
-          return indexes ? resolveDataRowNumber(indexes, cell.rowIndex) : cell.rowIndex + 1;
+          const publicRowIndex = cell.rowIndex + pageStart();
+          return indexes ? resolveDataRowNumber(indexes, publicRowIndex) : publicRowIndex + 1;
         };
         return (
           <Show when={expandable()}>
@@ -4038,8 +4297,9 @@ function GridShellBody<T extends object>(
         get row() {
           return currentRow();
         },
+        // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は通し番号(cell.rowIndex はページの中の番号)。
         get rowIndex() {
-          return cell.rowIndex;
+          return cell.rowIndex + pageStart();
         },
         get sourceRowIndex() {
           return cell.sourceRowIndex;
@@ -4139,8 +4399,9 @@ function GridShellBody<T extends object>(
       const chip = createMemo(() =>
         resolveChipSpec<T>(chips, {
           row,
+          // 変更(1.15.0 / ページ送り): 通し番号。
           get rowIndex() {
-            return cell.rowIndex;
+            return cell.rowIndex + pageStart();
           },
           get sourceRowIndex() {
             return cell.sourceRowIndex;
@@ -4218,7 +4479,8 @@ function GridShellBody<T extends object>(
               hasChildren={tree().hasChildren}
               open={tree().open}
               rowLabel={rowLabel()}
-              rowNumber={cell.rowIndex + 1}
+              // 変更(1.15.0 / ページ送り): 行の番号は通し番号。
+              rowNumber={cell.rowIndex + pageStart() + 1}
               onToggle={(open) => engine.gridApi.handle.setTreeRowOpen(cell.rowKey, open)}
               onPress={edit.endEditLeftOpen}
             />
@@ -4289,7 +4551,7 @@ function GridShellBody<T extends object>(
               entries={entries()}
               rowKeyGetter={resolvedRowKeyGetter()}
               ariaRowIndexStart={
-                (position === 'top' ? 2 : viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
+                (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
                 columnGroupDepth()
               }
               getRowClassName={props.getRowClassName}
@@ -4321,7 +4583,7 @@ function GridShellBody<T extends object>(
             label={totalRowLabel()}
             labelColumnKey={totalRowLabelColumnKey()}
             ariaRowIndex={
-              viewRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + columnGroupDepth()
+              ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + columnGroupDepth()
             }
             renderCell={totalRowOptions()?.renderCell}
             rowClassName={totalRowSlot().className}
@@ -4423,6 +4685,7 @@ function GridShellBody<T extends object>(
             rowClassName={stickyLabelSlot().className}
             rowStyle={stickyLabelSlot().style}
             slots={slots()}
+            rowIndexOffset={pageStart()}
           />
         ) : null}
         <div
@@ -4567,7 +4830,9 @@ function GridShellBody<T extends object>(
             collapsedGroupKeys={ui().collapsedGroupKeys}
             onGroupToggle={handleGroupToggle}
             labelRowLayer={pane === 'center' ? labelRowLayerCenter() : labelRowLayerBand()}
-            skeletonRow={isServerSide() ? serverSideFeature?.BodySkeletonRow : undefined}
+            // 変更(1.15.0 / loading): 行が無い読み込み中も骨組みの行(押しても何もしない)。
+            skeletonRow={isServerSide() ? serverSideFeature?.BodySkeletonRow : loadingEmpty() ? GridBodySkeletonRow : undefined}
+            placeholderRows={loadingEmpty()}
             labelViewIndexes={labelViewIndexes()}
             newRowLayer={newRowLayer()}
             newRowDraft={newRowDraft()}
@@ -4577,7 +4842,7 @@ function GridShellBody<T extends object>(
             rowHeaderWidth={rowHeaderWidth()}
             rows={bodyRows()}
             entries={entries()}
-            rowModel={rowModel()}
+            rowModel={layoutRowModel()}
             ariaRowOffset={pinnedTopCount() + columnGroupDepth()}
             activeCell={ui().activeCell}
             editingCell={ui().editingCell}
@@ -4683,6 +4948,8 @@ function GridShellBody<T extends object>(
             'ssg-root--dim-readonly': props.dimReadOnlyCells ?? false,
             // 追加(1.5.0 / serverSideRefetch="keep"): 取り直しの間に前の行を見せている(行を薄くする)。
             'ssg-root--refetching': refetchingRows(),
+            // 追加(1.15.0): 読み込み中(行があるとき。薄くする面と動く線は取り直しと同じ)。
+            'ssg-root--loading': loadingWithRows(),
             // 追加(1.13.0 / 差分の表示): baseline と比べている(変更のセル・追加の行・削除の行を色で塗る。ユーザー判断 C)。
             'ssg-root--diff': diffActive(),
             'ssg-root--fill-height': heightLayout().fillParent,
@@ -4783,13 +5050,14 @@ function GridShellBody<T extends object>(
             role={treeStage() ? 'treegrid' : 'grid'}
             aria-label={props.ariaLabel}
             aria-rowcount={
-              viewRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + columnGroupDepth()
+              ariaBodyRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + columnGroupDepth()
             }
             aria-colcount={orderedColumns().length + 1}
             aria-multiselectable={enableRangeSelection() ? 'true' : undefined}
             aria-readonly={readOnly() ? 'true' : undefined}
             // 追加(1.5.0 / serverSideRefetch="keep"): 前の行を見せたまま取り直している間は読み込み中。
-            aria-busy={refetchingRows() ? 'true' : undefined}
+            // 変更(1.15.0): 読み込み中(loading)も。
+            aria-busy={refetchingRows() || loading() ? 'true' : undefined}
             // カスタムスクロールバーのときはネイティブの縦のバーを隠し、右端にガターぶんの余白を空ける(GridScrollHint が描く)。
             class={['ssg-scroll-container', { 'ssg-scroll-container--custom-scrollbar': customScrollbar() }]}
             style={toSolidStyle(heightLayout().scrollContainerStyle)}
@@ -4855,7 +5123,8 @@ function GridShellBody<T extends object>(
                 {renderColumnDropIndicator('right')}
               </div>
             </div>
-            <Show when={viewRowCount() === 0 && hydrated()}>
+            {/* 変更(1.15.0): 読み込み中で行が無い間は骨組みの行を描くので、空の文言は出しません。 */}
+            <Show when={viewRowCount() === 0 && hydrated() && !loadingEmpty()}>
               <div class={['ssg-empty-state', slots().emptyState?.className]} style={slots().emptyState?.style}>
                 {emptyStateText()}
               </div>
@@ -4889,6 +5158,8 @@ function GridShellBody<T extends object>(
                   rowMetrics={vertical().rowMetrics}
                   rowModel={rowModel()}
                   labelViewIndexes={labelViewIndexes()}
+                  rowOffset={pageStart()}
+                  totalDataRowCount={pageWindow() === null ? undefined : leafRowCount()}
                 />
               );
             }}
@@ -4956,7 +5227,8 @@ function GridShellBody<T extends object>(
           ) : null}
           {/* 追加(1.5.0 / serverSideRefetch="keep"): 前の行を見せたまま取り直している間、本体の見えている所を薄くする面と、
               列見出しの下に流れる線(大きさはスクロールバーを除いた見える範囲。測る前は CSS の left / right / bottom。React 版と同じ)。 */}
-          <Show when={refetchingRows()}>
+          {/* 変更(1.15.0): 読み込み中(loading)で行があるときも同じ面と線。 */}
+          <Show when={refetchingRows() || loadingWithRows()}>
             <div
               class="ssg-refetch-veil"
               aria-hidden="true"

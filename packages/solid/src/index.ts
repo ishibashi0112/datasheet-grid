@@ -28,6 +28,7 @@ export { multiSelectFeature } from './features/multiSelect';
 export { changeTrackingFeature } from './features/changeTracking';
 export { diffViewFeature } from './features/diffView';
 export { rangeDecorationsFeature } from './features/rangeDecorations';
+export { paginationFeature } from './features/pagination';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';

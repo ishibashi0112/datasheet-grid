@@ -26,6 +26,7 @@ import { multiSelectFeature } from './multiSelect';
 import { changeTrackingFeature } from './changeTracking';
 import { diffViewFeature } from './diffView';
 import { rangeDecorationsFeature } from './rangeDecorations';
+import { paginationFeature } from './pagination';
 import { excelShortcutsFeature } from './excelShortcuts';
 import { newRowFeature } from './newRow';
 import { treeDataFeature } from './treeData';
@@ -54,6 +55,7 @@ export const fullGridFeatures = {
   changeTracking: changeTrackingFeature,
   diffView: diffViewFeature,
   rangeDecorations: rangeDecorationsFeature,
+  pagination: paginationFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

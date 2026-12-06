@@ -36,6 +36,8 @@ type GridStickyLabelLayerProps<T> = {
   rowClassName: string | undefined;
   rowStyle: JSX.CSSProperties | undefined;
   slots: GridResolvedSlots;
+  // 追加(1.15.0 / ページ送り): render の ctx.rowIndex に足す数(今のページの先頭の行の通し番号)。
+  rowIndexOffset?: number | undefined;
 };
 
 // 支援技術から隠した複製(aria-hidden)の中でフォーカスできる要素。
@@ -55,7 +57,7 @@ function StickyLabel<T>(props: { layer: GridStickyLabelLayerProps<T>; entry: () 
   const rowIndex = createMemo(() => props.entry().rowIndex);
   const rowKey = createMemo(() => props.entry().rowKey);
   const height = createMemo(() => props.entry().height);
-  const ctx = createLabelRowRenderContext<T>(labelRow, rowIndex, rowKey);
+  const ctx = createLabelRowRenderContext<T>(labelRow, () => rowIndex() + (layer.rowIndexOffset ?? 0), rowKey);
   let element: HTMLDivElement | undefined;
   // 複製の中身(labelRow.render のボタンなど)は Tab で止まらないようにする(aria-hidden の中にフォーカスできる要素を残さない。
   //   マウスでは押せる = 本物の行と同じ操作)。中身が後から描き替わっても付け直す。

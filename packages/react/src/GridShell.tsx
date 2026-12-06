@@ -5014,7 +5014,8 @@ export function useGridShell<T extends object>({
             hasChildren={treeRow.hasChildren}
             open={treeRow.open}
             rowLabel={text}
-            rowNumber={rowIndex + 1}
+            // 変更(1.15.0 / ページ送り): 行の番号は通し番号。
+            rowNumber={rowIndex + (rowModel.pageStart ?? 0) + 1}
             onToggle={(open) => gridApi.handle.setTreeRowOpen(rowKey, open)}
             onPress={editController.endEditLeftOpen}
           />
