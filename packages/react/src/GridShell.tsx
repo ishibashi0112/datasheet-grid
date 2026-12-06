@@ -808,13 +808,13 @@ export function useGridShell<T extends object>({
     treeHasColumn,
     treeColumnGiven,
   ]);
-  // 追加(1.16.0 / セルの結合): serverSide では結ばないことを開発時に 1 回警告します。
+  // 追加(1.16.0 / セルの結合): serverSide では結ばないことを開発時に 1 回警告します。木の列に書いた結合も(実アプリの点検 CS3-04)。
   const cellSpanWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (process.env.NODE_ENV === 'production') {
       return;
     }
-    const warnings = engine.cellSpan.warnings({ isServerSide, columns });
+    const warnings = engine.cellSpan.warnings({ isServerSide, columns, treeColumnKey });
     if (warnings.length === 0) {
       return;
     }
@@ -822,7 +822,7 @@ export function useGridShell<T extends object>({
     for (const warning of warnings) {
       warnOncePerGrid(cellSpanWarnedRef.current, warning.id, warning.message);
     }
-  }, [engine, isServerSide, columns]);
+  }, [engine, isServerSide, columns, treeColumnKey]);
   // 追加(1.11.0 / 複数選択): 複数選択の列でこの版では効かない書き方(allowFreeText / fillRow / rowGroup)を開発時に 1 回ずつ警告します。
   const multiSelectWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -2011,9 +2011,11 @@ export function useGridShell<T extends object>({
               trackedColumns: changeTracker.getTrackedColumns(),
               revert: changeTracker.revert,
               texts: localeTexts as Parameters<typeof buildRevertMenuItems>[0]['texts'],
+              // 追加(1.16.0 の実アプリの点検 CS1-01): 縦の結合のセルは結合のすべての行を取り消す。
+              getSpan: (row, col) => engine.cellSpan.current().getSpan(row, col),
             }) as GridContextMenuItem[]
         : undefined,
-    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts],
+    [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts, engine],
   );
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {
@@ -2576,7 +2578,8 @@ export function useGridShell<T extends object>({
     [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
   );
   const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
-  useControllerLifecycle(engine.cellSpan, { index: cellSpanIndex });
+  // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch)。
+  useControllerLifecycle(engine.cellSpan, { index: cellSpanIndex, dispatch });
   // 行のドラッグの間は結合を外します(始めるときは同期で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = useCallback(
     (dragging: boolean) => {
@@ -3475,10 +3478,13 @@ export function useGridShell<T extends object>({
   const spanRowsChange = useMemo(
     () =>
       handleRowsChange && cellSpanBaseIndex.active
-        ? (next: T[]) =>
-            handleRowsChange(
-              engine.cellSpan.reconcileWrites(rows, next, { readOnly, canEditCell, validationTexts: localeTexts }),
-            )
+        ? (next: T[]) => {
+            const reconciled = engine.cellSpan.reconcileWrites(rows, next, { readOnly, canEditCell, validationTexts: localeTexts });
+            // 変更(1.16.0 の実アプリの点検 CS6-01): 結合の決まりで何も変わらなかった書き込みは知らせない(元に戻すも積まない)。
+            if (reconciled !== rows) {
+              handleRowsChange(reconciled);
+            }
+          }
         : handleRowsChange,
     [handleRowsChange, cellSpanBaseIndex.active, engine, rows, readOnly, canEditCell, localeTexts],
   );
@@ -3924,6 +3930,8 @@ export function useGridShell<T extends object>({
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     validationTexts: localeTexts,
     toViewRow: findToViewRow,
+    // 追加(1.16.0 の実アプリの点検 CS1-05): すべて置換は結合を 1 つと数える(検索と同じ)。
+    isHiddenCell: findIsHiddenCell,
     readOnly: editLocked,
     canEditCell,
     // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。

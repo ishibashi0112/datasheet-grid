@@ -2,15 +2,29 @@
 //   結合したセルの描き方(縦・横・隠れたセル・中身の器・aria-rowspan / aria-colspan)・隠れたセルを押すと左上・キーで結合を出る・
 //   編集の確定とチェックボックスと Delete と貼り付けが結合のすべての行へ・並べ替えの後の結び直し・エクスポートの cellSpans・
 //   機能なしの構成。
-import { beforeAll, describe, it } from 'vitest';
+import { afterAll, beforeAll, describe, it } from 'vitest';
 import { fireEvent } from '@solidjs/testing-library';
 import { installJsdomLayoutStubs } from '@ishibashi0112/spreadsheet-grid-core/testing';
 import { expectParity, type ParityContext } from './harness';
 
 type Row = { id: number; dept: string; team: string; name: string; note: string; done: boolean };
 
+let clipboardText = '';
 beforeAll(() => {
   installJsdomLayoutStubs({ width: 900, height: 400 });
+  // 追加(1.16.0 の実アプリの点検): 1 つの結合のコピーと貼り付け(CS3-01)。
+  Object.defineProperty(navigator, 'clipboard', {
+    value: {
+      writeText: (text: string) => {
+        clipboardText = text;
+        return Promise.resolve();
+      },
+    },
+    configurable: true,
+  });
+});
+afterAll(() => {
+  Reflect.deleteProperty(navigator, 'clipboard');
 });
 
 const makeRows = (): Row[] => [
@@ -220,6 +234,105 @@ describe('React 版と同じセルの結合', () => {
         }, 120);
         ctx.log('140 行目あたりの結合', ghostSummary());
         ctx.snapshot('140 行目あたり(済と部署の結合が窓より上・チームの結合は終わった)');
+      },
+    });
+  });
+
+  it('実アプリの点検の修正(1 つの結合のコピー・結合が伸びたときの寄せ直し・Shift+クリック・Home / End・すべて置換)', async () => {
+    await expectParity({
+      features: ['cellSpan', 'export', 'find', 'findReplace'],
+      controlledRows: true,
+      watch: ['onRowsChange', 'onActiveCellChange'],
+      callOrder: 'byName',
+      props: () => ({
+        rows: makeRows(),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        find: { replace: true },
+      }),
+      steps: async (ctx) => {
+        const pressCell = async (rowKey: number, columnKey: string, shiftKey = false) => {
+          await ctx.act(() => {
+            fireEvent.pointerDown(cellOf(ctx, rowKey, columnKey), { button: 0, pointerId: 1, shiftKey });
+            fireEvent.pointerUp(cellOf(ctx, rowKey, columnKey), { button: 0, pointerId: 1, shiftKey });
+          });
+        };
+        // 1 つの結合(部署の営業 0〜2 行目)のコピーを済の結合(0〜1 行目)へ貼ると、その結合だけを埋める(CS3-01)。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 0, 0);
+        });
+        clipboardText = '';
+        await ctx.act(async () => {
+          fireEvent.keyDown(ctx.shell(), { key: 'c', ctrlKey: true });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        ctx.log('1 つの結合のコピー', clipboardText);
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 0, 3);
+        });
+        await ctx.act(() => {
+          fireEvent.paste(ctx.shell(), { clipboardData: { getData: () => clipboardText } });
+        });
+        ctx.log('メモへ貼った', (ctx.rows() as Row[]).map((row) => row.note));
+        // 値が変わって結合が伸び、アクティブセルが隠れたら左上へ寄せる(CS6-01)。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 3, 0);
+        });
+        await ctx.act(() => {
+          call(ctx, 'applyRows', (prev: Row[]) => prev.map((row) => (row.id === 4 ? { ...row, dept: '営業' } : row)));
+        });
+        logState(ctx, '結合が伸びた後');
+        // Shift+クリックで結合を含んで広がった範囲から、もう一度 Shift+クリック(CS2-01)。
+        await pressCell(5, 'note');
+        await pressCell(1, 'dept', true);
+        logState(ctx, 'Shift+クリックで部署の結合まで');
+        await pressCell(7, 'note', true);
+        logState(ctx, 'もう一度 Shift+クリック');
+        // 結合に入ったセルからの Home / End(CS1-04)。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 2, 2);
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'ArrowLeft' });
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'End' });
+        });
+        logState(ctx, '結合に入って End');
+        // すべて置換は結合を 1 つと数える(CS1-05)。
+        await ctx.act(() => {
+          call(ctx, 'openFind', { query: '営業', replace: true });
+        }, 120);
+        let replaced: unknown;
+        await ctx.act(async () => {
+          replaced = await (call(ctx, 'replaceAll', '営業部') as Promise<unknown>);
+        }, 120);
+        ctx.log('すべて置換', replaced);
+        ctx.log('置換の後の部署', (ctx.rows() as Row[]).map((row) => row.dept));
+      },
+    });
+  });
+
+  it('開いた展開行をまたぐ結合は、画面では切りエクスポートでは結ぶ(CS3-05)', async () => {
+    await expectParity({
+      features: ['cellSpan', 'export'],
+      props: () => ({
+        rows: makeRows(),
+        columns,
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        detailRow: { render: () => '詳細', height: 40 },
+      }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          call(ctx, 'setDetailRowExpanded', 1, true);
+        });
+        ctx.snapshot('1 行目の展開行を開いた');
+        ctx.log('エクスポートの結合', (call(ctx, 'getExportData', { includeCellSpans: true }) as { cellSpans: unknown }).cellSpans);
       },
     });
   });

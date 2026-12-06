@@ -20,11 +20,12 @@ declare const flag: boolean;
 assertType<Equal<typeof cellSpanFeature, GridFeature<'cellSpan'>>>();
 
 export const columns: GridColumn<Member>[] = [
-  { key: 'dept', title: '部署', spanRows: true },
-  { key: 'other', title: 'ほか', spanRows: flag ? undefined : false },
+  { key: 'dept', title: '部署', width: 120, spanRows: true },
+  { key: 'other', title: 'ほか', width: 80, spanRows: flag ? undefined : false },
   {
     key: 'team',
     title: 'チーム',
+    width: 120,
     spanRows: (params) => {
       assertType<Equal<typeof params, GridSpanRowsParams<Member>>>();
       assertType<Equal<typeof params.rowA, Member>>();
@@ -35,6 +36,7 @@ export const columns: GridColumn<Member>[] = [
   {
     key: 'memo',
     title: 'メモ',
+    width: 200,
     colSpan: (ctx) => {
       assertType<Equal<typeof ctx, GridColSpanContext<Member>>>();
       assertType<Equal<typeof ctx.rowKey, GridRowKey>>();
@@ -42,17 +44,17 @@ export const columns: GridColumn<Member>[] = [
       return ctx.row.kind === 'subtotal' ? 2 : 1;
     },
   },
-  { key: 'name', title: '名前', colSpan: flag ? undefined : () => 1 },
+  { key: 'name', title: '名前', width: 120, colSpan: flag ? undefined : () => 1 },
 ];
 
 // @ts-expect-error spanRows は boolean か関数(文字は不可)
-export const badSpanRows: GridColumn<Member> = { key: 'dept', title: '部署', spanRows: 'auto' };
+export const badSpanRows: GridColumn<Member> = { key: 'dept', title: '部署', width: 120, spanRows: 'auto' };
 // @ts-expect-error spanRows の関数は boolean を返す
-export const badSpanRowsReturn: GridColumn<Member> = { key: 'dept', title: '部署', spanRows: () => 1 };
+export const badSpanRowsReturn: GridColumn<Member> = { key: 'dept', title: '部署', width: 120, spanRows: () => 1 };
 // @ts-expect-error colSpan は数を返す関数(数そのものは不可)
-export const badColSpan: GridColumn<Member> = { key: 'memo', title: 'メモ', colSpan: 2 };
+export const badColSpan: GridColumn<Member> = { key: 'memo', title: 'メモ', width: 200, colSpan: 2 };
 // @ts-expect-error colSpan の関数は数を返す
-export const badColSpanReturn: GridColumn<Member> = { key: 'memo', title: 'メモ', colSpan: () => true };
+export const badColSpanReturn: GridColumn<Member> = { key: 'memo', title: 'メモ', width: 200, colSpan: () => true };
 
 export function useSpans() {
   const ref = useRef<SpreadsheetGridHandle<Member>>(null);

@@ -1285,7 +1285,12 @@ function GridShellBody<T extends object>(
     hasRowKeyGetter: () => props.rowKeyGetter !== undefined,
     // 追加(1.16.0 / セルの結合): serverSide では結ばない(React 版と同じ)。
     cellSpanWarnings: () =>
-      engine.cellSpan.warnings({ isServerSide: isServerSide(), columns: props.columns as unknown as UnboundGridColumn<T>[] }),
+      engine.cellSpan.warnings({
+        isServerSide: isServerSide(),
+        columns: props.columns as unknown as UnboundGridColumn<T>[],
+        // 追加(1.16.0 の実アプリの点検 CS3-04): 木の列に書いた結合も警告(React 版と同じ)。
+        treeColumnKey: treeColumnKey(),
+      }),
     // 追加(1.9.0 / ツリーデータ): 一緒に使えないもの・効かない理由と、木の形の問題(親のキーが rows に無い行・循環・同じキーの行)。
     treeDataWarnings: () => {
       const parts = treeDataParts;
@@ -1740,7 +1745,8 @@ function GridShellBody<T extends object>(
     });
   });
   const cellSpanIndex = createMemo(() => (rowDragging() ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex()));
-  connectController(engine.cellSpan, () => ({ index: cellSpanIndex() }), 'render', 'cellSpan');
+  // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch。React 版と同じ)。
+  connectController(engine.cellSpan, () => ({ index: cellSpanIndex(), dispatch }), 'render', 'cellSpan');
   // 行のドラッグの間は結合を外します(始めるときはその場で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = (dragging: boolean) => {
     setRowDragging(dragging);
@@ -2545,6 +2551,8 @@ function GridShellBody<T extends object>(
         trackedColumns: changeTracker.getTrackedColumns(),
         revert: changeTracker.revert,
         texts,
+        // 追加(1.16.0 の実アプリの点検 CS1-01): 縦の結合のセルは結合のすべての行を取り消す(React 版と同じ)。
+        getSpan: (row, col) => engine.cellSpan.current().getSpan(row, col),
       }) as unknown as GridContextMenuItem[];
   };
   // onRowsChange が無いときは書き込まない(React 版の useGridHistoryController と同じ)。
@@ -2556,14 +2564,18 @@ function GridShellBody<T extends object>(
   const spanRowsChange = () => {
     const write = handleRowsChange();
     return write && cellSpanBaseIndex().active
-      ? (next: T[]) =>
-          write(
-            engine.cellSpan.reconcileWrites(untrack(rows), next, {
-              readOnly: untrack(readOnly),
-              canEditCell: untrack(canEditCell),
-              validationTexts: untrack(localeTexts),
-            }),
-          )
+      ? (next: T[]) => {
+          const previous = untrack(rows);
+          const reconciled = engine.cellSpan.reconcileWrites(previous, next, {
+            readOnly: untrack(readOnly),
+            canEditCell: untrack(canEditCell),
+            validationTexts: untrack(localeTexts),
+          });
+          // 変更(1.16.0 の実アプリの点検 CS6-01): 結合の決まりで何も変わらなかった書き込みは知らせない(React 版と同じ)。
+          if (reconciled !== previous) {
+            write(reconciled);
+          }
+        }
       : write;
   };
   // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た。React 版と
@@ -2851,6 +2863,8 @@ function GridShellBody<T extends object>(
       multiSelectSeparator: localeTexts().multiSelectSeparator,
       validationTexts: localeTexts(),
       toViewRow: findToViewRow(),
+      // 追加(1.16.0 の実アプリの点検 CS1-05): すべて置換は結合を 1 つと数える(検索と同じ。React 版と同じ)。
+      isHiddenCell: findIsHiddenCell(),
       readOnly: editLocked(),
       canEditCell: canEditCell(),
       // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。

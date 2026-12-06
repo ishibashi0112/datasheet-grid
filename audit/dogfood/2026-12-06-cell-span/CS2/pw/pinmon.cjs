@@ -1,0 +1,22 @@
+const { open } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/');
+  const r1 = () => page.evaluate(() => [...document.querySelectorAll('[data-row-key="p001"] [data-ssg-col-key]')].map((e) => `${e.getAttribute('data-ssg-col-key')}${e.getAttribute('aria-colspan') ? 'x' + e.getAttribute('aria-colspan') : ''}(${e.closest('[data-pane]').getAttribute('data-pane')[0]})`).join(' '));
+  await page.mouse.click(330, 216);
+  await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(300);
+  await page.locator('[role="menuitem"]').filter({ hasText: 'Pin column' }).click(); await page.waitForTimeout(300);
+  await page.locator('[role="menuitemradio"],[role="menuitem"]').filter({ hasText: /Pin left/ }).first().click(); await page.waitForTimeout(400);
+  console.log('Mon pinned left (1400px):', await r1());
+  const exp1 = await page.evaluate(() => JSON.stringify(window.__grid.getExportData({ includeCellSpans: true, rows: { start: 0, count: 1 } }).cellSpans));
+  console.log('  export spans row0', exp1);
+  await page.screenshot({ path: 'shots/15-pin-mon.png', clip: { x: 0, y: 120, width: 900, height: 200 } });
+  await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(800);
+  console.log('390px:', await r1());
+  const exp2 = await page.evaluate(() => JSON.stringify(window.__grid.getExportData({ includeCellSpans: true, rows: { start: 0, count: 1 } }).cellSpans));
+  console.log('  export spans row0', exp2);
+  await page.screenshot({ path: 'shots/25-pin-mon-390.png' });
+  await page.setViewportSize({ width: 1400, height: 900 }); await page.waitForTimeout(800);
+  console.log('back 1400px:', await r1());
+  console.log(logs.filter((l) => !l.includes('React DevTools') && !l.includes('HMR') && !l.includes('Fast Refresh')).join('\n'));
+  await browser.close();
+})();

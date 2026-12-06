@@ -1,0 +1,42 @@
+const { chromium } = require('playwright')
+const BASE = process.env.BASE || 'http://127.0.0.1:5765'
+;(async () => {
+  const browser = await chromium.launch(); const page = await browser.newPage({ viewport: { width: 1000, height: 800 } })
+  const logs = []; page.on('console', (m) => logs.push(`[${m.type()}] ${m.text()}`)); page.on('pageerror', (e) => logs.push('pageerror ' + e.message))
+  await page.goto(`${BASE}/min/span-min.html`)
+  await page.waitForSelector('.ssg-body-cell'); await page.waitForTimeout(300)
+  const st = () => page.evaluate(() => { const sc = document.querySelector('.ssg-scroll-container'); const g = window.__min.grid(); return `active=${JSON.stringify(g.getActiveCell())} scrollTop=${sc.scrollTop} visible=${JSON.stringify(g.getVisibleRowRange())}` })
+  const sc = await page.$('.ssg-scroll-container')
+  // 1) 末尾の名前 → チームの列 → Ctrl+Home
+  await page.evaluate(() => { const g = window.__min.grid(); g.scrollToRow(299) }); await page.waitForTimeout(400)
+  await (await page.$('.ssg-body-row[data-row-key="300"] .ssg-body-cell[data-ssg-col-key="team"]'))?.click().catch(() => {})
+  const c300 = await page.$('.ssg-body-row[data-row-key="300"] .ssg-body-cell[data-ssg-col-key="name"]'); await c300.click(); await page.waitForTimeout(200)
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(300)
+  console.log('before Ctrl+Home:', await st())
+  await page.keyboard.press('Control+Home'); await page.waitForTimeout(1500)
+  console.log('after Ctrl+Home :', await st())
+  // 2) 末尾の 班 → Ctrl+↑
+  await page.keyboard.press('Control+End'); await page.waitForTimeout(800)
+  await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(300)
+  console.log('before Ctrl+Up  :', await st())
+  await page.keyboard.press('Control+ArrowUp'); await page.waitForTimeout(1500)
+  console.log('after Ctrl+Up   :', await st())
+  // 名前の列(結合なし)で同じ
+  await page.keyboard.press('Control+End'); await page.waitForTimeout(800)
+  await page.keyboard.press('Control+ArrowUp'); await page.waitForTimeout(1500)
+  console.log('name Ctrl+Up    :', await st())
+  // 3) 置換の数: 「班1」で検索(班1, 班10〜班19, 班100... の結合)→ すべて置換の戻り値
+  await page.evaluate(() => window.__min.grid().openFind({ query: '班1', replace: true })); await page.waitForTimeout(800)
+  const cnt = await page.evaluate(() => document.querySelector('[class*="find-bar"]')?.textContent)
+  const r = await page.evaluate(async () => window.__min.grid().replaceAll('X'))
+  const changed = await page.evaluate(() => window.__min.rows().filter((x) => x.sub.startsWith('X')).length)
+  console.log('find bar:', cnt, ' replaceAll ->', JSON.stringify(r), ' rows changed:', changed)
+  await page.keyboard.press('Escape'); await page.keyboard.press('Control+z'); await page.waitForTimeout(400)
+  // 4) <Show> で外した後の cellSpans
+  const before = await page.evaluate(() => { const d = window.__min.grid().getExportData({ includeCellSpans: true }); return `rows=${d.rows.length} cellSpans=${d.cellSpans.length}` })
+  await page.click('button'); await page.waitForTimeout(400)
+  const after = await page.evaluate(() => { const d = window.__min.grid().getExportData({ includeCellSpans: true }); return `rows=${d.rows.length} cellSpans=${d.cellSpans?.length} state=${JSON.stringify(window.__min.grid().getState().sort)}` })
+  console.log('export before hide:', before, ' after hide:', after)
+  console.log(logs.filter((l) => !l.includes('[vite]')).slice(0, 8).join('\n'))
+  await browser.close()
+})()

@@ -1,0 +1,28 @@
+{
+  "name": "cs3-order-lines",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5763 --strictPort",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview --port 5763 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-1.15.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-core-1.15.0.tgz",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "overrides": { "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core" },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "axe-core": "^4.10.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.9.0",
+    "vite": "^7.0.0"
+  }
+}

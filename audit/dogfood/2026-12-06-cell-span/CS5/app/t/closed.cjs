@@ -1,0 +1,11 @@
+const { open, verifyView } = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await open()
+  await page.evaluate(() => { const g = window.__app.grid(); g.scrollToRow(g.getViewRowIndex('S39'), { align: 'center' }) })
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: 'shots/05-closed.png' })
+  const info = await page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-row-key="S39"] .ssg-body-cell')].map((c) => ({ col: c.getAttribute('data-ssg-col-key'), cls: c.className, cs: c.getAttribute('data-ssg-col-span'), aria: c.getAttribute('aria-colspan'), w: c.getBoundingClientRect().width, text: c.textContent })))
+  console.log(JSON.stringify(info, null, 1))
+  console.log(JSON.stringify(await verifyView(page)))
+  await browser.close()
+})()

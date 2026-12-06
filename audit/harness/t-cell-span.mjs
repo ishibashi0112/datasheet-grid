@@ -463,6 +463,105 @@ const spansNow = (page) => page.evaluate(() => window.__grid.getExportData({ inc
   await close();
 }
 
+// ── 実アプリの点検の修正(1 つの結合のコピーと貼り付け・Shift+クリックの選び直し・キーで入った高い結合のスクロール) ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=200', viewport: { width: 1400, height: 800 } });
+  await page.evaluate(() => window.__setProps({ enableRowSelection: false }));
+  await setupSpans(page);
+  await waitIdle(page, 300);
+  const categoryCol = await colIndex(page, 'category');
+  const nameCol = await colIndex(page, 'name');
+
+  // CS3-01: 1 つの結合(果物 0〜3 行目)をコピーして、野菜の結合(4〜7 行目)へ貼ると、その結合だけを埋める(肉 8〜11 行目へはみ出さない)。
+  await page.evaluate((col) => {
+    window.__wdClipboard = undefined;
+    window.__grid.selectCell(0, col);
+    window.__grid.focus();
+  }, categoryCol);
+  await page.keyboard.press('Control+c');
+  await waitIdle(page, 200);
+  const one = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
+  check('1 つの結合のコピー: ほかのアプリへは行ごとの値(果物 × 4)', one === ['果物', '果物', '果物', '果物'].join('\n'), one);
+  const changesBefore = await rowsChanges(page);
+  await page.evaluate((col) => {
+    window.__grid.selectCell(4, col);
+    window.__grid.focus();
+  }, categoryCol);
+  await pasteText(page, one ?? '');
+  await waitIdle(page, 200);
+  const pasted = await rowsOf(page, 4, 12, 'category');
+  check(
+    '1 つの結合の貼り付け: 野菜の結合(4〜7 行目)だけを果物にし、肉の結合(8〜11 行目)は変えない(onRowsChange 1 回)',
+    JSON.stringify(pasted) === JSON.stringify(['果物', '果物', '果物', '果物', '肉', '肉', '肉', '肉']) && (await rowsChanges(page)) === changesBefore + 1,
+    pasted,
+  );
+  const grown = await readCell(page, 0, 'category');
+  check('1 つの結合の貼り付け: 果物の結合は 0〜7 行目の 8 行になる', grown.count === 1 && grown.rowSpan === '8', grown);
+  await page.keyboard.press('Control+z');
+  await waitIdle(page, 200);
+
+  // CS2-01: Shift+クリックで結合まで広げた後、もう一度 Shift+クリックすると、広げる前の起点(押したセル)から選び直す。
+  const boxOf = async (rowIndex, key) => {
+    const box = await page.locator(`.ssg-body-row[data-row-index="${rowIndex}"] .ssg-body-cell[data-ssg-col-key="${key}"]`).first().boundingBox();
+    return { x: box.x + Math.min(box.width / 2, 30), y: box.y + 8 };
+  };
+  const start = await boxOf(2, 'name');
+  await page.mouse.click(start.x, start.y);
+  await waitIdle(page, 150);
+  const toMerge = await boxOf(0, 'category');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(toMerge.x, toMerge.y);
+  await page.keyboard.up('Shift');
+  await waitIdle(page, 150);
+  const widened = await page.evaluate(() => window.__grid.getSelection());
+  const back = await boxOf(5, 'name');
+  await page.keyboard.down('Shift');
+  await page.mouse.click(back.x, back.y);
+  await page.keyboard.up('Shift');
+  await waitIdle(page, 150);
+  const reselected = await page.evaluate(() => window.__grid.getSelection());
+  const activeAfter = await activeCell(page);
+  check(
+    'Shift+クリックの選び直し: 結合(0〜3 行目)まで広げた後も、起点は押したセル(2 行目)のまま・アクティブセルも範囲の中',
+    widened?.type === 'cell' &&
+      Math.max(widened.range.start.row, widened.range.end.row) === 3 &&
+      reselected?.type === 'cell' &&
+      reselected.range.start.row === 2 &&
+      reselected.range.start.col === nameCol &&
+      reselected.range.end.row === 5 &&
+      activeAfter?.row === 2 &&
+      activeAfter?.col === nameCol,
+    { widened, reselected, activeAfter },
+  );
+
+  // CS5-01: キーで高い結合(70〜129 行目)に入ったとき、左上の行が見えていなければ左上へスクロールする(押したときは動かさない)。
+  await page.evaluate((col) => window.__grid.scrollToCell(110, col, { align: 'center' }), nameCol);
+  await waitIdle(page, 300);
+  const nameAt = await boxOf(110, 'name');
+  await page.mouse.click(nameAt.x, nameAt.y);
+  await waitIdle(page, 200);
+  const keyFrom = await activeCell(page);
+  await page.keyboard.press(nameCol > categoryCol ? 'ArrowLeft' : 'ArrowRight');
+  for (let i = 1; i < Math.abs(nameCol - categoryCol); i += 1) {
+    await page.keyboard.press(nameCol > categoryCol ? 'ArrowLeft' : 'ArrowRight');
+  }
+  await waitIdle(page, 400);
+  const entered = await activeCell(page);
+  const topVisible = await page.evaluate(() => {
+    const header = document.querySelector('.ssg-header-row, .ssg-header')?.getBoundingClientRect().bottom ?? 0;
+    const cell = [...document.querySelectorAll('.ssg-body-cell[data-ssg-col-key="category"]')].find((c) => (c.textContent ?? '').includes('長期'));
+    const rect = cell?.getBoundingClientRect();
+    return rect ? { top: Math.round(rect.top), header: Math.round(header) } : null;
+  });
+  check(
+    'キーで高い結合に入る: 左上(70 行目)がアクティブで、結合の上の端が見える所までスクロールする',
+    keyFrom?.row === 110 && entered?.row === 70 && entered?.col === categoryCol && topVisible !== null && topVisible.top >= topVisible.header - 2,
+    { keyFrom, entered, topVisible },
+  );
+  check('ページのエラーが無い(実アプリの点検の修正)', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors));
+  await close();
+}
+
 // ── 縮めた縦のスクロール(60 万行 = Chromium 15M px・Firefox 8M px を超える)と固定したラベル行の下の文字 ──
 {
   const { page, pageErrors, close } = await open('basic', { query: 'n=200', viewport: { width: 1400, height: 800 } });

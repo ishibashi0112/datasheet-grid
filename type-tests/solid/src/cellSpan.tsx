@@ -17,10 +17,11 @@ declare const flag: boolean;
 let handle: SpreadsheetGridHandle<Member> | undefined;
 
 export const columns: GridColumn<Member>[] = [
-  { key: 'dept', title: '部署', spanRows: true },
+  { key: 'dept', title: '部署', width: 120, spanRows: true },
   {
     key: 'team',
     title: 'チーム',
+    width: 120,
     spanRows: (params) => {
       assertType<Equal<typeof params, GridSpanRowsParams<Member>>>();
       return params.rowA.dept === params.rowB.dept && params.valueA === params.valueB;
@@ -29,6 +30,7 @@ export const columns: GridColumn<Member>[] = [
   {
     key: 'memo',
     title: 'メモ',
+    width: 200,
     colSpan: (ctx) => {
       assertType<Equal<typeof ctx, GridColSpanContext<Member>>>();
       return ctx.row.kind === 'subtotal' ? 2 : 1;
@@ -37,7 +39,7 @@ export const columns: GridColumn<Member>[] = [
 ];
 
 // @ts-expect-error colSpan は数を返す関数(数そのものは不可)
-export const badColSpan: GridColumn<Member> = { key: 'memo', title: 'メモ', colSpan: 2 };
+export const badColSpan: GridColumn<Member> = { key: 'memo', title: 'メモ', width: 200, colSpan: 2 };
 
 export const read = () => {
   const data = handle?.getExportData({ includeCellSpans: flag ? undefined : true });

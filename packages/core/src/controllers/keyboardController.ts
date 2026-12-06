@@ -31,6 +31,8 @@ export type KeyboardCellSpans = {
   entryFor: (anchor: CellCoord) => CellCoord | null;
   // 範囲の起点を広げる前の起点へ(Shift+矢印で範囲の変わり方を見るときの起点)。
   rawStart?: ((start: CellCoord) => CellCoord) | undefined;
+  // 追加(1.16.0 の実アプリの点検 CS1-03): 範囲の終わりを広げる前の終わりへ(Shift+矢印で動かす側)。
+  rawEnd?: ((end: CellCoord) => CellCoord) | undefined;
 };
 
 export type GridKeyboardEventLike = {
@@ -205,7 +207,9 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
   const movingCell = (extendSelection: boolean): CellCoord => {
     const uiState = args === null ? undefined : readLiveUiState(args);
     if (extendSelection && uiState?.selection?.type === 'cell') {
-      return uiState.selection.range.end;
+      // 変更(1.16.0 の実アプリの点検 CS1-03): 結合で広げた終わりは広げる前の終わりから動きます。
+      const end = uiState.selection.range.end;
+      return args?.cellSpans?.rawEnd?.(end) ?? end;
     }
     return uiState?.activeCell ?? { row: 0, col: 0 };
   };
@@ -336,9 +340,17 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     if (rowModel.getRowCount() === 0 || visibleColumns.length === 0) {
       return;
     }
-    const currentCell = uiState.activeCell
+    let currentCell = uiState.activeCell
       ? movingCell(extendSelection)
       : { row: firstRowIndex(rowModel), col: firstColIndex(visibleColumns) };
+    // 追加(1.16.0 の実アプリの点検 CS1-04): 結合に入ったセルからの端のキー(Home / End / Ctrl+矢印)は、入った行(縦は入った列)
+    //   から動きます(矢印で結合から出るときと同じ。結合の一番上の行へ移っていた)。
+    if (!extendSelection && uiState.activeCell !== null) {
+      const entered = args.cellSpans?.entryFor(uiState.activeCell) ?? null;
+      if (entered !== null) {
+        currentCell = entered;
+      }
+    }
     const next = resolve(currentCell, rowModel, visibleColumns);
     const col = clamp(next.col, 0, visibleColumns.length - 1);
     commitMove(

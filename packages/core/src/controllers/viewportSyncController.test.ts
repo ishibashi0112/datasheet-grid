@@ -381,6 +381,25 @@ describe('scrollCellIntoView の縦の位置', () => {
     expect(run(300, { top: 300, height: 400 })).toBeUndefined();
   });
 
+  it('縦の結合: 押したときは見えている所にかかっていれば動かさず、キーで移ったときは左上の行が見えていなければ左上へ(CS5-01)', () => {
+    const runSpanned = (scrollTop: number, rect: { top: number; height: number }, pointer: boolean) => {
+      const { element, raw, scrollTo } = createScrollElement();
+      raw.scrollTop = scrollTop;
+      const shell = document.createElement('div');
+      if (pointer) {
+        shell.setAttribute('data-ssg-pointer', '');
+      }
+      raw.closest = (() => shell) as unknown as () => null;
+      scrollCellIntoView(element, { ...rect, left: 0, width: 100 }, { ...geometry, activeCellSpanned: true });
+      return scrollTo.mock.calls.at(-1)?.[0]?.top;
+    };
+    // 結合(200〜800)の途中(400)までスクロールしてある。
+    expect(runSpanned(400, { top: 200, height: 600 }, true)).toBeUndefined();
+    expect(runSpanned(400, { top: 200, height: 600 }, false)).toBe(200);
+    // 左上の行が見えていればキーでも動かさない。
+    expect(runSpanned(100, { top: 200, height: 600 }, false)).toBeUndefined();
+  });
+
   it('ラベル行の固定の帯に隠れている行は、帯の下へ合わせる(N4-1)', () => {
     const stickyTopInset = { visibleAt: () => 30, coveringRowAt: () => 30 };
     // 行の上端 310 は見出しの直下(300)より下だが、帯(300〜330)の裏。

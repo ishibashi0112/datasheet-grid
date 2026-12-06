@@ -45,7 +45,7 @@ import {
 import type { ColumnGroupTree } from '../logic/columnGroupCells';
 import type { ConditionalFormatStatsMap } from '../logic/conditionalFormat';
 import type { ClipboardHtmlRow, ClipboardHtmlSpan, RichCopyParts } from '../logic/clipboardHtml';
-import type { CellSpanIndex } from '../logic/cellSpans';
+import type { CellSpanIndex, CellSpanRect } from '../logic/cellSpans';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import type { ValidationLocaleText } from '../logic/validation';
 import { findFirstPasteRow, resolvePasteTargetViewIndexes } from '../logic/labelRows';
@@ -114,7 +114,27 @@ export type ClipboardControllerArgs<T extends object> = {
   getConditionalFormatStats?: (() => ConditionalFormatStatsMap) | undefined;
   // 追加(1.16.0 / セルの結合): 機能 cellSpan があるときだけ、描いた結合の表(書式つきのコピーの rowspan / colspan)。
   //   文字のコピー(TSV)は結合に関係なく行ごとの値です。
-  cellSpans?: { current: () => CellSpanIndex } | undefined;
+  // 変更(1.16.0 の実アプリの点検 CS3-01): 貼り付けの書き込みの範囲(scopeWrites)も。
+  cellSpans?: { current: () => CellSpanIndex; scopeWrites?: (<R,>(area: CellSpanRect | null, run: () => R) => R) | undefined } | undefined;
+};
+
+// 追加(1.16.0 の実アプリの点検 CS3-01): 範囲の選択が 1 つの結合(2 セル以上)そのものか。1 つの結合のコピーは 1 つのセルの
+//   コピーと同じに扱います(見出しを付けない・このグリッドへ貼るときは 1 つの値)。
+const isSingleSpanSelection = (index: CellSpanIndex | undefined, selection: GridSelection): boolean => {
+  if (!index?.active || selection === null || selection.type !== 'cell') {
+    return false;
+  }
+  const { start, end } = selection.range;
+  const top = Math.min(start.row, end.row);
+  const left = Math.min(start.col, end.col);
+  const span = index.getSpan(top, left);
+  return (
+    span !== null &&
+    span.top === top &&
+    span.left === left &&
+    span.bottom === Math.max(start.row, end.row) &&
+    span.right === Math.max(start.col, end.col)
+  );
 };
 
 export type ClipboardController<T extends object> = {
@@ -545,6 +565,21 @@ export const createClipboardController = <T extends object>(): ClipboardControll
 
   // 追加(1.12.0 / copyHeaders): 最後のコピーの見出し(このグリッドへすぐ貼り直したときに飛ばす)。
   let ownCopyHeader: { selection: NonNullable<GridSelection>; header: string; length: number; fingerprint: number } | null = null;
+  // 追加(1.16.0 の実アプリの点検 CS3-01): 最後のコピーが 1 つの結合のセルそのものだったときの文字の指紋。その文字をこのグリッド
+  //   へ貼るときは、結合の行ごとに繰り返した文字ではなく 1 つの値として貼ります(1 セルのコピーと同じく、選んだ範囲を埋める。
+  //   小さい結合へ貼ったときに下の別の結合まで書き換えていた)。ほかのアプリへは行ごとの値のまま。
+  let ownCopySpan: { length: number; fingerprint: number } | null = null;
+  const collapseOwnSpanCopy = (text: string, matrix: string[][]): string[][] => {
+    const own = ownCopySpan;
+    if (own === null || matrix.length === 0) {
+      return matrix;
+    }
+    const normalized = normalizeClipboardTextForCompare(text);
+    if (normalized.length !== own.length || textFingerprint(normalized) !== own.fingerprint) {
+      return matrix;
+    }
+    return [[matrix[0]?.[0] ?? '']];
+  };
 
   const copySelection = async (cut: boolean) => {
     if (args === null) {
@@ -560,11 +595,14 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       (uiState.activeCell ? { type: 'cell', range: { start: uiState.activeCell, end: uiState.activeCell } } : null);
     // 変更(1.12.0 の実アプリの点検 RC1-04 / RC4-08): 1 セルだけのコピーには見出しを付けません(1 つの値をチャットや入力欄へ
     //   写すいつもの操作で、見出しの行が付いていた)。
+    // 変更(1.16.0 の実アプリの点検 CS3-01): 1 つの結合のセルも 1 セル(見出しを付けない)。
+    const singleSpan = isSingleSpanSelection(current.cellSpans?.current(), selection);
     const singleCell =
-      selection !== null &&
-      selection.type === 'cell' &&
-      selection.range.start.row === selection.range.end.row &&
-      selection.range.start.col === selection.range.end.col;
+      (selection !== null &&
+        selection.type === 'cell' &&
+        selection.range.start.row === selection.range.end.row &&
+        selection.range.start.col === selection.range.end.col) ||
+      singleSpan;
     const withHeaders = !cut && current.copyHeaders === true && !singleCell;
     const { text, header } = serializeCopyText(current, selection, withHeaders);
     if (!text) {
@@ -595,6 +633,12 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       } else {
         const normalizedText = normalizeClipboardTextForCompare(text);
         ownCopyHeader = { selection, header, length: normalizedText.length, fingerprint: textFingerprint(normalizedText) };
+      }
+      if (singleSpan) {
+        const normalizedText = normalizeClipboardTextForCompare(text);
+        ownCopySpan = { length: normalizedText.length, fingerprint: textFingerprint(normalizedText) };
+      } else {
+        ownCopySpan = null;
       }
       const cutSource = cut ? buildCutSource(current, selection, text) : undefined;
       if (cutSource === undefined) {
@@ -756,7 +800,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     event.preventDefault();
     const text = stripOwnCopyHeader(rawText);
 
-    const parsedMatrix = parseClipboardText(text);
+    const parsedMatrix = collapseOwnSpanCopy(text, parseClipboardText(text));
     if (parsedMatrix.length === 0) {
       return;
     }
@@ -1099,6 +1143,35 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     //   (`a\nb\tc` 等)で、実際に貼り付けた範囲より狭くなっていた)。
     const endCol = clamp(lastPasteColIndex, 0, Math.max((wrote ? workingColumns : visibleColumns).length - 1, 0));
 
+    // 追加(1.16.0 の実アプリの点検 CS3-01): 縦の結合のほかの行へ写すのは、貼った範囲と貼る前の選択(結合を含むように広げた範囲)
+    //   の中の行だけ(下の別の結合の左上まで届いたときに、貼っていない行まで書き換えない)。
+    const selected = uiState.selection;
+    const writeArea: CellSpanRect = { top: anchor.row, bottom: endRow, left: anchor.col, right: endCol };
+    if (selected?.type === 'cell') {
+      const { start, end } = selected.range;
+      writeArea.top = Math.min(writeArea.top, start.row, end.row);
+      writeArea.bottom = Math.max(writeArea.bottom, start.row, end.row);
+      writeArea.left = Math.min(writeArea.left, start.col, end.col);
+      writeArea.right = Math.max(writeArea.right, start.col, end.col);
+    } else if (selected?.type === 'row') {
+      writeArea.top = Math.min(writeArea.top, selected.startRow, selected.endRow);
+      writeArea.bottom = Math.max(writeArea.bottom, selected.startRow, selected.endRow);
+      writeArea.left = 0;
+      writeArea.right = Math.max(writeArea.right, visibleColumns.length - 1);
+    } else if (selected?.type === 'col') {
+      writeArea.top = 0;
+      writeArea.bottom = Math.max(writeArea.bottom, rowModel.getRowCount() - 1);
+      writeArea.left = Math.min(writeArea.left, selected.startCol, selected.endCol);
+      writeArea.right = Math.max(writeArea.right, selected.startCol, selected.endCol);
+    }
+    const scopeWrites = current.cellSpans?.scopeWrites;
+    const commitRows = (next: T[]) => {
+      if (scopeWrites) {
+        scopeWrites(writeArea, () => onRowsChange(next));
+      } else {
+        onRowsChange(next);
+      }
+    };
     if (wrote) {
       // 追加(1.10.0 / 入力行): 足した行は選択の範囲に入れます(親が描き直すまで入力行の先まで選べるように、範囲を決める前に)。
       if (entry !== undefined && workingRows.length > rows.length) {
@@ -1110,10 +1183,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       if (overflowColumns.length > 0) {
         onColumnsChange?.(columns ? [...columns, ...overflowColumns] : workingColumns);
       }
-      onRowsChange(finalRows);
+      commitRows(finalRows);
     } else if (finalRows !== rows) {
       // 追加(1.10.0 / 切り取り): 貼り付け先がすでに同じ値で書かなかったときも、元のセルを空にした変更は書きます(足した行は捨てる)。
-      onRowsChange(finalRows);
+      commitRows(finalRows);
     }
     dispatch(gridActions.startSelection(anchor));
     dispatch(gridActions.updateSelection({ row: endRow, col: endCol }));

@@ -53,6 +53,8 @@ Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MU
 - Excel keys (`excelShortcuts`) — `Ctrl/Cmd+X` cut works by default (it did nothing before): the range is copied with a marching outline and emptied when you paste it in the same grid (one undo step). With `excelShortcuts`, `Ctrl+D` / `Ctrl+R` (fill down / right), `Ctrl/Cmd+Enter` in an editor (write to every selected cell), `Ctrl+;` (today), `Shift+Space` / `Ctrl+Space` (select row / column) work too; pick keys with `{ fillDown: false }` etc.
 - Change tracking (`trackChanges`) — cells edited in the grid get an unsaved marker (a small triangle in the cell's top-left corner, a dot at the top-left of the row number and an "未保存 2 行・3 セル" / "Unsaved: 2 rows, 3 cells" count in the bottom bar) until you mark them saved. `getChanges()` returns only the changed rows with their changed column keys and original values, `markChangesSaved(changes)` clears exactly what you sent (cells edited while the save is in flight stay unsaved), and `revertChanges()` or the context menu's `params.revertItems` restore the saved values (undoable). Retyping the original value clears the marker. Pass server rows (a save response, someone else's update, a refetch) with `applyRows(rows, { asSaved: true })` to make them the saved values while cells being edited keep the user's value; plain external `rows` updates keep the saved values (edited columns keep being compared with them). With `trackChanges={{ rows: true }}` the rows added and removed in the grid are tracked too (`getChanges().added` / `removed`, a bar on the left of an added row's number, "追加 1 行" / "1 row added" in the bar), so one save can send inserts, updates and deletes.
 - Tree data (`treeData`) — pass flat `rows` and a `getParentKey(row)` that returns the parent row's key, and the grid shows them as an expandable hierarchy: the tree column is indented with an expand toggle (click, `Alt+Shift+↓` / `↑`, or `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows` / `revealRow`), columns with `aggFunc` show the totals of the rows below on parent rows (read-only), sorting stays within siblings, filtering keeps the matching rows, everything under them and their parents (unmatched parents are dimmed), find opens collapsed parents, the open state is saved in `getState().closedTreeRows`, and exports keep every row with its depth (`treeLevels`, CSV `treeIndent`). The body is a `treegrid` with `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset`.
+- Cell merging (`spanRows` / `colSpan`) — `spanRows: true` on a column merges adjacent rows with the same value in the current order (after sorting and filtering) into one tall cell, or pass `(params) => boolean` to decide with other columns; `colSpan: (ctx) => number` stretches a cell over the columns to its right. The row data is not changed. Clicking anywhere selects the top-left cell, ranges grow to contain whole merges, the keys remember the row you entered from, and commits / paste / `Delete` / replace write every merged row in one step (one undo). Plain copy and CSV repeat the value on every row, rich copy writes `rowspan` / `colspan`, and `getExportData({ includeCellSpans: true })` returns the merges for ExcelJS's `mergeCells`.
+- Pagination and a loading state (`pagination` / `loading`) — `pagination` splits the rows into pages with a pager in the bottom bar (page size select, `autoPageSize` to fit the height, `setPage` / `getPageInfo`); row positions stay continuous across pages. `loading` shows skeleton rows while there are no rows, and a veil with a moving line while rows are shown (editing stops until it ends).
 - Optional auto-height rows for wrapped, variable-height content.
 - Auto-fit column widths to content on data load — `autoSizeColumns="onMount"` (once, on first data) or `"onDataChange"` (every time `rows` changes, e.g. after a form submit). Same engine as the column menu's "Autosize All Columns"; opt individual columns out with `suppressAutoSize`.
 - Full-text tooltip on truncated cells — `showCellOverflowTooltip` shows the full value on hover, but only when the cell is actually clipped (…).
@@ -315,7 +317,7 @@ The preset drives the default `rowHeight` / `headerHeight` (compact: 28/32, stan
 
 ## Smaller bundles (`/lite`, 0.54.0+)
 
-`SpreadsheetGrid` includes every feature (about 236KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
+`SpreadsheetGrid` includes every feature (about 246KB gzip of initial JS). `@ishibashi0112/spreadsheet-grid/lite` builds a grid with only the features you pass, and leaves the rest out of your bundle:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -327,9 +329,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| `SpreadsheetGrid` (everything) | ~236KB |
-| `/lite`, no features | ~119KB |
-| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~145KB |
+| `SpreadsheetGrid` (everything) | ~246KB |
+| `/lite`, no features | ~122KB |
+| `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~149KB |
 
 Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 34 features and their sizes.
 
@@ -510,6 +512,8 @@ Details: [Versioning](https://datasheet-grid.vercel.app/en/docs/versioning).
 - Excel のキー（`excelShortcuts`）— `Ctrl/Cmd+X` の切り取りは既定で効きます（今までは何も起きなかったキー。点線で囲み、同じグリッドへ貼ると元を空にする。元に戻す 1 回）。`excelShortcuts` を書くと `Ctrl+D` / `Ctrl+R`（下 / 右へコピー）・エディタの `Ctrl/Cmd+Enter`（選んだ範囲すべてへ）・`Ctrl+;`（今日の日付）・`Shift+Space` / `Ctrl+Space`（行 / 列を選ぶ）も効きます（`{ fillDown: false }` のようにキーごとに外せる）。
 - 変更の追跡（`trackChanges`）— グリッドで直したセルに未保存の印（セルの左上の三角・行番号の左上の点・下部バーの「未保存 2 行・3 セル」）を付けます。`getChanges()` で直した行・列・変更前の値を取り出し、保存したら `markChangesSaved(changes)`（送った内容だけ。保存を待つ間に直したセルは未保存のまま）、やめるなら `revertChanges()` か右クリックメニューの `params.revertItems`（元に戻すで戻せる）。元の値へ打ち直すと印が消えます。サーバーから届いた行(保存の応答・ほかの人の更新・取り直し)は `applyRows(rows, { asSaved: true })` で渡すと保存済みの値になり、直しているセルは自分の値のまま残ります(外から `rows` を差し替えただけでは保存済みの値は変わらず、直した列は保存済みの値と比べ続けます)。`trackChanges={{ rows: true }}` ではグリッドで足した行と消した行も追い(`getChanges().added` / `removed`・足した行の行番号の左の縦の線・バーの「追加 1 行」)、挿入・更新・削除を 1 回の保存で送れます。
 - ツリーデータ（`treeData`）— 平らな `rows` と、親の行のキーを返す `getParentKey(row)` を渡すと、開閉できる階層の表になります。木の列は深さぶん字下げして開閉の印を出し（クリック・`Alt+Shift+↓` / `↑`・`setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows` / `revealRow`）、`aggFunc` の列は親の行に下の行の集計を出し（読み取り専用）、並べ替えはきょうだいの中で、絞り込みは当たった行とその下の行・そこまでの親を残し（当たっていない親は薄く）、検索は閉じた親を開き、開閉は `getState().closedTreeRows` に保存でき、エクスポートは深さ付きで全部の行を出します（`treeLevels`・CSV の `treeIndent`）。表は `treegrid` で `aria-level` / `aria-expanded` / `aria-setsize` / `aria-posinset` を付けます。
+- セルの結合（`spanRows` / `colSpan`）— 列の `spanRows: true` で、今の並び（並べ替え・絞り込みの後）で値が同じ隣り合う行を縦に 1 つのセルにし（`(params) => boolean` でほかの列も見て決められます）、`colSpan: (ctx) => number` でセルを右の列まで広げます。行のデータは変えません。どこを押しても左上のセルが選ばれ、範囲は結合を含むように広がり、キーは入った行を覚え、確定・貼り付け・`Delete`・置換は結合のすべての行へ 1 回で書きます（元に戻すも 1 回）。ふつうのコピーと CSV は行ごとに同じ値、書式つきのコピーは `rowspan` / `colspan`、`getExportData({ includeCellSpans: true })` は ExcelJS の `mergeCells` に渡せる結合の位置を返します。
+- ページ送りと読み込み中の表示（`pagination` / `loading`）— `pagination` で行をページに分け、下部バーにページ送り（1 ページの行の数の選択・高さに合わせる `autoPageSize`・`setPage` / `getPageInfo`）を出します。行の位置は全ページの通し番号のままです。`loading` は行が無い間は骨組みの行、行がある間は薄い面と動く線を出します（終わるまで編集を止めます）。
 - 折り返し・可変行高に対応する auto-height 行（任意）。
 - データ投入時に列幅を内容へ自動フィット — `autoSizeColumns="onMount"`（初回にデータが載った一度きり）/ `"onDataChange"`（`rows` が変わるたび。フォーム送信結果の差し替え等）。列メニュー「すべての列の幅を自動調整」と同一エンジンで、列個別の除外は `suppressAutoSize`。
 - 省略（…）セルの全文ツールチップ — `showCellOverflowTooltip` でホバー時に全文表示（実際にクリップされているセルのみ）。
@@ -772,7 +776,7 @@ flex column の残り（ページヘッダーの下など）を埋める:
 
 ### バンドルを小さくする(`/lite`、0.54.0 から)
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 236KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 246KB gzip)。`@ishibashi0112/spreadsheet-grid/lite` では、渡した機能だけを入れたグリッドを作れます。渡さなかった機能はバンドルに入りません:
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -784,9 +788,9 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| `SpreadsheetGrid`(全部入り) | 約 236KB |
-| `/lite` 機能なし | 約 119KB |
-| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 145KB |
+| `SpreadsheetGrid`(全部入り) | 約 246KB |
+| `/lite` 機能なし | 約 122KB |
+| `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 149KB |
 
 props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。34 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 

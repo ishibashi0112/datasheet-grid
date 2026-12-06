@@ -573,6 +573,9 @@ export type RevertMenuInput<T> = {
   trackedColumns: ReadonlyMap<string, GridColumn<T>>;
   revert: (targets: readonly RevertTargetInput[]) => void;
   texts: { revertCellChanges: string; revertRowChanges: string; revertSelectionChanges: string };
+  // 追加(1.16.0 の実アプリの点検 CS1-01 / CS4-01): 描いた結合(ページの中の行の番号)。縦の結合のセルの項目は、結合のすべての行の
+  //   そのセルを取り消します(左上だけを戻すと結合が分かれ、ほかの行は未保存のまま残っていた)。
+  getSpan?: ((row: number, col: number) => { top: number; bottom: number; left: number; right: number } | null) | undefined;
 };
 
 const REVERT_ID = { cell: 'ssg-revert-cell', row: 'ssg-revert-row', selection: 'ssg-revert-selection' } as const;
@@ -636,22 +639,46 @@ export const buildRevertMenuItems = <T,>(input: RevertMenuInput<T>): GridContext
   const saved = getUnsavedCells(target.rowKey);
   const rowUnsaved = saved === undefined ? [] : resolveUnsavedColumnKeys(target.row, saved, trackedColumns);
   const cellKey = target.type === 'cell' ? target.column.key : undefined;
-  const cellUnsaved = cellKey !== undefined && rowUnsaved.includes(cellKey);
+  const targetCellUnsaved = cellKey !== undefined && rowUnsaved.includes(cellKey);
+  // 結合のセルの行(縦の結合ならすべての行のキー。結合でなければ対象の行だけ)。
+  const cellRowKeys = new Set<GridRowKey>([target.rowKey]);
+  const cellTargets: RevertTargetInput[] = targetCellUnsaved && cellKey !== undefined ? [{ rowKey: target.rowKey, columnKey: cellKey }] : [];
+  if (target.type === 'cell' && cellKey !== undefined && input.getSpan) {
+    const { rowModel } = input;
+    const local = target.rowIndex - (rowModel.pageStart ?? 0);
+    const span = input.getSpan(local, target.colIndex);
+    if (span !== null && span.bottom > span.top) {
+      for (let viewRow = span.top; viewRow <= span.bottom; viewRow += 1) {
+        const row = rowModel.getRow(viewRow);
+        if (row === undefined || viewRow === local) {
+          continue;
+        }
+        const rowKey = rowModel.getRowKey(viewRow);
+        cellRowKeys.add(rowKey);
+        const unsaved = getUnsavedCells(rowKey);
+        if (unsaved !== undefined && resolveUnsavedColumnKeys(row, unsaved, trackedColumns).includes(cellKey)) {
+          cellTargets.push({ rowKey, columnKey: cellKey });
+        }
+      }
+    }
+  }
+  const cellUnsaved = cellTargets.length > 0;
   if (cellUnsaved) {
     items.push({
       id: REVERT_ID.cell,
       label: texts.revertCellChanges,
-      onSelect: () => revert([{ rowKey: target.rowKey, columnKey: cellKey }]),
+      onSelect: () => revert(cellTargets),
     });
   }
-  const rowItem = rowUnsaved.length > (cellUnsaved ? 1 : 0);
+  const rowItem = rowUnsaved.length > (targetCellUnsaved ? 1 : 0);
   if (rowItem) {
     items.push({ id: REVERT_ID.row, label: texts.revertRowChanges, onSelect: () => revert([{ rowKey: target.rowKey }]) });
   }
   if (input.isTargetSelected) {
     const inSelection = collectSelectionUnsaved(input);
-    const beyondTarget = inSelection.some(
-      (entry) => entry.rowKey !== target.rowKey || (cellKey !== undefined && entry.columnKey !== cellKey),
+    // 変更(1.16.0 の実アプリの点検): 縦の結合のセルは結合のすべての行のセルを対象と数えます(結合だけを選んだ範囲の項目を出さない)。
+    const beyondTarget = inSelection.some((entry) =>
+      cellKey === undefined ? entry.rowKey !== target.rowKey : entry.columnKey !== cellKey || !cellRowKeys.has(entry.rowKey),
     );
     // 変更(1.8.0 の実アプリの点検 C4-05): 範囲の未保存がその行の未保存と同じセルなら、行の項目と同じなので出しません
     //   (セルの項目と同じときに出さないのと合わせる)。

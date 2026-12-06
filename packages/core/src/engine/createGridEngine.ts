@@ -321,6 +321,10 @@ export const createGridEngine = <T,>(init: GridEngineInit<T>): GridEngine<T> => 
   // 木の開閉の後の表示の行の数(入力行の位置。followingReducer が開閉のときだけ書く)。
   let treeAfterRows: number | null = null;
   const reducer = (state: GridUiState, action: GridUiAction): GridUiState => {
+    // 追加(1.16.0 の実アプリの点検 CS6-01): 結合が変わった後の寄せ直し(cellSpan のコントローラが描いた表を受けたときに送る)。
+    if (action.type === 'cellSpan/follow') {
+      return cellSpan.refollow(state);
+    }
     treeAfterRows = null;
     const next = followingReducer(state, action);
     const confined = newRow.confineSelection(

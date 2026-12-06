@@ -553,7 +553,9 @@
      (これまでは右寄せ / 中央寄せだけで、左寄せは字の途中で切れていた)。切る箱に上下左右 2px の余白を足して同じだけ
      外へ出し(文字の位置と省略の位置は変わらない)、検索のカレントの枠(.ssg-find-mark--current の影)を切らないように
      します。既定の文字のセル(.ssg-cell-value)だけで、renderCell の中身は変えません。 */
-  .ssg-body-cell:not(.ssg-body-cell--autoheight) > .ssg-cell-value {
+  /* 変更(1.16.0 の実アプリの点検 CS3-03): 結合のセルの中身の器(.ssg-cell-span-content)の中の文字も「…」で切ります。 */
+  .ssg-body-cell:not(.ssg-body-cell--autoheight) > .ssg-cell-value,
+  .ssg-body-cell--spanned > .ssg-cell-span-content > .ssg-cell-value {
     min-width: 0;
     max-width: calc(100% + 4px);
     margin: -2px;

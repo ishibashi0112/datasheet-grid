@@ -207,3 +207,59 @@ describe('cellSpanController(別視点のレビューの修正)', () => {
     expect(controller.resolveFull(full, 2).getSpan(0, 0)).toEqual({ top: 0, bottom: 1, left: 0, right: 0 });
   });
 });
+
+describe('実アプリの点検の修正', () => {
+  it('隠れたセルだけへの書き込み(戻すと何も変わらない)は前の配列を返す(CS6-01)', () => {
+    const { controller, rows } = setup();
+    const next = rows.slice();
+    next[1] = { ...rows[1], dept: '' };
+    expect(controller.reconcileWrites(rows, next)).toBe(rows);
+  });
+
+  it('表が替わったら寄せ直しの action を送り、refollow は隠れたアクティブセルを左上へ・範囲を広げる(CS6-01)', () => {
+    const rows = makeRows();
+    const controller = createCellSpanController<Row>();
+    const actions: unknown[] = [];
+    const dispatch = (action: unknown) => {
+      actions.push(action);
+    };
+    const first = controller.resolve({ enabled: true, rowModel: modelOf(rows), columns });
+    controller.update({ index: first, dispatch });
+    expect(actions).toEqual([{ type: 'cellSpan/follow' }]);
+    controller.update({ index: first, dispatch });
+    expect(actions).toHaveLength(1);
+    // 4 行目(開発)を営業に変えると、営業の結合が 0〜3 行目に伸びる。
+    const merged = rows.slice();
+    merged[3] = { ...rows[3], dept: '営業' };
+    const second = controller.resolve({ enabled: true, rowModel: modelOf(merged), columns });
+    controller.update({ index: second, dispatch });
+    expect(actions).toHaveLength(2);
+    const before = state({
+      activeCell: { row: 3, col: 0 },
+      selection: { type: 'cell', range: { start: { row: 3, col: 0 }, end: { row: 3, col: 0 } } },
+    });
+    const after = controller.refollow(before);
+    expect(after.activeCell).toEqual({ row: 0, col: 0 });
+    expect(after.selection).toEqual({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 3, col: 0 } } });
+    // 寄せる所が無ければ同じ state。
+    expect(controller.refollow(after)).toBe(after);
+    // 編集中は動かさない。
+    const editing = { ...before, editingCell: { row: 3, col: 0 } };
+    expect(controller.refollow(editing).activeCell).toEqual({ row: 3, col: 0 });
+  });
+
+  it('木の列に書いた結合と serverSide を開発時に知らせる(CS3-04)', () => {
+    const controller = createCellSpanController<Row>();
+    expect(controller.warnings({ isServerSide: false, columns })).toEqual([]);
+    expect(controller.warnings({ isServerSide: false, columns, treeColumnKey: 'note' })).toEqual([]);
+    expect(controller.warnings({ isServerSide: false, columns, treeColumnKey: 'dept' }).map((warning) => warning.id)).toEqual([
+      'cellSpan:treeColumn',
+    ]);
+    expect(controller.warnings({ isServerSide: false, columns, treeColumnKey: 'name' }).map((warning) => warning.id)).toEqual([
+      'cellSpan:treeColumn',
+    ]);
+    expect(controller.warnings({ isServerSide: true, columns, treeColumnKey: 'dept' }).map((warning) => warning.id)).toEqual([
+      'cellSpan:serverSide',
+    ]);
+  });
+});

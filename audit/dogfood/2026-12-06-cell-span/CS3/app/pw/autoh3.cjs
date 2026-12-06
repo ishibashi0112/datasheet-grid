@@ -1,0 +1,33 @@
+const { open, shot, st, logSince, logLen, cellCenter } = require('./lib.cjs')
+const out = (...a) => console.log(...a.map(x => typeof x === 'string' ? x : JSON.stringify(x)))
+const geo = (page) => page.evaluate(() => {
+  const span = document.querySelector('.ssg-body-row[data-row-index="0"] .ssg-body-cell--spanned[data-ssg-col-key="customer"]')
+  const rows = [...Array(7).keys()].map(i => document.querySelector(`.ssg-body-row[data-pane="center"][data-row-index="${i}"]`)?.getBoundingClientRect().height)
+  const sb = span.getBoundingClientRect()
+  const r6 = document.querySelector('.ssg-body-row[data-pane="center"][data-row-index="6"]').getBoundingClientRect()
+  return { spanH: sb.height, spanBottom: sb.bottom, row6Top: r6.top, rows }
+})
+;(async () => {
+  const { browser, page, logs } = await open('?n=20000')
+  out('before', await geo(page))
+  // ORD1 の 3 行目のメモに 4 行を書く
+  const c = await cellCenter(page, 2, 'memo')
+  await page.mouse.click(c.x, c.y)
+  await page.keyboard.press('F2')
+  await page.keyboard.type('一'); await page.keyboard.press('Alt+Enter'); await page.keyboard.type('二'); await page.keyboard.press('Alt+Enter'); await page.keyboard.type('三'); await page.keyboard.press('Alt+Enter'); await page.keyboard.type('四')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(500)
+  out('after', await geo(page))
+  await shot(page, 'autoh-edit')
+  // 顧客の結合(背の高い行を含む)を直す: エディタの位置
+  await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollLeft = 0 })
+  await page.waitForTimeout(200)
+  const c2 = await cellCenter(page, 4, 'customer')
+  await page.mouse.click(c2.x, c2.y)
+  await page.keyboard.press('F2'); await page.waitForTimeout(150)
+  out('editor', await page.evaluate(() => { const e = document.activeElement; const b = e.getBoundingClientRect(); return { tag: e.tagName, y: Math.round(b.y), h: Math.round(b.height) } }))
+  await shot(page, 'autoh-editor')
+  await page.keyboard.press('Escape')
+  out(logs.filter(l => !l.includes('DevTools')))
+  await browser.close()
+})()
