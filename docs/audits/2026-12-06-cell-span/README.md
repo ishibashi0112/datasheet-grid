@@ -12,7 +12,7 @@
 | 4 | ガイド `guides/cell-span`(日英)・エクスポートのガイドの ExcelJS の `mergeCells`・デモ・プレイグラウンド・型のテスト・ハーネス `t-cell-span.mjs`・`t-diff.mjs` に前の版と比べる形 | 済み(6ed8e19) |
 | 5 | 別視点のレビュー 2 系統の修正 | 済み(4375f9e。ハーネス 47 項目) |
 | 6 | `audit:test` 全体・結合なしの回帰比較・実アプリ 6 本の点検(CS1〜CS6)と所見の修正 | 済み(3aab33b。ハーネス 53 項目) |
-| 7 | 記録・大きさの数字・初期 JS の上限・PR | このコミットから |
+| 7 | 記録・大きさの数字・PR #103・初期 JS の上限(実測 + 0.5KB。2026-12-06 カードでユーザーの OK) | 済み(95d6139 と次のコミット。マージの確認を待つ) |
 
 ## 決めたこと
 
@@ -124,4 +124,4 @@ pack した core・React 版・Solid 版(1.15.0 の番号のまま)で 6 本の�
 
 ## 初期 JS
 
-`size:check`(2026-12-06 の dist): full 246.25 / lite 122.38 / standard 148.67 / ai 14.20 / ai-agent 16.89 / solid-full 267.18 / solid-lite 130.90 / solid-standard 161.11 / solid-ai 14.87KB。1.15.0 の上限(236.9 / 119.7 / 145.7 / 258.0 / 128.1 / 157.8KB)を超えた。`cellSpanFeature` を機能なしに足すと React 版 +5.86KB・Solid 版 +5.92KB、`standardFeatures` + `serverSideFeature` は 153.60KB。機能なしの lite が +3.2KB 増えたのは本体の配線(結合の表の読み口・選択の広げ方の reducer の包み・キーの入った行・書き込みの付け替えの口・エクスポートの `cellSpans` の口・描き方の結合の行の通り道)。
+`size:check`(2026-12-06 の dist): full 246.25 / lite 122.35 / standard 148.67 / ai 14.20 / ai-agent 16.89 / solid-full 267.18 / solid-lite 130.91 / solid-standard 161.11 / solid-ai 14.87KB(lite と solid-lite は測るたびに 0.03KB ほど揺れる)。1.15.0 の上限(236.9 / 119.7 / 145.7 / 258.0 / 128.1 / 157.8KB)を超えたので、ユーザーの OK で実測 + 0.5KB(切り上げ)= 246.8 / 122.9 / 149.2 / 267.7 / 131.5 / 161.7KB にした(ai / ai-agent / solid-ai は不変)。`cellSpanFeature` を機能なしに足すと React 版 +5.86KB・Solid 版 +5.92KB、`standardFeatures` + `serverSideFeature` は 153.60KB。機能なしの lite が +3.2KB 増えたのは本体の配線(結合の表の読み口・選択の広げ方の reducer の包み・キーの入った行・書き込みの付け替えの口・エクスポートの `cellSpans` の口・描き方の結合の行の通り道)。
