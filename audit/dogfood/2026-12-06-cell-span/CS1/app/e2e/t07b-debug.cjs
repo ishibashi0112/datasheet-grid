@@ -1,0 +1,32 @@
+const { open, pt, state, shot, clickCell, logSince, logLen } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  const pr = (...a) => console.log(...a.map((x) => typeof x === 'string' ? x : JSON.stringify(x)));
+  const ae = () => page.evaluate(() => ({ tag: document.activeElement.tagName, cls: String(document.activeElement.className).slice(0, 60) }));
+  const clip = () => page.evaluate(() => navigator.clipboard.readText().then((t) => t.slice(0, 30) + ' / lines ' + t.split('\n').length));
+  await clickCell(page, 6, 'memo'); pr('click memo6', await ae(), await state(page));
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200); pr('copy', await clip());
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(200); pr('cut', await clip());
+  await clickCell(page, 2, 'memo');
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(300);
+  pr('paste writes', await logSince(page, 0));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  pr('after undo', await ae(), (await logSince(page, 0)).length);
+  await clickCell(page, 7, 'memo'); pr('click memo7', await ae(), await state(page));
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200); pr('copy2', await clip());
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(200); pr('cut2', await clip());
+  // 1 回目: チーム結合の切り取り
+  await clickCell(page, 10, 'team'); pr('click team', await state(page));
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(200); pr('cut team', await clip());
+  await clickCell(page, 50, 'team');
+  await page.keyboard.press('Control+v'); await page.waitForTimeout(400);
+  pr('paste team writes', (await logSince(page, 0)).map((e) => e.n));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  pr('undo', (await logSince(page, 0)).map((e) => e.n), await ae());
+  await clickCell(page, 7, 'memo'); pr('click memo7', await ae(), await state(page));
+  await page.keyboard.press('Control+c'); await page.waitForTimeout(200); pr('copy3', await clip());
+  await page.keyboard.press('Control+x'); await page.waitForTimeout(200); pr('cut3', await clip());
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); pr('after ArrowDown', await state(page));
+  console.log('LOGS', logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

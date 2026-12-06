@@ -28,6 +28,7 @@ import { treeDataFeature } from './features/treeData';
 import { diffViewFeature } from './features/diffView';
 import { rangeDecorationsFeature } from './features/rangeDecorations';
 import { paginationFeature } from './features/pagination';
+import { cellSpanFeature } from './features/cellSpan';
 import { contextMenuFeature } from './features/contextMenu';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
@@ -83,6 +84,7 @@ const NewRowOnlyGrid = createSpreadsheetGrid({ features: { newRow: newRowFeature
 const DiffViewGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature, diffView: diffViewFeature } });
 const RangeDecorationsOnlyGrid = createSpreadsheetGrid({ features: { rangeDecorations: rangeDecorationsFeature } });
 const PaginationOnlyGrid = createSpreadsheetGrid({ features: { pagination: paginationFeature } });
+const CellSpanOnlyGrid = createSpreadsheetGrid({ features: { cellSpan: cellSpanFeature } });
 const DateTimeEditorsOnlyGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 const MultiSelectOnlyGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
@@ -861,6 +863,49 @@ describe('差し込み式: pagination', () => {
     });
     expect(ref.current?.getPageInfo()?.page).toBe(1);
     expect(container.querySelector('.ssg-pager [aria-current="page"]')?.textContent).toBe('2');
+  });
+});
+
+// 追加(1.16.0): セルの結合。
+describe('差し込み式: cellSpan', () => {
+  type SpanRow = { id: number; dept: string; name: string };
+  const spanRows: SpanRow[] = [
+    { id: 1, dept: '営業', name: 'a' },
+    { id: 2, dept: '営業', name: 'b' },
+    { id: 3, dept: '開発', name: 'c' },
+  ];
+  const spanColumns: GridColumn<SpanRow>[] = [
+    { key: 'dept', title: '部署', width: 120, spanRows: true },
+    { key: 'name', title: '名前', width: 120 },
+  ];
+
+  it('機能セットに無ければ結合せずに描き、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(<MinimalGrid rows={spanRows} columns={spanColumns} rowKeyGetter={(r) => r.id} />);
+    expect(container.querySelector('.ssg-body-cell--spanned')).toBeNull();
+    expect(container.querySelectorAll('.ssg-body-row [data-ssg-col-key="dept"]')).toHaveLength(3);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('`cellSpan: cellSpanFeature`'))).toHaveLength(1);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('セルを結合せずに描きます'))).toHaveLength(1);
+  });
+
+  it('cellSpan だけを入れた構成では同じ値の続く行を 1 つのセルに結ぶ', () => {
+    const { container } = render(<CellSpanOnlyGrid rows={spanRows} columns={spanColumns} rowKeyGetter={(r) => r.id} />);
+    const spanned = container.querySelectorAll('.ssg-body-cell--spanned');
+    expect(spanned).toHaveLength(1);
+    expect(spanned[0]?.getAttribute('aria-rowspan')).toBe('2');
+    expect(spanned[0]?.getAttribute('data-ssg-row-span')).toBe('2');
+    expect(container.querySelectorAll('.ssg-body-row [data-ssg-col-key="dept"]')).toHaveLength(2);
+  });
+
+  it('serverSide(dataSource)では結ばないことを開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const dataSource: ServerSideDataSource<SpanRow> = {
+      getRows: (params) =>
+        Promise.resolve({ rows: spanRows.slice(params.startIndex, params.endIndex), totalRowCount: spanRows.length }),
+    };
+    const FullGrid = createSpreadsheetGrid({ features: { cellSpan: cellSpanFeature, serverSide: serverSideFeature } });
+    render(<FullGrid dataSource={dataSource} columns={spanColumns} rowKeyGetter={(r) => r.id} />);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('spanRows / colSpan'))).toHaveLength(1);
   });
 });
 

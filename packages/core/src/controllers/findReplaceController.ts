@@ -65,6 +65,9 @@ export type FindReplaceArgs<T> = {
   validationTexts?: ValidationLocaleText | undefined;
   // 行モデルの行 → 表のビューの行(ツリーデータ。省略は同じ)。範囲の判定に使う。
   toViewRow?: ((rowIndex: number) => number) | undefined;
+  // 追加(1.16.0 の実アプリの点検 CS1-05): 結合に隠れたセルか(検索と同じ判定)。すべて置換は隠れたセルを数えず書きません(結合の
+  //   左上の書き込みが結合のすべての行へ写る = 結合を 1 つと数える。検索の件数とそろえる)。
+  isHiddenCell?: ((rowIndex: number, colIndex: number) => boolean) | undefined;
   // 書いてよいセルか(貼り付けと同じ = グリッドの readOnly・列・canEditCell)。
   readOnly: boolean;
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
@@ -625,7 +628,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
           current.rowModel.getRowCount(),
           (rowIndex) => {
             for (let colIndex = 0; colIndex < columnCount; colIndex += 1) {
-              if (!inScope(current, scope, rowIndex, colIndex)) {
+              if (!inScope(current, scope, rowIndex, colIndex) || current.isHiddenCell?.(rowIndex, colIndex) === true) {
                 continue;
               }
               const decided = decideAt(current, query, replacement, rowIndex, colIndex);

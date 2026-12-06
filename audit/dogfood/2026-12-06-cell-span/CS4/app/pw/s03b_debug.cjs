@@ -1,0 +1,26 @@
+const { open, cellBox } = require('./lib.cjs');
+const st = (page) => page.evaluate(() => { const g = window.__app.grid(); return { active: g.getActiveCell(), sel: g.getSelection()?.range, scroll: g.getScrollPosition(), focus: document.activeElement?.className?.slice?.(0, 60), calls: window.__app.rowsChangeLog.length }; });
+const hit = (page, x, y) => page.evaluate(({ x, y }) => { const el = document.elementFromPoint(x, y); const cell = el?.closest('.ssg-body-cell'); return { el: el?.className, col: cell?.getAttribute('data-ssg-col-key'), row: cell?.closest('[data-row-key]')?.getAttribute('data-row-key') }; }, { x, y });
+(async () => {
+  const { browser, page, logs } = await open();
+  let c = await cellBox(page, 'INV-2026-0002-3', 'itemCode');
+  await page.mouse.click(c.x + 30, c.y + c.h / 2);
+  await page.keyboard.type('P-013');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  console.log('after fillRow', await st(page));
+  c = await cellBox(page, 'INV-2026-0003-1', 'customer');
+  console.log('INV3 cust box', c);
+  console.log('hit', await hit(page, c.x + 60, c.y + c.h - 5));
+  await page.screenshot({ path: __dirname + '/shots/03b_before_click.png' });
+  await page.mouse.click(c.x + 60, c.y + c.h - 5);
+  await page.waitForTimeout(200);
+  console.log('after click INV3 cust', await st(page));
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(300);
+  console.log('after Delete', await st(page));
+  await page.screenshot({ path: __dirname + '/shots/03b_after_delete.png' });
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

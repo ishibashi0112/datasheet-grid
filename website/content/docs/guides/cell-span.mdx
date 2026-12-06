@@ -1,0 +1,132 @@
+---
+title: セルの結合
+description: 列の spanRows で同じ値の続く行を縦に 1 つのセルにする・colSpan でセルを右の列まで広げる
+---
+
+列に `spanRows: true` を付けると、今の並び(並べ替え・絞り込み・開閉の後)で**値が同じ隣り合う行**を縦に 1 つのセルにします。`colSpan` は行ごとに、セルが右の列も使う数を返します。どちらも 1.16.0 からです。
+
+行のデータ(`rows`)は変えず、見え方だけを変えます。並べ替えや絞り込みをすると、その並びで結び直します。
+
+## デモ(部署とチームの週の予定)
+
+<CellSpanDemo />
+
+- 「部署」「チーム」は同じ値の続く行を縦に結びます。「チーム」は部署が同じときだけ結びます。
+- 出張・研修・休暇は、始まりの曜日のセルが続く日数ぶん右の列まで広がります。
+- 名前の見出しで並べ替えると、今の並びで隣り合う同じ値だけが結ばれます。
+- 結合のどこを押しても左上のセルが選ばれます。部署のセルを直すと、結合したすべての行に同じ値を書きます(元に戻すも 1 回)。
+- 範囲を選んで `Ctrl+C` してから Excel に貼ると、結合したまま貼れます(書式つきのコピー `copyFormat="rich"`)。
+- 縦にスクロールしても、結合の文字は見えている所の一番上に留まります。
+
+## 使い方
+
+```tsx
+const columns: GridColumn<Member>[] = [
+  { key: 'dept', title: '部署', width: 120, spanRows: true },
+  // 部署が同じときだけチームを結ぶ(別の部署の同じ名前のチームはつなげない)
+  { key: 'team', title: 'チーム', width: 120, spanRows: ({ rowA, rowB }) => rowA.dept === rowB.dept && rowA.team === rowB.team },
+  { key: 'name', title: '名前', width: 160 },
+  // 小計の行はメモを右の列まで広げる
+  { key: 'memo', title: 'メモ', width: 240, colSpan: ({ row }) => (row.kind === 'subtotal' ? 2 : 1) },
+  { key: 'amount', title: '金額', width: 120 },
+];
+```
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} rowKeyGetter={(row) => row.id} />
+```
+
+## 縦の結合(`spanRows`)
+
+| 書き方 | 結ぶ条件 |
+| --- | --- |
+| `spanRows: true` | 上下の行の値(`getValue` があればその値)が同じなら結ぶ。値は `Object.is` で比べます(`Date` は時刻、配列は中身)。空の値(`null` / `undefined` / `''` / 空の配列)は結びません |
+| `spanRows: (params) => boolean` | `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて、`true` を返したら結ぶ。ほかの列も見て決めたいとき(上の例の「部署が同じとき」)に使います |
+
+結合は次の所で切れます。
+
+- グループ行・ラベル行・[入力行](/docs/guides/new-row)の前後
+- [展開行](/docs/guides/detail-row)を開いた行の下
+- [ツリーデータ](/docs/guides/tree-data)で深さが変わる所(木の列 `treeData.column` と、子を持つ行の集計のセルは結びません。木の列に `spanRows` / `colSpan` を書くと開発時に 1 回警告します)
+- [ページ送り](/docs/guides/pagination)のページの境
+
+## 横の結合(`colSpan`)
+
+`colSpan` は、このセルが使う列の数(自分を含む)を返します。1 以下なら結びません。
+
+- 数えるのは**見えている列**です。隠した列は飛ばし、列を入れ替えると今の並びで右の列を使います。曜日の列のように列そのものに意味があるときは、列を隠すと結合が隠した列の右の列まで届く点に気をつけてください(隠した列のぶんを引いた数を返すなど)。
+- 固定の境(左固定 / 中央 / 右固定)と合成列(展開のトグル・行ドラッグの掴み手)は越えません。足りなければ境の手前までで止めます。
+- 縦の結合と重なったら縦が勝ちます(縦に結んだセルが覆う所に、ほかの列の横の結合は広げません)。
+- 結合に隠れた右の列の値は、行のデータに残ります。ふつうのコピー・CSV・`getExportData` には出ますが、画面には出ず、`Delete`・貼り付け・置換では書きません(見えていない値を消したり書き換えたりしないため)。
+- 行ごと・列ごとに呼ぶので、純粋で軽い関数にしてください。答えは行のオブジェクトごとに覚えます(同じ行のオブジェクトなら、並べ替えで `rowIndex` が変わっても呼び直しません)。答えは `row` と `value` から決めてください。
+
+## 選択・キー・編集
+
+| 操作 | 動き |
+| --- | --- |
+| 押す | 結合のどこを押しても左上のセルがアクティブになります。1 画面より高い結合を押してもスクロールしません(キーで移ったときは、左上の行が見えていなければ左上へスクロールします) |
+| 範囲の選択 | 結合にかかると、結合をすべて含むように広がります(Excel と同じ)。`Shift`+矢印・`Shift`+クリックで広げた範囲は、縮めたり選び直したりすると、広げる前の起点と終わりから求め直します |
+| 矢印キー | 結合に入ると、入った行(列)を覚え、結合を出るときはそこから動きます。たとえば 3 行目から右へ結合に入り、もう一度右へ進むと 3 行目の右のセルへ出ます。`Home` / `End` / `Ctrl+←` / `Ctrl+→` も入った行から動きます。`PageDown` / `PageUp` は結合の端から 1 画面動きます |
+| 編集 | エディタは結合の見えている一番上の 1 行に開きます(`multiline` のエディタは結合の高さ) |
+| 書き込み | 確定・チェックボックス・貼り付け・切り取り・`Delete`・置換は、結合したすべての行に同じ値を書きます(`onRowsChange` は 1 回、元に戻すも 1 回)。`canEditCell` が `false` の行と `validate` で拒んだ行には写しません(その行で結合が切れます)。検索できる選択エディタの `fillRow` のほかの項目もすべての行へ書きます。何も変わらない書き込みでは `onRowsChange` を呼びません |
+| 1 つの結合の貼り付け | 1 つの結合をコピー(切り取り)して貼ると、1 つの値として貼ります。貼った先が結合ならその結合を埋め、下のほかの結合へははみ出しません。範囲へ貼って、範囲が下の結合の途中までしか届かないときは、範囲の外の行は書き換えず、結合はそこで分かれます |
+| 結合が変わったとき | 値が変わって結合が伸び、アクティブセルや範囲の端が結合に隠れたら、結合の左上へ寄せます。ハンドルの `startEditing` に隠れたセルを渡すと、結合の左上を編集します |
+| 隠れた所への貼り付け | 結合の隠れた所(縦の結合の 2 行目から・横の結合の右の列)へ来た値は書きません。左上の値(横の結合ではそのセルの値)と違えば `onPasteSkipped` に `'readOnly'` で知らせ、切り取りの元も空にしません(値を失わないため) |
+
+フィルハンドル・`applyRows`・ハンドルの `setCellValues`・元に戻す / やり直す・入力行は、渡した行だけを書きます(結合のほかの行へは広げません)。
+
+選択範囲の集計(合計・平均・データの個数)は行ごとに数えます(3 行の結合は 3 つ)。[変更の追跡](/docs/guides/change-tracking)の右クリックメニューの「このセルの変更を取り消す」は、結合のすべての行のそのセルを取り消します。
+
+## コピーと書き出し
+
+- ふつうのコピー(TSV)・CSV / TSV・`getExportData` の `rows` は、行ごとに同じ値を出します(Excel に貼っても値がそろいます)。横の結合で隠れた列は、その行の自分の値を出します。
+- 書式つきのコピー(`copyFormat="rich"`)は表の `rowspan` / `colspan` で書くので、Excel やスプレッドシートに貼ると結合したまま入ります([書式つきのコピー](/docs/guides/rich-copy))。
+- `getExportData({ includeCellSpans: true })` の `cellSpans` に結合の位置(`{ row, col, rowSpan, colSpan }`。`row` は `rows` の位置、`col` は `columns` の位置)が入ります。ExcelJS の `mergeCells` に渡すと、ブックのセルも結合できます([エクスポート](/docs/guides/export#結合したセルを含めるincludecellspans))。結合は出す行の中で求め、ページの境と、展開行を開いた行の下では切りません(出した表に展開行は無いため)。`/lite` では `exportFeature` も足します。
+- セル内検索(`find`)は結合のセルを 1 つと数えます(置換の数も。ページ送りではページごと)。
+
+## 効かないとき・ほかの機能との関係
+
+- **serverSide(`dataSource`)** では効きません(開発時に 1 回警告し、結合せずに描きます)。
+- **行のドラッグ**(`enableRowDrag`)の間は結合を外し、離すと今の並びで結び直します。
+- **読み込み中**(`loading`)の骨組みの行は結びません。
+- 結合がある間は `animateRows` の行の動きを止めます(結合の高さが行の移動と合わないため)。
+- `autoHeight` の表では、結合したセルの中身では行の高さを決めません(ほかの列で決まった高さを足した高さになります)。
+- マウスを重ねた行の色は、結合のセルには塗りません(どの行を指しているかが紛らわしいため)。
+- 読み上げは結合のセルに `aria-rowspan` / `aria-colspan` を付けます。
+
+## 見た目を変える(CSS)
+
+結合のセルには `.ssg-body-cell--spanned` と、行と列の数の `data-ssg-row-span` / `data-ssg-col-span`(2 以上のときだけ)が付きます。文字は 1 行ぶんの高さの箱 `.ssg-cell-span-content` に入れて結合の上に置きます(縦にスクロールすると、この箱が見えている所の一番上に留まります)。
+
+列の `cellClassName`(文字列・関数・`{ className, style }`)・`renderCell`・`cellNote`・`conditionalFormat`(データバー・カラースケール・チップ)と、表の `getRowClassName` は、結合のセルにもふつうのセルと同じように効きます。背景や枠は結合の全体に付き、`renderCell` の中身は上の 1 行ぶんの箱に入ります。渡す `ctx`(`row` / `rowIndex` / `value`)は結合の**左上のセル**のもので、隠れたセルの関数は呼びません。そのため、結合のほかの行で見た目を変えたいとき(行の状態で色を変えるなど)は、その違いで結合が切れるように `spanRows` を関数にしてください(`({ rowA, rowB }) => rowA.status === rowB.status`)。
+
+```css
+/* 縦に結んだセルを太字にして、背景を少し濃く */
+.my-grid .ssg-body-cell--spanned[data-ssg-row-span] {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ssg-accent) 6%, var(--ssg-cell-bg));
+}
+```
+
+## `/lite` で使う
+
+セルの結合は機能の部品 `cellSpanFeature` です(`standardFeatures` には入っていません)。無い構成では `spanRows` / `colSpan` は効かず、開発時に 1 回警告します。
+
+```tsx tab="React"
+import { createSpreadsheetGrid, standardFeatures, cellSpanFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellSpan: cellSpanFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, cellSpanFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellSpan: cellSpanFeature } });
+```
+
+## 関係する API
+
+- 列: [`spanRows` / `colSpan`](/docs/api/column#セルの結合spanrows--colspan)
+- エクスポート: [`includeCellSpans` / `cellSpans`](/docs/api/handle#excel--スプレッドシート-エクスポートgetexportdata)

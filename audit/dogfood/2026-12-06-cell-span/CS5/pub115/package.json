@@ -1,0 +1,15 @@
+{
+  "name": "cs5-pub115",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "1.15.0",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~5.9.3",
+    "vite": "^8.0.0"
+  }
+}

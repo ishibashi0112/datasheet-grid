@@ -98,6 +98,9 @@ export type VerticalLayoutResolution = {
   physicalBodyHeight: number;
   // overlay+body wrapper の transform。scaleFactor=1 のとき undefined(= 従来と同一 DOM)。
   bodyLayerTransform: string | undefined;
+  // 追加(1.16.0 の別視点のレビュー): wrapper の translateY(px。縮めていなければ 0)。結合の中身の sticky の top から引きます
+  //   (sticky は transform の前の位置で留まるので、縮めた表では見た目が translateY ぶんずれる)。
+  bodyLayerTranslateY: number;
   verticalScaleFactor: number;
   overlayBaseOffset: number;
 };
@@ -312,6 +315,7 @@ export const createVerticalLayoutResolver = <T,>(autoHeightFeature: AutoHeightFe
       physicalBodyHeight: verticalGeometry.physicalBodyHeight,
       bodyLayerTransform:
         verticalGeometry.translateY !== 0 ? `translateY(${verticalGeometry.translateY}px)` : undefined,
+      bodyLayerTranslateY: verticalGeometry.translateY,
       verticalScaleFactor: verticalGeometry.scaleFactor,
       overlayBaseOffset: verticalGeometry.windowBaseOffsetPx,
     };

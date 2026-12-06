@@ -79,6 +79,7 @@ import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
 import type { PaginationController } from './paginationController';
+import type { CellSpanController } from './cellSpanController';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
@@ -143,6 +144,8 @@ const warnDiffInactive = (warned: Set<string>, method: string): void => {
 };
 
 export type GridApiArgs<T> = {
+  // 追加(1.16.0 / セルの結合): エンジンの結合のコントローラ(エクスポートの cellSpans。機能が無ければ代役)。
+  cellSpans?: CellSpanController<T> | undefined;
   // 追加(英語対応): グリッドの文言(getInvalidCells のメッセージ・エクスポートの小計。未指定は日本語の既定)。
   localeTexts?: ResolvedGridLocaleText;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
@@ -361,6 +364,12 @@ const BOTTOM_PIN_MS = 1000;
 
 // 変更(差し込み式 段階 2): エクスポート(exportCsv / downloadCsv / getExportData)は機能セットの export から
 //   (engine/exportCommands)。無ければ代役(空を返す)。
+// 追加(1.16.0 の実アプリの点検 CS2-02): 結合に隠れたセルは結合の左上へ(描いた結合の表で。結合が無ければそのまま)。
+const toSpanAnchor = <T,>(s: { cellSpans?: CellSpanController<T> | undefined }, cell: CellCoord): CellCoord => {
+  const span = s.cellSpans?.current().getSpan(cell.row, cell.col) ?? null;
+  return span === null || (span.top === cell.row && span.left === cell.col) ? cell : { row: span.top, col: span.left };
+};
+
 export const createGridApi = <T,>(
   features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView'> = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
@@ -1036,14 +1045,15 @@ export const createGridApi = <T,>(
           selectCellOnPage(s, local.row, local.col, false);
           runAfterPage(s, () => {
             const latest = args;
-            if (latest?.startEditCell?.(local)) {
-              scrollToCellInternal(local.row, local.col, 'auto');
+            const cell = latest ? toSpanAnchor(latest, local) : local;
+            if (latest?.startEditCell?.(cell)) {
+              scrollToCellInternal(cell.row, cell.col, 'auto');
               latest.focusGrid?.();
             }
           });
           return true;
         }
-        const local = { row: target.row - (current?.firstRow ?? 0), col: target.col };
+        const local = toSpanAnchor(s, { row: target.row - (current?.firstRow ?? 0), col: target.col });
         if (!start(local)) {
           return false;
         }
@@ -1053,13 +1063,16 @@ export const createGridApi = <T,>(
         s.focusGrid?.();
         return true;
       }
-      if (!s.startEditCell(target)) {
+      // 変更(1.16.0 の実アプリの点検 CS2-02): 結合に隠れたセルは結合の左上を編集します(隠れたセルの値・編集できるかで始めて
+      //   いた。横の結合では隠れた列の値が左上へ書かれた)。
+      const cell = toSpanAnchor(s, target);
+      if (!s.startEditCell(cell)) {
         return false;
       }
       // 始めたら、そのセルを単一選択にして見える位置へ(selectCell と同じ)、フォーカスもグリッドへ(エディタが受け取る)。
-      s.dispatch(gridActions.startSelection(target));
+      s.dispatch(gridActions.startSelection(cell));
       s.dispatch(gridActions.endSelection());
-      scrollToCellInternal(target.row, target.col, 'auto');
+      scrollToCellInternal(cell.row, cell.col, 'auto');
       s.focusGrid?.();
       return true;
     },

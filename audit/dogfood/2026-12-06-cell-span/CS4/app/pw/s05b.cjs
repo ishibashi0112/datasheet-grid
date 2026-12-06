@@ -1,0 +1,21 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open();
+  let a = await L.showCell(page, 'INV-2026-0001-1', 'invoiceNo', 'start');
+  console.log('box', a, await L.hitAt(page, a.x + 20, a.y + 10));
+  await page.mouse.click(a.x + 20, a.y + 10);
+  await page.waitForTimeout(200);
+  console.log('after click', await L.state(page));
+  let b = await L.cellBox(page, 'INV-2026-0001-S', 'amount');
+  console.log('b box', b, await L.hitAt(page, b.x + 20, b.y + 10));
+  await page.keyboard.down('Shift');
+  await page.mouse.click(b.x + 20, b.y + 10);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(200);
+  console.log('after shift-click (keyboard.down Shift)', await L.state(page));
+  await page.mouse.click(a.x + 20, a.y + 10);
+  await page.mouse.click(b.x + 20, b.y + 10, { modifiers: ['Shift'] });
+  await page.waitForTimeout(200);
+  console.log('after shift-click (modifiers)', await L.state(page));
+  await browser.close();
+})();

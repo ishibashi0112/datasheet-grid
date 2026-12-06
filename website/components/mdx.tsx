@@ -24,6 +24,7 @@ import { LabelRowDemo } from '@/components/demo/label-row-demo';
 import { TotalRowDemo } from '@/components/demo/total-row-demo';
 import { PinnedRowsDemo } from '@/components/demo/pinned-rows-demo';
 import { PaginationDemo } from '@/components/demo/pagination-demo';
+import { CellSpanDemo } from '@/components/demo/cell-span-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
 import { DateTimeEditorsDemo } from '@/components/demo/date-time-editors-demo';
@@ -87,6 +88,7 @@ export function getMDXComponents(components?: MDXComponents) {
     TotalRowDemo,
     PinnedRowsDemo,
     PaginationDemo,
+    CellSpanDemo,
     FillHandleDemo,
     SelectSearchDemo,
     DateTimeEditorsDemo,

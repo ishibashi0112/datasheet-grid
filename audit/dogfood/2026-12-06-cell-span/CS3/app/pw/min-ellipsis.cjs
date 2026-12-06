@@ -1,0 +1,12 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await (await browser.newContext({ viewport: { width: 500, height: 260 }, deviceScaleFactor: 2 })).newPage()
+  const logs = []; page.on('console', m => logs.push(m.type() + ' ' + m.text()))
+  await page.goto('http://localhost:5763/min/ellipsis.html')
+  await page.waitForSelector('.ssg-body-cell')
+  await page.screenshot({ path: __dirname + '/../shots/min-ellipsis.png' })
+  console.log(await page.evaluate(() => [...document.querySelectorAll('.ssg-body-cell')].map(c => c.getAttribute('data-ssg-col-key') + ' ' + getComputedStyle(c.querySelector('.ssg-cell-value') || c).textOverflow)))
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')))
+  await browser.close()
+})()

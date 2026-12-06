@@ -58,6 +58,9 @@ export type FindArgs<T> = {
   // 追加(1.12.0 / 検索と置換の「選んだ範囲だけ」): 探す範囲(表のビューの行 × colIndex。両端を含む)。null / 省略 = 表全体。
   //   行は toViewRow で写した表のビューの行で比べます(ツリーデータで閉じた中の行は範囲の外)。
   scope?: FindScope | null | undefined;
+  // 追加(1.16.0 / セルの結合): 結合に隠れたセル(縦の結合の 2 行目以降・横の結合の右の列)か。隠れたセルは数えません(結合した
+  //   セルは 1 つの当たり)。行は rowModel の番号。結合の無い構成は未指定。
+  isHiddenCell?: ((rowIndex: number, colIndex: number) => boolean) | undefined;
 };
 
 // startRow / endRow は範囲の行の外枠。rows があれば範囲の行はその集まり(入れたときの行が、置換で絞り込みから外れたり
@@ -216,6 +219,8 @@ export const createFindController = <T,>(): FindController<T> => {
     conditionalFormatShown: boolean;
     separator: string | undefined;
     scope: FindScope | null;
+    // 追加(1.16.0 の別視点のレビュー): 結合に隠れたセルの判定(結合の表が変われば探し直す)。
+    isHiddenCell: ((rowIndex: number, colIndex: number) => boolean) | undefined;
   } | null = null;
   const store = createValueStore<FindSnapshot>({
     open: false,
@@ -303,7 +308,7 @@ export const createFindController = <T,>(): FindController<T> => {
     // 変更(1.0.1 / AP-19): 同じクエリのやり直し(行・列の変化)では、走査の間も前の結果と件数を出したままにします
     //   (「検索中…」へ戻さない)。
     const sameQueryAsShown = scanned !== null && scanned.query === query && scanned.caseSensitive === caseSensitive;
-    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope };
+    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope, isHiddenCell: current.isHiddenCell };
     if (
       fresh ||
       hitCache === null ||
@@ -380,8 +385,12 @@ export const createFindController = <T,>(): FindController<T> => {
         }
         // 追加(1.12.0): 「選んだ範囲だけ」の範囲の外の行は数えません(控えは範囲に関係なく行ごと)。
         const viewRow = scope === null ? rowIndex : toViewRow ? toViewRow(rowIndex) : rowIndex;
+        const isHiddenCell = current.isHiddenCell;
         for (const hit of hits) {
           if (treeAggregates !== undefined && hit.columnKey in treeAggregates) {
+            continue;
+          }
+          if (isHiddenCell !== undefined && isHiddenCell(rowIndex, hit.colIndex)) {
             continue;
           }
           if (scope !== null && !isInFindScope(scope, viewRow, hit.colIndex)) {
@@ -439,7 +448,8 @@ export const createFindController = <T,>(): FindController<T> => {
       scanned.caseSensitive !== args.caseSensitive ||
       scanned.conditionalFormatShown !== (args.conditionalFormat !== false) ||
       scanned.separator !== args.multiSelectSeparator ||
-      scanned.scope !== (args.scope ?? null)
+      scanned.scope !== (args.scope ?? null) ||
+      scanned.isHiddenCell !== args.isHiddenCell
     );
   };
 

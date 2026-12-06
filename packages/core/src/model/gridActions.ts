@@ -101,7 +101,10 @@ export type GridUiAction =
     }
   | { type: 'detail/toggle'; rowKey: GridRowKey }
   | { type: 'detail/setExpanded'; rowKey: GridRowKey; expanded: boolean }
-  | { type: 'detail/setKeys'; keys: ReadonlySet<GridRowKey> };
+  | { type: 'detail/setKeys'; keys: ReadonlySet<GridRowKey> }
+  // 追加(1.16.0 の実アプリの点検 CS6-01): セルの結合が変わった後に、アクティブセルを結合の左上へ・範囲の選択を結合を含むように
+  //   寄せ直します(機能 cellSpan のエンジンだけが扱う。reducer 本体は何もしない)。
+  | { type: 'cellSpan/follow' };
 
 // 追加: action creator 群です。UI から文字列リテラルを散らさないために定義します。
 export const gridActions = {
@@ -306,4 +309,6 @@ export const gridActions = {
     type: 'detail/setKeys',
     keys,
   }),
+  // 追加(1.16.0 の実アプリの点検 CS6-01): 結合が変わった後の寄せ直し。
+  followCellSpans: (): GridUiAction => ({ type: 'cellSpan/follow' }),
 };

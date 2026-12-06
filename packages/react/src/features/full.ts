@@ -25,6 +25,7 @@ import { labelRowFeature } from './labelRow';
 import { motionExtrasFeature } from './motionExtras';
 import { newRowFeature } from './newRow';
 import { paginationFeature } from './pagination';
+import { cellSpanFeature } from './cellSpan';
 import { pinnedRowsFeature } from './pinnedRows';
 import { rowDragFeature } from './rowDrag';
 import { scrollHintFeature } from './scrollHint';
@@ -60,6 +61,7 @@ export const fullGridFeatures = {
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   pagination: paginationFeature,
+  cellSpan: cellSpanFeature,
   contextMenu: contextMenuFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,

@@ -1,0 +1,63 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open();
+  const ch = () => page.evaluate(() => { const c = window.__app.grid().getChanges(); return `${c.rowCount} rows/${c.cellCount} cells: ` + c.rows.map((r) => `${r.rowKey}[${r.columnKeys}]`).join(' '); });
+  // a. 結合した取引先(INV-1, 3 行)を切り取り、INV-6(3 行の結合)へ貼る
+  let a = await L.showCell(page, 'INV-2026-0001-1', 'customer', 'start');
+  await page.mouse.click(a.x + 20, a.y + 40);
+  await page.keyboard.press('Control+x');
+  await page.waitForTimeout(300);
+  console.log('a. cut clip', JSON.stringify(await L.readClipboard(page)).slice(0, 300));
+  await page.screenshot({ path: __dirname + '/shots/07_cut_marquee.png' });
+  a = await L.showCell(page, 'INV-2026-0006-1', 'customer');
+  await page.mouse.click(a.x + 20, a.y + a.h / 2);
+  await L.clearLog(page);
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('   paste ->', JSON.stringify(await L.lastLog(page)));
+  console.log('   INV-1', await L.rowsOf(page, 'INV-2026-0001'));
+  console.log('   INV-6', await L.rowsOf(page, 'INV-2026-0006'));
+  console.log('   changes', await ch());
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  console.log('   undo once: INV-1', await L.rowsOf(page, 'INV-2026-0001'), 'INV-6', await L.rowsOf(page, 'INV-2026-0006'));
+  console.log('   changes', await ch());
+  // b. 3 行の結合を切り取り、7 行の結合(INV-2)へ貼る
+  a = await L.showCell(page, 'INV-2026-0001-1', 'customer', 'start');
+  await page.mouse.click(a.x + 20, a.y + 40);
+  await page.keyboard.press('Control+x');
+  a = await L.showCell(page, 'INV-2026-0002-1', 'customer', 'start');
+  await page.mouse.click(a.x + 20, a.y + 40);
+  await L.clearLog(page);
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('b. paste 3-row cut onto 7-row merge ->', JSON.stringify(await L.lastLog(page)));
+  console.log('   INV-1', await L.rowsOf(page, 'INV-2026-0001'));
+  console.log('   INV-2', await L.rowsOf(page, 'INV-2026-0002'));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  // c. 7 行の結合(INV-2)を切り取り、3 行の結合(INV-1)へ貼る → 隠れた所へ来た同じ値・表の外
+  a = await L.showCell(page, 'INV-2026-0002-1', 'customer', 'start');
+  await page.mouse.click(a.x + 20, a.y + 40);
+  await page.keyboard.press('Control+x');
+  a = await L.showCell(page, 'INV-2026-0001-1', 'customer', 'start');
+  await page.mouse.click(a.x + 20, a.y + 40);
+  await L.clearLog(page);
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('c. paste 7-row cut onto 3-row merge ->', JSON.stringify(await L.lastLog(page)));
+  console.log('   INV-1', await L.rowsOf(page, 'INV-2026-0001'));
+  console.log('   INV-2', await L.rowsOf(page, 'INV-2026-0002'));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  // d. 品目 1 行を切り取って小計の行へ貼る
+  a = await L.showCell(page, 'INV-2026-0001-1', 'itemCode', 'start');
+  await page.mouse.click(a.x + 20, a.y + 10);
+  await page.keyboard.press('Control+x');
+  a = await L.cellBox(page, 'INV-2026-0001-S', 'itemCode');
+  await page.mouse.click(a.x + 20, a.y + 10);
+  await L.clearLog(page);
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  console.log('d. cut item -> subtotal ->', JSON.stringify(await L.lastLog(page)));
+  console.log('   INV-1', await L.rowsOf(page, 'INV-2026-0001'));
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

@@ -1,0 +1,12 @@
+const { open } = require('./lib.cjs')
+;(async () => {
+  const { browser, page } = await open('fail=0')
+  const h = await page.$('.ssg-header-cell[data-ssg-col-key="staff"]')
+  await h.hover(); await page.waitForTimeout(200)
+  const btns = await page.evaluate(() => [...document.querySelectorAll('.ssg-header-cell[data-ssg-col-key="staff"] button, .ssg-header-cell[data-ssg-col-key="staff"] [role="button"]')].map((b) => `${b.className}|${b.getAttribute('aria-label')}|${b.textContent}`))
+  console.log(btns)
+  const menuBtn = await page.$('.ssg-header-cell[data-ssg-col-key="staff"] [aria-label*="メニュー"], .ssg-header-cell[data-ssg-col-key="staff"] button:has-text("⋮")')
+  await menuBtn.click(); await page.waitForTimeout(400)
+  console.log(await page.evaluate(() => [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')].map((m) => m.textContent.trim())))
+  await browser.close()
+})()

@@ -1,0 +1,15 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1f2937; background: #f8fafc; }
+body.dark { background: #0f172a; color: #e2e8f0; }
+.app { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; }
+.toolbar button { padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+.toolbar button:disabled { opacity: .5; cursor: default; }
+.toolbar label { display: inline-flex; gap: 4px; align-items: center; }
+.status { font-size: 12px; color: #475569; min-height: 18px; }
+.status.error { color: #b91c1c; }
+h1 { font-size: 18px; margin: 0; }
+h2 { font-size: 14px; margin: 8px 0 0; }
+/* 縦に結んだセル(取引先・請求番号)を少し強調 */
+.invoice-grid .ssg-body-cell--spanned[data-ssg-row-span] { font-weight: 600; }
+.subtotal-row { background: #f1f5f9; }

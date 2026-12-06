@@ -1,0 +1,31 @@
+{
+  "name": "cs2-weekly-schedule",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3762",
+    "build": "next build",
+    "start": "next start --port 3762",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-1.15.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/15067812-4872-4eea-9110-5ea5fb90669f/scratchpad/dogfood-cs/pack/ishibashi0112-spreadsheet-grid-core-1.15.0.tgz",
+    "next": "16.5.0",
+    "next-themes": "0.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5.9"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

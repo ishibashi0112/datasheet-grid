@@ -36,6 +36,7 @@
     "sizing",
     "column-drag",
     "column-groups",
+    "cell-span",
     "customization",
     "conditional-format",
     "range-decorations",

@@ -1,0 +1,18 @@
+const { open, shot, st, cellCenter } = require('./lib.cjs')
+const out = (...a) => console.log(...a.map(x => typeof x === 'string' ? x : JSON.stringify(x)))
+;(async () => {
+  const { browser, page, logs } = await open('')
+  await page.evaluate(() => { document.querySelector('.ssg-scroll-container').scrollLeft = 400 })
+  await page.waitForTimeout(300)
+  const c = await cellCenter(page, 2, 'orderTotal')
+  await page.mouse.click(c.x, c.y)
+  await page.waitForTimeout(300)
+  const bar = await page.evaluate(() => { const r = document.querySelector('.ssg-root'); const kids = [...r.children]; return kids.at(-1).textContent })
+  out('bar', bar)
+  out('value', await page.evaluate(() => { const r = window.__rows().filter(r => r.orderNo === 'ORD-000001'); return [r.length, r.reduce((a, b) => a + b.qty * b.unitPrice, 0)] }))
+  await shot(page, 'agg-ordertotal')
+  // CSV
+  const csv = await page.evaluate(() => window.__grid.exportCsv().split('\n').slice(0, 3).join('\n'))
+  out(csv)
+  await browser.close()
+})()
