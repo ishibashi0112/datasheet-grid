@@ -111,7 +111,7 @@ const UNIQUE: { kicker: string; title: Text; body: Text; href: string }[] = [
   },
 ];
 
-// 他社比較(各社の区分は 2026-12-03 時点の公式ドキュメントの把握 = AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0。価格は記載しない)。
+// 他社比較(各社の区分は 2026-12-06 時点の公式ドキュメントの把握 = AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0。価格は記載しない)。
 type Tier = 'mit' | 'free' | 'paid' | 'ent' | 'none';
 // notes はセルの下に小さく添える注記(列 index は cells と同じ)。
 // feature は [日本語, 英語]。cells と notes の日本語の言葉は英語の表示で COMPARE_WORDS_EN に置き換える。
@@ -137,6 +137,9 @@ const COMPARE_WORDS_EN: Record<string, string> = {
   'ページ単位の取得は Community': 'Page-based fetching is Community',
   'Filter by value 相当': 'Like "Filter by value"',
   'isAnyOf 演算子は Community': 'isAnyOf operator is Community',
+  'exportFile(17.1〜)': 'exportFile (17.1+)',
+  'IME の説明あり': 'IME documented',
+  'imeFastEdit。変換中の Enter は明示なし': 'imeFastEdit; Enter during composition not stated',
 };
 function compareWord(lang: Lang, word: string): string {
   return lang === 'en' ? (COMPARE_WORDS_EN[word] ?? word) : word;
@@ -168,8 +171,20 @@ const COMPARE: CompareRow[] = [
   // 変更(2026-12-03): MUI X の元に戻す / やり直すは Premium。
   { feature: ['undo / redo', 'Undo / redo'], cells: ['MIT', 'Community', '商用有料', 'Premium'], tiers: ['mit', 'free', 'paid', 'ent'] },
   { feature: ['行ドラッグ並び替え', 'Reorder rows by dragging'], cells: ['MIT', 'Community', '商用有料', 'Pro'], tiers: ['mit', 'free', 'paid', 'ent'] },
-  { feature: ['Excel エクスポート', 'Excel export'], cells: ['MIT(任意ライター)', 'Enterprise', '—', 'Premium'], tiers: ['mit', 'ent', 'none', 'ent'] },
-  { feature: ['IME 対応の編集(変換中 Enter を確定しない)', 'IME-aware editing (Enter during composition doesn\'t commit)'], cells: ['MIT(明示)', '明示なし', '明示なし', '明示なし'], tiers: ['mit', 'none', 'none', 'none'] },
+  // 変更(2026-12-06): Handsontable は 17.1 から Excel への書き出し(exportFile。ExcelJS を渡す)、19.0 で XLSX の処理を内蔵。
+  {
+    feature: ['Excel エクスポート', 'Excel export'],
+    cells: ['MIT(任意ライター)', 'Enterprise', '商用有料', 'Premium'],
+    tiers: ['mit', 'ent', 'paid', 'ent'],
+    notes: { 2: 'exportFile(17.1〜)' },
+  },
+  // 変更(2026-12-06): Handsontable は公式ドキュメントに IME support のページがある(選んだセルに IME のまま打ち始める imeFastEdit。変換中の Enter の扱いは書いていない)。
+  {
+    feature: ['IME 対応の編集(変換中 Enter を確定しない)', 'IME-aware editing (Enter during composition doesn\'t commit)'],
+    cells: ['MIT(明示)', '明示なし', 'IME の説明あり', '明示なし'],
+    tiers: ['mit', 'none', 'paid', 'none'],
+    notes: { 2: 'imeFastEdit。変換中の Enter は明示なし' },
+  },
   { feature: ['ラベル行 / スクロール位置インジケーター', 'Label rows / scroll position indicator'], cells: ['MIT(独自)', '—', '—', '—'], tiers: ['mit', 'none', 'none', 'none'] },
 ];
 
@@ -213,7 +228,7 @@ const TEXT = {
     uniqueLead: 'ほかのグリッドに無いもの、日本の業務アプリで差が出るところ。',
     compareHeading: '他社なら有料の機能が、MIT で使えます',
     compareLead:
-      '各社の区分は 2026-12-03 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。',
+      '各社の区分は 2026-12-06 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです。価格は記載していません。相違があればお知らせください。',
     compareNote:
       'SpreadsheetGrid の「MIT」はすべて追加ライセンス不要。AG Grid の Community は MIT、Enterprise は商用ライセンス。Handsontable は非商用のみ無料。MUI X の Community は MIT、Pro / Premium は商用ライセンス。',
   },
@@ -225,7 +240,7 @@ const TEXT = {
     uniqueLead: 'What other grids don\'t have, and what makes a difference in Japanese business apps.',
     compareHeading: 'Features others charge for, under MIT',
     compareLead:
-      'Tiers follow each vendor\'s official documentation as of 2026-12-03 (AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0). Prices are not listed. Please let us know if anything is off.',
+      'Tiers follow each vendor\'s official documentation as of 2026-12-06 (AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0). Prices are not listed. Please let us know if anything is off.',
     compareNote:
       'Every "MIT" for SpreadsheetGrid needs no extra license. AG Grid Community is MIT and Enterprise is a commercial license. Handsontable is free for non-commercial use only. MUI X Community is MIT and Pro / Premium are commercial licenses.',
   },
