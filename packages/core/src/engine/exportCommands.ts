@@ -572,7 +572,8 @@ export const createExportCommands = <T,>(
       getTreeRow: getTreeCell
         ? (index) => {
             const cell = getTreeCell(index);
-            return cell ? ({ level: cell.level } as GridTreeRow) : undefined;
+            // 変更(1.16.0 の確かめ): 親の集計のセルは画面と同じく結ばない(集計も渡す)。
+            return cell ? ({ level: cell.level, aggregates: cell.aggregates } as GridTreeRow) : undefined;
           }
         : undefined,
     };

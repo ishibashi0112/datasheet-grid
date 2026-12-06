@@ -196,6 +196,62 @@ export const resolvePasteAnchor = (selection: GridSelection, activeCell: CellCoo
   return activeCell;
 };
 
+// 追加(1.16.0 の別視点のレビュー H1): 貼り付け先のうち結合に隠れたセル(ビュー行:列 → そのセルに残る文字)。結合が無ければ null。
+//   縦の結合は、左上のセルへも貼るならその文字(結合のすべての行へ写る)、貼らないなら今の値の文字。横の結合の右の列は自分の
+//   今の値の文字(隠れたまま残る)。
+const resolveCoveredPasteTexts = <T extends object,>(
+  current: ClipboardControllerArgs<T>,
+  matrix: readonly (readonly string[])[],
+  startRow: number,
+  pasteColumnIndexes: readonly number[],
+  targetViewIndex: (viewIndex: number) => number,
+  viewRowCount: number,
+): Map<string, string> | null => {
+  const index = current.cellSpans?.current();
+  if (!index?.active) {
+    return null;
+  }
+  const { rowModel, visibleColumns } = current;
+  const separator = current.localeTexts?.multiSelectSeparator;
+  const offsetOfRow = new Map<number, number>();
+  for (let offset = 0; offset < matrix.length; offset += 1) {
+    offsetOfRow.set(targetViewIndex(startRow + offset), offset);
+  }
+  const textOf = (viewIndex: number, colIndex: number): string => {
+    const row = rowModel.getRow(viewIndex);
+    const column = visibleColumns[colIndex];
+    return row == null || column === undefined ? '' : formatCellClipboardText(column, getCellValue(row, column), row, separator);
+  };
+  let out: Map<string, string> | null = null;
+  for (let offset = 0; offset < matrix.length; offset += 1) {
+    const viewIndex = targetViewIndex(startRow + offset);
+    if (viewIndex >= viewRowCount) {
+      continue;
+    }
+    const cells = matrix[offset];
+    for (let colOffset = 0; colOffset < cells.length; colOffset += 1) {
+      const colIndex = pasteColumnIndexes[colOffset];
+      if (colIndex === undefined) {
+        continue;
+      }
+      const span = index.getSpan(viewIndex, colIndex);
+      if (span === null || (span.top === viewIndex && span.left === colIndex)) {
+        continue;
+      }
+      let kept: string;
+      if (span.left === span.right) {
+        const anchorOffset = offsetOfRow.get(span.top);
+        const anchorText = anchorOffset === undefined ? undefined : matrix[anchorOffset][colOffset];
+        kept = anchorText ?? textOf(span.top, span.left);
+      } else {
+        kept = textOf(viewIndex, colIndex);
+      }
+      (out ??= new Map()).set(`${viewIndex}:${colIndex}`, kept);
+    }
+  }
+  return out;
+};
+
 // 追加(1.1.0 / AP-09): 書かなかったセル 1 つぶんの知らせを、onPasteSkipped の形へ直します。
 // 追加(1.2.0 の見直し QG-2): 選んだ範囲(セル範囲 / 行選択)に、まだ読み込んでいない行(serverSide のブロック)があるか。
 const selectionHasUnloadedRows = <T,>(selection: GridSelection, rowModel: RowModel<T>): boolean => {
@@ -953,6 +1009,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
         ? rowModel.getRowKey(viewIndex)
         : (rowKeyGetter?.(row, originalRowIndex) ?? originalRowIndex)) ?? originalRowIndex;
 
+    // 追加(1.16.0 の別視点のレビュー H1): 結合に隠れたセル(縦の結合の 2 行目以降・横の結合の右の列)へは書きません(書いても
+    //   結合の決まりで捨てられる)。そのセルに残る値(縦の結合は貼り付けた左上の文字か今の値、横の結合は自分の今の値)と違う
+    //   空でない文字は「書かなかった」('readOnly')として知らせ、切り取りの元も空にしません(貼った値を失わない)。
+    const coveredTexts = resolveCoveredPasteTexts(current, matrix, startFilteredRowIndex, pasteColumnIndexes, targetViewIndex, viewRowCountForPaste);
     const nextRows = applyClipboardMatrixToRows(
       workingRows,
       resolveSourceIndex,
@@ -964,6 +1024,9 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       //   追加後の位置(view 行数以降)と、元 rows の index / rowKeyGetter の値を渡します。
       (originalRowIndex, colIndex, row, column, filteredRowIndex) => {
         const viewIndex = targetViewIndex(filteredRowIndex);
+        if (coveredTexts !== null && coveredTexts.has(`${viewIndex}:${colIndex}`)) {
+          return false;
+        }
         // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号。
         return isCellEditable({ readOnly, canEditCell }, viewIndex + (rowModel.pageStart ?? 0), colIndex, row, column, {
           sourceRowIndex: originalRowIndex,
@@ -972,6 +1035,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       },
       skipped !== null || cut !== null
         ? (skip) => {
+            const covered = coveredTexts?.get(`${targetViewIndex(skip.rowIndex)}:${skip.colIndex}`);
+            if (covered !== undefined && (skip.text === '' || skip.text === covered)) {
+              return;
+            }
             noteCutSkip(skip.text);
             if (skipped === null) {
               return;

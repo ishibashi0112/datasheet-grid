@@ -90,6 +90,9 @@ export const createCellSpanLayoutResolver = <T,>() => {
     if (paneLayout !== lastPaneLayout) {
       lastPaneLayout = paneLayout;
       columns = new Map();
+      // 変更(1.16.0 の別視点のレビュー): 列の幅や位置が変わったら前の答えを使わない(足した列 centerExtras の位置が古いまま
+      //   残っていた。署名は列の番号だけで、位置を含まない)。
+      previous = new Map();
       for (const pane of ['left', 'center', 'right'] as const) {
         for (const entry of paneLayout[pane].entries) {
           columns.set(entry.logicalIndex, { pane, entry });

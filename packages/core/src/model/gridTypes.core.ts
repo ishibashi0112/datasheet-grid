@@ -2079,7 +2079,9 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * このセルが使う列の数(自分を含む。1 以下は結ばない)を返す(1.16.0 から)。`ctx` は
    * `{ row, rowIndex, rowKey, column, value }`。見えている列で数え、固定の境(左固定 / 中央 /
    * 右固定)と合成列は越えない。縦の結合(`spanRows`)と重なったら縦が勝つ。
-   * 行ごとに呼ぶので純粋で軽いこと。詳細は「セルの結合」節。
+   * 行ごとに呼ぶので純粋で軽いこと。答えは行のオブジェクトごとに覚える(同じ行のオブジェクトなら、
+   * 並べ替えで `rowIndex` が変わっても呼び直さない)ので、答えは `row` と `value` から決める。
+   * 詳細は「セルの結合」節。
    */
   colSpan?: ((ctx: GridColSpanContext<T, F>) => number) | undefined;
   /**

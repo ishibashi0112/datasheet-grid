@@ -50,7 +50,7 @@ A merge stops at:
 
 - group rows, label rows and the [entry row](/en/docs/guides/new-row) (before and after them)
 - the row below an open [detail row](/en/docs/guides/detail-row)
-- a change of depth in [tree data](/en/docs/guides/tree-data) (the tree column `treeData.column` never merges)
+- a change of depth in [tree data](/en/docs/guides/tree-data) (the tree column `treeData.column` and the aggregate cells of rows with children never merge)
 - the boundary between pages in [pagination](/en/docs/guides/pagination)
 
 ## Horizontal merges (`colSpan`)
@@ -60,26 +60,27 @@ A merge stops at:
 - It counts **visible columns**. Hidden columns are skipped, and after reordering columns it uses the columns to its right in the new order.
 - It never crosses a pinning boundary (left pinned / center / right pinned) or a synthetic column (the detail toggle or the row drag handle). When there aren't enough columns, it stops before the boundary.
 - Where it overlaps a vertical merge, the vertical one wins (horizontal merges of other columns don't spread into the area a vertical merge covers).
-- It's called per row and per column, so keep the function pure and light (results are reused while the row object and the column order stay the same).
+- It's called per row and per column, so keep the function pure and light. The answer is remembered per row object (the same row object isn't asked again when sorting changes its `rowIndex`), so decide it from `row` and `value`.
 
 ## Selection, keys and editing
 
 | Action | Behavior |
 | --- | --- |
-| Click | Clicking anywhere in a merge makes its top-left cell active |
+| Click | Clicking anywhere in a merge makes its top-left cell active. Clicking a merge taller than the view doesn't scroll |
 | Range selection | When it touches a merge, it grows to contain the whole merge (as in Excel) |
-| Arrow keys | Entering a merge remembers the row (column) you came from, and leaving it moves from there. For example, entering a merge to the right from row 3 and pressing right again exits to the cell to the right on row 3 |
+| Arrow keys | Entering a merge remembers the row (column) you came from, and leaving it moves from there. For example, entering a merge to the right from row 3 and pressing right again exits to the cell to the right on row 3. `PageDown` / `PageUp` move one page from the edge of the merge |
 | Editing | The editor opens on the top visible row of the merge (a `multiline` editor has the height of the merge) |
-| Writes | Committing, checkboxes, paste, cut, `Delete` and replace write the same value to every merged row (`onRowsChange` once, undo once). Values that land on the columns to the right of a horizontal merge aren't written |
+| Writes | Committing, checkboxes, paste, cut, `Delete` and replace write the same value to every merged row (`onRowsChange` once, undo once), except rows where `canEditCell` returns `false` or `validate` rejects the value (the merge breaks there). The other fields of a searchable select's `fillRow` are written to every row too |
+| Pasting onto hidden parts | Values that land on hidden parts of a merge (the second and later rows of a vertical merge, the columns to the right of a horizontal merge) aren't written. When they differ from the top-left value (for a horizontal merge, that cell's own value), they're reported to `onPasteSkipped` as `'readOnly'`, and a cut doesn't clear its source (so no value is lost) |
 
 The fill handle, `applyRows`, the handle's `setCellValues`, undo / redo and the entry row write only the rows they get (they don't spread to the other rows of a merge).
 
 ## Copy and export
 
-- Plain copy (TSV), CSV / TSV and the `rows` of `getExportData` repeat the value on every row (values line up when pasted into Excel).
+- Plain copy (TSV), CSV / TSV and the `rows` of `getExportData` repeat the value on every row (values line up when pasted into Excel). Columns hidden by a horizontal merge give that row's own value.
 - Rich copy (`copyFormat="rich"`) writes the table with `rowspan` / `colspan`, so pasting into Excel or a spreadsheet keeps the merges ([Rich copy](/en/docs/guides/rich-copy)).
-- `getExportData({ includeCellSpans: true })` returns the merges in `cellSpans` (`{ row, col, rowSpan, colSpan }`; `row` is the position in `rows`, `col` the position in `columns`). Pass them to ExcelJS's `mergeCells` to merge the cells in the workbook too ([Export](/en/docs/guides/export#including-merged-cells-includecellspans)).
-- Find (`find`) counts a merged cell once (per page with pagination).
+- `getExportData({ includeCellSpans: true })` returns the merges in `cellSpans` (`{ row, col, rowSpan, colSpan }`; `row` is the position in `rows`, `col` the position in `columns`). Pass them to ExcelJS's `mergeCells` to merge the cells in the workbook too ([Export](/en/docs/guides/export#including-merged-cells-includecellspans)). Merges are computed within the exported rows and aren't cut at page boundaries.
+- Find (`find`) counts a merged cell once (replace counts too; per page with pagination).
 
 ## When it doesn't apply, and other features
 

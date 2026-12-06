@@ -29,6 +29,8 @@ export type KeyboardCellSpans = {
   current: () => CellSpanIndex;
   // キーで結合に入ったときの入ったセル(anchor がその結合の左上のときだけ)。
   entryFor: (anchor: CellCoord) => CellCoord | null;
+  // 範囲の起点を広げる前の起点へ(Shift+矢印で範囲の変わり方を見るときの起点)。
+  rawStart?: ((start: CellCoord) => CellCoord) | undefined;
 };
 
 export type GridKeyboardEventLike = {
@@ -305,7 +307,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     let nextCell = step(origin);
     if (extendSelection) {
       const live = readLiveUiState(args);
-      const anchor = live.selection?.type === 'cell' ? live.selection.range.start : currentCell;
+      // 変更(1.16.0 の別視点のレビュー M2): 起点は結合で広げる前の起点(広げた範囲の角ではなく)。
+      const anchor =
+        live.selection?.type === 'cell'
+          ? (args.cellSpans?.rawStart?.(live.selection.range.start) ?? live.selection.range.start)
+          : currentCell;
       nextCell = advanceUntilRangeChanges(anchor, nextCell, step);
     } else if (nextCell.row === origin.row && nextCell.col === origin.col && origin !== currentCell) {
       // 結合が表の端にかかっていて出られないときは動かない(結合の中の行へ移らない)。
@@ -550,10 +556,12 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         return;
       }
       const direction = event.key === 'PageDown' ? 1 : -1;
-      jumpActiveCell(
-        (current, model) => ({ row: resolvePageTarget(current, model, direction), col: current.col }),
-        event.shiftKey,
-      );
+      // 変更(1.16.0 の別視点のレビュー M3): 結合したセルからは結合の端(PageDown は下の端・PageUp は上の端)から数えます
+      //   (1 画面より高い結合では、左上から数えると同じ結合の中に着いて動かなかった)。
+      jumpActiveCell((current, model) => {
+        const origin = event.shiftKey ? current : spanExitOrigin(current, direction, 0);
+        return { row: resolvePageTarget(origin, model, direction), col: origin.col };
+      }, event.shiftKey);
       return;
     }
 

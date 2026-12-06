@@ -1,15 +1,18 @@
 // 追加(1.16.0 / セルの結合): 結合の表を描く・操作する所へ渡すコントローラです(機能 cellSpan。React 非依存)。
 //   - resolve: 描くときの結合の表(logic/cellSpans)。入力(行モデル・見えている列の並び・展開行を開いている行・木の列・止めるか)が
-//     同じなら同じ表を返します。colSpan の答えの控えは列の key の並びが同じ間だけ持ち越します。
+//     同じなら同じ表を返します。colSpan の答えの控えは colSpan の関数・列の key・行のオブジェクトで持ち越します。
 //   - update: 描いた(コミットした)表を受けます。エンジンの reducer の包み(followState)・キー・書き込みはこの表を読みます。
 //   - followState: 範囲の選択を結合を含むように広げ、アクティブセルと編集するセルを結合の左上へ寄せます。キーで結合に入ったときは
-//     入ったセルを覚え(entryFor)、横へ出るときはその行、縦へ出るときはその列から動きます(Excel と同じ)。
+//     入ったセルを覚え(entryFor)、横へ出るときはその行、縦へ出るときはその列から動きます(Excel と同じ)。広げた範囲の起点は
+//     広げる前の起点を覚え(rawStart)、Shift+矢印で範囲を変えるときは広げる前の起点から広げ直します(起点がずれていかない)。
 //   - reconcileWrites: グリッドの書き込み(編集の確定・チェックボックス・貼り付け・切り取り・Delete・置換)の後の行に、結合の決まり
-//     を当てます。縦の結合の左上を書いたら結合したすべての行へ同じ値、隠れたセル(縦の結合の 2 行目以降・横の結合の右の列)へ来た
-//     値は捨てます(前の値へ戻す)。onRowsChange は呼び出し側が 1 回だけ呼ぶので、元に戻すも 1 回です。
-import type { CellCoord, GridColumn, GridUiState, RowModel } from '../model/gridTypes.unbound';
+//     を当てます。縦の結合の左上を書いたら結合したすべての行へ同じ値(その行のセルが編集できて、検査で拒まれないときだけ)、隠れた
+//     セル(縦の結合の 2 行目以降・横の結合の右の列)へ来た値は捨てます(前の値へ戻す)。onRowsChange は呼び出し側が 1 回だけ
+//     呼ぶので、元に戻すも 1 回です。
+import type { CellCoord, GridColumn, GridRowKey, GridUiState, RowModel, SpreadsheetGridProps } from '../model/gridTypes.unbound';
 import {
   createCellSpanIndex,
+  createColSpanCache,
   expandCellRangeBySpans,
   hasCellSpanColumns,
   INERT_CELL_SPAN_INDEX,
@@ -17,7 +20,13 @@ import {
   type CellSpanIndex,
   type CellSpanRect,
 } from '../logic/cellSpans';
-import { createCellWriteDraft, getCellValue, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import { createCellWriteDraft, getCellValue, isViewCellEditable, writeCellValue, type CellWriteDraft } from '../utils/permissions';
+import { decideCellWrite, type ValidationLocaleText } from '../logic/validation';
+
+// 追加(1.16.0 の別視点のレビュー): 縦の結合のほかの行へ書くときの決まり(その行のセルが編集できるか・検査)。
+export type CellSpanWriteGuard<T> = Pick<SpreadsheetGridProps<T>, 'readOnly' | 'canEditCell'> & {
+  validationTexts?: ValidationLocaleText | undefined;
+};
 
 export type CellSpanResolveInputs<T> = {
   // 結合を効かせるか(serverSide・行ドラッグの間・読み込み中の骨組みの行では false)。
@@ -34,13 +43,20 @@ export type CellSpanResolveInputs<T> = {
 export type CellSpanController<T> = {
   resolve: (inputs: CellSpanResolveInputs<T>) => CellSpanIndex;
   // 全部の行の行モデル(ページ送りの前)の結合の表(検索の当たりを数える・エクスポート)。ページ送りのときは 1 ページの行の数で切る。
-  resolveFull: (rowModel: RowModel<T>, pageSize: number | null) => CellSpanIndex;
+  //   expandedDetailRowKeys は展開行を開いている行のキー(検索。開いた行の下で切る = 画面と同じ)。
+  resolveFull: (
+    rowModel: RowModel<T>,
+    pageSize: number | null,
+    expandedDetailRowKeys?: ReadonlySet<GridRowKey> | null | undefined,
+  ) => CellSpanIndex;
   update: (args: { index: CellSpanIndex }) => void;
   current: () => CellSpanIndex;
   followState: (previous: GridUiState, next: GridUiState) => GridUiState;
   // キーで結合に入ったときの入ったセル(anchor がその結合の左上のときだけ)。
   entryFor: (anchor: CellCoord) => CellCoord | null;
-  reconcileWrites: (prevRows: readonly T[], nextRows: T[]) => T[];
+  reconcileWrites: (prevRows: readonly T[], nextRows: T[], guard?: CellSpanWriteGuard<T>) => T[];
+  // 範囲の起点(selection.range.start)を広げる前の起点へ(広げていなければそのまま)。Shift+矢印の起点に使います。
+  rawStart: (start: CellCoord) => CellCoord;
   // 開発時の警告(結合を書いた列があるのに効かない書き方)。serverSide(dataSource)では結ばない。
   warnings: (inputs: { isServerSide: boolean; columns: readonly GridColumn<T>[] }) => { id: string; message: string }[];
   dispose: () => void;
@@ -62,17 +78,10 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
   let committed: CellSpanIndex = INERT_CELL_SPAN_INDEX;
   let committedInputs: CellSpanResolveInputs<T> | null = null;
   let entry: { cell: CellCoord; anchor: CellCoord } | null = null;
-  // colSpan の答えの控え(列の key の並びが変わったら作り直す)。
-  let colSpanCache = new WeakMap<object, Map<string, number>>();
-  let colSpanCacheKeys = '';
-  const colSpanCacheFor = (columns: readonly GridColumn<T>[]): WeakMap<object, Map<string, number>> => {
-    const keys = columns.map((column) => column.key).join('\u0000');
-    if (keys !== colSpanCacheKeys) {
-      colSpanCacheKeys = keys;
-      colSpanCache = new WeakMap();
-    }
-    return colSpanCache;
-  };
+  // colSpan の答えの控え(colSpan の関数 → 列の key → 行のオブジェクト。関数が替われば聞き直す)。
+  const colSpanCache = createColSpanCache();
+  // 広げた範囲の起点 → 広げる前の起点(followState。reducer が起点のオブジェクトをそのまま持ち越したときだけ当たる)。
+  const rawStarts = new WeakMap<CellCoord, CellCoord>();
 
   let lastInputs: CellSpanResolveInputs<T> | null = null;
   let lastIndex: CellSpanIndex = INERT_CELL_SPAN_INDEX;
@@ -103,23 +112,39 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
       isDetailOpen: detailOpenRows ? (row) => detailOpenRows.has(row) : undefined,
       treeColumnKey: inputs.treeColumnKey,
       rowIndexOffset: inputs.rowModel.pageStart ?? 0,
-      colSpanCache: colSpanCacheFor(inputs.columns),
+      colSpanCache,
     });
     indexInputs.set(lastIndex, inputs);
     return lastIndex;
   };
 
-  let lastFull: { rowModel: RowModel<T>; pageSize: number | null; columns: readonly GridColumn<T>[]; index: CellSpanIndex } | null =
-    null;
-  const resolveFull = (rowModel: RowModel<T>, pageSize: number | null): CellSpanIndex => {
+  let lastFull: {
+    rowModel: RowModel<T>;
+    pageSize: number | null;
+    columns: readonly GridColumn<T>[];
+    detailKeys: ReadonlySet<GridRowKey> | null;
+    index: CellSpanIndex;
+  } | null = null;
+  const resolveFull = (
+    rowModel: RowModel<T>,
+    pageSize: number | null,
+    expandedDetailRowKeys?: ReadonlySet<GridRowKey> | null,
+  ): CellSpanIndex => {
     const inputs = committedInputs;
     if (inputs === null || !committed.active) {
       return INERT_CELL_SPAN_INDEX;
     }
-    if (rowModel === inputs.rowModel) {
+    const detailKeys = expandedDetailRowKeys && expandedDetailRowKeys.size > 0 ? expandedDetailRowKeys : null;
+    if (rowModel === inputs.rowModel && detailKeys === null) {
       return committed;
     }
-    if (lastFull !== null && lastFull.rowModel === rowModel && lastFull.pageSize === pageSize && lastFull.columns === inputs.columns) {
+    if (
+      lastFull !== null &&
+      lastFull.rowModel === rowModel &&
+      lastFull.pageSize === pageSize &&
+      lastFull.columns === inputs.columns &&
+      lastFull.detailKeys === detailKeys
+    ) {
       return lastFull.index;
     }
     const index = createCellSpanIndex({
@@ -127,9 +152,15 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
       columns: inputs.columns,
       treeColumnKey: inputs.treeColumnKey,
       pageSize: pageSize ?? undefined,
-      colSpanCache: colSpanCacheFor(inputs.columns),
+      isDetailOpen: detailKeys
+        ? (row) => {
+            const key = rowModel.getRowKey(row);
+            return key !== undefined && detailKeys.has(key);
+          }
+        : undefined,
+      colSpanCache,
     });
-    lastFull = { rowModel, pageSize, columns: inputs.columns, index };
+    lastFull = { rowModel, pageSize, columns: inputs.columns, detailKeys, index };
     return index;
   };
 
@@ -148,9 +179,17 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
     }
     let result = next;
     if (next.selection !== previous.selection && next.selection?.type === 'cell') {
-      const range = expandCellRangeBySpans(index, next.selection.range);
-      if (range !== next.selection.range) {
+      // 変更(1.16.0 の別視点のレビュー): 起点が前に広げた範囲の起点のまま(Shift+矢印・Shift+クリック)なら、広げる前の起点から
+      //   広げ直します(結合の手前の起点が結合の端へずれていき、縮めても戻らなかった)。
+      const given = next.selection.range;
+      const raw = rawStarts.get(given.start) ?? given.start;
+      const input = raw === given.start ? given : { ...given, start: raw };
+      const range = expandCellRangeBySpans(index, input);
+      if (range !== given) {
         result = { ...result, selection: { type: 'cell', range } };
+        if (range.start !== raw) {
+          rawStarts.set(range.start, raw);
+        }
       }
     }
     const toAnchor = (cell: CellCoord, previousCell: CellCoord | null): CellCoord | null => {
@@ -196,7 +235,7 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
     return cell.row >= span.top && cell.row <= span.bottom && cell.col >= span.left && cell.col <= span.right ? cell : null;
   };
 
-  const reconcileWrites = (prevRows: readonly T[], nextRows: T[]): T[] => {
+  const reconcileWrites = (prevRows: readonly T[], nextRows: T[], guard?: CellSpanWriteGuard<T>): T[] => {
     const index = committed;
     const inputs = committedInputs;
     if (!index.active || inputs === null || prevRows === nextRows) {
@@ -218,6 +257,17 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
     const sourceOf = (row: number): number => {
       const source = rowModel.getSourceIndex(row);
       return typeof source === 'number' && source >= 0 && source < limit ? source : -1;
+    };
+    // 変更(1.16.0 の別視点のレビュー H2): 縦の結合のほかの行へ写すのは、その行のセルが編集できて(readOnly / 列の editable /
+    //   canEditCell)、検査(validationMode: 'reject')で拒まれないときだけ(書けない行は今の値のまま = 結合はそこで分かれる)。
+    const canPropagate = (row: number, col: number, target: T, column: GridColumn<T>, value: unknown): boolean => {
+      if (guard === undefined) {
+        return true;
+      }
+      if (!isViewCellEditable(guard, rowModel, row, col, target, column)) {
+        return false;
+      }
+      return decideCellWrite(column, target, value, guard.validationTexts).action !== 'reject';
     };
     const visited = new Set<string>();
     const applySpan = (span: CellSpanRect) => {
@@ -242,8 +292,17 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
             continue;
           }
           if (anchorChanged) {
-            if (!isSameSpanValue(getCellValue(currentRow(source), column), after)) {
-              write(source, column, after);
+            const target = currentRow(source);
+            if (!isSameSpanValue(getCellValue(target, column), after)) {
+              if (canPropagate(row, span.left, target, column, after)) {
+                write(source, column, after);
+              } else if (prevRows[source] !== nextRows[source]) {
+                // 書けない行へ来た値(貼り付けなど)も戻します(前の値のまま)。
+                const previous = getCellValue(prevRows[source], column);
+                if (!isSameSpanValue(getCellValue(target, column), previous)) {
+                  write(source, column, previous);
+                }
+              }
             }
           } else if (prevRows[source] !== nextRows[source]) {
             const previous = getCellValue(prevRows[source], column);
@@ -266,17 +325,14 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
         }
       }
     };
+    // 変わった行にかかる結合だけを回ります(縦の結合は列ごとに二分探索、横の結合は結合のある行の組だけ)。
+    const lastCol = columns.length - 1;
     for (let row = 0; row < rowCount; row += 1) {
       const source = sourceOf(row);
       if (source < 0 || prevRows[source] === nextRows[source]) {
         continue;
       }
-      for (let col = 0; col < columns.length; col += 1) {
-        const span = index.getSpan(row, col);
-        if (span !== null) {
-          applySpan(span);
-        }
-      }
+      index.forEachSpan({ top: row, bottom: row, left: 0, right: lastCol }, applySpan);
     }
     if (drafts.size === 0) {
       return nextRows;
@@ -296,6 +352,7 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
     followState,
     entryFor,
     reconcileWrites,
+    rawStart: (start) => rawStarts.get(start) ?? start,
     warnings: ({ isServerSide, columns }) =>
       isServerSide && hasCellSpanColumns(columns)
         ? [

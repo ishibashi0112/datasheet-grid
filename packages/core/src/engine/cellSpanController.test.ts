@@ -132,3 +132,78 @@ describe('cellSpanController.reconcileWrites', () => {
     expect(out[4].team).toBe('');
   });
 });
+
+
+describe('cellSpanController(別視点のレビューの修正)', () => {
+  it('縦の結合のほかの行へ写すのは、そのセルが編集できて検査で拒まれない行だけ(H2)', () => {
+    const { controller, rows } = setup();
+    const next = rows.slice();
+    next[0] = { ...rows[0], dept: '総務' };
+    const out = controller.reconcileWrites(rows, next, {
+      // 2 行目(id 2)は編集できない。
+      canEditCell: (_rowIndex, _colIndex, row) => row.id !== 2,
+    });
+    expect(out.map((row) => row.dept)).toEqual(['総務', '営業', '総務', '開発', '開発']);
+    const rejected = controller.reconcileWrites(rows, next, {
+      // 3 行目(id 3)は検査で拒まれる(reject)。
+      canEditCell: undefined,
+    });
+    expect(rejected.map((row) => row.dept)).toEqual(['総務', '総務', '総務', '開発', '開発']);
+    const rejectColumns: GridColumn<Row>[] = columns.map((column) =>
+      column.key === 'dept'
+        ? { ...column, validationMode: 'reject', validate: ({ value, row }) => (row.id === 3 && value === '総務' ? 'だめ' : true) }
+        : column,
+    );
+    const guarded = createCellSpanController<Row>();
+    guarded.update({ index: guarded.resolve({ enabled: true, rowModel: modelOf(rows), columns: rejectColumns }) });
+    expect(guarded.reconcileWrites(rows, next, {}).map((row) => row.dept)).toEqual(['総務', '総務', '営業', '開発', '開発']);
+  });
+
+  it('readOnly のときは写さない(左上だけの書き込みは結合を分ける)', () => {
+    const { controller, rows } = setup();
+    const next = rows.slice();
+    next[0] = { ...rows[0], dept: '総務' };
+    expect(controller.reconcileWrites(rows, next, { readOnly: true }).map((row) => row.dept)).toEqual([
+      '総務',
+      '営業',
+      '営業',
+      '開発',
+      '開発',
+    ]);
+  });
+
+  it('Shift で広げた範囲は広げる前の起点から広げ直す(起点が結合の端へずれていかない。M2)', () => {
+    const { controller } = setup();
+    // 起点はメモの列の 2 行目(id 2)。左へ 2 列広げるとチームの結合(0〜1 行)で 0〜1 行に広がる。
+    const start = { row: 1, col: 3 };
+    const first = controller.followState(
+      state({ activeCell: start }),
+      state({ activeCell: start, selection: { type: 'cell', range: { start, end: { row: 1, col: 1 } } } }),
+    );
+    expect(first.selection).toEqual({ type: 'cell', range: { start: { row: 0, col: 3 }, end: { row: 1, col: 1 } } });
+    const expandedStart = first.selection?.type === 'cell' ? first.selection.range.start : start;
+    expect(controller.rawStart(expandedStart)).toEqual(start);
+    // reducer が起点のオブジェクトをそのまま持ち越して右へ縮めたら、広げる前の起点から広げ直す(1 行に戻る)。
+    const shrunk = controller.followState(first, {
+      ...first,
+      selection: { type: 'cell', range: { start: expandedStart, end: { row: 1, col: 3 } } },
+    });
+    expect(shrunk.selection).toEqual({ type: 'cell', range: { start: { row: 1, col: 3 }, end: { row: 1, col: 3 } } });
+    // 新しく押した起点(別のオブジェクト)は、同じ座標でもそのまま。
+    const clicked = { row: 0, col: 3 };
+    const fresh = controller.followState(first, {
+      ...first,
+      selection: { type: 'cell', range: { start: clicked, end: clicked } },
+    });
+    expect(fresh.selection).toEqual({ type: 'cell', range: { start: clicked, end: clicked } });
+  });
+
+  it('resolveFull は展開行を開いた行の下で結合を切る(検索の数え方を画面とそろえる)', () => {
+    const { controller, rows } = setup();
+    const full = modelOf(rows.slice());
+    expect(controller.resolveFull(full, null).getSpan(0, 0)).toEqual({ top: 0, bottom: 2, left: 0, right: 0 });
+    expect(controller.resolveFull(full, null, new Set([2])).getSpan(0, 0)).toEqual({ top: 0, bottom: 1, left: 0, right: 0 });
+    // ページの行の数で切る。
+    expect(controller.resolveFull(full, 2).getSpan(0, 0)).toEqual({ top: 0, bottom: 1, left: 0, right: 0 });
+  });
+});

@@ -370,6 +370,7 @@ export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
   followState: (_previous, next) => next,
   entryFor: () => null,
   reconcileWrites: (_prevRows, nextRows) => nextRows,
+  rawStart: (start) => start,
   warnings: () => [],
   dispose: noop,
 });

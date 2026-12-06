@@ -142,6 +142,88 @@ describe('React 版と同じセルの結合', () => {
     });
   });
 
+  it('別視点のレビューの修正(隠れたセルへの貼り付け・canEditCell・Shift+矢印の起点・PageDown・窓より上の結合)', async () => {
+    const many = (): Row[] =>
+      Array.from({ length: 200 }, (_, index) => ({
+        id: index + 1,
+        dept: index < 150 ? '営業' : '開発',
+        team: index < 100 ? '東' : `t${index}`,
+        name: `n${index}`,
+        note: `m${index}`,
+        done: false,
+      }));
+    await expectParity({
+      features: ['cellSpan'],
+      controlledRows: true,
+      watch: ['onRowsChange', 'onPasteSkipped'],
+      callOrder: 'byName',
+      props: () => ({
+        rows: many(),
+        columns: columns.map((column) => (column.key === 'team' ? { ...column, spanRows: true } : column)),
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        canEditCell: (_rowIndex: number, _colIndex: number, row: Row, column: { key: string }) =>
+          !(row.id === 2 && column.key === 'dept'),
+      }),
+      steps: async (ctx) => {
+        // 隠れたセルへ違う文字を貼ると書かなかったセルとして知らせ、canEditCell が false の行へは写さない。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 0, 0);
+        });
+        await ctx.act(() => {
+          fireEvent.paste(ctx.shell(), { clipboardData: { getData: () => '総務\n人事\n総務' } });
+        });
+        ctx.log('貼り付けの後の部署', (ctx.rows() as Row[]).slice(0, 4).map((row) => row.dept));
+        // Shift+矢印で広げて縮めると、広げる前の起点へ戻る。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 3, 3);
+        });
+        for (const key of ['ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowRight']) {
+          await ctx.act(() => {
+            fireEvent.keyDown(ctx.shell(), { key, shiftKey: true });
+          });
+          logState(ctx, `Shift+${key}`);
+        }
+        // 1 画面より高い結合から PageDown で外へ。
+        await ctx.act(() => {
+          call(ctx, 'selectCell', 20, 0);
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'PageDown' });
+        });
+        logState(ctx, 'PageDown');
+        // 窓より上に左上がある結合(済 0〜199 行・チーム 0〜99 行・部署 2〜149 行)。同じ左上の行(1 行目)の写しに
+        //   描く列が {チーム, 済} → {済} と変わる。
+        const scroller = ctx.container.querySelector<HTMLElement>('.ssg-scroll-container');
+        if (!scroller) {
+          throw new Error('スクロールの器がありません');
+        }
+        const ghostSummary = () =>
+          Array.from(ctx.container.querySelectorAll<HTMLElement>('.ssg-body-row'))
+            .filter((row) => row.querySelector('[data-ssg-row-span]') !== null)
+            .map(
+              (row) =>
+                `${row.getAttribute('data-row-key')}:${Array.from(row.querySelectorAll('[data-ssg-row-span]'))
+                  .map((cell) => cell.getAttribute('data-ssg-col-key'))
+                  .join('+')}`,
+            );
+        await ctx.act(() => {
+          scroller.scrollTop = 2400;
+          scroller.dispatchEvent(new Event('scroll'));
+        }, 120);
+        ctx.log('80 行目あたりの結合', ghostSummary());
+        ctx.snapshot('80 行目あたり(チームと済と部署の結合が窓より上)');
+        await ctx.act(() => {
+          scroller.scrollTop = 4200;
+          scroller.dispatchEvent(new Event('scroll'));
+        }, 120);
+        ctx.log('140 行目あたりの結合', ghostSummary());
+        ctx.snapshot('140 行目あたり(済と部署の結合が窓より上・チームの結合は終わった)');
+      },
+    });
+  });
+
   it('機能なしの構成は結合せずに描く', async () => {
     await expectParity({
       allowMissingFeatures: true,

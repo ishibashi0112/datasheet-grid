@@ -219,6 +219,8 @@ export const createFindController = <T,>(): FindController<T> => {
     conditionalFormatShown: boolean;
     separator: string | undefined;
     scope: FindScope | null;
+    // 追加(1.16.0 の別視点のレビュー): 結合に隠れたセルの判定(結合の表が変われば探し直す)。
+    isHiddenCell: ((rowIndex: number, colIndex: number) => boolean) | undefined;
   } | null = null;
   const store = createValueStore<FindSnapshot>({
     open: false,
@@ -306,7 +308,7 @@ export const createFindController = <T,>(): FindController<T> => {
     // 変更(1.0.1 / AP-19): 同じクエリのやり直し(行・列の変化)では、走査の間も前の結果と件数を出したままにします
     //   (「検索中…」へ戻さない)。
     const sameQueryAsShown = scanned !== null && scanned.query === query && scanned.caseSensitive === caseSensitive;
-    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope };
+    scanned = { rowModel, columns, query, caseSensitive, conditionalFormatShown, separator, scope, isHiddenCell: current.isHiddenCell };
     if (
       fresh ||
       hitCache === null ||
@@ -446,7 +448,8 @@ export const createFindController = <T,>(): FindController<T> => {
       scanned.caseSensitive !== args.caseSensitive ||
       scanned.conditionalFormatShown !== (args.conditionalFormat !== false) ||
       scanned.separator !== args.multiSelectSeparator ||
-      scanned.scope !== (args.scope ?? null)
+      scanned.scope !== (args.scope ?? null) ||
+      scanned.isHiddenCell !== args.isHiddenCell
     );
   };
 

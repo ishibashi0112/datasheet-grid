@@ -251,4 +251,161 @@ describe('コピーとエクスポート', () => {
     expect(data?.rows.map((cells) => cells[0]?.text)).toEqual(['営業', '営業', '営業', '開発', '開発']);
     expect(ref.current?.getExportData().cellSpans).toBeUndefined();
   });
+
+  it('ツリーデータの親の集計のセルは、画面でも getExportData の cellSpans でも結ばない', () => {
+    type TreeRow = { id: number; parent: number | null; name: string; budget: number };
+    const treeRows: TreeRow[] = [
+      { id: 1, parent: null, name: '葉', budget: 10 },
+      { id: 2, parent: null, name: '親', budget: 10 },
+      { id: 3, parent: 2, name: '子', budget: 20 },
+    ];
+    const ref = createRef<SpreadsheetGridHandle<TreeRow>>();
+    const { container } = render(
+      <SpreadsheetGrid
+        ref={ref}
+        rows={treeRows}
+        columns={[
+          { key: 'name', title: '名前', width: 120 },
+          { key: 'budget', title: '予算', width: 100, aggFunc: 'sum', spanRows: true },
+        ]}
+        rowKeyGetter={(row) => row.id}
+        treeData={{ getParentKey: (row) => row.parent, column: 'name' }}
+        rowHeight={30}
+      />,
+    );
+    // 親の予算のセルは子の合計(20)。元の値(10)が上の葉と同じでも結ばない。
+    expect(container.querySelector('.ssg-body-cell--spanned')).toBeNull();
+    // エクスポート(木をすべて開いた並び: 葉・親・子)でも、親の集計のセルは結ばない。
+    expect(ref.current?.getExportData({ includeCellSpans: true }).cellSpans).toEqual([]);
+  });
+});
+
+
+describe('別視点のレビューの修正', () => {
+  const paste = (shell: HTMLElement, text: string) => {
+    act(() => {
+      fireEvent.paste(shell, { clipboardData: { getData: () => text } });
+    });
+  };
+
+  it('隠れたセルへ違う文字を貼ると書かなかったセルとして知らせる(同じ文字・空の文字は知らせない。H1)', () => {
+    const onPasteSkipped = vi.fn();
+    const { ref, shell } = setup({ onPasteSkipped });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    paste(shell, '総務\n人事\n総務');
+    expect(currentRows.map((row) => row.dept)).toEqual(['総務', '総務', '総務', '開発', '開発']);
+    expect(onPasteSkipped).toHaveBeenCalledTimes(1);
+    expect(onPasteSkipped.mock.calls[0]?.[0].cells).toEqual([
+      expect.objectContaining({ rowIndex: 1, columnKey: 'dept', text: '人事', reason: 'readOnly' }),
+    ]);
+  });
+
+  it('隠れたセルへ違う文字を貼る切り取りは元を空にしない(値を失わない。H1)', async () => {
+    const { ref, shell } = setup();
+    act(() => {
+      ref.current?.selectRange({ start: { row: 0, col: 3 }, end: { row: 2, col: 3 } });
+    });
+    await act(async () => {
+      fireEvent.keyDown(shell, { key: 'x', ctrlKey: true });
+      await Promise.resolve();
+    });
+    expect(clipboardText).toBe('n1\nn2\nn3');
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    paste(shell, clipboardText);
+    expect(currentRows.map((row) => row.dept)).toEqual(['n1', 'n1', 'n1', '開発', '開発']);
+    expect(currentRows.map((row) => row.note)).toEqual(['n1', 'n2', 'n3', '', 'n5']);
+  });
+
+  it('結合のほかの行で canEditCell が false のセルへは写さない(H2)', async () => {
+    const { ref, shell } = setup({
+      canEditCell: (_rowIndex, _colIndex, row, column) => !(row.id === 2 && column.key === 'dept'),
+    });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    key(shell, { key: 'F2' });
+    const input = document.querySelector<HTMLInputElement>('.ssg-cell-editor-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: '総務' } });
+    });
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(currentRows.map((row) => row.dept)).toEqual(['総務', '営業', '総務', '開発', '開発']);
+  });
+
+  it('縦の結合で fillRow の候補を選ぶと、結合のすべての行にほかの項目も書く(M1)', () => {
+    const selectColumns: GridColumn<Row>[] = columns.map((column) =>
+      column.key === 'dept'
+        ? {
+            ...column,
+            editor: {
+              type: 'select',
+              search: true,
+              options: [
+                { value: '総務', label: '総務' },
+                { value: '人事', label: '人事' },
+              ],
+              fillRow: (option) => ({ note: `${String(option.value)}のメモ` }),
+            },
+          }
+        : column,
+    );
+    const { ref, shell } = setup({ columns: selectColumns });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    key(shell, { key: 'F2' });
+    const input = document.activeElement as HTMLInputElement;
+    act(() => {
+      fireEvent.change(input, { target: { value: '人事' } });
+    });
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(rowsChanges).toBe(1);
+    expect(currentRows.map((row) => row.dept)).toEqual(['人事', '人事', '人事', '開発', '開発']);
+    expect(currentRows.map((row) => row.note)).toEqual(['人事のメモ', '人事のメモ', '人事のメモ', '', 'n5']);
+  });
+
+  it('Shift+矢印で広げて縮めると、広げる前の起点へ戻る(M2)', () => {
+    const { ref, shell } = setup();
+    act(() => {
+      ref.current?.selectCell(1, 3);
+    });
+    key(shell, { key: 'ArrowLeft', shiftKey: true });
+    key(shell, { key: 'ArrowLeft', shiftKey: true });
+    expect(ref.current?.getSelection()).toEqual({ type: 'cell', range: { start: { row: 0, col: 3 }, end: { row: 1, col: 1 } } });
+    key(shell, { key: 'ArrowRight', shiftKey: true });
+    expect(ref.current?.getSelection()).toEqual({ type: 'cell', range: { start: { row: 1, col: 3 }, end: { row: 1, col: 2 } } });
+  });
+
+  it('1 画面より高い結合から PageDown / PageUp で結合の外へ出る(M3)', () => {
+    const many: Row[] = Array.from({ length: 120 }, (_, index) => ({
+      id: index + 1,
+      dept: index < 60 ? '営業' : '開発',
+      team: `t${index}`,
+      name: `n${index}`,
+      note: '',
+      done: false,
+    }));
+    const { ref, shell } = setup({ rows: many });
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    key(shell, { key: 'PageDown' });
+    const afterDown = ref.current?.getActiveCell();
+    expect(afterDown?.row).toBeGreaterThanOrEqual(60);
+    act(() => {
+      ref.current?.selectCell(70, 0);
+    });
+    // 開発の結合(60〜119 行)の左上は 60 行目。PageUp は結合の上の端から数える。
+    expect(ref.current?.getActiveCell()).toMatchObject({ row: 60, col: 0 });
+    key(shell, { key: 'PageUp' });
+    expect(ref.current?.getActiveCell()).toMatchObject({ row: 0, col: 0 });
+  });
 });

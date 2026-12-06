@@ -368,4 +368,160 @@ const spansNow = (page) => page.evaluate(() => window.__grid.getExportData({ inc
   await close();
 }
 
+// ── 別視点のレビューの修正(重なる結合を押す・行の選択の塗り・列のホバーの帯・高い結合を押してもスクロールしない・PageDown) ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=200', viewport: { width: 1400, height: 800 } });
+  await page.evaluate(() => window.__setProps({ enableRowSelection: true, hoverHighlight: 'cross' }));
+  await setupSpans(page);
+  await waitIdle(page, 300);
+  const h = await rowHeight(page);
+  const categoryCol = await colIndex(page, 'category');
+  // 3 行目は有効の結合(3〜5 行目)を描く行で、カテゴリの結合(0〜3 行目)の下の端に重なる。
+  const pointAt = async (rowIndex, key, offsetRows) => {
+    const box = await page.locator(`.ssg-body-row[data-row-index="${rowIndex}"] .ssg-body-cell[data-ssg-col-key="${key}"]`).first().boundingBox();
+    return { x: box.x + Math.min(box.width / 2, 40), y: box.y + h * offsetRows + h / 2 };
+  };
+  const hitAt = (pt) =>
+    page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y)?.closest('.ssg-body-cell');
+      return el ? { key: el.getAttribute('data-ssg-col-key'), row: el.closest('.ssg-body-row')?.getAttribute('data-row-index') } : null;
+    }, pt);
+  const overlapPt = await pointAt(0, 'category', 3);
+  const hit = await hitAt(overlapPt);
+  check('重なる結合: 結合を描く行(3 行目)の上でも、上から伸びたカテゴリの結合(0 行目)が一番上', hit?.key === 'category' && hit?.row === '0', hit);
+  await page.mouse.click(overlapPt.x, overlapPt.y);
+  await waitIdle(page, 150);
+  const clicked3 = await activeCell(page);
+  check('重なる結合: そこを押すとカテゴリの結合の左上(0 行目)がアクティブ', clicked3?.row === 0 && clicked3?.col === categoryCol, clicked3);
+  // 行の選択(3 行目 = 結合を描く行)。行の枠は塗らず、セルを塗る(カテゴリの結合を隠さない)。
+  await page.evaluate(() => window.__grid.setRowSelection({ type: 'include', rowKeys: [window.__rows()[3].id] }));
+  await waitIdle(page, 200);
+  const checkedPaint = await page.evaluate(() => {
+    const row = document.querySelector('.ssg-center-pane .ssg-body-row[data-row-index="3"]') ?? document.querySelector('.ssg-body-row[data-pane="center"][data-row-index="3"]');
+    const name = row?.querySelector('.ssg-body-cell[data-ssg-col-key="name"]');
+    return {
+      checked: row?.classList.contains('ssg-body-row--checked') ?? false,
+      host: row?.classList.contains('ssg-body-row--span-host') ?? false,
+      rowBg: row ? getComputedStyle(row).backgroundColor : null,
+      nameBg: name ? getComputedStyle(name).backgroundColor : null,
+    };
+  });
+  const hitChecked = await hitAt(overlapPt);
+  check(
+    '行の選択: 結合を描く行を選んでも行の枠は塗らず(透明)、セルを塗り、カテゴリの結合は隠れない',
+    checkedPaint.checked && checkedPaint.host && /rgba\(0, 0, 0, 0\)|transparent/.test(checkedPaint.rowBg ?? '') &&
+      !/rgba\(0, 0, 0, 0\)|transparent/.test(checkedPaint.nameBg ?? 'transparent') && hitChecked?.key === 'category' && hitChecked?.row === '0',
+    { checkedPaint, hitChecked },
+  );
+  await page.screenshot({ path: `${OUT}cell-span-${tag}-overlap.png` });
+  // 列のホバーの帯(hoverHighlight: 'cross')は結合のセルより上。
+  await page.mouse.move(overlapPt.x, overlapPt.y - h * 2);
+  await waitIdle(page, 150);
+  const band = await page.evaluate(() => {
+    const overlay = document.querySelector('.ssg-col-hover-overlay');
+    const host = document.querySelector('.ssg-body-row--span-host');
+    return {
+      overlay: overlay ? Number(getComputedStyle(overlay).zIndex) : null,
+      host: host ? Number(getComputedStyle(host).zIndex) : null,
+      display: overlay ? getComputedStyle(overlay).display : null,
+    };
+  });
+  check('列のホバーの帯: 結合を描く行(z-index 1)より上に重ねる', band.overlay !== null && band.host !== null && band.overlay > band.host, band);
+  await page.evaluate(() => window.__setProps({ hoverHighlight: undefined }));
+  await page.evaluate(() => window.__grid.setRowSelection({ type: 'include', rowKeys: [] }));
+
+  // 1 画面より高い結合(70〜129 行目)の途中を押しても、左上へスクロールしない。
+  await scrollTo(page, h * 100);
+  await waitIdle(page, 300);
+  const before = await page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
+  const longCell = await page.evaluate(() => {
+    const cell = [...document.querySelectorAll('.ssg-body-cell[data-ssg-col-key="category"]')].find((c) => (c.textContent ?? '').includes('長期'));
+    const r = cell?.getBoundingClientRect();
+    const header = document.querySelector('.ssg-header-row, .ssg-header')?.getBoundingClientRect().bottom ?? 0;
+    return r ? { x: r.left + 30, y: Math.max(r.top, header) + 200 } : null;
+  });
+  if (longCell) await page.mouse.click(longCell.x, longCell.y);
+  await waitIdle(page, 300);
+  const after = await page.evaluate(() => document.querySelector('.ssg-scroll-container').scrollTop);
+  const tall = await activeCell(page);
+  check(
+    '高い結合: 途中を押すと左上(70 行目)がアクティブで、スクロールは動かない',
+    longCell !== null && tall?.row === 70 && tall?.col === categoryCol && Math.abs(after - before) <= 1,
+    { tall, before, after },
+  );
+  // PageDown: 結合の下の端から 1 画面ぶん(結合の中に戻らない)。
+  await focusGrid(page);
+  await page.keyboard.press('PageDown');
+  await waitIdle(page, 300);
+  const paged = await activeCell(page);
+  check('PageDown: 1 画面より高い結合からは結合の下(130 行目より後)へ', paged !== null && paged.row >= 130 && paged.col === categoryCol, paged);
+  await page.keyboard.press('PageUp');
+  await waitIdle(page, 300);
+  const pagedUp = await activeCell(page);
+  check('PageUp: 戻ると結合の左上(70 行目)より上には飛ばない(結合に入る)', pagedUp !== null && pagedUp.row <= 129 && pagedUp.col === categoryCol, pagedUp);
+  check('ページのエラーが無い(レビューの修正)', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors));
+  await close();
+}
+
+// ── 縮めた縦のスクロール(60 万行 = Chromium 15M px・Firefox 8M px を超える)と固定したラベル行の下の文字 ──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=200', viewport: { width: 1400, height: 800 } });
+  await page.evaluate(() => window.__setProps({ enableRowSelection: false }));
+  await page.evaluate(() => {
+    const rows = window.__makeRows(600000, 1).map((row, i) => ({ ...row, category: i >= 200000 && i < 400000 ? '長期' : ['果物', '野菜', '肉'][Math.floor(i / 4) % 3] }));
+    window.__setRows(rows);
+    window.__setColumns(window.__columns().map((column) => (column.key === 'category' ? { ...column, spanRows: true, editor: undefined } : column)));
+  });
+  await waitIdle(page, 800);
+  await page.evaluate(() => window.__grid.scrollToRow(300000, { align: 'start' }));
+  await waitIdle(page, 600);
+  const scaled = await page.evaluate(() => {
+    const sc = document.querySelector('.ssg-scroll-container');
+    const header = document.querySelector('.ssg-header-row, .ssg-header')?.getBoundingClientRect().bottom ?? 0;
+    const cells = [...document.querySelectorAll('.ssg-body-cell[data-ssg-col-key="category"]')].filter((c) => (c.textContent ?? '').includes('長期'));
+    return {
+      scrollHeight: sc.scrollHeight,
+      count: cells.length,
+      span: cells[0]?.getAttribute('aria-rowspan'),
+      contentTop: Math.round(cells[0]?.querySelector('.ssg-cell-span-content')?.getBoundingClientRect().top ?? -1),
+      header: Math.round(header),
+    };
+  });
+  check(
+    '縮めたスクロール: 20 万行の結合の途中でも、文字は列見出しのすぐ下(1 つ・aria-rowspan 200000)',
+    scaled.count === 1 && scaled.span === '200000' && Math.abs(scaled.contentTop - scaled.header) <= 2,
+    scaled,
+  );
+  await page.screenshot({ path: `${OUT}cell-span-${tag}-scaled.png` });
+
+  // 固定したラベル行の帯の下。
+  await page.evaluate(() => {
+    const data = window.__makeRows(200, 1).map((row, i) => ({ ...row, category: i < 150 ? '長期' : '短期' }));
+    window.__setRows([{ id: -1, isLabel: true, label: '第 1 部' }, ...data]);
+    window.__setProps({ labelRow: { isLabelRow: (r) => r.isLabel === true, getLabel: (r) => r.label ?? '', sticky: true } });
+  });
+  await waitIdle(page, 400);
+  await page.evaluate(() => window.__grid.scrollToRow(60, { align: 'start' }));
+  await waitIdle(page, 400);
+  const labeled = await page.evaluate(() => {
+    const header = document.querySelector('.ssg-header-row, .ssg-header')?.getBoundingClientRect().bottom ?? 0;
+    const bands = [...document.querySelectorAll('[data-ssg-sticky-label]')].map((b) => b.getBoundingClientRect()).filter((r) => r.height > 0 && r.bottom > header);
+    const bandBottom = bands.length > 0 ? Math.min(...bands.map((r) => r.bottom)) : null;
+    const cell = [...document.querySelectorAll('.ssg-body-cell[data-ssg-col-key="category"]')].find((c) => (c.textContent ?? '').includes('長期'));
+    return {
+      header: Math.round(header),
+      bandBottom: bandBottom === null ? null : Math.round(bandBottom),
+      contentTop: Math.round(cell?.querySelector('.ssg-cell-span-content')?.getBoundingClientRect().top ?? -1),
+    };
+  });
+  check(
+    '固定したラベル行: 結合の文字はラベル行の帯の下に留まる(帯に隠れない)',
+    labeled.bandBottom !== null && labeled.bandBottom > labeled.header && Math.abs(labeled.contentTop - labeled.bandBottom) <= 2,
+    labeled,
+  );
+  await page.screenshot({ path: `${OUT}cell-span-${tag}-label.png` });
+  check('ページのエラーが無い(縮めたスクロール・ラベル行)', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors));
+  await close();
+}
+
 summary();

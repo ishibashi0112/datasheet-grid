@@ -576,13 +576,16 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                 // 追加(1.16.0 / セルの結合): 窓より上に左上がある縦の結合の行か(キーが別なので要素の間は変わらない)と、この行の結合の
                 //   描き方(中身が同じなら同じオブジェクト)。結合に隠れたセルは描かず、中央のペインでは横の窓の外にある結合の左の列も
                 //   描きます(React 版と同じ)。結合を描かない間は memo を作らない。
-                const ghostCols = untrack(() => item().spanGhost);
+                //   変更(1.16.0 の別視点のレビュー): 窓より上の左上の行かはキーで決まる(変わらない)が、描く列は窓が動くと変わるので
+                //   描く列の memo の中で読みます(最初の列だけを描き続け、窓の一番上に入ってきた別の列の結合が消えていた)。
+                const isGhost = untrack(() => item().spanGhost) !== undefined;
                 const rowSpans = createMemoWhen(
                   spanOn,
                   (): RowCellSpans<T> | undefined => props.cellSpans?.forRow(rowIndex()),
                   undefined,
                 );
                 const rowEntries = createMemo((): readonly PaneColumnEntry<T>[] => {
+                  const ghostCols = isGhost ? item().spanGhost : undefined;
                   const base = ghostCols
                     ? props.entries.filter((entry) => ghostCols.has(entry.logicalIndex))
                     : props.entries;
@@ -1318,6 +1321,8 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         props.changeNavRowKey !== undefined &&
                         props.changeNavRowKey === rowKey() &&
                         'ssg-body-row--change-target',
+                      // 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス。行の枠は押せず、塗りはセルで)。
+                      spanHost() && 'ssg-body-row--span-host',
                     )}
                     style={{
                       ...props.slots.bodyRow?.style,
@@ -1329,7 +1334,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         : { transform: `translateY(${item().start}px)` }),
                     }}
                   >
-                    <Show when={props.ownsRowHeader && !ghostCols}>
+                    <Show when={props.ownsRowHeader && !isGhost}>
                       <div
                         role="rowheader"
                         aria-colindex={1}

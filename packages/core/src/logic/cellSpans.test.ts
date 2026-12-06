@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { GridColumn, GridGroupRow, GridLabelRow, GridTreeRow, RowModel } from '../model/gridTypes.unbound';
 import {
   createCellSpanIndex,
+  createColSpanCache,
   expandCellRangeBySpans,
   INERT_CELL_SPAN_INDEX,
   isSameSpanValue,
@@ -166,14 +167,37 @@ describe('createCellSpanIndex(横の結合)', () => {
     expect(both.getSpan(2, 0)).toEqual({ top: 2, bottom: 2, left: 0, right: 1 });
   });
 
-  it('答えは行のオブジェクトと列の key で覚える(控えを渡したとき)', () => {
+  it('答えは colSpan の関数・列の key・行のオブジェクトで覚える(控えを渡したとき)', () => {
     const rows = rowsOf(['A']);
     const colSpan = vi.fn(() => 2);
-    const cache = new WeakMap<object, Map<string, number>>();
+    const cache = createColSpanCache();
     const cols = columns({ dept: { colSpan } });
     createCellSpanIndex({ rowModel: modelOf(rows), columns: cols, colSpanCache: cache }).getSpan(0, 0);
     createCellSpanIndex({ rowModel: modelOf(rows), columns: cols, colSpanCache: cache }).getSpan(0, 0);
     expect(colSpan).toHaveBeenCalledTimes(1);
+    // 列の並びが変わっても同じ答え(聞き直さない)。
+    createCellSpanIndex({ rowModel: modelOf(rows), columns: [...cols].reverse(), colSpanCache: cache }).getSpan(0, 3);
+    expect(colSpan).toHaveBeenCalledTimes(1);
+    // 関数が替わったら聞き直す(列の定義を作り直したとき、前の関数の答えを使わない)。
+    const next = vi.fn(() => 3);
+    const index = createCellSpanIndex({ rowModel: modelOf(rows), columns: columns({ dept: { colSpan: next } }), colSpanCache: cache });
+    expect(index.getSpan(0, 0)).toEqual({ top: 0, bottom: 0, left: 0, right: 2 });
+    expect(next).toHaveBeenCalledTimes(1);
+    // 行のオブジェクトが替わったら聞き直す。
+    createCellSpanIndex({ rowModel: modelOf(rows.map((row) => ({ ...row }))), columns: cols, colSpanCache: cache }).getSpan(0, 0);
+    expect(colSpan).toHaveBeenCalledTimes(2);
+  });
+
+  it('結合の無い行は答えを 1 回だけ聞き、行ごとの配列を持たない(100 万行の列の選択)', () => {
+    const count = 200_000;
+    const rows: Row[] = Array.from({ length: count }, (_, index) => ({ id: index, dept: 'x', team: 't', name: 'n' }));
+    const colSpan = vi.fn(({ rowIndex }: { rowIndex: number }) => (rowIndex === count - 1 ? 2 : 1));
+    const index = createCellSpanIndex({ rowModel: modelOf(rows), columns: columns({ dept: { colSpan } }) });
+    // 2 列目だけの列の選択は、最後の行の横の結合で左へ広がる。
+    expect(index.expandRect({ top: 0, bottom: count - 1, left: 1, right: 1 })).toEqual({ top: 0, bottom: count - 1, left: 0, right: 1 });
+    expect(colSpan).toHaveBeenCalledTimes(count);
+    expect(index.expandRect({ top: 0, bottom: count - 1, left: 1, right: 1 })).toEqual({ top: 0, bottom: count - 1, left: 0, right: 1 });
+    expect(colSpan).toHaveBeenCalledTimes(count);
   });
 
   it('ctx の rowIndex は通し番号(ページの先頭を足す)', () => {
@@ -269,5 +293,97 @@ describe('spansIn(書式つきのコピー・エクスポートの表の中の�
     ]);
     // 間の列(1)を外した横の結合は、表で隣り合う所まで。
     expect(index.spansIn([0], [1, 3, 2])).toEqual([]);
+  });
+});
+
+describe('createCellSpanIndex(別視点のレビューの修正)', () => {
+  it('expandRect は渡した矩形より狭くしない(表の外へはみ出した端はそのまま)', () => {
+    const rows = rowsOf(['A', 'A', 'B']);
+    const index = createCellSpanIndex({ rowModel: modelOf(rows), columns: columns({ dept: { spanRows: true } }) });
+    const beyond = { top: 1, bottom: 9, left: 0, right: 1 };
+    expect(index.expandRect(beyond)).toEqual({ top: 0, bottom: 9, left: 0, right: 1 });
+    const outside = { top: 2, bottom: 9, left: 0, right: 0 };
+    expect(index.expandRect(outside)).toBe(outside);
+  });
+
+  it('ツリーデータの集計のセル(子を持つ行の aggFunc の列)は結ばない', () => {
+    const rows = rowsOf(['A', 'A', 'A', 'A']);
+    const tree: Record<number, GridTreeRow> = {
+      0: { level: 0, hasChildren: true, open: false, posInSet: 1, setSize: 4, matched: true, aggregates: { dept: 'A' } },
+      1: { level: 0, hasChildren: false, open: false, posInSet: 2, setSize: 4, matched: true },
+      2: { level: 0, hasChildren: false, open: false, posInSet: 3, setSize: 4, matched: true },
+      3: { level: 0, hasChildren: true, open: false, posInSet: 4, setSize: 4, matched: true, aggregates: { team: 1 } },
+    };
+    const index = createCellSpanIndex({
+      rowModel: modelOf(rows, { getTreeRow: (row) => tree[row] }),
+      columns: columns({ dept: { spanRows: true }, name: { colSpan: () => 2 } }),
+    });
+    expect(index.getSpan(0, 0)).toBeNull();
+    expect(index.getSpan(1, 0)).toEqual({ top: 1, bottom: 3, left: 0, right: 0 });
+    // 集計のセルのある行の横の結合は集計のセルの手前で切る(name → note は越えられる、team の集計は name の右ではない)。
+    expect(index.getSpan(3, 2)).toEqual({ top: 3, bottom: 3, left: 2, right: 3 });
+    const agg = createCellSpanIndex({
+      rowModel: modelOf(rows, { getTreeRow: (row) => (row === 0 ? { ...tree[0], aggregates: { note: 5 } } : tree[row]) }),
+      columns: columns({ name: { colSpan: () => 2 } }),
+    });
+    expect(agg.getSpan(0, 2)).toBeNull();
+    expect(agg.getSpan(1, 2)).toEqual({ top: 1, bottom: 1, left: 2, right: 3 });
+  });
+
+  it('expandRect は素直に全部を見直した答えと同じ(縦と横の結合が混ざった表で)', () => {
+    let seed = 7;
+    const random = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let round = 0; round < 40; round += 1) {
+      const rowCount = 12;
+      const rows: Row[] = Array.from({ length: rowCount }, (_, index) => ({
+        id: index,
+        dept: random() < 0.6 ? 'A' : 'B',
+        team: random() < 0.5 ? 'x' : 'y',
+        name: `n${index}`,
+        note: random() < 0.3 ? 'wide' : 'n',
+      }));
+      const index = createCellSpanIndex({
+        rowModel: modelOf(rows),
+        columns: columns({
+          dept: { spanRows: true },
+          team: { colSpan: ({ row }) => (row.note === 'wide' ? 3 : 1) },
+          name: { spanRows: ({ rowA, rowB }) => rowA.team === rowB.team },
+        }),
+      });
+      const naive = (rect: CellSpanRect): CellSpanRect => {
+        let current = { ...rect };
+        for (;;) {
+          let next = { ...current };
+          for (let row = current.top; row <= current.bottom; row += 1) {
+            for (let col = current.left; col <= current.right; col += 1) {
+              const span = index.getSpan(row, col);
+              if (span) {
+                next = {
+                  top: Math.min(next.top, span.top),
+                  bottom: Math.max(next.bottom, span.bottom),
+                  left: Math.min(next.left, span.left),
+                  right: Math.max(next.right, span.right),
+                };
+              }
+            }
+          }
+          if (next.top === current.top && next.bottom === current.bottom && next.left === current.left && next.right === current.right) {
+            return current;
+          }
+          current = next;
+        }
+      };
+      for (let probe = 0; probe < 20; probe += 1) {
+        const top = Math.floor(random() * rowCount);
+        const bottom = Math.min(rowCount - 1, top + Math.floor(random() * 4));
+        const left = Math.floor(random() * 4);
+        const right = Math.min(3, left + Math.floor(random() * 2));
+        const rect = { top, bottom, left, right };
+        expect(index.expandRect(rect)).toEqual(naive(rect));
+      }
+    }
   });
 });

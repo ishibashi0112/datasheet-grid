@@ -439,6 +439,8 @@ function GridBodyRowInner<T>({
         changeNavTarget && 'ssg-body-row--change-target',
         rowClassName,
         slots?.bodyRow?.className,
+        // 追加(1.16.0 の別視点のレビュー): 縦の結合を描く行(内部のクラス。行の枠は押せず、塗りはセルで)。
+        spanHost && 'ssg-body-row--span-host',
       )}
       style={{
         ...slots?.bodyRow?.style,

@@ -4,9 +4,11 @@
 //   - 縦の結合は spanRows の列ごとに、全部の行を 1 回だけ見て「2 行以上続く結合」の [始め, 終わり] を型付きの配列に持ちます
 //     (列を初めて聞かれたときに作る)。切る所: データの行でない行(グループ行・ラベル行・入力行・削除の行・読み込んでいない行)、
 //     展開行を開いている行の後、ツリーデータで深さが違う行(親と子はつながない。同じ深さで隣り合う行はきょうだい)、ページの境目。
-//   - 横の結合は行ごとに遅れて求めます(colSpan を呼ぶのは colSpan のある列だけ。値は行のオブジェクトと列の key で覚える =
-//     呼び出し側の colSpanCache)。見えている列の並びで数え、固定列の境目(左固定 / 中央 / 右固定)・合成列・2 行以上の縦の結合に
-//     かかるセルの手前で切ります(縦の結合が勝つ)。縦の結合の中のセルの colSpan は使いません。
+//   - 横の結合は行ごとに遅れて求めます(colSpan を呼ぶのは colSpan のある列だけ。答えは colSpan の関数・列の key・行の
+//     オブジェクトで覚える = 呼び出し側の colSpanCache)。見えている列の並びで数え、固定列の境目(左固定 / 中央 / 右固定)・
+//     合成列・2 行以上の縦の結合にかかるセルの手前で切ります(縦の結合が勝つ)。縦の結合の中のセルの colSpan は使いません。
+//     行ごとの答えは結合のある行だけを持ちます(求めたかは行の数のビット。100 万行の列の選択でも行ごとの配列を作らない)。
+//   - ツリーデータの集計のセル(子を持つ行の aggFunc の列)は結ばず、そこで切ります(見えている値は行の値でないため)。
 //   - 結合は縦か横のどちらか(縦は 1 列、横は 1 行)。範囲の選択を広げる expandRect、範囲の中の結合を回る forEachSpan。
 import type { GridColumn, GridRowKey, RowModel } from '../model/gridTypes.unbound';
 import { getCellValue } from '../utils/permissions';
@@ -47,9 +49,15 @@ export type CellSpanIndexInputs<T> = {
   pageSize?: number | undefined;
   // colSpan の ctx の rowIndex に足す数(ページ送りの今のページの先頭の行の通し番号)。
   rowIndexOffset?: number | undefined;
-  // colSpan の答えの控え(行のオブジェクト → 列の key → 答え)。列の並びが同じ間は作り直さずに渡すこと。
-  colSpanCache?: WeakMap<object, Map<string, number>> | undefined;
+  // colSpan の答えの控え(createColSpanCache)。表を作り直しても同じものを渡すと、同じ行のオブジェクトへは聞き直しません。
+  colSpanCache?: ColSpanCache | undefined;
 };
+
+// 追加(1.16.0 の別視点のレビュー): colSpan の答えの控えです(colSpan の関数 → 列の key → 行のオブジェクト → 答え)。関数が
+//   替わった(列の定義を作り直した)ら聞き直します。答えは行のオブジェクトごとなので、ctx の rowIndex / rowKey で答えを変える
+//   colSpan は並びが変わっても前の答えのまま(ドキュメントに記載)。
+export type ColSpanCache = WeakMap<object, Map<string, WeakMap<object, number>>>;
+export const createColSpanCache = (): ColSpanCache => new WeakMap();
 
 const EMPTY_RUNS = new Int32Array(0);
 
@@ -144,6 +152,11 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
     }
     return rowModel.getRow(row) ?? undefined;
   };
+  // ツリーデータの集計のセルか(子を持つ行の aggFunc の列。見えている値は行の値でないので結ばない)。
+  const isAggregateCell = (row: number, column: GridColumn<T>): boolean => {
+    const aggregates = rowModel.getTreeRow?.(row)?.aggregates;
+    return aggregates !== undefined && column.key in aggregates;
+  };
   // 上の行 previous と下の行 row(隣り合う 2 行)を結べる並びか(値は見ない)。
   const canJoinRows = (previous: number, row: number): boolean => {
     if (pageSize !== undefined && pageSize > 0 && row % pageSize === 0) {
@@ -173,7 +186,8 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
     let previousRow: T | undefined;
     let previousValue: unknown;
     for (let row = 0; row < rowCount; row += 1) {
-      const current = dataRowAt(row);
+      const data = dataRowAt(row);
+      const current = data !== undefined && isAggregateCell(row, column) ? undefined : data;
       if (current === undefined) {
         if (runStart >= 0) {
           pairs.push(runStart, row - 1);
@@ -242,55 +256,68 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
   };
 
   // ── 横の結合(行ごとに遅れて作る) ──
-  // 行の割り付け: layout[col] = 結合の左上なら使う列の数(2 以上)、結合に隠れたセルなら -(左上の列 + 1)、ほかは 0。
+  // 行の結合は [左の列, 右の列] の組を左から並べた配列で、結合のある行だけを持ちます(求めたかは行ごとのビット)。
   const hasColSpan = colSpanCols.length > 0;
-  const layouts = new Map<number, Int32Array | null>();
-  const buildLayout = (row: number): Int32Array | null => {
+  let computedRows: Uint8Array | null = null;
+  const rowPairs = new Map<number, Int32Array>();
+  const colSpanWidth = (
+    column: GridColumn<T>,
+    colSpan: NonNullable<GridColumn<T>['colSpan']>,
+    current: T,
+    row: number,
+  ): number => {
+    let byRow: WeakMap<object, number> | undefined;
+    if (colSpanCache !== undefined && typeof current === 'object' && current !== null) {
+      let byKey = colSpanCache.get(colSpan);
+      if (byKey === undefined) {
+        byKey = new Map();
+        colSpanCache.set(colSpan, byKey);
+      }
+      byRow = byKey.get(column.key);
+      if (byRow === undefined) {
+        byRow = new WeakMap();
+        byKey.set(column.key, byRow);
+      }
+      const cached = byRow.get(current);
+      if (cached !== undefined) {
+        return cached;
+      }
+    }
+    const width = toSpanWidth(
+      colSpan({
+        row: current,
+        rowIndex: row + rowIndexOffset,
+        rowKey: rowModel.getRowKey(row) as GridRowKey,
+        column,
+        value: getCellValue(current, column),
+      }),
+    );
+    byRow?.set(current as object, width);
+    return width;
+  };
+  const buildPairs = (row: number): Int32Array | null => {
     const current = dataRowAt(row);
     if (current === undefined) {
       return null;
     }
-    let layout: Int32Array | null = null;
+    let pairs: number[] | null = null;
+    let coveredUntil = -1;
     for (const col of colSpanCols) {
-      if (layout !== null && layout[col] < 0) {
-        continue;
-      }
-      if (runIndexAt(col, row) >= 0) {
+      if (col <= coveredUntil || runIndexAt(col, row) >= 0) {
         continue;
       }
       const column = columns[col];
       const colSpan = column.colSpan;
-      if (typeof colSpan !== 'function') {
+      if (typeof colSpan !== 'function' || isAggregateCell(row, column)) {
         continue;
       }
-      let width: number | undefined;
-      const cached = typeof current === 'object' && current !== null ? colSpanCache?.get(current) : undefined;
-      width = cached?.get(column.key);
-      if (width === undefined) {
-        width = toSpanWidth(
-          colSpan({
-            row: current,
-            rowIndex: row + rowIndexOffset,
-            rowKey: rowModel.getRowKey(row) as GridRowKey,
-            column,
-            value: getCellValue(current, column),
-          }),
-        );
-        if (colSpanCache !== undefined && typeof current === 'object' && current !== null) {
-          let byKey = cached;
-          if (byKey === undefined) {
-            byKey = new Map<string, number>();
-            colSpanCache.set(current, byKey);
-          }
-          byKey.set(column.key, width);
-        }
-      }
+      const width = colSpanWidth(column, colSpan, current, row);
       if (width <= 1) {
         continue;
       }
       let end = col;
       for (let next = col + 1; next < col + width && next < columnCount; next += 1) {
-        if (panes[next] !== panes[col] || blocked[next] === 1 || runIndexAt(next, row) >= 0) {
+        if (panes[next] !== panes[col] || blocked[next] === 1 || runIndexAt(next, row) >= 0 || isAggregateCell(row, columns[next])) {
           break;
         }
         end = next;
@@ -298,32 +325,37 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
       if (end === col) {
         continue;
       }
-      layout ??= new Int32Array(columnCount);
-      layout[col] = end - col + 1;
-      for (let covered = col + 1; covered <= end; covered += 1) {
-        layout[covered] = -(col + 1);
-      }
+      (pairs ??= []).push(col, end);
+      coveredUntil = end;
     }
-    return layout;
+    return pairs === null ? null : Int32Array.from(pairs);
   };
-  const layoutOf = (row: number): Int32Array | null => {
+  const pairsOf = (row: number): Int32Array | null => {
     if (!hasColSpan || row < 0 || row >= rowCount) {
       return null;
     }
-    let layout = layouts.get(row);
-    if (layout === undefined) {
-      layout = buildLayout(row);
-      layouts.set(row, layout);
+    computedRows ??= new Uint8Array(rowCount);
+    if (computedRows[row] === 1) {
+      return rowPairs.get(row) ?? null;
     }
-    return layout;
+    computedRows[row] = 1;
+    const pairs = buildPairs(row);
+    if (pairs !== null) {
+      rowPairs.set(row, pairs);
+    }
+    return pairs;
   };
-  // 横の結合の左上の列(結合にかからなければ -1)。
-  const horizontalAnchorAt = (layout: Int32Array, col: number): number => {
-    const value = layout[col];
-    if (value > 1) {
-      return col;
+  // col を含む横の結合の組の位置(pairs の偶数の番号。無ければ -1)。
+  const pairIndexAt = (pairs: Int32Array, col: number): number => {
+    for (let at = 0; at < pairs.length; at += 2) {
+      if (pairs[at] > col) {
+        return -1;
+      }
+      if (pairs[at + 1] >= col) {
+        return at;
+      }
     }
-    return value < 0 ? -value - 1 : -1;
+    return -1;
   };
 
   const getSpan = (row: number, col: number): CellSpanRect | null => {
@@ -335,12 +367,12 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
       const runs = runsOf(col);
       return { top: runs[runIndex * 2], bottom: runs[runIndex * 2 + 1], left: col, right: col };
     }
-    const layout = layoutOf(row);
-    if (layout === null) {
+    const pairs = pairsOf(row);
+    if (pairs === null) {
       return null;
     }
-    const anchor = horizontalAnchorAt(layout, col);
-    return anchor < 0 ? null : { top: row, bottom: row, left: anchor, right: anchor + layout[anchor] - 1 };
+    const at = pairIndexAt(pairs, col);
+    return at < 0 ? null : { top: row, bottom: row, left: pairs[at], right: pairs[at + 1] };
   };
 
   const isCovered = (row: number, col: number): boolean => {
@@ -370,17 +402,38 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
     }
   }
 
+  // 変更(1.16.0 の別視点のレビュー): 渡した矩形より狭くはしません(表の外へはみ出した矩形の端はそのまま)。横の結合は、左右の
+  //   端の列が同じ間は広がった行だけを見ます(縦に広がるたびに全部の行を見直さない)。
   const expandRect = (rect: CellSpanRect): CellSpanRect => {
-    let { top, bottom, left, right } = rect;
-    top = Math.max(0, top);
-    bottom = Math.min(rowCount - 1, bottom);
+    let top = Math.max(0, rect.top);
+    let bottom = Math.min(rowCount - 1, rect.bottom);
+    let { left, right } = rect;
     if (top > bottom || left > right) {
       return rect;
     }
-    let changed = true;
     let grew = false;
-    while (changed) {
-      changed = false;
+    let checkedLeft = -1;
+    let checkedRight = -1;
+    let checkedTop = 0;
+    let checkedBottom = -1;
+    const visitRow = (row: number) => {
+      const pairs = pairsOf(row);
+      if (pairs === null) {
+        return;
+      }
+      const atLeft = pairIndexAt(pairs, left);
+      if (atLeft >= 0 && pairs[atLeft] < left) {
+        left = pairs[atLeft];
+        grew = true;
+      }
+      const atRight = pairIndexAt(pairs, right);
+      if (atRight >= 0 && pairs[atRight + 1] > right) {
+        right = pairs[atRight + 1];
+        grew = true;
+      }
+    };
+    for (;;) {
+      const before = { top, bottom, left, right };
       for (const col of spanRowsCols) {
         if (col < left || col > right) {
           continue;
@@ -392,41 +445,41 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
         const atTop = runIndexAt(col, top);
         if (atTop >= 0 && runs[atTop * 2] < top) {
           top = runs[atTop * 2];
-          changed = true;
         }
         const atBottom = runIndexAt(col, bottom);
         if (atBottom >= 0 && runs[atBottom * 2 + 1] > bottom) {
           bottom = runs[atBottom * 2 + 1];
-          changed = true;
         }
       }
       if (hasColSpan && (coverableFromLeft[left] === 1 || extendableRight[right] === 1)) {
-        for (let row = top; row <= bottom; row += 1) {
-          const layout = layoutOf(row);
-          if (layout === null) {
-            continue;
+        const walkLeft = left;
+        const walkRight = right;
+        if (walkLeft !== checkedLeft || walkRight !== checkedRight) {
+          for (let row = top; row <= bottom; row += 1) {
+            visitRow(row);
           }
-          const leftAnchor = horizontalAnchorAt(layout, left);
-          if (leftAnchor >= 0 && leftAnchor < left) {
-            left = leftAnchor;
-            changed = true;
+        } else {
+          for (let row = top; row < checkedTop; row += 1) {
+            visitRow(row);
           }
-          const rightAnchor = horizontalAnchorAt(layout, right);
-          if (rightAnchor >= 0) {
-            const end = rightAnchor + layout[rightAnchor] - 1;
-            if (end > right) {
-              right = end;
-              changed = true;
-            }
+          for (let row = checkedBottom + 1; row <= bottom; row += 1) {
+            visitRow(row);
           }
         }
+        checkedLeft = walkLeft;
+        checkedRight = walkRight;
+        checkedTop = top;
+        checkedBottom = bottom;
       }
-      grew ||= changed;
+      if (top === before.top && bottom === before.bottom && left === before.left && right === before.right) {
+        break;
+      }
+      grew = true;
     }
-    if (!grew && top === rect.top && bottom === rect.bottom) {
+    if (!grew) {
       return rect;
     }
-    return { top, bottom, left, right };
+    return { top: Math.min(top, rect.top), bottom: Math.max(bottom, rect.bottom), left, right };
   };
 
   const forEachSpan = (rect: CellSpanRect, visit: (span: CellSpanRect) => void): void => {
@@ -452,16 +505,18 @@ export const createCellSpanIndex = <T,>(inputs: CellSpanIndexInputs<T>): CellSpa
       return;
     }
     for (let row = top; row <= bottom; row += 1) {
-      const layout = layoutOf(row);
-      if (layout === null) {
+      const pairs = pairsOf(row);
+      if (pairs === null) {
         continue;
       }
-      for (let col = Math.max(0, rect.left); col <= rect.right && col < columnCount; col += 1) {
-        const anchor = horizontalAnchorAt(layout, col);
-        if (anchor === col || (anchor >= 0 && col === rect.left)) {
-          visit({ top: row, bottom: row, left: anchor, right: anchor + layout[anchor] - 1 });
-          col = anchor + layout[anchor] - 1;
+      for (let at = 0; at < pairs.length; at += 2) {
+        if (pairs[at + 1] < rect.left) {
+          continue;
         }
+        if (pairs[at] > rect.right) {
+          break;
+        }
+        visit({ top: row, bottom: row, left: pairs[at], right: pairs[at + 1] });
       }
     }
   };
