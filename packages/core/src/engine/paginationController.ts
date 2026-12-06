@@ -1,0 +1,326 @@
+// 追加(1.15.0 / ページ送り): ページ送り(pagination)のコントローラです(機能の部品。/lite の paginationFeature。無い構成では
+//   エンジンが代役を使い、ページを区切りません)。
+//   - 今のページは store の uiState(page / pageSize)に持ち、描くたびに resolveWindow で「今のページ」(PageWindow)を決めます
+//     (ページは範囲の中へ寄せる。pagination.pageSize を後から変えた・自動の大きさが変わったときは、前の先頭の行が入るページへ)。
+//   - wrapRowModel が区切る前の行モデルを今のページだけの行モデルにします(グリッドの中はページの中の番号で動く)。
+//   - 公開の座標(ハンドル・通知)は全ページの通し番号です。reveal はほかのページの行を指したときにページを替えます。
+//   - update(描いた後)で: 寄せたページを store へ書き戻す・利用側が替えたページの先頭へスクロールを戻す・ページが変わらないまま
+//     先頭の行がずれた(自動の大きさ・後から変えた pageSize・行が減って寄せた)ときにアクティブセルを同じ行へ付け替える。
+//   - notify(passive)で onPageChange(ページか 1 ページの行の数が変わったときだけ。最初の描画では呼ばない)。
+import { gridActions, type GridUiAction } from '../model/gridActions';
+import type { GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import {
+  isSamePageWindow,
+  normalizePageSize,
+  resolvePageWindow,
+  toGridPageInfo,
+  wrapRowModelForPage,
+  type PageWindow,
+  type ResolvedPaginationOptions,
+} from '../logic/pagination';
+
+export type PaginationInputs = {
+  // ページ送りが効いているか(pagination prop と機能がある)。
+  active: boolean;
+  options: ResolvedPaginationOptions | null;
+  // 区切る前の行の数(入力行は数えない)。
+  rowCount: number;
+  // store の uiState.page / pageSize。
+  page: number | undefined;
+  pageSize: number | undefined;
+  // 自動の大きさ(本体の見える高さに収まる行の数。決まらない間は null = pageSize を使う)。
+  autoPageSize: number | null;
+};
+
+export type PaginationControllerArgs = {
+  // 今の描画のページ(ページ送りが無ければ null)。
+  window: PageWindow | null;
+  options: ResolvedPaginationOptions | null;
+  dispatch: (action: GridUiAction) => void;
+  getUiState: () => GridUiState;
+  // ページを替えたときに先頭へ戻す、縦にスクロールする要素。
+  scrollContainerRef: { readonly current: HTMLElement | null };
+  // 命令的なスクロールの印(onScroll の source: 'api')。
+  markApiScroll?: (() => void) | undefined;
+  onPageChange?: ((info: GridPageInfo) => void) | undefined;
+};
+
+export type PaginationController<T> = {
+  // 描くたびに呼びます(ページ送りが無ければ null)。中身が同じ間は同じ参照を返します。
+  resolveWindow: (inputs: PaginationInputs) => PageWindow | null;
+  // 今のページだけの行モデル(window が null なら base のまま)。同じ base と同じページの間は同じ参照。
+  wrapRowModel: (base: RowModel<T>, window: PageWindow | null) => RowModel<T>;
+  update: (args: PaginationControllerArgs) => void;
+  // passive: onPageChange。
+  notify: () => void;
+  // ページを替える(0 始まり。範囲の外は端へ寄せる)。
+  setPage: (page: number) => void;
+  // 1 ページの行の数を替える(今のページの先頭の行が入るページへ)。
+  setPageSize: (pageSize: number) => void;
+  // 今のページ(store の今の値で。ページ送りが無ければ null)。
+  getPageInfo: () => GridPageInfo | null;
+  // 今のページ(store の今の値で決めた PageWindow。ページ送りが無ければ null)。
+  currentWindow: () => PageWindow | null;
+  // 通し番号の行 → 今のページの中の番号。ほかのページの行ならそのページへ替えます(アクティブセルはその行へ)。行の数以上は最後の
+  //   ページ(入力行)。負は -1。ページ送りが無ければそのまま。
+  reveal: (absRow: number) => number;
+  // ページの中の番号 → 通し番号(store の今のページで)。ページ送りが無ければそのまま。
+  toAbsolute: (row: number) => number;
+  dispose: () => void;
+};
+
+export const createPaginationController = <T,>(): PaginationController<T> => {
+  let args: PaginationControllerArgs | null = null;
+  // resolveWindow の前回(同じなら同じ参照を返す。大きさだけ変わったときの先頭の行に使う)。
+  let prevWindow: PageWindow | null = null;
+  let prevStatePage = 0;
+  let prevOptionPageSize: number | null = null;
+  // resolveWindow が決めた、store へ書き戻す値(寄せたページ・先頭の行のページ・pageSize を pagination.pageSize へ戻す)。
+  type PageFix = { page: number; pageSize: number | undefined };
+  let pendingFix: PageFix | null = null;
+  // update で見た前の描画のページと store の値(先頭の行がずれたかと、利用側が替えたかの判定)。
+  let drawnWindow: PageWindow | null = null;
+  let drawnStatePage: number | undefined;
+  let drawnStatePageSize: number | undefined;
+  // reveal でページを替えた(行へスクロールするので先頭へ戻さない)。
+  let revealing = false;
+  // onPageChange で最後に知らせた(最初の描画の値で始める = 最初は呼ばない)。
+  let notified: { page: number; pageSize: number } | null = null;
+  let wrapped: { base: RowModel<T>; window: PageWindow; model: RowModel<T> } | null = null;
+  // 前回の入力と結果(同じ入力ならそのまま返す。React の StrictMode などで同じ描画が 2 回走っても、2 回目に「pageSize を後から
+  //   変えた」「大きさだけ変わった」を見失わないように)。
+  let lastInputs: PaginationInputs | null = null;
+  let lastResult: { window: PageWindow | null; fix: PageFix | null } | null = null;
+
+  const sameInputs = (a: PaginationInputs, b: PaginationInputs) =>
+    a.active === b.active &&
+    a.rowCount === b.rowCount &&
+    a.page === b.page &&
+    a.pageSize === b.pageSize &&
+    a.autoPageSize === b.autoPageSize &&
+    (a.options === b.options ||
+      (a.options !== null &&
+        b.options !== null &&
+        a.options.pageSize === b.options.pageSize &&
+        a.options.autoPageSize === b.options.autoPageSize));
+
+  const resolveWindow = (inputs: PaginationInputs): PageWindow | null => {
+    if (lastInputs !== null && lastResult !== null && sameInputs(lastInputs, inputs)) {
+      pendingFix = lastResult.fix;
+      return lastResult.window;
+    }
+    const window = computeWindow(inputs);
+    lastInputs = inputs;
+    lastResult = { window, fix: pendingFix };
+    return window;
+  };
+
+  const computeWindow = (inputs: PaginationInputs): PageWindow | null => {
+    const options = inputs.options;
+    if (!inputs.active || options === null) {
+      prevWindow = null;
+      prevOptionPageSize = null;
+      pendingFix = null;
+      return null;
+    }
+    const statePage = inputs.page ?? 0;
+    // pagination.pageSize を後から変えたら、選んだ表示件数を捨ててその値へ(引き継ぎ仕様の 5)。
+    const resetPageSize = prevOptionPageSize !== null && options.pageSize !== prevOptionPageSize;
+    prevOptionPageSize = options.pageSize;
+    const statePageSize = resetPageSize ? undefined : inputs.pageSize;
+    const size = options.autoPageSize
+      ? (inputs.autoPageSize ?? options.pageSize)
+      : normalizePageSize(statePageSize ?? options.pageSize, options.pageSize);
+    let page = statePage;
+    // 大きさだけが変わった(ページは store のまま)ときは、前の先頭の行が入るページへ(引き継ぎ仕様の 4 / 5、autoPageSize)。
+    if (prevWindow !== null && size !== prevWindow.pageSize && statePage === prevStatePage) {
+      page = Math.floor(prevWindow.firstRow / size);
+    }
+    const next = resolvePageWindow(inputs.rowCount, page, size);
+    // 行があるときは寄せたページを store へ(行が 0 のときは寄せない = 読み込み前の initialState のページを残す)。
+    const desiredPage = inputs.rowCount > 0 ? next.page : page;
+    pendingFix =
+      desiredPage !== statePage || resetPageSize ? { page: desiredPage, pageSize: statePageSize } : null;
+    prevStatePage = statePage;
+    if (isSamePageWindow(prevWindow, next)) {
+      return prevWindow;
+    }
+    prevWindow = next;
+    return next;
+  };
+
+  const wrapRowModel = (base: RowModel<T>, window: PageWindow | null): RowModel<T> => {
+    if (window === null) {
+      wrapped = null;
+      return base;
+    }
+    if (wrapped !== null && wrapped.base === base && wrapped.window === window) {
+      return wrapped.model;
+    }
+    const model = wrapRowModelForPage(base, window);
+    wrapped = { base, window, model };
+    return model;
+  };
+
+  // store の今の値で決めた今のページ(描いたページの行の数を使う)。
+  const currentWindow = (): PageWindow | null => {
+    const s = args;
+    const drawn = s?.window ?? null;
+    if (!s || drawn === null || s.options === null) {
+      return null;
+    }
+    const ui = s.getUiState();
+    const size = s.options.autoPageSize
+      ? drawn.pageSize
+      : normalizePageSize(ui.pageSize ?? s.options.pageSize, s.options.pageSize);
+    return resolvePageWindow(drawn.rowCount, ui.page ?? 0, size);
+  };
+
+  // アクティブセルを今のページの中の row へ(選択はその 1 セル)。
+  const placeActive = (s: PaginationControllerArgs, row: number) => {
+    const active = s.getUiState().activeCell;
+    if (active === null || active.row === row) {
+      return;
+    }
+    const cell = { row, col: active.col };
+    s.dispatch(gridActions.startSelection(cell));
+    s.dispatch(gridActions.endSelection());
+  };
+
+  const update = (next: PaginationControllerArgs) => {
+    args = next;
+    const window = next.window;
+    if (window === null) {
+      drawnWindow = null;
+      revealing = false;
+      return;
+    }
+    const ui = next.getUiState();
+    const statePage = ui.page;
+    const statePageSize = ui.pageSize;
+    const before = drawnWindow;
+    const stateChanged = before !== null && (statePage !== drawnStatePage || statePageSize !== drawnStatePageSize);
+    drawnWindow = window;
+    drawnStatePage = statePage;
+    drawnStatePageSize = statePageSize;
+    const fix = pendingFix;
+    pendingFix = null;
+    if (fix !== null) {
+      // 寄せたページ / 先頭の行のページ / pageSize の戻しを store へ。アクティブセルは下の付け替えで同じ行へ(reducer は先頭へ置く
+      //   ので、先に書いてから付け替える)。
+      next.dispatch(gridActions.setPage(fix.page, fix.pageSize, ui.activeCell?.row));
+      drawnStatePage = fix.page;
+      drawnStatePageSize = fix.pageSize;
+    }
+    if (before === null || before.firstRow === window.firstRow) {
+      revealing = false;
+      return;
+    }
+    if (stateChanged) {
+      // 利用側(ページ送りの部品・ハンドル・applyState・絞り込みで 1 ページ目)が替えた: 先頭へ戻す(reveal は行へ動かすので戻さない)。
+      if (!revealing) {
+        const el = next.scrollContainerRef.current;
+        if (el && el.scrollTop !== 0) {
+          next.markApiScroll?.();
+          el.scrollTop = 0;
+        }
+      }
+      revealing = false;
+      return;
+    }
+    // ページが変わらないまま先頭の行がずれた(自動の大きさ・後から変えた pageSize・行が減って寄せた): アクティブセルを同じ行へ
+    //   (新しいページに無ければ先頭の行)。
+    const active = next.getUiState().activeCell;
+    if (active !== null) {
+      const absolute = before.firstRow + active.row;
+      const local = absolute - window.firstRow;
+      placeActive(next, local >= 0 && local < window.count ? local : 0);
+    }
+  };
+
+  const notify = () => {
+    const window = args?.window ?? null;
+    if (window === null) {
+      notified = null;
+      return;
+    }
+    if (notified === null) {
+      notified = { page: window.page, pageSize: window.pageSize };
+      return;
+    }
+    if (notified.page === window.page && notified.pageSize === window.pageSize) {
+      return;
+    }
+    notified = { page: window.page, pageSize: window.pageSize };
+    args?.onPageChange?.(toGridPageInfo(window));
+  };
+
+  const setPage = (page: number) => {
+    const s = args;
+    const current = currentWindow();
+    if (!s || current === null || !Number.isFinite(page)) {
+      return;
+    }
+    const target = Math.min(Math.max(Math.floor(page), 0), current.pageCount - 1);
+    s.dispatch(gridActions.setPage(target, s.getUiState().pageSize));
+  };
+
+  const setPageSize = (pageSize: number) => {
+    const s = args;
+    const current = currentWindow();
+    if (!s || current === null || s.options === null || s.options.autoPageSize) {
+      return;
+    }
+    const size = normalizePageSize(pageSize, current.pageSize);
+    const page = Math.floor(current.firstRow / size);
+    // 今のアクティブセルの行が新しいページにあれば、その行のまま(無ければ先頭の行)。
+    const active = s.getUiState().activeCell;
+    const absolute = active === null ? -1 : current.firstRow + active.row;
+    const local = absolute - page * size;
+    s.dispatch(gridActions.setPage(page, size, local >= 0 && local < size ? local : 0));
+  };
+
+  const reveal = (absRow: number): number => {
+    const s = args;
+    const current = currentWindow();
+    if (!s || current === null) {
+      return absRow;
+    }
+    if (!Number.isFinite(absRow) || absRow < 0) {
+      return -1;
+    }
+    // 行の数以上(入力行)は最後のページ。
+    const page =
+      absRow >= current.rowCount ? current.pageCount - 1 : Math.min(Math.floor(absRow / current.pageSize), current.pageCount - 1);
+    const local = absRow - page * current.pageSize;
+    if (page !== current.page) {
+      revealing = true;
+      s.dispatch(gridActions.setPage(page, s.getUiState().pageSize, local));
+    }
+    return local;
+  };
+
+  const toAbsolute = (row: number): number => {
+    const current = currentWindow();
+    return current === null ? row : current.firstRow + row;
+  };
+
+  return {
+    resolveWindow,
+    wrapRowModel,
+    update,
+    notify,
+    setPage,
+    setPageSize,
+    getPageInfo: () => {
+      const current = currentWindow();
+      return current === null ? null : toGridPageInfo(current);
+    },
+    currentWindow,
+    reveal,
+    toAbsolute,
+    dispose: () => {
+      args = null;
+    },
+  };
+};

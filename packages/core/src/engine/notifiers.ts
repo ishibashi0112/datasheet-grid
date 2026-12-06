@@ -129,6 +129,9 @@ export type StateChangeNotifierArgs<T> = {
   columnGroupTree?: ColumnGroupTree | null | undefined;
   // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ。行パイプラインの memo なので開閉が変わらなければ同じ参照)。
   closedTreeRows?: GridRowKey[] | null | undefined;
+  // 追加(1.15.0 / ページ送り): 描いたページ(ページ送りが効いているときだけ)。
+  page?: number | undefined;
+  pageSize?: number | undefined;
   onStateChange: ((state: GridState) => void) | undefined;
   // 追加(change-callbacks): フィルター / ソートのスライスだけを追う通知です(onStateChange は列幅 / 列メタでも
   //   呼ばれるため)。直前の update 引数と構造比較し、実際に変化したときだけ複製を渡します。初回は非発火。
@@ -154,7 +157,9 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
     a.includeGroupingInState === b.includeGroupingInState &&
     Object.is(a.closedColumnGroupKeys, b.closedColumnGroupKeys) &&
     Object.is(a.columnGroupTree, b.columnGroupTree) &&
-    Object.is(a.closedTreeRows, b.closedTreeRows);
+    Object.is(a.closedTreeRows, b.closedTreeRows) &&
+    a.page === b.page &&
+    a.pageSize === b.pageSize;
   return {
     update: (next) => {
       const prev = last;
@@ -186,6 +191,7 @@ export const createStateChangeNotifier = <T,>(): StateChangeNotifier<T> => {
         includeGrouping ? (next.collapsedGroupKeys ?? []) : undefined,
         resolveClosedColumnGroupsForState(next.columnGroupTree, next.closedColumnGroupKeys),
         next.closedTreeRows ?? undefined,
+        next.page !== undefined && next.pageSize !== undefined ? { page: next.page, pageSize: next.pageSize } : null,
       );
       const decision = decideStateChangeEmit(lastEmitted, current, next.dragState !== null);
       lastEmitted = decision.nextLast;

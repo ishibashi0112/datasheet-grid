@@ -46,6 +46,7 @@ import type {
 import type { ExportCommands } from './exportCommands';
 import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
+import type { PaginationController } from './paginationController';
 import type { GridApiArgs } from './gridApi';
 
 export type GridCoreFeatures = {
@@ -127,6 +128,11 @@ export type GridCoreFeatures = {
     createExcelShortcutCommands: <T>() => ExcelShortcutCommands<T>;
   };
   // 追加(1.10.0 / 入力行 newRow): 表の最後の入力行(行モデルに足す 1 行・下書き・行にする時)。無ければ入力行を出さない。
+  // 追加(1.15.0 / ページ送り pagination): 見た目の行を pageSize ごとに区切り、今のページだけを描く(行モデルの包み・ページの状態・
+  //   ページを替える)。無ければページを区切らない(pagination を書いても全部の行)。
+  pagination?: {
+    createPaginationController: <T>() => PaginationController<T>;
+  };
   newRow?: {
     createNewRowController: <T>() => NewRowController<T>;
   };
@@ -311,6 +317,21 @@ export const createInertExcelShortcutCommands = <T,>(): ExcelShortcutCommands<T>
   update: noop,
   handleKeyDown: () => false,
   commitToSelection: () => ({ status: 'noop' }),
+});
+
+// 追加(1.15.0 / ページ送り): pagination が無いときの代役: ページを区切らない(今のページは null)。
+export const createInertPaginationController = <T,>(): PaginationController<T> => ({
+  resolveWindow: () => null,
+  wrapRowModel: (base) => base,
+  update: noop,
+  notify: noop,
+  setPage: noop,
+  setPageSize: noop,
+  getPageInfo: () => null,
+  currentWindow: () => null,
+  reveal: (row) => row,
+  toAbsolute: (row) => row,
+  dispose: noop,
 });
 
 // 追加(1.10.0 / 入力行): newRow が無いときの代役: 入力行を足さない。

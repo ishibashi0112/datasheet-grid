@@ -21,6 +21,7 @@ import { createDiffStage } from './diffStage';
 import { collectChangeTargets } from '../logic/changeNavigation';
 import { createExcelShortcutCommands } from './excelShortcutCommands';
 import { createNewRowController } from './newRowController';
+import { createPaginationController } from './paginationController';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -73,4 +74,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   diffView: { createRowDiffer, createDiffStage, collectChangeTargets },
   excelShortcuts: { createExcelShortcutCommands },
   newRow: { createNewRowController },
+  pagination: { createPaginationController },
 };

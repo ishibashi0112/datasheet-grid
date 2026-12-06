@@ -229,6 +229,8 @@ export const createNewRowController = <T,>(): NewRowController<T> => {
       getLabelRow: base.getLabelRow,
       getTreeRow: base.getTreeRow,
       getRemovedRow: base.getRemovedRow,
+      // 追加(1.15.0 / ページ送り): ページの先頭の行の通し番号をそのまま。
+      pageStart: base.pageStart,
       newRow: access(index),
     };
   };

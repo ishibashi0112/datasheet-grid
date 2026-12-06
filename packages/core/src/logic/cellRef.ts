@@ -32,7 +32,8 @@ export const resolveGridCellRef = <T,>(
   return {
     row,
     rowKey: rowModel.getRowKey(rowIndex) ?? rowIndex,
-    rowIndex,
+    // 変更(1.15.0 / ページ送り): 全ページの通し番号(ページの中の番号 + ページの先頭の行)。
+    rowIndex: rowIndex + (rowModel.pageStart ?? 0),
     sourceRowIndex: rowModel.getSourceIndex(rowIndex) ?? rowIndex,
     column,
     columnKey: column.key,

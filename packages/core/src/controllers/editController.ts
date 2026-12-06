@@ -910,7 +910,8 @@ export const createEditController = <T extends object>(): EditController<T> => {
       row === undefined ||
       !isCellEditable(
         { readOnly: current.readOnly, canEditCell: current.canEditCell },
-        cell.row,
+        // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号。
+        cell.row + (current.rowModel.pageStart ?? 0),
         cell.col,
         row,
         column,

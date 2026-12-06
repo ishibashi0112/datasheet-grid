@@ -57,6 +57,11 @@ export type RowModel<T> = {
   //   削除の行は getRow / getSourceIndex が undefined、getLabelRow が記述子(ラベル行と同じく読み飛ばす)、ここが baseline の行
   //   (描画が取り消し線で出す)。グリッドの内部の口で、利用側が作る行モデルには要りません。
   getRemovedRow?: ((viewIndex: number) => T | undefined) | undefined;
+  // 追加(1.15.0 / ページ送り): ページ送りで今のページだけに区切った行モデルのときだけ定義されます。このページの先頭の行の、区切る前の
+  //   行モデルでの番号(全ページの通し番号)。グリッドの中はページの中の番号(viewIndex)で動き、公開の座標(renderCell の ctx の
+  //   rowIndex・ハンドル・通知・aria-rowindex・行番号)はこれを足して出します(logic/pagination の toAbsoluteRow)。グリッドの内部の口で、
+  //   利用側が作る行モデルには要りません。
+  pageStart?: number | undefined;
 };
 
 // 追加(1.10.0 / 入力行): 入力行の下書きを読み書きする口(内部。core engine/newRowController が作る)。
@@ -2312,6 +2317,11 @@ export type GridUiState = {
   // 追加(1.9.0 / ツリーデータ): 木の開閉(無い = 既定 = treeData.defaultOpenDepth)。省略可なのは closedColumnGroupKeys と同じ理由です。
   //   undo/redo の履歴対象外です。
   treeOpen?: GridTreeOpenState | undefined;
+  // 追加(1.15.0 / ページ送り): 今のページ(0 始まり。無い = 0)と、選んだ 1 ページの行の数(無い = pagination.pageSize の値)。
+  //   ページ送りが効いている間は activeCell / selection / editingCell の row はこのページの中の番号です(グリッドの内部。公開の
+  //   座標は全ページの通し番号へ足して出す)。省略可なのは closedColumnGroupKeys と同じ理由です。undo/redo の履歴対象外です。
+  page?: number | undefined;
+  pageSize?: number | undefined;
 };
 
 // 追加: 選択統計の派生 summary です。
@@ -3000,6 +3010,24 @@ export type GridLocaleText = {
   totalCount: string;
   /** エクスポートの小計の行(`includeGroupRows`)。既定 `{label} 小計`、英語 `{label} subtotal`。 */
   exportSubtotal: GridLocaleTextTemplate<{ label: string }>;
+  /** 読み込み中(`loading`)の下部バーの件数の所の文字と読み上げ。既定 `読み込み中`、英語 `Loading…`。1.15.0 から。 */
+  loadingRows: string;
+  /** ページ送り(`pagination`)の読み上げの名前(`<nav aria-label>`)。既定 `ページ`、英語 `Pagination`。1.15.0 から。 */
+  paginationLabel: string;
+  /** ページ送りの今のページの行の範囲(ページを替えたときの読み上げにも使う)。既定 `{from}–{to} / {total} 行`、英語 `{from}–{to} of {total}`。1.15.0 から。 */
+  pageRange: GridLocaleTextTemplate<{ from: number; to: number; total: number }>;
+  /** 同上で行が 0 のとき。既定 `0 行`、英語 `0 rows`。1.15.0 から。 */
+  pageRangeEmpty: string;
+  /** ページ送りの ‹ のボタンの名前。既定 `前のページ`、英語 `Previous page`。1.15.0 から。 */
+  previousPage: string;
+  /** ページ送りの › のボタンの名前。既定 `次のページ`、英語 `Next page`。1.15.0 から。 */
+  nextPage: string;
+  /** ページ送りのページの番号のボタンの名前(`{page}` は 1 始まり)。既定 `ページ {page}`、英語 `Page {page}`。1.15.0 から。 */
+  goToPage: GridLocaleTextTemplate<{ page: number }>;
+  /** 狭い表で縮めたページ送りの「3 / 25」(`{page}` は 1 始まり)。既定 `{page} / {pageCount}`、英語 `{page} of {pageCount}`。1.15.0 から。 */
+  pageOfPages: GridLocaleTextTemplate<{ page: number; pageCount: number }>;
+  /** ページ送りの「表示件数」の選ぶ欄の名前。既定 `表示件数`、英語 `Rows per page`。1.15.0 から。 */
+  pageSizeLabel: string;
 };
 
 export type SpreadsheetGridDerivedSummary = {
@@ -3081,6 +3109,52 @@ export type SpreadsheetGridSlotContext<T, F extends GridFrameworkTypes = GridFra
   selectionAggregates?: GridSelectionAggregates | null | undefined;
   // 追加(1.8.0 / 変更の追跡): 未保存の変更の件数(trackChanges が効いていなければ null)。任意(?)なのは上と同じ理由。
   unsavedChanges?: GridChangesSummary | null | undefined;
+  // 追加(1.15.0 / ページ送り): ページ送りの今のページと操作(pagination が効いていなければ null)。renderBottomBar で
+  //   差し替えた表は、グリッドがページ送りを描かないので、これで描きます。任意(?)なのは上と同じ理由。
+  pagination?: GridPaginationContext | null | undefined;
+  // 追加(1.15.0 / 読み込み中の表示): loading prop の値(既定バーは件数の所に「読み込み中」を出す)。任意(?)なのは上と同じ理由。
+  loading?: boolean | undefined;
+};
+
+// ── 追加(1.15.0 / ページ送り): pagination の公開型 ──
+/**
+ * `pagination` prop のオプション(`true` は既定のまま)。
+ */
+export type GridPaginationOptions = {
+  /** 1 ページの行の数。既定 50。後から変えると、表示件数をこの値へ戻す(今のページの先頭の行が入るページへ)。 */
+  pageSize?: number | undefined;
+  /** 「表示件数」で選べる数。既定 `[20, 50, 100]`。`false` で「表示件数」を出さない。 */
+  pageSizeOptions?: readonly number[] | false | undefined;
+  /** 本体の見える高さに収まる行の数をページの大きさにする(「表示件数」は出さない)。既定 false。 */
+  autoPageSize?: boolean | undefined;
+};
+
+/**
+ * 今のページ(`onPageChange` / `getPageInfo()` / `renderBottomBar` の ctx の `pagination`)。
+ */
+export type GridPageInfo = {
+  /** 今のページ(0 始まり。画面の番号は 1 始まり)。 */
+  page: number;
+  /** ページの数(行が無いときも 1)。 */
+  pageCount: number;
+  /** 1 ページの行の数。 */
+  pageSize: number;
+  /** 区切る前の行の数(絞り込みの後の見た目の行。入力行は数えない)。 */
+  rowCount: number;
+  /** このページの先頭の行の通し番号(0 始まり。ビュー行 index と同じ空間)。 */
+  firstRow: number;
+};
+
+/**
+ * `renderBottomBar` の ctx の `pagination`(今のページと操作)。
+ */
+export type GridPaginationContext = GridPageInfo & {
+  /** 「表示件数」で選べる数(`pageSizeOptions: false` と `autoPageSize` では空)。 */
+  pageSizeOptions: readonly number[];
+  /** ページを替える(0 始まり。範囲の外は端へ寄せる)。 */
+  setPage: (page: number) => void;
+  /** 1 ページの行の数を替える(今のページの先頭の行が入るページへ)。 */
+  setPageSize: (pageSize: number) => void;
 };
 
 // ── 追加(バッチ②/コンテキストメニュー): セル/行の汎用コンテキストメニュー(完全カスタム)の公開型群 ──
@@ -3474,8 +3548,11 @@ export type GridScrollEventParams = {
  *                  serverSide はソース行配列を持たないため `'view'` 相当へフォールバックします(console.warn を出力)。
  * - `'rendered'` : 仮想化ウィンドウ(いま描画中の行のみ・オーバースキャン込み)。結果はスクロール位置に依存します。
  * - `'selection'`: 現在の選択範囲(セル/行/列)。選択なしのときは空(CSV は空文字 / データは空配列)を返します。
+ * - `'page'`     : ページ送り(`pagination`)の今のページの行だけ(1.15.0 から)。ページ送りが無い表では `'view'` と同じ。
+ *                  `'view'` はページ送りがあっても全ページです。
  */
-export type CsvExportScope = 'view' | 'raw' | 'rendered' | 'selection';
+// 変更(1.15.0 / ページ送り): 'page' を足しました(今のページだけ)。
+export type CsvExportScope = 'view' | 'raw' | 'rendered' | 'selection' | 'page';
 
 // 追加(imperative API #1): CSV エクスポートのオプションです。
 export type CsvExportOptions = {
@@ -3619,6 +3696,9 @@ export type GridState = {
   closedColumnGroups?: string[] | undefined;
   // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー。ツリーデータのときだけ入ります(絞り込みの間の開閉は入らない)。
   closedTreeRows?: GridRowKey[] | undefined;
+  // 追加(1.15.0 / ページ送り): 今のページ(0 始まり)と 1 ページの行の数。pagination が効いているときだけ入ります。
+  page?: number | undefined;
+  pageSize?: number | undefined;
 };
 
 // 追加(dogfood DU-06): applyState に渡せる形です。渡したスライスだけを変え、渡さない(undefined の)スライスは今のまま
@@ -3637,6 +3717,9 @@ export type GridStatePatch = {
   collapsedGroups?: string[] | undefined;
   closedColumnGroups?: string[] | undefined;
   closedTreeRows?: GridRowKey[] | undefined;
+  // 追加(1.15.0 / ページ送り)
+  page?: number | undefined;
+  pageSize?: number | undefined;
 };
 
 // 追加(imperative API #1): ref ハンドル(SpreadsheetGridProps.ref で受け取る命令的 API)です。
@@ -3809,6 +3892,11 @@ export type SpreadsheetGridHandle<T> = {
    * 行がそろっていれば `false`。clientSide はいつも `false`)。
    */
   getRowCounts: () => GridRowCounts;
+  // 追加(1.15.0 / ページ送り): ページを替える(0 始まり。範囲の外は端へ寄せる)/ 1 ページの行の数を替える / 今のページ。
+  //   pagination が効いていなければ何もしない(getPageInfo は null)。
+  setPage: (page: number) => void;
+  setPageSize: (pageSize: number) => void;
+  getPageInfo: () => GridPageInfo | null;
 
   // ── フォーカス / 編集の開始 ──
   // 追加(dogfood DU-02): モーダルを閉じた後などにキーをグリッドへ戻す / 行を足してすぐ打てるように編集を始める。
@@ -4628,6 +4716,15 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `'skeleton'`
    */
   serverSideRefetch?: 'skeleton' | 'keep' | undefined;
+  // 追加(1.15.0 / 読み込み中の表示): 利用側が行を読み込んでいる間 true にします。行が無ければ骨組みの行(空の文言は出さない)、
+  //   行があれば見えている所を薄くして列見出しの下に動く線(serverSideRefetch="keep" と同じ見た目)。表に aria-busy、ルートに
+  //   .ssg-root--loading。行があるときは編集・貼り付け・削除・フィルハンドルを止める。
+  loading?: boolean | undefined;
+  // 追加(1.15.0 / ページ送り): 見た目の行を pageSize ごとに区切り、下部バーの右にページ送りを出します。true は既定の設定
+  //   (pageSize 50 / 表示件数 [20, 50, 100])。
+  pagination?: boolean | GridPaginationOptions | undefined;
+  // 追加(1.15.0 / ページ送り): ページか 1 ページの行の数が変わったとき(最初の描画では呼ばない)。
+  onPageChange?: ((info: GridPageInfo) => void) | undefined;
   // 追加(batch 9): serverSide の getRows が reject したときの通知です(abort は失敗扱いにせず
   //   通知しません)。利用側のトースト / ログ用で、グリッド内蔵のエラーバー(再試行 UI)とは
   //   独立に呼ばれます。毎レンダーで新しいインライン関数を渡しても問題ありません

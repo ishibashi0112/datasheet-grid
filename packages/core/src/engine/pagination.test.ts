@@ -1,0 +1,441 @@
+// 追加(1.15.0 / ページ送り): ページ送りのコントローラ・reducer・命令的 API(通し番号の行・ほかのページへの切り替え)・
+//   エクスポートの scope 'page'・状態の保存と戻しを、本物の store(エンジン)で確かめます。
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createGridEngine } from './createGridEngine';
+import { fullCoreFeatures } from './fullFeatures';
+import { createGridApi, type GridApiArgs } from './gridApi';
+import { createExportCommands } from './exportCommands';
+import { createPaginationController, type PaginationController } from './paginationController';
+import { gridActions } from '../model/gridActions';
+import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
+import type { GridColumn, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import { resolvePaginationOptions, type PageWindow } from '../logic/pagination';
+import { createUniformRowMetrics } from '../logic/verticalGeometry';
+import { createDetailIndexCache } from '../logic/detailRow';
+import type { GridPaneLayout } from '../logic/geometry';
+
+type Row = { id: number; name: string };
+const columns: GridColumn<Row>[] = [
+  { key: 'id', title: 'ID', width: 80 },
+  { key: 'name', title: '名前', width: 120 },
+];
+const makeRows = (count: number): Row[] => Array.from({ length: count }, (_, index) => ({ id: index + 1, name: `r${index + 1}` }));
+const makeModel = (rows: Row[]): RowModel<Row> => ({
+  getRowCount: () => rows.length,
+  getRow: (index) => rows[index] as Row,
+  getSourceIndex: (index) => (rows[index] === undefined ? (undefined as unknown as number) : index),
+  getRowKey: (index) => rows[index]?.id,
+});
+const paneLayout: GridPaneLayout<Row> = {
+  left: { pane: 'left', entries: [], totalWidth: 0 },
+  center: {
+    pane: 'center',
+    entries: columns.map((column, logicalIndex) => ({
+      column,
+      logicalIndex,
+      paneLocalStart: logicalIndex * 100,
+      paneLocalSize: 100,
+      paneLocalEnd: logicalIndex * 100 + 100,
+    })),
+    totalWidth: 200,
+  },
+  right: { pane: 'right', entries: [], totalWidth: 0 },
+};
+const makeScrollElement = () => {
+  const el = document.createElement('div');
+  let scrollTop = 0;
+  let scrollLeft = 0;
+  Object.defineProperty(el, 'scrollTop', { get: () => scrollTop, set: (v: number) => (scrollTop = v) });
+  Object.defineProperty(el, 'scrollLeft', { get: () => scrollLeft, set: (v: number) => (scrollLeft = v) });
+  Object.defineProperty(el, 'clientHeight', { value: 100 });
+  Object.defineProperty(el, 'clientWidth', { value: 300 });
+  Object.defineProperty(el, 'scrollHeight', { value: 5000 });
+  Object.defineProperty(el, 'scrollWidth', { value: 300 });
+  el.scrollTo = ((options: ScrollToOptions) => {
+    if (typeof options.top === 'number') scrollTop = options.top;
+    if (typeof options.left === 'number') scrollLeft = options.left;
+  }) as typeof el.scrollTo;
+  return el;
+};
+
+// 本物の reducer と、ページ送りのコントローラ・命令的 API を描く手順(resolveWindow → wrap → update)でつなぐ小さな表。
+const setup = (count: number, pagination: Parameters<typeof resolvePaginationOptions>[0] = { pageSize: 10 }) => {
+  let ui: GridUiState = createInitialGridUiState();
+  const dispatch = vi.fn((action: Parameters<typeof gridUiReducer>[1]) => {
+    ui = gridUiReducer(ui, action);
+  });
+  const getUiState = () => ui;
+  const rows = makeRows(count);
+  const full = makeModel(rows);
+  const controller: PaginationController<Row> = createPaginationController<Row>();
+  const api = createGridApi<Row>({ export: { createExportCommands } });
+  const scrollContainerRef = { current: makeScrollElement() };
+  const onPageChange = vi.fn((_info: GridPageInfo) => {});
+  const options = resolvePaginationOptions(pagination);
+  let window: PageWindow | null = null;
+  const render = () => {
+    window = controller.resolveWindow({
+      active: options !== null,
+      options,
+      rowCount: full.getRowCount(),
+      page: ui.page,
+      pageSize: ui.pageSize,
+      autoPageSize: null,
+    });
+    const rowModel = controller.wrapRowModel(full, window);
+    controller.update({ window, options, dispatch, getUiState, scrollContainerRef, onPageChange });
+    const viewRowCount = rowModel.getRowCount();
+    const args: GridApiArgs<Row> = {
+      scrollContainerRef,
+      dispatch,
+      getUiState,
+      rowModel,
+      viewRowCount,
+      leafRowCount: rows.length,
+      groupTree: null,
+      rowMetrics: createUniformRowMetrics(viewRowCount, 30),
+      paneLayout,
+      orderedColumns: columns,
+      columns,
+      onColumnsChange: undefined,
+      uiState: ui,
+      headerHeight: 36,
+      verticalScaleFactor: 1,
+      leftPaneTotalWidth: 0,
+      rightPaneTotalWidth: 0,
+      centerLeadingWidth: 0,
+      windowFirstRow: 0,
+      windowLastRow: Math.max(0, viewRowCount - 1),
+      physicalBodyHeight: viewRowCount * 30,
+      pagination: window === null ? null : { controller, fullRowModel: full, hasNewRow: false },
+      rows,
+      isServerSide: false,
+      serverSideRefresh: vi.fn(),
+      serverSideRetryFailed: vi.fn(),
+      resolvedRowKeyGetter: (row) => row.id,
+      isRowExportable: undefined,
+      activeToolPanelTab: null,
+      openToolPanel: vi.fn(),
+      closeToolPanel: vi.fn(),
+      undoRows: vi.fn(),
+      redoRows: vi.fn(),
+      canUndoRows: () => false,
+      canRedoRows: () => false,
+      clearUndoHistory: vi.fn(),
+      detailRowEnabled: false,
+      detailIsExpandable: undefined,
+      detailIndexCacheRef: { current: createDetailIndexCache() },
+      moveRowByKey: vi.fn(),
+      commitRowSelection: vi.fn(),
+      markApiScroll: vi.fn(),
+      find: { open: vi.fn(), close: vi.fn(), next: vi.fn(), prev: vi.fn() },
+      startEditCell: vi.fn(() => true),
+      canStartEditCell: vi.fn(() => true),
+      focusGrid: vi.fn(),
+    };
+    api.update(args);
+    controller.notify();
+    return args;
+  };
+  render();
+  return {
+    api,
+    handle: api.handle,
+    controller,
+    render,
+    dispatch,
+    getUi: () => ui,
+    scrollContainerRef,
+    onPageChange,
+    get window() {
+      return window as PageWindow | null;
+    },
+  };
+};
+
+describe('ページ送りのコントローラ', () => {
+  it('ページの包みは今のページの行だけ、getPageInfo は通し番号の先頭の行', () => {
+    const grid = setup(25);
+    expect(grid.handle.getPageInfo()).toEqual({ page: 0, pageCount: 3, pageSize: 10, rowCount: 25, firstRow: 0 });
+    grid.handle.setPage(2);
+    grid.render();
+    expect(grid.handle.getPageInfo()).toEqual({ page: 2, pageCount: 3, pageSize: 10, rowCount: 25, firstRow: 20 });
+    expect(grid.window?.count).toBe(5);
+    // 範囲の外は端へ寄せる。
+    grid.handle.setPage(99);
+    expect(grid.getUi().page).toBe(2);
+    grid.handle.setPage(-4);
+    expect(grid.getUi().page).toBe(0);
+  });
+
+  it('onPageChange は最初の描画では呼ばず、ページか 1 ページの行の数が変わったときだけ', () => {
+    const grid = setup(25);
+    expect(grid.onPageChange).not.toHaveBeenCalled();
+    grid.handle.setPage(1);
+    grid.render();
+    expect(grid.onPageChange).toHaveBeenCalledTimes(1);
+    expect(grid.onPageChange).toHaveBeenLastCalledWith({ page: 1, pageCount: 3, pageSize: 10, rowCount: 25, firstRow: 10 });
+    grid.render();
+    expect(grid.onPageChange).toHaveBeenCalledTimes(1);
+    grid.handle.setPageSize(20);
+    grid.render();
+    expect(grid.onPageChange).toHaveBeenLastCalledWith({ page: 0, pageCount: 2, pageSize: 20, rowCount: 25, firstRow: 0 });
+  });
+
+  it('表示件数を替えたら、今のページの先頭の行が入るページへ(アクティブセルの行が入れば同じ行)', () => {
+    const grid = setup(100);
+    grid.handle.setPage(3);
+    grid.render();
+    grid.handle.selectCell(35, 1);
+    grid.handle.setPageSize(20);
+    grid.render();
+    expect(grid.handle.getPageInfo()?.firstRow).toBe(20);
+    expect(grid.handle.getActiveCell()).toEqual({ row: 35, col: 1 });
+  });
+
+  it('利用側がページを替えたらスクロールを先頭へ戻す', () => {
+    const grid = setup(100);
+    const el = grid.scrollContainerRef.current;
+    el.scrollTop = 120;
+    grid.handle.setPage(1);
+    grid.render();
+    expect(el.scrollTop).toBe(0);
+  });
+
+  it('行が減って今のページが無くなったら最後のページへ(store にも書き戻す)', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ pageSize: 10 });
+    const draw = (rowCount: number) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+      return window;
+    };
+    draw(50);
+    dispatch(gridActions.setPage(4, undefined));
+    expect(draw(50)?.page).toBe(4);
+    expect(draw(25)?.page).toBe(2);
+    expect(ui.page).toBe(2);
+    // 行が 0 の間は寄せない(読み込む前の initialState のページを残す)。
+    dispatch(gridActions.setPage(4, undefined));
+    expect(draw(0)?.page).toBe(0);
+    expect(ui.page).toBe(4);
+  });
+
+  it('pagination.pageSize を後から変えたら選んだ表示件数を捨てる', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const draw = (pageSize: number) => {
+      const options = resolvePaginationOptions({ pageSize });
+      const window = controller.resolveWindow({ active: true, options, rowCount: 100, page: ui.page, pageSize: ui.pageSize, autoPageSize: null });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+      return window;
+    };
+    draw(10);
+    dispatch(gridActions.setPage(0, 50));
+    expect(draw(10)?.pageSize).toBe(50);
+    expect(draw(25)?.pageSize).toBe(25);
+    draw(25);
+    expect(ui.pageSize).toBeUndefined();
+  });
+
+  it('同じ入力で 2 回決めても(StrictMode の 2 回の描画)同じページ', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const resolve = (pageSize: number) =>
+      controller.resolveWindow({
+        active: true,
+        options: resolvePaginationOptions({ pageSize }),
+        rowCount: 100,
+        page: ui.page,
+        pageSize: ui.pageSize,
+        autoPageSize: null,
+      });
+    const first = resolve(10);
+    controller.update({ window: first, options: resolvePaginationOptions({ pageSize: 10 }), dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+    dispatch(gridActions.setPage(3, 50));
+    const once = resolve(25);
+    const twice = resolve(25);
+    expect(twice).toBe(once);
+    expect(twice?.pageSize).toBe(25);
+    controller.update({ window: twice, options: resolvePaginationOptions({ pageSize: 25 }), dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+    expect(ui.pageSize).toBeUndefined();
+  });
+});
+
+describe('命令的 API の行は通し番号', () => {
+  it('selectCell でほかのページの行を指したらページを替え、getActiveCell / getSelection は通し番号', () => {
+    const grid = setup(25);
+    grid.handle.selectCell(23, 1);
+    expect(grid.getUi().page).toBe(2);
+    expect(grid.getUi().activeCell).toEqual({ row: 3, col: 1 });
+    expect(grid.handle.getActiveCell()).toEqual({ row: 23, col: 1 });
+    expect(grid.handle.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 23, col: 1 }, end: { row: 23, col: 1 } },
+    });
+    grid.render();
+    expect(grid.handle.getPageInfo()?.page).toBe(2);
+    // 範囲外は最後の行へ寄せる。
+    grid.handle.selectCell(999, 0);
+    expect(grid.handle.getActiveCell()).toEqual({ row: 24, col: 0 });
+  });
+
+  it('selectRange はページの中だけ(はみ出した分は端へ寄せる)', () => {
+    const grid = setup(25);
+    grid.handle.selectRange({ start: { row: 12, col: 0 }, end: { row: 40, col: 1 } });
+    expect(grid.getUi().page).toBe(1);
+    expect(grid.handle.getSelection()).toEqual({
+      type: 'cell',
+      range: { start: { row: 12, col: 0 }, end: { row: 19, col: 1 } },
+    });
+  });
+
+  it('getViewRowIndex / getRowKey / getRowNumber は全ページの行で', () => {
+    const grid = setup(25);
+    expect(grid.handle.getViewRowIndex(24)).toBe(23);
+    expect(grid.handle.getRowKey(23)).toBe(24);
+    expect(grid.handle.getRowKey(25)).toBeNull();
+    expect(grid.handle.getRowNumber(24)).toBe(24);
+  });
+
+  it('scrollToRow でほかのページの行を指したら、ページを替えて描いてからスクロール', () => {
+    const grid = setup(100);
+    const el = grid.scrollContainerRef.current;
+    grid.handle.scrollToRow(58, { align: 'start' });
+    expect(grid.getUi().page).toBe(5);
+    expect(el.scrollTop).toBe(0);
+    grid.render();
+    // 行 8(ページの中)を上に = 8 * 30。
+    expect(el.scrollTop).toBe(240);
+  });
+
+  it('startEditing でほかのページのセルは、ページを替えて描いてから始める', () => {
+    const grid = setup(30);
+    const args = grid.render();
+    expect(grid.handle.startEditing(25, 1)).toBe(true);
+    expect(args.startEditCell).not.toHaveBeenCalled();
+    expect(grid.getUi().page).toBe(2);
+    const next = grid.render();
+    expect(next.startEditCell).toHaveBeenCalledWith({ row: 5, col: 1 });
+  });
+
+  it('revealRow はほかのページの行のページを替えてセルを選ぶ', () => {
+    const grid = setup(30);
+    grid.handle.revealRow(17, { columnKey: 'name' });
+    expect(grid.getUi().page).toBe(1);
+    grid.render();
+    expect(grid.handle.getActiveCell()).toEqual({ row: 16, col: 1 });
+  });
+
+  it('getVisibleRowRange は描いたページの先頭の行を足す', () => {
+    const grid = setup(30);
+    grid.handle.setPage(1);
+    grid.render();
+    expect(grid.handle.getVisibleRowRange()).toEqual({ startIndex: 10, endIndex: 20 });
+  });
+});
+
+describe('エクスポート', () => {
+  it("'view' は全ページ、'page' は今のページだけ、'selection' は今のページの選択", () => {
+    const grid = setup(25);
+    grid.handle.setPage(2);
+    grid.render();
+    const ids = (scope: 'view' | 'page' | 'selection') =>
+      grid.handle.getExportData({ scope }).rows.map((cells) => cells[0]?.value);
+    expect(ids('view')).toHaveLength(25);
+    expect(ids('page')).toEqual([21, 22, 23, 24, 25]);
+    grid.handle.selectRange({ start: { row: 21, col: 0 }, end: { row: 22, col: 0 } });
+    expect(ids('selection')).toEqual([22, 23]);
+  });
+
+  it("isRowExportable の viewRowIndex は通し番号('page')", () => {
+    const grid = setup(25);
+    grid.handle.setPage(1);
+    const args = grid.render();
+    const seen: number[] = [];
+    grid.api.update({
+      ...args,
+      isRowExportable: (_row, ctx) => {
+        seen.push(ctx.viewRowIndex);
+        return true;
+      },
+    });
+    grid.handle.getExportData({ scope: 'page' });
+    expect(seen[0]).toBe(10);
+    expect(seen.at(-1)).toBe(19);
+  });
+});
+
+describe('状態の保存と戻し(エンジン)', () => {
+  const columnInputs = {
+    columns,
+    isServerSide: false,
+    enableRowDrag: false,
+    hasRowsChange: false,
+    detailToggleColumnActive: false,
+    renderDetailToggleCell: () => null,
+  };
+  const serverSide = { isServerSide: false, enableGlobalFilter: true, enableColumnFilter: true, enableSorting: true };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('initialState の page / pageSize で始め、絞り込みか並べ替えが変わったら 1 ページ目へ', () => {
+    const engine = createGridEngine<Row>({
+      features: fullCoreFeatures,
+      columnInputs,
+      serverSide,
+      initialState: { page: 3, pageSize: 20 },
+    });
+    expect(engine.store.getState().page).toBe(3);
+    expect(engine.store.getState().pageSize).toBe(20);
+    engine.store.dispatch(gridActions.setSort([{ columnKey: 'id', direction: 'desc' }]));
+    expect(engine.store.getState().page).toBe(0);
+    expect(engine.store.getState().pageSize).toBe(20);
+    engine.store.dispatch(gridActions.setPage(2, 20));
+    engine.store.dispatch(gridActions.setGlobalFilter('r1'));
+    expect(engine.store.getState().page).toBe(0);
+    engine.dispose();
+  });
+
+  it('ページを替えると選択はアクティブセル 1 つ・編集とドラッグはやめる', () => {
+    let ui = createInitialGridUiState();
+    ui = gridUiReducer(ui, gridActions.startSelection({ row: 3, col: 1 }));
+    ui = gridUiReducer(ui, gridActions.updateSelection({ row: 6, col: 1 }));
+    const next = gridUiReducer(ui, gridActions.setPage(2, undefined, 4));
+    expect(next.page).toBe(2);
+    expect(next.activeCell).toEqual({ row: 4, col: 1 });
+    expect(next.selection).toEqual({ type: 'cell', range: { start: { row: 4, col: 1 }, end: { row: 4, col: 1 } } });
+    expect(next.dragState).toBeNull();
+    // 同じページと大きさなら同じ状態。
+    expect(gridUiReducer(next, gridActions.setPage(2, undefined))).toBe(next);
+  });
+
+  it('getState はページ送りが効いているときだけ page / pageSize を入れ、applyState で戻す', () => {
+    const grid = setup(100);
+    grid.handle.setPage(3);
+    grid.render();
+    expect(grid.handle.getState()).toMatchObject({ page: 3, pageSize: 10 });
+    grid.handle.applyState({ page: 6, pageSize: 5 });
+    grid.render();
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 6, pageSize: 5, firstRow: 30 });
+    const plain = setup(10, false);
+    expect(plain.handle.getState()).not.toHaveProperty('page');
+    expect(plain.handle.getPageInfo()).toBeNull();
+  });
+});

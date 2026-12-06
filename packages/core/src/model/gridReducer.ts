@@ -763,6 +763,27 @@ export const gridUiReducer = (
     case 'tree/setClosedKeys':
       return { ...state, treeOpen: treeOpenStateFromClosedKeys(action.keys) };
 
+    // 追加(1.15.0 / ページ送り): ページと 1 ページの行の数。同じなら no-op。変わったら、アクティブセルを新しいページの activeRow 行
+    //   (省略 = 先頭)・同じ列へ移し、選択はその 1 セルに、編集とドラッグは終えます(ページの中の番号は別の行を指すため)。
+    case 'pagination/set': {
+      const page = Math.max(0, Math.floor(action.page));
+      if ((state.page ?? 0) === page && state.pageSize === action.pageSize) {
+        return state;
+      }
+      const next: GridUiState = { ...state, page, pageSize: action.pageSize };
+      if (state.activeCell === null) {
+        return { ...next, selection: null, editingCell: null, dragState: null };
+      }
+      const cell = { row: Math.max(0, action.activeRow ?? 0), col: state.activeCell.col };
+      return {
+        ...next,
+        activeCell: cell,
+        selection: { type: 'cell', range: { start: cell, end: cell } },
+        editingCell: null,
+        dragState: null,
+      };
+    }
+
     case 'columnGroup/setClosedKeys': {
       const current = state.closedColumnGroupKeys;
       if (

@@ -57,7 +57,7 @@ export const resolveCanEditCellContext = <T,>(
 // 追加(audit RD-4): ビュー行 index で編集可否を判定します(context は canEditCell があるときだけ rowModel から解決)。
 export const isViewCellEditable = <T,>(
   props: EditPermissionProps<T>,
-  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow'>,
+  rowModel: Pick<RowModel<T>, 'getSourceIndex' | 'getRowKey' | 'newRow' | 'pageStart'>,
   viewIndex: number,
   colIndex: number,
   row: T,
@@ -69,8 +69,9 @@ export const isViewCellEditable = <T,>(
   if (!props.canEditCell) {
     return true;
   }
+  // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号(ページの中の番号 + ページの先頭の行)。
   return props.canEditCell(
-    viewIndex,
+    viewIndex + (rowModel.pageStart ?? 0),
     colIndex,
     row,
     column,

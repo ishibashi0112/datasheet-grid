@@ -241,6 +241,10 @@ export type {
   GridSetCellValuesOptions,
   GridSetCellValuesResult,
   GridRowCounts,
+  // 追加(1.15.0 / ページ送り): pagination のオプション・ページの情報(getPageInfo / onPageChange)・下部バーの ctx.pagination。
+  GridPaginationOptions,
+  GridPageInfo,
+  GridPaginationContext,
   // 追加(1.1.0 / 固定行): 固定行の位置(ctx.pinned)。
   GridPinnedRowPosition,
   // 追加(F-2): セル内検索のオプションと通知引数。

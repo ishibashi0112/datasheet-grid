@@ -97,6 +97,8 @@ export const writeCellValueTo = <T extends object>(
 export type CellCommands<T extends object> = {
   update: (args: CellCommandsArgs<T>) => void;
   tryStartEdit: (cell: CellCoord) => boolean;
+  // 追加(1.15.0 / ページ送り): 渡した行モデルの番号のセルの編集を始められるか(始めない)。
+  canStartEdit: (cell: CellCoord, rowModel: RowModel<T>) => boolean;
   toggleCheckbox: (cell: CellCoord) => void;
   writeCellValue: (viewIndex: number, row: T, column: GridColumn<T>, nextValue: unknown) => void;
   clearSelectedCells: () => void;
@@ -121,24 +123,41 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
       column,
     );
 
+  // 編集を始めてよいセルなら、その行(入力行は下書きの行)。rowModel は既定で今の行モデル(1.15.0 / ページ送り: ほかのページの
+  //   セルは区切る前の行モデルで見る)。
+  const resolveStartEdit = (current: CellCommandsArgs<T>, cell: CellCoord, rowModel: RowModel<T>) => {
+    const column = current.orderedColumns[cell.col];
+    // チェックボックス列は直接切り替える方式なので編集を開きません(ダブルクリックはクリック 2 回として扱う)。
+    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その行のエディタで決めます(行を読んだ後)。
+    if (!column || (!hasRowEditor(column) && resolveStaticColumnEditor(column)?.type === 'checkbox')) {
+      return null;
+    }
+    // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
+    const row = resolveEditRow(rowModel, cell.row, isColumnEditable(current.readOnly, column));
+    if (
+      !row ||
+      resolveColumnEditor(column, row)?.type === 'checkbox' ||
+      !isViewCellEditable({ readOnly: current.readOnly, canEditCell: current.canEditCell }, rowModel, cell.row, cell.col, row, column)
+    ) {
+      return null;
+    }
+    return { row, column };
+  };
+
   const tryStartEdit = (cell: CellCoord): boolean => {
     if (args === null) {
       return false;
     }
-    const column = args.orderedColumns[cell.col];
-    // チェックボックス列は直接切り替える方式なので編集を開きません(ダブルクリックはクリック 2 回として扱う)。
-    // 変更(1.11.0 / 行ごとのエディタ): editorForRow のある列は、その行のエディタで決めます(行を読んだ後)。
-    if (!column || (!hasRowEditor(column) && resolveStaticColumnEditor(column)?.type === 'checkbox')) {
+    const target = resolveStartEdit(args, cell, args.rowModel);
+    if (target === null) {
       return false;
     }
-    // 変更(1.10.0 / 入力行): 入力行では下書きの行(初めてなら createRow で作る。列が編集できなければ作らない)。
-    const row = resolveEditRow(args.rowModel, cell.row, isColumnEditable(args.readOnly, column));
-    if (!row || resolveColumnEditor(column, row)?.type === 'checkbox' || !canWrite(args, cell.row, cell.col, row, column)) {
-      return false;
-    }
-    args.startEditWithValue(cell, String(getCellValue(row, column) ?? ''));
+    args.startEditWithValue(cell, String(getCellValue(target.row, target.column) ?? ''));
     return true;
   };
+
+  const canStartEdit = (cell: CellCoord, rowModel: RowModel<T>): boolean =>
+    args !== null && resolveStartEdit(args, cell, rowModel) !== null;
 
   // 最新の状態(update で受けた値)へ書きます。チェックボックスの切り替えは今の並びの行を読んで書くので一致します。
   const writeCellValue = (viewIndex: number, row: T, column: GridColumn<T>, nextValue: unknown) => {
@@ -250,5 +269,5 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     dispatch(gridActions.activateCell(resolveFirstDataCell(rowModel, orderedColumns)));
   };
 
-  return { update, tryStartEdit, toggleCheckbox, writeCellValue, clearSelectedCells, selectEntireGrid };
+  return { update, tryStartEdit, canStartEdit, toggleCheckbox, writeCellValue, clearSelectedCells, selectEntireGrid };
 };

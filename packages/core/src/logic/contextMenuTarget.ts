@@ -79,6 +79,24 @@ export const isContextMenuRowSelected = (
 //   - buildCellContextMenuParams: セルの座標から(右クリックのセルと、キーボードの Shift+F10 / メニューキーで開くアクティブセルで共通)。
 //   - buildBodyContextMenuParams: 右クリックの対象(セル / 行番号)を DOM(data-row-index / data-ssg-col-key)から逆引きして。
 //   どちらも開かないとき(見出し / SSRM の未ロード行・グループ行・ラベル行・範囲外)は null(ブラウザの標準のメニューへ)。
+// 追加(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号です(グリッドの中はページの中の番号)。params の
+//   target.rowIndex・selection・activeCell に、今のページの先頭の行(rowModel.pageStart)を足します。
+const shiftSelection = (selection: GridSelection, offset: number): GridSelection => {
+  if (!selection || offset === 0 || selection.type === 'col') {
+    return selection;
+  }
+  if (selection.type === 'row') {
+    return { ...selection, startRow: selection.startRow + offset, endRow: selection.endRow + offset };
+  }
+  const { start, end } = selection.range;
+  return {
+    type: 'cell',
+    range: { start: { row: start.row + offset, col: start.col }, end: { row: end.row + offset, col: end.col } },
+  };
+};
+const shiftCell = (cell: CellCoord | null, offset: number): CellCoord | null =>
+  cell === null || offset === 0 ? cell : { row: cell.row + offset, col: cell.col };
+
 export type CellContextMenuInput<T> = {
   cell: CellCoord;
   clientX: number;
@@ -114,9 +132,10 @@ export const buildCellContextMenuParams = <T,>({
     return null;
   }
   const rowKey = rowModel.getRowKey(rowIndex) ?? rowIndex;
+  const offset = rowModel.pageStart ?? 0;
   const target: GridContextMenuTarget<T> = {
     type: 'cell',
-    rowIndex,
+    rowIndex: rowIndex + offset,
     colIndex,
     rowKey,
     row,
@@ -128,8 +147,8 @@ export const buildCellContextMenuParams = <T,>({
     target,
     clientX,
     clientY,
-    selection,
-    activeCell,
+    selection: shiftSelection(selection, offset),
+    activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
   };
@@ -185,14 +204,15 @@ export const buildBodyContextMenuParams = <T,>({
       resolveRevertItems,
     });
   }
-  const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex, rowKey, row };
+  const offset = rowModel.pageStart ?? 0;
+  const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex: rowIndex + offset, rowKey, row };
   const isTargetSelected = isContextMenuRowSelected(selection, rowIndex);
   return {
     target,
     clientX: event.clientX,
     clientY: event.clientY,
-    selection,
-    activeCell,
+    selection: shiftSelection(selection, offset),
+    activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
   };

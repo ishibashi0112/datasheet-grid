@@ -215,11 +215,17 @@ const selectionHasUnloadedRows = <T,>(selection: GridSelection, rowModel: RowMod
   return false;
 };
 
-const toSkippedCell = <T,>(skip: PasteSkip<T>, rowIndex: number, rowKey: GridRowKey): GridPasteSkippedCell<T> => {
+// 変更(1.15.0 / ページ送り): rowIndex はページの中の番号、pageStart を足して全ページの通し番号で知らせます。
+const toSkippedCell = <T,>(
+  skip: PasteSkip<T>,
+  rowIndex: number,
+  rowKey: GridRowKey,
+  pageStart: number | undefined,
+): GridPasteSkippedCell<T> => {
   const cell: GridPasteSkippedCell<T> = {
     row: skip.row,
     rowKey,
-    rowIndex,
+    rowIndex: rowIndex + (pageStart ?? 0),
     columnKey: skip.column.key,
     colIndex: skip.colIndex,
     text: skip.text,
@@ -433,7 +439,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
               stats,
               chipContext: (entry, column, value) => ({
                 row: entry.row,
-                rowIndex: entry.viewIndex,
+                rowIndex: entry.viewIndex + (rowModel.pageStart ?? 0),
                 sourceRowIndex: rowModel.getSourceIndex(entry.viewIndex) ?? entry.viewIndex,
                 rowKey: rowModel.getRowKey(entry.viewIndex) ?? entry.viewIndex,
                 colIndex: visibleColumns.indexOf(column),
@@ -797,7 +803,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
                 return;
               }
               const viewIndex = targetViewIndex(skip.rowIndex);
-              skipped.push(toSkippedCell(skip, viewIndex, rowModel.getRowKey(viewIndex) ?? viewIndex));
+              skipped.push(toSkippedCell(skip, viewIndex, rowModel.getRowKey(viewIndex) ?? viewIndex, rowModel.pageStart));
             }
           : undefined,
         localeTexts,
@@ -930,7 +936,8 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       //   追加後の位置(view 行数以降)と、元 rows の index / rowKeyGetter の値を渡します。
       (originalRowIndex, colIndex, row, column, filteredRowIndex) => {
         const viewIndex = targetViewIndex(filteredRowIndex);
-        return isCellEditable({ readOnly, canEditCell }, viewIndex, colIndex, row, column, {
+        // 変更(1.15.0 / ページ送り): 利用側へ渡す行の番号は全ページの通し番号。
+        return isCellEditable({ readOnly, canEditCell }, viewIndex + (rowModel.pageStart ?? 0), colIndex, row, column, {
           sourceRowIndex: originalRowIndex,
           rowKey: pasteRowKey(viewIndex, row, originalRowIndex),
         });
@@ -943,7 +950,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
             }
             const viewIndex = targetViewIndex(skip.rowIndex);
             const sourceIndex = skip.sourceRowIndex ?? viewIndex;
-            skipped.push(toSkippedCell(skip, viewIndex, pasteRowKey(viewIndex, skip.row, sourceIndex)));
+            skipped.push(toSkippedCell(skip, viewIndex, pasteRowKey(viewIndex, skip.row, sourceIndex), rowModel.pageStart));
           }
         : undefined,
       localeTexts,
