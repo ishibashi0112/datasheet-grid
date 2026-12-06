@@ -354,7 +354,7 @@ export const createInertNewRowController = <T,>(): NewRowController<T> => ({
 });
 
 // 追加(1.16.0 / セルの結合): cellSpan が無いときの代役: 結ばない(logic/cellSpans を import しない)。
-const INERT_CELL_SPAN_INDEX: CellSpanIndex = {
+export const INERT_CELL_SPAN_INDEX: CellSpanIndex = {
   active: false,
   getSpan: () => null,
   isCovered: () => false,
@@ -370,5 +370,6 @@ export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
   followState: (_previous, next) => next,
   entryFor: () => null,
   reconcileWrites: (_prevRows, nextRows) => nextRows,
+  warnings: () => [],
   dispose: noop,
 });

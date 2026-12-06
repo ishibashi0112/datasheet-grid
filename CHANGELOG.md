@@ -11,6 +11,18 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- セルの結合。列の `spanRows: true`(か `(params) => boolean`)で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1 つのセルにし、列の `colSpan: (ctx) => number` で、そのセルが右の列も使います。行のデータは変えず、見え方だけを変えます。
+  - 空の値は結ばず、グループ行・ラベル行・入力行の前後、展開行を開いた行の下、ツリーデータで深さが変わる所、ページの境で切れます。`colSpan` は見えている列で数え、固定の境と合成列は越えず、縦の結合と重なったら縦が勝ちます。
+  - 文字は結合の上に寄せ、縦にスクロールしても結合の見えている所の一番上に留まります。結合のどこを押しても左上のセルがアクティブになり、範囲の選択は結合を含むように広がり、キーで結合を出るときは入った行(列)から動きます(Excel と同じ)。
+  - エディタは結合の見えている一番上の 1 行に開き、確定・チェックボックス・貼り付け・切り取り・`Delete`・置換は結合したすべての行へ同じ値を書きます(`onRowsChange` も元に戻すも 1 回)。
+  - ふつうのコピー・CSV / TSV・`getExportData` は行ごとに同じ値を出し、書式つきのコピーは `rowspan` / `colspan` で書きます。`getExportData({ includeCellSpans: true })` の `cellSpans` に結合の位置(Excel の結合セルに渡せる)。検索は結合のセルを 1 つと数えます。
+  - serverSide(`dataSource`)では効かず(開発時に 1 回警告)、行をドラッグしている間は結合を外します。結合がある間は `animateRows` が止まります。
+  - 型 `GridSpanRowsParams` / `GridColSpanContext` / `GridExportCellSpan`、公開の CSS `.ssg-body-cell--spanned` / `.ssg-cell-span-content` と属性 `data-ssg-row-span` / `data-ssg-col-span`(`aria-rowspan` / `aria-colspan` も付けます)、`/lite` の `cellSpanFeature`(`standardFeatures` には入れません)、core の `GridCoreFeatures.cellSpan`。
+
 ## 1.15.0 — 2026-12-06
 
 ### 追加

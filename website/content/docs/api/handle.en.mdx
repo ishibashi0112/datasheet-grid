@@ -238,7 +238,7 @@ Note for serverSide (SSRM): `'view'` skips unloaded rows (= loaded view rows onl
 | --- | --- |
 | `getExportData(options?)` | Returns formatted data of column metadata + 2D cells, independent of any serialization (pure, no side effects). |
 
-`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0).
+`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0).
 
 The return value `GridExportData`:
 
@@ -254,6 +254,8 @@ type GridExportData = {
   rowKeys?: (GridRowKey | null)[]; // only with includeRowKeys (since 1.14.0). Same length as rows, the row keys (null for rows that aren't data rows)
   unloadedRows?: number; // in serverSide, the number of rows not output because they weren't loaded (only when 1 or more; since 1.14.0). When rows is
   //   given, stops at the first unloaded row in the range (nothing after it is output)
+  cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // only with includeCellSpans (since 1.16.0).
+  //   The top-left position (within rows and columns) and size of each merge. Only merges between data rows; cut at the table's edge
 };
 ```
 
@@ -311,6 +313,21 @@ rows.forEach((r, i) => {
     excelRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F7' } };
   }
 });
+```
+
+#### Recipe: write merged cells as Excel merged cells (ExcelJS)
+
+In a grid with `spanRows` / `colSpan` columns, `includeCellSpans: true` also returns where the merges are; pass them to `mergeCells` (`rows` repeats the value on every merged row, so it doesn't matter which row's value Excel keeps).
+
+```ts
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS rows and columns start at 1. One header row, so data rows are + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
 ```
 
 #### Recipe: multiple sheets

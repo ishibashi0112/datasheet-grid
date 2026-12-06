@@ -562,6 +562,23 @@
     text-overflow: ellipsis;
   }
 
+  /* 追加(1.16.0 / セルの結合): 結合のセル(幅と高さはインライン)。中身(.ssg-cell-span-content)は 1 行ぶんの高さで上に置き、
+     縦の結合はスクロールしても見えている所の一番上に留めます(sticky。top はインライン = 列見出しの高さ)。はみ出しは clip
+     (hidden だとセルがスクロールの枠になり sticky がセルの中で止まる)。 */
+  .ssg-body-cell--spanned {
+    align-items: flex-start;
+    overflow: clip;
+  }
+  .ssg-cell-span-content {
+    position: sticky;
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: inherit;
+    min-width: 0;
+    overflow: hidden;
+  }
+
   /* 行ホバー(hoveredRowIndex 由来。3 ペイン横断のため :hover では実装不可)。 */
   .ssg-body-cell--row-hovered {
     background-color: var(--ssg-row-hover-bg);

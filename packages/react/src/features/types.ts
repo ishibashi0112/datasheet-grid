@@ -57,6 +57,10 @@ import type {
   resolveAutoPageSize,
   resolvePaginationOptions,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/pagination';
+import type {
+  createCellSpanLayoutResolver,
+  resolveCellSpanPlacement,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { GridUiAction } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
 import type { ColumnPane, GridPaneLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import type { DetailRowExtra, RowMetrics } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/verticalGeometry';
@@ -504,6 +508,12 @@ export type ReactGridFeatures = {
     resolvePaginationOptions: typeof resolvePaginationOptions;
     resolveAutoPageSize: typeof resolveAutoPageSize;
     Pager: typeof GridPager;
+  } | undefined;
+  // セルの結合(1.16.0 / cellSpan): 結合の表・選択の広げ方・書き込みの決まり(core。エンジンのコントローラ)+ 行ごとの描き方と
+  //   アクティブセルの枠の矩形。結合のセルは本体の行(GridBodyRow)が描く(この機能が無ければ結合の表が無いので描かない)。
+  cellSpan?: NonNullable<GridCoreFeatures['cellSpan']> & {
+    createCellSpanLayoutResolver: typeof createCellSpanLayoutResolver;
+    resolveCellSpanPlacement: typeof resolveCellSpanPlacement;
   } | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。

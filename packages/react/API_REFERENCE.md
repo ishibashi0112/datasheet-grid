@@ -1370,6 +1370,8 @@ class InventoryGrid extends HTMLElement {
 | `groupLabel` | `'value' \| 'formatted' \| CellValueFormatter<T>` | `'value'` | 行グルーピングのグループ行の見出しの文字(1.1.0 から)。`'value'` は値の文字(1.0 までと同じ)、`'formatted'` は列の `valueFormatter`(セルと同じ表示名。無ければ値の文字)、関数はその返り値(`row` はそのグループの最初の行)。空白のグループは「(空白)」のまま。エクスポートの小計の行の見出しはコピーと同じ規則(`formatClipboardValue`)。詳細は「値と表示名が別の列」節。 |
 | `exportable` | `boolean` | `true` | `false` で、この列を CSV / TSV の書き出し(`exportCsv` / `downloadCsv`。scope `'selection'` も)と `getExportData` から外す(1.3.0 から)。操作のボタンの列や社内だけの ID の列に使う。範囲を選んだコピー(`Ctrl/Cmd+C`)には今までどおり出す(選んだとおりに写す)。行を外すのは props の `isRowExportable`。 |
 | `selectionAggregate` | `boolean` | `true` | `false` で、この列のセルを選択範囲の集計(`showSelectionAggregates`)の合計 / 平均(と `slotContext.selectionAggregates` の最小 / 最大)に数えない。データの個数には数える(1.2.0 から)。JAN・郵便番号・社員番号のように数字の文字列でも数ではない列に使う。グループ集計と合計行(`aggFunc`)には効かない。 |
+| `spanRows` | `boolean \| ((params: GridSpanRowsParams<T>) => boolean)` | — | `true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1 つのセルにする(1.16.0 から。`/lite` では `cellSpanFeature` が要る)。値は `Object.is` で比べ(`Date` は時刻、配列は中身)、空の値(`null` / `undefined` / `''` / 空の配列)は結ばない。関数なら `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて、その答えで結ぶ。行のデータは変えず見え方だけを変える。詳細は「セルの結合」節。 |
+| `colSpan` | `(ctx: GridColSpanContext<T>) => number` | — | このセルが使う列の数(自分を含む。1 以下は結ばない)を返す(1.16.0 から)。`ctx` は `{ row, rowIndex, rowKey, column, value }`。見えている列で数え、固定の境(左固定 / 中央 / 右固定)と合成列は越えない。縦の結合(`spanRows`)と重なったら縦が勝つ。行ごとに呼ぶので純粋で軽いこと。詳細は「セルの結合」節。 |
 | `getValue` | `(row: T) => unknown` | `row[key]` | 値アクセサ。`setValue` の無い列へ書き込むと値は `row[key]` へ入り、表示(`getValue`)は変わらない。計算列は `editable: false` にするか `setValue` を渡す(開発時は、行に無いプロパティを足した列ごとに 1 回 console.warn)。 |
 | `setValue` | `(row: T, value: unknown) => T` | — | 値ライター(新しい行を返す)。 |
 | `renderCell` | `(ctx: CellRenderContext<T>) => ReactNode` | プレーン `<span>` | カスタムセル描画。`detailRow` prop 有効時は `ctx.detail`(`{ expanded, expandable, toggle, setExpanded }`)で[展開行](https://datasheet-grid.vercel.app/docs/guides/detail-row)のトグルを自前配置できる。 |
@@ -2194,6 +2196,36 @@ const columnGroups: GridColumnGroup[] = [
 - **ツールパネル**: 「列」タブはグループごとにまとめて(入れ子のグループは一段ずつ右へ)並べます。グループのチェックは中の列が全部表示のときにチェック、一部のときに「−」で、押すと中の列をまとめて隠す(全部表示のとき。表示の列が無くなるときは先頭の列を残す)か、まとめて表示します(検索で絞っているときは見えている中の列だけ)。検索はグループの名前でも当たり、列のつまみで動かせるのは同じグループの中だけです(列見出しのドラッグと同じ)。
 - **読み上げ**: 段ごとに `role="row"`、グループの見出しは `role="columnheader"` + `aria-colspan`(「アクセシビリティ」節)。
 
+### セルの結合(`spanRows` / `colSpan`)
+
+列の `spanRows: true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1 つのセルにします。`colSpan` は行ごとに、セルが右の列も使う数を返します(1.16.0 から)。行のデータ(`rows`)は変えず、見え方だけを変えます。`/lite` では `cellSpanFeature` を足します(`standardFeatures` には入っていない)。
+
+```tsx
+const columns: GridColumn<Member>[] = [
+  { key: 'dept', title: '部署', width: 120, spanRows: true },
+  // 部署が同じときだけチームを結ぶ(別の部署の同じ名前のチームはつなげない)
+  { key: 'team', title: 'チーム', width: 120, spanRows: ({ rowA, rowB }) => rowA.dept === rowB.dept && rowA.team === rowB.team },
+  { key: 'name', title: '名前', width: 160 },
+  // 小計の行はメモを右の列まで広げる
+  { key: 'memo', title: 'メモ', width: 240, colSpan: ({ row }) => (row.kind === 'subtotal' ? 2 : 1) },
+  { key: 'amount', title: '金額', width: 120 },
+];
+```
+
+| 場面 | 動き |
+| --- | --- |
+| 結ぶ条件 | `true` は値を `Object.is` で比べる(`Date` は時刻、配列は中身)。空の値(`null` / `undefined` / `''` / 空の配列)は結ばない。関数は `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて結ぶかを返す |
+| 切れる所 | グループ行・ラベル行・入力行の前後、展開行を開いた行の下、ツリーデータで深さが変わる所、ページの境(ページ送り)。ツリーデータの木の列(`treeData.column`)は結ばない |
+| 横の結合 | `colSpan` は見えている列で数え、固定の境(左固定 / 中央 / 右固定)と合成列(展開のトグル・行ドラッグの掴み手)は越えない。縦の結合と重なったら縦が勝つ |
+| 文字 | 結合の上に寄せ、縦にスクロールしても結合の見えている所の一番上に留まる。マウスを重ねた行の色は結合のセルに塗らない |
+| 選択とキー | 結合のどこを押しても左上のセルがアクティブ。範囲の選択は結合をすべて含むように広がる。キーで結合に入ると入った行(列)を覚え、結合を出るときはそこから動く(Excel と同じ) |
+| 編集 | エディタは結合の見えている一番上の 1 行に開く(`multiline` は結合の高さ)。確定・チェックボックス・貼り付け・切り取り・`Delete`・置換は、結合したすべての行へ同じ値を書く(`onRowsChange` は 1 回、元に戻すも 1 回)。横の結合の右の列へ来た値は書かない |
+| コピーと書き出し | ふつうのコピー・CSV / TSV・`getExportData` の `rows` は行ごとに同じ値を出す。書式つきのコピー(`copyFormat: 'rich'`)は `rowspan` / `colspan` で書く。`getExportData({ includeCellSpans: true })` の `cellSpans` に結合の位置(Excel の結合セルに渡せる。「Excel / スプレッドシート エクスポート」節) |
+| 検索 | 結合のセルは 1 つと数える(ページ送りではページごと) |
+| 効かないとき | serverSide(`dataSource`。開発時に 1 回警告)・行のドラッグの間(離すと戻る)・読み込み中の骨組みの行。結合がある間は `animateRows` が止まり、`autoHeight` の行の高さは結合のセルの中身では決めない |
+
+公開の CSS は結合のセルの `.ssg-body-cell--spanned`(`aria-rowspan` / `aria-colspan` と `data-ssg-row-span` / `data-ssg-col-span` が付く)と、その中で文字を留める `.ssg-cell-span-content`。
+
 ### ツリーデータ(`treeData`)
 
 `rows` は平らな配列のまま、`treeData.getParentKey(row)` が親の行のキー(`rowKeyGetter` の値)を返すと、開閉できる階層の表になります(1.9.0 から)。
@@ -2624,7 +2656,7 @@ serverSide(SSRM)の注意: `'view'` は未ロード行をスキップ(= ロー�
 | --- | --- |
 | `getExportData(options?)` | 列メタ + 2 次元セルの、シリアライズ非依存な整形済みデータを返す(純粋・副作用なし)。 |
 
-`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)。
+`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)。
 
 戻り値 `GridExportData`:
 
@@ -2640,6 +2672,8 @@ type GridExportData = {
   rowKeys?: (GridRowKey | null)[]; // includeRowKeys のときだけ(1.14.0 から)。rows と同じ長さで、行キー(データの行でない行は null)
   unloadedRows?: number; // serverSide で読み込んでいないために出さなかった行の数(1 以上のときだけ。1.14.0 から)。rows を
   //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない)
+  cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // includeCellSpans のときだけ(1.16.0 から)。
+  //   セルの結合の左上の位置(rows と columns の中)と大きさ。データの行どうしの結合だけで、表の外へ出る所は切る
 };
 ```
 
@@ -2697,6 +2731,21 @@ rows.forEach((r, i) => {
     excelRow.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEEF2F7' } };
   }
 });
+```
+
+#### レシピ: 結合したセルを Excel の結合セルにする(ExcelJS)
+
+`spanRows` / `colSpan` の列があるグリッドでは `includeCellSpans: true` で結合の位置も受け取り、`mergeCells` に渡します(`rows` には結合した行にも同じ値が入っているので、どの行の値が残っても同じ)。
+
+```ts
+const { columns, rows, cellSpans } = gridRef.current!.getExportData({ includeCellSpans: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const span of cellSpans ?? []) {
+  // ExcelJS の行と列は 1 から。見出しの 1 行のぶん、データの行は + 2
+  ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
 ```
 
 #### レシピ: マルチシート
@@ -3633,6 +3682,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-tree-toggle` | ツリーデータの開閉の印(見えている子がある行のボタン。開いているときは `aria-expanded="true"`)。 |
 | `.ssg-body-row--tree-unmatched` | ツリーデータの絞り込みで当たっていない親の行(当たった行までの親。文字は `--ssg-tree-unmatched-text`)。 |
 | `.ssg-body-cell--tree-aggregate` | ツリーデータの子を持つ行の集計のセル(集計のある列 = `aggFunc`。値は下の行の集計で、編集できない。見た目は変えない目印)。 |
+| `.ssg-body-cell--spanned` / `.ssg-cell-span-content` | セルの結合(列の `spanRows` / `colSpan`)の結合したセル(`.ssg-body-cell` にも付き、`aria-rowspan` / `aria-colspan` を持つ)/ その中の文字の器(縦にスクロールしても結合の見えている所の一番上に留まる。1.16.0 から)。 |
 | `.ssg-body-row--new` | 入力行(`newRow`)の行要素(`.ssg-body-row`。状態は属性 `data-ssg-new-row`。中のセルはアクセント色を薄く混ぜた背景。1.10.0 から)。 |
 | `.ssg-row-header-cell--new` | 入力行の行番号(空は「＊」、下書きは「✎」。印はアクセント色。1.10.0 から)。 |
 | `.ssg-new-row-placeholder` | 空の入力行のセルの文字(「ここに入力して行を追加」。色は `--ssg-readonly-text`。1.10.0 から)。 |
@@ -3654,6 +3704,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-label-row]` | ラベル行の行要素(`.ssg-body-row`)。 |
 | `[data-ssg-new-row="empty" \| "draft"]` | 入力行(`newRow`)の行要素(`.ssg-body-row--new`)。値を書いていない / 下書き(1.10.0 から)。 |
 | `[data-ssg-tree-level]` | ツリーデータ(`treeData`)の行要素(`.ssg-body-row`)。値は深さ(一番上 = 0。1.9.0 から)。 |
+| `[data-ssg-row-span]` / `[data-ssg-col-span]` | 結合したセル(`.ssg-body-cell--spanned`)。値は使う行 / 列の数(縦の結合は `data-ssg-row-span`、横の結合は `data-ssg-col-span`。1.16.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
 | `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |

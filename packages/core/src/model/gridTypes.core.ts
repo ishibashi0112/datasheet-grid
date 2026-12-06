@@ -2067,13 +2067,19 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   exportable?: boolean | undefined;
   // 追加(1.16.0 / セルの結合): 今の並びで同じ値の行を縦に 1 つのセルにします(機能 cellSpan。core logic/cellSpans)。
   /**
-   * `true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1 つのセルにする(1.16.0 から)。
-   * 関数なら、その答えで結ぶ。
+   * `true` で、今の並び(並べ替え・絞り込み・開閉の後)で値が同じ隣り合う行を縦に 1
+   * つのセルにする(1.16.0 から。`/lite` では `cellSpanFeature` が要る)。値は `Object.is`
+   * で比べ(`Date` は時刻、配列は中身)、空の値(`null` / `undefined` / `''` / 空の配列)は結ばない。
+   * 関数なら `{ valueA, valueB, rowA, rowB, column }`(上の行が A)を受けて、その答えで結ぶ。
+   * 行のデータは変えず見え方だけを変える。詳細は「セルの結合」節。
    */
   spanRows?: boolean | ((params: GridSpanRowsParams<T, F>) => boolean) | undefined;
   // 追加(1.16.0 / セルの結合): セルが右の列も使います(行ごとに呼ぶ。自分を含む列の数。1 以下は結ばない)。
   /**
-   * このセルが使う列の数(自分を含む。1 以下は結ばない)を返す関数(1.16.0 から)。
+   * このセルが使う列の数(自分を含む。1 以下は結ばない)を返す(1.16.0 から)。`ctx` は
+   * `{ row, rowIndex, rowKey, column, value }`。見えている列で数え、固定の境(左固定 / 中央 /
+   * 右固定)と合成列は越えない。縦の結合(`spanRows`)と重なったら縦が勝つ。
+   * 行ごとに呼ぶので純粋で軽いこと。詳細は「セルの結合」節。
    */
   colSpan?: ((ctx: GridColSpanContext<T, F>) => number) | undefined;
   /**

@@ -23,6 +23,9 @@ import {
   // 追加(UP-1): 統合ツールパネルのタブ別コンテンツテーブルの型に使います。
   type ReactNode,
 } from 'react';
+// 追加(1.16.0 / セルの結合): 行のドラッグを始めるときは、結合を外した描画を先に済ませてから行の位置を控えます。
+import { flushSync } from 'react-dom';
+import { INERT_CELL_SPAN_INDEX } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
 
 // 追加(UI CSS移行): 基底スタイル(トークン + .ssg-* クラス)を読み込みます(THEME-1 で未レイヤー化)。
 import './styles.css';
@@ -805,6 +808,21 @@ export function useGridShell<T extends object>({
     treeHasColumn,
     treeColumnGiven,
   ]);
+  // 追加(1.16.0 / セルの結合): serverSide では結ばないことを開発時に 1 回警告します。
+  const cellSpanWarnedRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production') {
+      return;
+    }
+    const warnings = engine.cellSpan.warnings({ isServerSide, columns });
+    if (warnings.length === 0) {
+      return;
+    }
+    cellSpanWarnedRef.current ??= new Set();
+    for (const warning of warnings) {
+      warnOncePerGrid(cellSpanWarnedRef.current, warning.id, warning.message);
+    }
+  }, [engine, isServerSide, columns]);
   // 追加(1.11.0 / 複数選択): 複数選択の列でこの版では効かない書き方(allowFreeText / fillRow / rowGroup)を開発時に 1 回ずつ警告します。
   const multiSelectWarnedRef = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -2539,11 +2557,43 @@ export function useGridShell<T extends object>({
   const effectiveMaxBodyPx = maxBodyPx ?? MAX_BODY_PX;
   const detailDrawable = baseRowMetrics.totalBodyHeight <= effectiveMaxBodyPx;
 
+  // ── セルの結合(1.16.0 / cellSpan) ─────────────────────
+  // 追加(1.16.0): 結合の表(core engine/cellSpanController。機能 cellSpan が無ければ代役 = 何もしない表)。serverSide・読み込み中の
+  //   骨組み・行を引いている間は結ばない(行のドラッグは始める前に結合を外して描き直す)。描いた表はエンジンの reducer の包み
+  //   (選択を広げる・アクティブセルを左上へ)・キー・書き込みが読む。
+  const [rowDragging, setRowDragging] = useState(false);
+  const cellSpanParts = features.cellSpan;
+  const cellSpanBaseIndex = useMemo(
+    () =>
+      engine.cellSpan.resolve({
+        enabled: cellSpanParts !== undefined && !isServerSide && !loadingEmpty,
+        rowModel,
+        columns: orderedColumns,
+        detailOpenRows: detailActive ? detailExtras : null,
+        treeColumnKey: treeStage ? treeColumnKey : undefined,
+      }),
+    [engine, cellSpanParts, isServerSide, loadingEmpty, rowModel, orderedColumns, detailActive, detailExtras, treeStage, treeColumnKey],
+  );
+  const cellSpanIndex = rowDragging ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex;
+  useControllerLifecycle(engine.cellSpan, { index: cellSpanIndex });
+  // 行のドラッグの間は結合を外します(始めるときは同期で描き直す = コントローラが行の位置を控える前に)。
+  const handleRowDraggingChange = useCallback(
+    (dragging: boolean) => {
+      if (dragging) {
+        flushSync(() => setRowDragging(true));
+      } else {
+        setRowDragging(false);
+      }
+    },
+    [],
+  );
+
   // 追加(motion-3 / M-4・M-5): 行の並び替えアニメの実効値。auto-height(行高の実測で transform が動く)と serverSide
   //   (ブロック到着で行が差し替わる)では自動 OFF。root 修飾子(ssg-root--animate-rows)で行要素の transform に
   //   transition を付けます(styles.css。スクロール中は scrollSyncController の修飾子で抑止)。
+  // 変更(1.16.0): 結合のある表でも OFF(並び替えで結合が描き直される)。
   const animateRowsActive =
-    animateRows && resolvedMotion === 'on' && !autoHeightActive && !isServerSide;
+    animateRows && resolvedMotion === 'on' && !autoHeightActive && !isServerSide && !cellSpanBaseIndex.active;
   // 追加(motion-2 / M-8、motion-3): スケルトン行が実行へ差し替わった行(SSRM)と、スクロール以外で現れた行(animateRows)
   //   へ一過性の enter クラスを直付けします(セルが上から順にフェードイン)。両方 OFF なら observer 自体を付けません。
   useControllerLifecycle(engine.rowEnter, {
@@ -2905,6 +2955,23 @@ export function useGridShell<T extends object>({
   const leftRenderEntries = paneLayout.left.entries;
   const rightRenderEntries = paneLayout.right.entries;
 
+  // 追加(1.16.0 / セルの結合): 行ごとの結合の描き方(機能の部品。中身が同じ行は同じ答え = 行の memo を壊さない)。
+  const [cellSpanLayoutResolver] = useState(() => cellSpanParts?.createCellSpanLayoutResolver<T>());
+  const cellSpanLayout = useMemo(
+    () =>
+      cellSpanLayoutResolver && cellSpanIndex.active
+        ? cellSpanLayoutResolver({
+            index: cellSpanIndex,
+            windowFirstRow,
+            windowLastRow,
+            rowMetrics,
+            paneLayout,
+            centerRenderEntries,
+          })
+        : undefined,
+    [cellSpanLayoutResolver, cellSpanIndex, windowFirstRow, windowLastRow, rowMetrics, paneLayout, centerRenderEntries],
+  );
+
   // 追加(audit V-05): アクティブセルの DOM id と、シェルの aria-activedescendant。フォーカスはシェル(またはエディタ /
   //   入力受け)に置いたままなので、支援技術へはアクティブセルを aria-activedescendant で伝えます。参照先が描画されて
   //   いないとき(縦横の仮想化で外れた / グループ行・ラベル行・未ロード行)は付けません(存在しない id を指さない)。
@@ -2920,7 +2987,9 @@ export function useGridShell<T extends object>({
         leftRenderEntries,
         centerRenderEntries,
         rightRenderEntries,
-      ])
+      ]) ||
+      // 追加(1.16.0): 窓より上の結合の左上・横の窓の外の結合の左の列も描いている。
+      (activeCellForAria !== null && cellSpanLayout?.drawsCell(activeCellForAria) === true)
         ? activeCellDomId
         : undefined,
     [
@@ -2931,6 +3000,7 @@ export function useGridShell<T extends object>({
       centerRenderEntries,
       rightRenderEntries,
       activeCellDomId,
+      cellSpanLayout,
     ],
   );
 
@@ -2941,17 +3011,72 @@ export function useGridShell<T extends object>({
   //             left は leadingWidth 非含有のローカル列座標で、描画側で leadingWidth を加算します。
   // 変更(1.0 前の最終チェック FC-10): 位置の解決を関数にして、アクティブセルと編集中のセルの両方に使います。
   // 変更(Solid 版 段階 0-3): 位置の解決は core logic/cellPlacement の resolveCellPlacement(Solid 版と共用)。
-  const activeCellPlacement = useMemo(
-    () => resolveCellPlacement(uiState.activeCell, viewRowCount, paneLayout, rowMetrics),
-    [uiState.activeCell, viewRowCount, paneLayout, rowMetrics],
-  );
+  // 変更(1.16.0 / セルの結合): 結合のセルは結合の全体(縦は描画窓の中)を囲みます。
+  const activeCellPlacement = useMemo(() => {
+    const placement = resolveCellPlacement(uiState.activeCell, viewRowCount, paneLayout, rowMetrics);
+    const span =
+      placement && cellSpanParts && cellSpanIndex.active
+        ? cellSpanParts.resolveCellSpanPlacement(cellSpanIndex, uiState.activeCell, paneLayout, rowMetrics, windowFirstRow, windowLastRow)
+        : null;
+    return placement && span
+      ? { pane: placement.pane, rect: { left: span.left, top: span.top, width: span.width, height: span.height } }
+      : placement;
+  }, [uiState.activeCell, viewRowCount, paneLayout, rowMetrics, cellSpanParts, cellSpanIndex, windowFirstRow, windowLastRow]);
   // 追加(FC-10): 編集中のセルの位置です。エディタはアクティブセルではなく編集中のセルに重ねます(blur で閉じない custom
   //   エディタで編集中に別のセルを押した / 編集中に selectCell を呼んだとき、エディタだけが押したセルへ動き、中身と書き込み先は
   //   元のセルのままだった)。
-  const editingCellPlacement = useMemo(
-    () => resolveCellPlacement(uiState.editingCell, viewRowCount, paneLayout, rowMetrics),
-    [uiState.editingCell, viewRowCount, paneLayout, rowMetrics],
-  );
+  // 変更(1.16.0 / セルの結合): 結合のセルのエディタは結合の幅で、縦の結合は編集を始めたときに見えていた一番上の行に 1 行ぶん
+  //   (複数行の text エディタは結合の高さ)。見えていた一番上の行は編集を始めたときに決めます(スクロールで動かさない)。
+  const editingSpanRow = useMemo(() => {
+    const cell = uiState.editingCell;
+    const span = cell && cellSpanIndex.active ? cellSpanIndex.getSpan(cell.row, cell.col) : null;
+    if (!span || span.top === span.bottom) {
+      return null;
+    }
+    const visibleTop = physicalToLogicalScrollTop(gridStore.getViewState().scrollTop, verticalScaleFactor);
+    let row = Math.max(span.top, Math.min(span.bottom, rowMetrics.rowAtContentY(visibleTop)));
+    if (row < span.bottom && rowMetrics.rowTop(row) < visibleTop) {
+      row += 1;
+    }
+    return row;
+  }, [uiState.editingCell, cellSpanIndex, gridStore, verticalScaleFactor, rowMetrics]);
+  const editingCellPlacement = useMemo(() => {
+    const cell = uiState.editingCell;
+    const placement = resolveCellPlacement(cell, viewRowCount, paneLayout, rowMetrics);
+    const span =
+      placement && cell && cellSpanParts && cellSpanIndex.active
+        ? cellSpanParts.resolveCellSpanPlacement(cellSpanIndex, cell, paneLayout, rowMetrics, windowFirstRow, windowLastRow)
+        : null;
+    if (!placement || !cell || !span) {
+      return placement;
+    }
+    const column = orderedColumns[cell.col];
+    const editor = column ? resolveColumnEditor(column, rowModel.getRow(cell.row)) : undefined;
+    if (editingSpanRow === null || (editor?.type === 'text' && editor.multiline === true)) {
+      return { pane: placement.pane, rect: { left: span.left, top: span.top, width: span.width, height: span.height } };
+    }
+    return {
+      pane: placement.pane,
+      rect: {
+        left: span.left,
+        top: rowMetrics.rowTop(editingSpanRow),
+        width: span.width,
+        height: rowMetrics.cellHeight(editingSpanRow),
+      },
+    };
+  }, [
+    uiState.editingCell,
+    viewRowCount,
+    paneLayout,
+    rowMetrics,
+    cellSpanParts,
+    cellSpanIndex,
+    windowFirstRow,
+    windowLastRow,
+    orderedColumns,
+    rowModel,
+    editingSpanRow,
+  ]);
 
 
   // 追加(10-D): 指定ペインに active cell があればそのローカル矩形を、無ければ null を返します。
@@ -3324,6 +3449,16 @@ export function useGridShell<T extends object>({
     // 追加(1.10.0 の別視点のレビュー RA-6): 元に戻す / やり直すの前に入力行の下書きを行にする。
     beforeRestore: newRowActive ? engine.newRow.commitDraft : undefined,
   });
+  // 追加(1.16.0 / セルの結合): グリッドの書き込み(編集の確定・チェックボックス・貼り付け・切り取り・Delete・置換・Excel のキー・
+  //   renderCell の setValue)の後の行に結合の決まりを当てます(縦の結合の左上を書いたら結合のすべての行へ・隠れたセルへの値は
+  //   捨てる)。onRowsChange は 1 回なので元に戻すも 1 回。フィルハンドル・元に戻す・applyRows・setCellValues はそのまま。
+  const spanRowsChange = useMemo(
+    () =>
+      handleRowsChange && cellSpanBaseIndex.active
+        ? (next: T[]) => handleRowsChange(engine.cellSpan.reconcileWrites(rows, next))
+        : handleRowsChange,
+    [handleRowsChange, cellSpanBaseIndex.active, engine, rows],
+  );
   // 追加(1.10.0): 入力行の接続(下書きを行にする時 = アクティブセルが入力行から出た・フォーカスがグリッドの外へ出た)。
   //   行にするのは履歴の包み(handleRowsChange)なので、元に戻す 1 回で消えます。
   useControllerLifecycle(engine.newRow, {
@@ -3589,8 +3724,10 @@ export function useGridShell<T extends object>({
         : undefined,
       // 変更(undo/redo): paste の変更前 rows を履歴へ積むため、生の onRowsChange ではなく
       //   history controller のラッパを渡します(未指定時は undefined 素通しで挙動不変)。
-      onRowsChange: handleRowsChange,
+      onRowsChange: spanRowsChange,
       onColumnsChange,
+      // 追加(1.16.0 / セルの結合): 書式つきのコピーの rowspan / colspan。
+      cellSpans: engine.cellSpan,
       // 追加(SSRM 書き戻し): serverSide の paste 書き込み口です(updateRows 指定時のみ定義)。
       applyServerSideCellEdits,
       // 追加(proposals ⑪): コピー(TSV)の出力対象行フィルタです。
@@ -3721,6 +3858,11 @@ export function useGridShell<T extends object>({
     multiSelectSeparator: localeTexts.multiSelectSeparator,
     // 追加(1.12.0 / 検索と置換): 「選んだ範囲だけ」の範囲(件数・印・↑↓ も範囲の中だけ)。
     scope: findReplaceSnapshot.scope,
+    // 追加(1.16.0 / セルの結合): 結合に隠れたセルは数えない(結合は 1 つのセルとして 1 回。ページ送りではページごとに結ぶ)。
+    isHiddenCell: cellSpanBaseIndex.active
+      ? (rowIndex: number, colIndex: number) =>
+          engine.cellSpan.resolveFull(findSearchRowModel, pageWindow?.pageSize ?? null).isCovered(rowIndex, colIndex)
+      : undefined,
     // カレントのヒットへ: クリック相当の単一選択 + 可視化スクロール(命令的 API と同じ経路)。
     // 変更(1.9.0 の点検 T3-02 / T6-09): 打っている途中の移動('query')で開いた親は、次の文字の移動で閉じ直す。
     onNavigate: (rowIndex: number, colIndex: number, cause: FindNavigateCause) => {
@@ -3753,7 +3895,7 @@ export function useGridShell<T extends object>({
     readOnly: editLocked,
     canEditCell,
     // 履歴付きの onRowsChange(元に戻すが 1 回・変更の追跡の印も付く)。
-    commitRows: (nextRows: T[]) => handleRowsChange?.(nextRows),
+    commitRows: (nextRows: T[]) => spanRowsChange?.(nextRows),
     // 変更(1.15.0 / ページ送り): 選んだ範囲は通し番号で(探す行モデルが全ページのため)。
     getSelection: () =>
       pageStart === 0
@@ -3907,6 +4049,8 @@ export function useGridShell<T extends object>({
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
     onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
+    // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
+    cellSpans: engine.cellSpan,
   });
 
   // 修正(段階 2 の見直し): セルや見出しの中の消費側の要素(renderCell のボタンなど)で Tab を押し、表の中にもう止まる要素が
@@ -3934,11 +4078,13 @@ export function useGridShell<T extends object>({
     setEditorInitialValue,
     // 変更(undo/redo): commit の変更前 rows を履歴へ積むため、生の onRowsChange ではなく
     //   history controller のラッパを渡します(未指定時は undefined 素通しで挙動不変)。
-    onRowsChange: handleRowsChange,
+    onRowsChange: spanRowsChange,
     // 追加(SSRM 書き戻し): serverSide の commit 書き込み口です(updateRows 指定時のみ定義)。
     applyServerSideCellEdits,
     dispatch,
     gridRootRef,
+    // 追加(1.16.0 / セルの結合): Enter / Tab の確定の後の移動は結合の外へ(入ったセルの行 / 列から)。
+    cellSpans: engine.cellSpan,
     editorActionGuardRef,
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
     readOnly: editCommitLocked,
@@ -3963,7 +4109,7 @@ export function useGridShell<T extends object>({
     getUiState: gridStore.getState,
     readOnly: editLocked,
     canEditCell,
-    handleRowsChange,
+    handleRowsChange: spanRowsChange,
     applyServerSideCellEdits,
     dispatch,
     shortcuts: resolvedExcelShortcuts,
@@ -3980,7 +4126,7 @@ export function useGridShell<T extends object>({
     getUiState: gridStore.getState,
     readOnly: editLocked,
     canEditCell,
-    handleRowsChange,
+    handleRowsChange: spanRowsChange,
     applyServerSideCellEdits,
     startEditWithValue,
     dispatch,
@@ -4711,6 +4857,8 @@ export function useGridShell<T extends object>({
       // 追加(1.13.0 のレビュー DB-1): 削除の行を出している間はハンドルの文言を変える。
       blockedByRemovedRows: rowDragBlockedByRemovedRows,
       rowOffset: pageStart,
+      // 追加(1.16.0 / セルの結合): 引いている間は結合を外す(結合の列があるときだけ)。
+      onDraggingChange: cellSpanBaseIndex.active || rowDragging ? handleRowDraggingChange : undefined,
     });
 
   // 追加(13-B3-2): reorder 可能(controlled columns)なときだけバッジを grip 化します。
@@ -4871,7 +5019,7 @@ export function useGridShell<T extends object>({
           //   core engine/cellCommands の writeCellValueTo(Solid 版と共用)。setValue は後で呼ばれることがあるので、行の index と
           //   同じ描いた時点の rows / rowModel / 書き込み口を渡します(今の並びと混ぜると別の行へ書く。別視点のレビュー)。
           setValue: (nextValue) =>
-            writeCellValueTo({ rows, rowModel, handleRowsChange, applyServerSideCellEdits }, rowIndex, row, column, nextValue),
+            writeCellValueTo({ rows, rowModel, handleRowsChange: spanRowsChange, applyServerSideCellEdits }, rowIndex, row, column, nextValue),
         });
       }
       // 追加(1.9.0 / ツリーデータ): 子を持つ行の集計のセル(行グルーピングのグループ行・合計行と同じ書式)。
@@ -4976,7 +5124,7 @@ export function useGridShell<T extends object>({
     },
     [
       rowModel,
-      handleRowsChange,
+      spanRowsChange,
       rows,
       findIndex,
       findCurrentIndex,
@@ -5743,6 +5891,8 @@ export function useGridShell<T extends object>({
   useControllerLifecycle(gridApi, {
     scrollContainerRef,
     dispatch,
+    // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
+    cellSpans: engine.cellSpan,
     // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
     readOnly: editLocked,
     rowModel,
@@ -6279,6 +6429,8 @@ export function useGridShell<T extends object>({
                   changeNavRowKey={changeNavRowKey}
                   activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
+                  cellSpans={cellSpanLayout}
+                  spanStickyTop={headerHeight}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -6542,6 +6694,8 @@ export function useGridShell<T extends object>({
                   changeNavRowKey={changeNavRowKey}
                   activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
+                  cellSpans={cellSpanLayout}
+                  spanStickyTop={headerHeight}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}
@@ -6807,6 +6961,8 @@ export function useGridShell<T extends object>({
                   changeNavRowKey={changeNavRowKey}
                   activeCellDecorationText={activeCellDecorationText}
                   treeColumnKey={treeStage ? treeColumnKey : undefined}
+                  cellSpans={cellSpanLayout}
+                  spanStickyTop={headerHeight}
                   isServerSide={isServerSide || loadingEmpty}
                   placeholderRows={loadingEmpty}
                   collapsedGroupKeys={uiState.collapsedGroupKeys}

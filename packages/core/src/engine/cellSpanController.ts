@@ -25,8 +25,8 @@ export type CellSpanResolveInputs<T> = {
   rowModel: RowModel<T>;
   // 見えている列(左固定 → 中央 → 右固定の並び)。
   columns: readonly GridColumn<T>[];
-  // 展開行を開いている行(表示の行の番号)。展開行が無ければ null。
-  detailOpenRows?: ReadonlySet<number> | null | undefined;
+  // 展開行を開いている行(表示の行の番号。縦のレイアウトの detailExtras)。展開行が無ければ null。
+  detailOpenRows?: readonly { index: number }[] | null | undefined;
   // ツリーデータの木の列の key(木の列は結合しない)。
   treeColumnKey?: string | undefined;
 };
@@ -41,6 +41,8 @@ export type CellSpanController<T> = {
   // キーで結合に入ったときの入ったセル(anchor がその結合の左上のときだけ)。
   entryFor: (anchor: CellCoord) => CellCoord | null;
   reconcileWrites: (prevRows: readonly T[], nextRows: T[]) => T[];
+  // 開発時の警告(結合を書いた列があるのに効かない書き方)。serverSide(dataSource)では結ばない。
+  warnings: (inputs: { isServerSide: boolean; columns: readonly GridColumn<T>[] }) => { id: string; message: string }[];
   dispose: () => void;
 };
 
@@ -91,11 +93,14 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
       lastIndex = INERT_CELL_SPAN_INDEX;
       return lastIndex;
     }
-    const detailOpenRows = inputs.detailOpenRows;
+    const detailOpenRows =
+      inputs.detailOpenRows && inputs.detailOpenRows.length > 0
+        ? new Set(inputs.detailOpenRows.map((extra) => extra.index))
+        : null;
     lastIndex = createCellSpanIndex({
       rowModel: inputs.rowModel,
       columns: inputs.columns,
-      isDetailOpen: detailOpenRows && detailOpenRows.size > 0 ? (row) => detailOpenRows.has(row) : undefined,
+      isDetailOpen: detailOpenRows ? (row) => detailOpenRows.has(row) : undefined,
       treeColumnKey: inputs.treeColumnKey,
       rowIndexOffset: inputs.rowModel.pageStart ?? 0,
       colSpanCache: colSpanCacheFor(inputs.columns),
@@ -291,6 +296,17 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
     followState,
     entryFor,
     reconcileWrites,
+    warnings: ({ isServerSide, columns }) =>
+      isServerSide && hasCellSpanColumns(columns)
+        ? [
+            {
+              id: 'cellSpan:serverSide',
+              message:
+                '[SpreadsheetGrid] 列の spanRows / colSpan は serverSide(dataSource)では効きません(セルを結合せずに描きます)。\n' +
+                '[SpreadsheetGrid] Column spanRows / colSpan have no effect with serverSide (dataSource). Cells are drawn without merging.',
+            },
+          ]
+        : [],
     dispose: () => {
       committed = INERT_CELL_SPAN_INDEX;
       committedInputs = null;

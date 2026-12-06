@@ -32,6 +32,7 @@ export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { paginationFeature } from './features/pagination';
+export { cellSpanFeature } from './features/cellSpan';
 export { contextMenuFeature } from './features/contextMenu';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { selectionAggregatesFeature } from './features/selectionAggregates';

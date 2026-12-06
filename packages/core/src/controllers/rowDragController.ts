@@ -90,6 +90,9 @@ export type RowDragArgs = {
   canDropAt?: (fromIndex: number, slot: number) => boolean;
   // 追加(1.10.0 / 入力行): 落とせる最後のスロット(入力行の上 = データの行の数)。入力行の下へは落とせません。省略は制限なし。
   maxDropSlot?: number | undefined;
+  // 追加(1.16.0 / セルの結合): 引いている間か(true はドラッグを始める前に呼ぶ = 結合を外して描き直してから行の位置を控える。
+  //   false は離して並びを反映し、滑り終えた後)。省略は何もしない。
+  onDraggingChange?: ((dragging: boolean) => void) | undefined;
 };
 
 // ハンドルの pointerdown イベント(構造的型。React の合成 PointerEvent をそのまま渡せます)。
@@ -253,6 +256,8 @@ export const createRowDragController = (): RowDragController => {
   let settlePending: { tops: Map<string, number>; from: number; to: number; row: unknown } | null = null;
   // 追加(FC-12): 掴んだ行の控え(getDragRow の戻り値)。離すときに今の並びで探し直します。
   let draggingRow: unknown = null;
+  // 追加(1.16.0): 引いている間の知らせの番号(離した後の知らせを、次のドラッグが始まっていたら出さない)。
+  let draggingNoticeToken = 0;
   // 追加(motion-8 / M-11): live 方式のドラッグ開始時の各行要素の translateY(基準)と scrollTop。
   //   applied は最後にこのコントローラが書いた transform(FC-12: ドラッグ中に React が書き直したかを見分ける)。
   let liveBases: Map<HTMLElement, LiveBase> | null = null;
@@ -724,7 +729,18 @@ export const createRowDragController = (): RowDragController => {
       }
     }
 
-    if (!willCommit || from === null || to === null || args === null) return;
+    // 追加(1.16.0): 引き終えたことを知らせます(並びを反映するときは滑り終えた後。結合の行を描き直すと滑りが止まるため)。
+    const token = draggingNoticeToken;
+    const notifyEnd = () => {
+      if (token === draggingNoticeToken && draggingIndex === null) {
+        args?.onDraggingChange?.(false);
+      }
+    };
+    if (!willCommit || from === null || to === null || args === null) {
+      notifyEnd();
+      return;
+    }
+    window.setTimeout(notifyEnd, isMotionOff(args.scrollContainerRef.current) ? 0 : LIVE_SHIFT_MS + 40);
 
     const tops = liveTops ?? (isMotionOff(args.scrollContainerRef.current) ? null : captureRowTops());
     const pending = tops ? { tops, from, to, row: draggedRow } : null;
@@ -835,6 +851,10 @@ export const createRowDragController = (): RowDragController => {
       endDrag(false);
     }
 
+    // 追加(1.16.0): 結合を外して描き直してから、行の位置を控えます。
+    draggingNoticeToken += 1;
+    args.onDraggingChange?.(true);
+    if (args === null) return;
     draggingIndex = viewIndex;
     draggingRow = args.getDragRow?.(viewIndex) ?? null;
     activePointerId = event.pointerId;
