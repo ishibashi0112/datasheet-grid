@@ -101,6 +101,8 @@ Selection aggregates (sum, average, count) count per row (a 3-row merge counts 3
 
 Merged cells get `.ssg-body-cell--spanned` and the row and column counts `data-ssg-row-span` / `data-ssg-col-span` (only when 2 or more). The text sits in a one-row-tall box `.ssg-cell-span-content` at the top of the merge (when you scroll vertically, this box stays at the top of the visible part).
 
+The column's `cellClassName` (a string, a function, or `{ className, style }`), `renderCell`, `cellNote`, `conditionalFormat` (data bars, color scales, chips) and the grid's `getRowClassName` work on merged cells the same as on ordinary cells. Backgrounds and borders cover the whole merge, and the `renderCell` content goes in the one-row box at the top. The `ctx` they get (`row` / `rowIndex` / `value`) is the **top-left cell**'s, and the functions aren't called for the hidden cells. So if another row of the merge should look different (for example, a color by the row's status), make `spanRows` a function so the merge breaks at that difference (`({ rowA, rowB }) => rowA.status === rowB.status`).
+
 ```css
 /* bold vertically merged cells with a slightly darker background */
 .my-grid .ssg-body-cell--spanned[data-ssg-row-span] {

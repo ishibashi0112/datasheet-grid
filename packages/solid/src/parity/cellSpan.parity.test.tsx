@@ -337,6 +337,48 @@ describe('React 版と同じセルの結合', () => {
     });
   });
 
+  // 追加(1.16.0 のユーザーの確認): 結合のセルもふつうのセルと同じく見た目を変えられる(ctx は左上のセル)。
+  it('cellClassName(関数と style)・getRowClassName・renderCell・cellNote・カラースケールが結合のセルにも効く', async () => {
+    await expectParity({
+      features: ['cellSpan', 'conditionalFormat'],
+      props: (framework) => ({
+        rows: makeRows(),
+        columns: [
+          ...columns.map((column) =>
+            column.key === 'dept'
+              ? {
+                  ...column,
+                  cellClassName: (ctx: { row: Row }) => ({
+                    className: `my-dept-${ctx.row.id}`,
+                    style: framework === 'react' ? { backgroundColor: 'rgb(1, 2, 3)' } : { 'background-color': 'rgb(1, 2, 3)' },
+                  }),
+                  cellNote: (ctx: { row: Row }) => `メモ ${ctx.row.id}`,
+                  renderCell: (ctx: { value: unknown; row: Row }) => `${String(ctx.value)}-${ctx.row.id}`,
+                }
+              : column.key === 'name'
+                ? { ...column, cellClassName: (ctx: { row: Row }) => `my-name-${ctx.row.id}` }
+                : column,
+          ),
+          { key: 'id', title: '番号', width: 60, spanRows: () => true, conditionalFormat: { colorScale: {} } },
+        ],
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        getRowClassName: (row: Row) => (row.id === 1 ? 'my-row-1' : undefined),
+      }),
+      steps: async (ctx) => {
+        ctx.snapshot('見た目のカスタム');
+        const dept = cellOf(ctx, 1, 'dept');
+        if (!dept.classList.contains('my-dept-1') || !dept.classList.contains('my-row-1') || dept.style.backgroundColor !== 'rgb(1, 2, 3)') {
+          throw new Error(`[${ctx.framework}] 結合のセルにセルの書式が付いていません: ${dept.className}`);
+        }
+        if (!cellOf(ctx, 4, 'name').classList.contains('my-name-4')) {
+          throw new Error(`[${ctx.framework}] 横の結合のセルにセルの書式が付いていません`);
+        }
+      },
+    });
+  });
+
   it('機能なしの構成は結合せずに描く', async () => {
     await expectParity({
       allowMissingFeatures: true,

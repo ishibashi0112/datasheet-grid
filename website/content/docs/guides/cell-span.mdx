@@ -101,6 +101,8 @@ const columns: GridColumn<Member>[] = [
 
 結合のセルには `.ssg-body-cell--spanned` と、行と列の数の `data-ssg-row-span` / `data-ssg-col-span`(2 以上のときだけ)が付きます。文字は 1 行ぶんの高さの箱 `.ssg-cell-span-content` に入れて結合の上に置きます(縦にスクロールすると、この箱が見えている所の一番上に留まります)。
 
+列の `cellClassName`(文字列・関数・`{ className, style }`)・`renderCell`・`cellNote`・`conditionalFormat`(データバー・カラースケール・チップ)と、表の `getRowClassName` は、結合のセルにもふつうのセルと同じように効きます。背景や枠は結合の全体に付き、`renderCell` の中身は上の 1 行ぶんの箱に入ります。渡す `ctx`(`row` / `rowIndex` / `value`)は結合の**左上のセル**のもので、隠れたセルの関数は呼びません。そのため、結合のほかの行で見た目を変えたいとき(行の状態で色を変えるなど)は、その違いで結合が切れるように `spanRows` を関数にしてください(`({ rowA, rowB }) => rowA.status === rowB.status`)。
+
 ```css
 /* 縦に結んだセルを太字にして、背景を少し濃く */
 .my-grid .ssg-body-cell--spanned[data-ssg-row-span] {

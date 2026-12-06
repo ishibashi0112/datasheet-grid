@@ -123,6 +123,55 @@ describe('描き方', () => {
     expect(container.querySelectorAll('.ssg-body-cell--spanned')).toHaveLength(0);
     expect(cellsOf(container, 2)).toContain('dept');
   });
+
+  // 追加(1.16.0 のユーザーの確認): 結合のセルもふつうのセルと同じく見た目を変えられる。ctx は左上のセルのもので、隠れたセルの
+  //   関数は呼ばない。
+  it('cellClassName(関数と style)・getRowClassName・renderCell・cellNote・カラースケールが結合のセルにも効く', () => {
+    const classNameRows: number[] = [];
+    const styled = columns.map((column): GridColumn<Row> => {
+      if (column.key === 'dept') {
+        return {
+          ...column,
+          cellClassName: (ctx) => {
+            classNameRows.push(ctx.row.id);
+            return { className: 'my-dept', style: { backgroundColor: 'rgb(1, 2, 3)' } };
+          },
+          cellNote: (ctx) => `メモ ${ctx.row.id}`,
+          renderCell: ({ value, row }) => <b className="my-render">{`${String(value)}-${row.id}`}</b>,
+        };
+      }
+      if (column.key === 'name') {
+        return { ...column, cellClassName: (ctx) => `my-name-${ctx.row.id}` };
+      }
+      return column;
+    });
+    const withScale: GridColumn<Row>[] = [
+      ...styled,
+      { key: 'id', title: '番号', width: 60, spanRows: () => true, conditionalFormat: { colorScale: {} } },
+    ];
+    const { container } = setup({
+      columns: withScale,
+      getRowClassName: (row) => (row.id === 1 ? 'my-row-1' : undefined),
+    });
+    const dept = container.querySelector<HTMLElement>('.ssg-body-row[data-row-key="1"] [data-ssg-col-key="dept"]');
+    expect(dept?.getAttribute('data-ssg-row-span')).toBe('3');
+    expect(dept?.classList.contains('my-dept')).toBe(true);
+    expect(dept?.classList.contains('my-row-1')).toBe(true);
+    expect(dept?.style.backgroundColor).toBe('rgb(1, 2, 3)');
+    expect(dept?.style.height).toBe('90px');
+    expect(dept?.getAttribute('data-ssg-tooltip')).toBe('メモ 1');
+    expect(dept?.querySelector('.ssg-cell-span-content > .my-render')?.textContent).toBe('営業-1');
+    // 隠れたセル(営業の 2・3 行目)の関数は呼ばない。
+    expect([...new Set(classNameRows)].sort((a, b) => a - b)).toEqual([1, 4]);
+    // 横の結合も左のセルの ctx。
+    const name = container.querySelector<HTMLElement>('.ssg-body-row[data-row-key="4"] [data-ssg-col-key="name"]');
+    expect(name?.getAttribute('data-ssg-col-span')).toBe('2');
+    expect(name?.classList.contains('my-name-4')).toBe(true);
+    // カラースケールの背景も結合のセルに付く。
+    const id = container.querySelector<HTMLElement>('.ssg-body-row[data-row-key="1"] [data-ssg-col-key="id"]');
+    expect(id?.classList.contains('ssg-body-cell--cf-scale')).toBe(true);
+    expect(id?.getAttribute('data-ssg-row-span')).toBe('5');
+  });
 });
 
 describe('選択とキー', () => {
