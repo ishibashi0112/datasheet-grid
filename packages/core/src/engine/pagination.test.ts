@@ -60,14 +60,21 @@ const makeScrollElement = () => {
 };
 
 // 本物の reducer と、ページ送りのコントローラ・命令的 API を描く手順(resolveWindow → wrap → update)でつなぐ小さな表。
-const setup = (count: number, pagination: Parameters<typeof resolvePaginationOptions>[0] = { pageSize: 10 }) => {
+const setup = (
+  count: number,
+  pagination: Parameters<typeof resolvePaginationOptions>[0] = { pageSize: 10 },
+  initialPage?: number,
+) => {
   let ui: GridUiState = createInitialGridUiState();
+  if (initialPage !== undefined) {
+    ui = { ...ui, page: initialPage };
+  }
   const dispatch = vi.fn((action: Parameters<typeof gridUiReducer>[1]) => {
     ui = gridUiReducer(ui, action);
   });
   const getUiState = () => ui;
-  const rows = makeRows(count);
-  const full = makeModel(rows);
+  let rows = makeRows(count);
+  let full = makeModel(rows);
   const controller: PaginationController<Row> = createPaginationController<Row>();
   const api = createGridApi<Row>({ export: { createExportCommands } });
   const scrollContainerRef = { current: makeScrollElement() };
@@ -146,6 +153,11 @@ const setup = (count: number, pagination: Parameters<typeof resolvePaginationOpt
     render,
     dispatch,
     getUi: () => ui,
+    // 行を差し替える(読み込み前の 0 行 → 行が届く)。
+    setRows: (next: number) => {
+      rows = makeRows(next);
+      full = makeModel(rows);
+    },
     scrollContainerRef,
     onPageChange,
     get window() {
@@ -434,6 +446,69 @@ describe('レビューの指摘(1.15.0)', () => {
     expect(onPageChange).toHaveBeenCalledTimes(1);
   });
 
+  it('autoPageSize: 高さを変えて元へ戻すと、元のページへ戻る(実アプリの点検 PG2-01 / PG3-01)', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ autoPageSize: true });
+    const onPageChange = vi.fn();
+    const draw = (autoPageSize: number) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount: 2000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null }, onPageChange });
+      controller.notify();
+      return window;
+    };
+    draw(13);
+    dispatch(gridActions.setPage(5, undefined));
+    expect(draw(13)).toMatchObject({ page: 5, firstRow: 65 });
+    // 10px ずつ縮めて(13 → 9 行)戻す。どの高さでも、高さが変わり始めたときの先頭の行(65)が見える。
+    for (const size of [12, 11, 10, 9, 10, 11, 12]) {
+      const window = draw(size);
+      draw(size);
+      expect(window?.firstRow).toBeLessThanOrEqual(65);
+      expect((window?.firstRow ?? 0) + size).toBeGreaterThan(65);
+    }
+    expect(draw(13)).toMatchObject({ page: 5, firstRow: 65 });
+    // 利用側がページを替えたら、そのページの先頭が新しい基準。
+    dispatch(gridActions.setPage(8, undefined));
+    expect(draw(13)).toMatchObject({ page: 8, firstRow: 104 });
+    draw(9);
+    draw(9);
+    expect(draw(13)).toMatchObject({ page: 8, firstRow: 104 });
+  });
+
+  it('autoPageSize: 高さが変わってもアクティブセルの行が見えるページへ', () => {
+    let ui: GridUiState = createInitialGridUiState();
+    const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
+      ui = gridUiReducer(ui, action);
+    };
+    const controller = createPaginationController<Row>();
+    const options = resolvePaginationOptions({ autoPageSize: true });
+    const draw = (autoPageSize: number) => {
+      const window = controller.resolveWindow({ active: true, options, rowCount: 2000, page: ui.page, pageSize: ui.pageSize, autoPageSize });
+      controller.update({ window, options, dispatch, getUiState: () => ui, scrollContainerRef: { current: null } });
+      controller.notify();
+      return window;
+    };
+    draw(13);
+    dispatch(gridActions.setPage(5, undefined));
+    draw(13);
+    // ページの中の 5 行目(通し番号 70)にアクティブセル。
+    dispatch(gridActions.startSelection({ row: 5, col: 1 }));
+    dispatch(gridActions.endSelection());
+    draw(13);
+    const narrow = draw(5);
+    draw(5);
+    expect(narrow).toMatchObject({ firstRow: 70 });
+    expect(ui.activeCell).toEqual({ row: 0, col: 1 });
+    const wide = draw(13);
+    draw(13);
+    expect(wide).toMatchObject({ page: 5, firstRow: 65 });
+    expect(ui.activeCell).toEqual({ row: 5, col: 1 });
+  });
+
   it('行が減ってページを寄せても、編集は終えずに残す(editController が行のキーで付いていく)', () => {
     let ui: GridUiState = createInitialGridUiState();
     const dispatch = (action: Parameters<typeof gridUiReducer>[1]) => {
@@ -535,6 +610,34 @@ describe('状態の保存と戻し(エンジン)', () => {
     expect(next.dragState).toBeNull();
     // 同じページと大きさなら同じ状態。
     expect(gridUiReducer(next, gridActions.setPage(2, undefined))).toBe(next);
+  });
+
+  it('行が 0 の間(読み込み前)は initialState のページを getState と onPageChange で数え、行が届いても呼ばない(実アプリの点検 PG1-04 ほか)', () => {
+    const grid = setup(0, { pageSize: 10 }, 3);
+    // 見せるのは 1 ページ目(行が無い)、状態は渡したページ。
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 0, pageCount: 1, rowCount: 0 });
+    expect(grid.handle.getState()).toMatchObject({ page: 3, pageSize: 10 });
+    expect(grid.window?.keptPage).toBe(3);
+    grid.render();
+    expect(grid.getUi().page).toBe(3);
+    // 行が届いたら渡したページへ(onPageChange は呼ばない)。
+    grid.setRows(100);
+    grid.render();
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 3, firstRow: 30 });
+    expect(grid.window?.keptPage).toBeUndefined();
+    expect(grid.onPageChange).not.toHaveBeenCalled();
+    // その後にページを替えたら呼ぶ。
+    grid.handle.setPage(4);
+    grid.render();
+    expect(grid.onPageChange).toHaveBeenCalledTimes(1);
+    // 表示の途中で行が 0 になっても(rows を空にした)、store のページは残し、戻っても呼ばない。
+    grid.setRows(0);
+    grid.render();
+    expect(grid.handle.getState()).toMatchObject({ page: 4 });
+    grid.setRows(100);
+    grid.render();
+    expect(grid.handle.getPageInfo()).toMatchObject({ page: 4 });
+    expect(grid.onPageChange).toHaveBeenCalledTimes(1);
   });
 
   it('getState はページ送りが効いているときだけ page / pageSize を入れ、applyState で戻す', () => {

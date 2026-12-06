@@ -1,0 +1,20 @@
+const { open, pagerClick, sortBy } = require('./common.cjs');
+(async () => {
+  const { browser, page, logs } = await open(`http://localhost:5685/?mode=signal&delay=300&savefail=0`);
+  const log = (...a) => console.log(...a);
+  await page.waitForFunction(() => window.__pg5.rows().length > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  await sortBy(page, '人数', '降順');
+  await pagerClick(page, 'ページ 4');
+  await page.waitForTimeout(300);
+  log('mounted getState', JSON.stringify(await page.evaluate(() => { const s = window.__pg5.grid().getState(); delete s.columns; return s; })));
+  await page.evaluate(() => { window.__keep = window.__pg5.grid(); });
+  await page.click('[data-testid="visible"]');
+  await page.waitForTimeout(300);
+  log('unmounted getState', JSON.stringify(await page.evaluate(() => { const s = window.__keep.getState(); delete s.columns; return s; })));
+  log('cleanupState', JSON.stringify(await page.evaluate(() => window.__pg5.debug.cleanupState)));
+  log('unmounted getPageInfo', JSON.stringify(await page.evaluate(() => window.__keep.getPageInfo())));
+  log('unmounted getChanges', JSON.stringify(await page.evaluate(() => window.__keep.getChanges().rowCount)));
+  log(logs.filter((l) => !l.includes('[vite]')).join('\n'));
+  await browser.close();
+})();

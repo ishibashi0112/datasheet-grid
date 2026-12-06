@@ -323,3 +323,53 @@ describe('React 版と同じ読み込み中の表示', () => {
     });
   });
 });
+
+describe('React 版と同じページ送りと読み込み中(1.15.0 の実アプリの点検)', () => {
+  it('読み込みが始まったときに開いていたエディタは確定すると書く・読み込み前の initialState のページ・グループ行の番号', async () => {
+    await expectParity({
+      features: ['pagination', 'grouping'],
+      watch: ['onPageChange', 'onStateChange'],
+      callOrder: 'byName',
+      props: () => ({
+        rows: [] as Row[],
+        columns: [{ key: 'group', title: '組', width: 80, rowGroup: true }, ...columns],
+        rowKeyGetter: (row: Row) => row.id,
+        rowHeight: 30,
+        height: 360,
+        loading: true,
+        pagination: { pageSize: 10 },
+        initialState: { page: 2 },
+      }),
+      steps: async (ctx) => {
+        logPage(ctx, '行が無い読み込み中');
+        ctx.log('行が無い読み込み中の getState().page', (call(ctx, 'getState') as { page?: number }).page);
+        await ctx.setProps({
+          rows: makeRows(30).map((row) => ({ ...row, group: `g${Math.ceil(row.id / 3)}` })),
+          loading: false,
+        });
+        ctx.snapshot('行が届いて initialState のページ(グループ行の番号は通し番号)');
+        logPage(ctx, '行が届いた');
+        await ctx.act(() => {
+          call(ctx, 'startEditing', 21, 2);
+        });
+        await ctx.setProps({ loading: true });
+        const editor = ctx.container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+        if (!editor) {
+          throw new Error(`[${ctx.framework}] 読み込みが始まってエディタが閉じました`);
+        }
+        await ctx.act(() => {
+          fireEvent.input(editor, { target: { value: '直した' } });
+          fireEvent.change(editor, { target: { value: '直した' } });
+          fireEvent.keyDown(editor, { key: 'Enter' });
+        });
+        ctx.snapshot('読み込み中に確定した');
+        const committed = ctx.rows().find((row) => (row as Row).name === '直した');
+        if (!committed) {
+          throw new Error(`[${ctx.framework}] 読み込み中に確定した値が書かれていません`);
+        }
+        ctx.log('確定した行', committed);
+        ctx.log('読み込み中は新しい編集を始めない', call(ctx, 'startEditing', 22, 2));
+      },
+    });
+  });
+});

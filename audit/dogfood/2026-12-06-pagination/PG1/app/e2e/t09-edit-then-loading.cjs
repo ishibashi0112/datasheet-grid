@@ -1,0 +1,38 @@
+const { open, waitLoaded, visibleCell, SHOTS } = require('./lib.cjs');
+const row = (page, id) => page.evaluate((id) => { const r = window.__pg1.getRows().find((x) => x.id === id); return r && r.memo; }, id);
+const editorInfo = (page) => page.evaluate(() => { const a = document.activeElement; return { tag: a.tagName, cls: a.className?.slice?.(0, 50), value: a.value }; });
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.goto('http://localhost:5681/?page=2&size=50');
+  await waitLoaded(page);
+  await page.evaluate(() => { window.__pg1.testKnobs.fetchDelay = 3000; });
+  const b = await visibleCell(page, 'JO-00070', 'memo');
+  await page.mouse.click(b.x, b.y);
+  await page.keyboard.type('typing now');
+  console.log('1 editor', JSON.stringify(await editorInfo(page)));
+  await page.evaluate(() => void window.__pg1.reload());
+  await page.waitForTimeout(300);
+  console.log('2 after reload start', JSON.stringify(await editorInfo(page)));
+  await page.keyboard.type(' more');
+  await page.screenshot({ path: SHOTS + '14-editor-open-during-loading.png' });
+  console.log('3 typed more', JSON.stringify(await editorInfo(page)));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('4 Enter ->', JSON.stringify(await row(page, 'JO-00070')), JSON.stringify(await editorInfo(page)), 'rowsChanges', await page.evaluate(() => window.__pg1.log.rowsChanges.length));
+  await waitLoaded(page);
+  console.log('5 after load', JSON.stringify(await row(page, 'JO-00070')));
+  // 同じことを Tab で / 別のセルのクリックで
+  const c = await visibleCell(page, 'JO-00071', 'memo');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.type('second');
+  await page.evaluate(() => void window.__pg1.reload());
+  await page.waitForTimeout(300);
+  await waitLoaded(page);
+  await page.waitForTimeout(200);
+  console.log('6 editor kept across whole loading?', JSON.stringify(await editorInfo(page)));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('7 Enter after loading ended', JSON.stringify(await row(page, 'JO-00071')));
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

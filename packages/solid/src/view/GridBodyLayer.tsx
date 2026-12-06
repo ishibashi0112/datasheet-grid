@@ -450,6 +450,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     rowHeaderWidth={props.rowHeaderWidth}
                     entries={props.entries}
                     ariaRowOffset={rowAriaOffset()}
+                    rowNumberOffset={rowOffset()}
                     isRowHovered={props.hoveredRowIndex === rowIndex()}
                     showRowCheckbox={props.enableRowSelection}
                     groupRow={group()}

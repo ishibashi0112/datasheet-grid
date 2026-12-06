@@ -1,0 +1,28 @@
+const { open, BASE, clickCell, state, interesting } = require('./helpers.cjs');
+const log = (...a) => console.log(...a);
+const v = (page, key, ci) => page.evaluate(({ key, ci }) => { const d = window.__grid.getExportData({ includeRowKeys: true }); return d.rows[d.rowKeys.indexOf(key)][ci].value; }, { key, ci });
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.request.delete(BASE + '/api/debug');
+  await page.goto(BASE + '/?page=2');
+  await page.waitForTimeout(1500);
+  await clickCell(page, 'SKU-00051', 'qty');
+  await page.keyboard.press('Control+c');
+  await page.evaluate(() => { window.__simFail = '0'; window.__simDelay = 2500; });
+  await page.evaluate(() => document.querySelector('[data-testid="reload"]').click());
+  await page.waitForTimeout(300);
+  await clickCell(page, 'SKU-00053', 'qty');
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(200);
+  log('paste during loading: 53 qty =', await v(page, 'SKU-00053', 3), '(51 =', await v(page, 'SKU-00051', 3), ') save', await page.getByTestId('save').textContent());
+  await page.keyboard.press('Control+c');
+  log('copy during loading:', JSON.stringify(await page.evaluate(() => navigator.clipboard.readText())));
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'qty', direction: 'asc' }] }));
+  await page.waitForTimeout(300);
+  log('sort during loading:', JSON.stringify((await state(page)).pageInfo), JSON.stringify(await page.evaluate(() => window.__grid.getState().sort)));
+  log('setCellValues during loading:', JSON.stringify(await page.evaluate(() => { const r = window.__grid.setCellValues([{ rowKey: 'SKU-00054', columnKey: 'qty', value: 1 }]); return { written: r.written, skipped: r.skipped }; })));
+  await page.waitForTimeout(2600);
+  log('after load', JSON.stringify((await state(page)).pageInfo), 'first row', await page.evaluate(() => window.__grid.getRowKey(0)));
+  log(interesting(logs).join('\n'));
+  await browser.close();
+})();

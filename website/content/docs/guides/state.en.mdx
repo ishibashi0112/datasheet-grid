@@ -14,6 +14,7 @@ The "view of the table" users build on screen can be taken out as a `GridState`,
 | `collapsedGroups` | Keys of collapsed groups (only with `includeGroupingInState`. Since 1.2.0) |
 | `closedColumnGroups` | Keys of closed [column groups](/en/docs/guides/column-groups) (only when `columnGroups` has collapsible groups (`collapsible`). Since 1.6.0) |
 | `closedTreeRows` | Keys of closed parent rows in [tree data](/en/docs/guides/tree-data#saving-the-open-state) (only with `treeData`; opening and closing while filtered isn't included. Since 1.9.0) |
+| `page` / `pageSize` | The current page (0-based) and rows per page of [pagination](/en/docs/guides/pagination#remembering-the-page-state) (only with `pagination`. Since 1.15.0) |
 
 Not included: the active cell, selection, scroll position, an edit in progress, and row selection. Row grouping (the column's `rowGroup`) and the open state of groups are included only with `includeGroupingInState` ("Saving row grouping" below). The row data (`rows`) belongs to your app, so save it separately.
 

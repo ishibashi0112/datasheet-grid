@@ -125,6 +125,7 @@ import {
   resolveCarriedLabelIndex,
   resolveLoadingPlaceholderRows,
   resolvePagedStickyLabel,
+  resolveStatePage,
   shiftRowRunsToPage,
   shiftSelectionRows,
   sliceLabelDisplayForPage,
@@ -1751,6 +1752,10 @@ export function useGridShell<T extends object>({
   const refetchingRows = isServerSide && serverSide.refetching;
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない)。
   const editLocked = readOnly || refetchingRows || loading;
+  // 変更(1.15.0 の実アプリの点検 PG1-01 / PG2-02 / PG5-01): 確定の時点の編集可否(editController)には loading を入れません。
+  //   読み込みが始まったときに開いていたエディタは、そのまま打って確定すると書きます(新しい編集の開始・貼り付け・Delete などは
+  //   止める)。入れていたときは確定しても書かず、打った文字が知らせなく消えていました。
+  const editCommitLocked = readOnly || refetchingRows;
   // 以降の全 consumer(rowModelRef / viewRowCount / keyboard / edit / clipboard / body /
   //   rowHeightStore)はこの rowModel シーム越しで透過に動きます。
   // 変更(label-row ②): serverSide では述語ラッパ(ラベル行の viewIndex で getRow を undefined に倒し
@@ -3544,6 +3549,7 @@ export function useGridShell<T extends object>({
               collapsedGroupKeys: uiState.collapsedGroupKeys,
               viewRowCount,
               columns: orderedColumnKeys,
+              pageStart: pageWindow?.firstRow ?? 0,
             },
             ...(cut === undefined ? {} : { cut }),
           },
@@ -3559,6 +3565,7 @@ export function useGridShell<T extends object>({
             collapsedGroupKeys: live.collapsedGroupKeys,
             viewRowCount,
             columns: orderedColumnKeys,
+            pageStart: pageWindow?.firstRow ?? 0,
           })
           ? copied
           : null;
@@ -3934,7 +3941,8 @@ export function useGridShell<T extends object>({
     gridRootRef,
     editorActionGuardRef,
     // 追加(監査 RD-6): 確定時の編集可否の再評価に使います。
-    readOnly: editLocked,
+    readOnly: editCommitLocked,
+    startLocked: loading,
     canEditCell,
     localeTexts,
     // 追加(1.2.0 の確かめ直し K): 'row' では確定の後の移動の先を行キーで覚える。
@@ -4141,6 +4149,7 @@ export function useGridShell<T extends object>({
       collapsedGroupKeys: uiState.collapsedGroupKeys,
       viewRowCount,
       columns: orderedColumnKeys,
+      pageStart: pageWindow?.firstRow ?? 0,
     })
       ? copiedRange.selection
       : null;
@@ -5607,6 +5616,7 @@ export function useGridShell<T extends object>({
           columnFilterEnabled && toolPanelAvailable ? handleFilterSummaryChipClick : undefined
         }
         filterPanelOpen={activeToolPanelTab === 'filter'}
+        loadingText={loading ? localeTexts.loadingRows : null}
       />
     ) : null;
 
@@ -5658,12 +5668,18 @@ export function useGridShell<T extends object>({
   const pagerTexts = localeTexts as FeatureLocaleText<NonNullable<NonNullable<typeof paginationParts>['localeText']>>;
   const barPager =
     Pager && paginationContext ? (
-      <Pager info={paginationContext} localeTexts={pagerTexts} variant="bar" withCounts={showBottomBarCounts} />
+      <Pager
+        info={paginationContext}
+        localeTexts={pagerTexts}
+        variant="bar"
+        withCounts={showBottomBarCounts}
+        loading={loading}
+      />
     ) : null;
   const pagerBand =
     !showBottomBar && Pager && paginationContext ? (
       <div className="ssg-pager-band">
-        <Pager info={paginationContext} localeTexts={pagerTexts} variant="band" />
+        <Pager info={paginationContext} localeTexts={pagerTexts} variant="band" loading={loading} />
       </div>
     ) : null;
 
@@ -5874,7 +5890,8 @@ export function useGridShell<T extends object>({
       // 追加(1.9.0 / ツリーデータ): 閉じている親の行のキー(ツリーデータのときだけ状態に入る)。
       closedTreeRows: treeClosedRowKeys,
       // 追加(1.15.0 のレビュー): ページと 1 ページの行の数(ページ送りのときだけ状態に入る。getState と同じ今のページ)。
-      page: pageWindow?.page,
+      //   変更(1.15.0 の実アプリの点検): 行が 0 の間(読み込み前)は store に残しているページ(initialState のページ)。
+      page: resolveStatePage(pageWindow),
       pageSize: pageWindow?.pageSize,
       pageProvisional: pageWindow?.provisional === true,
       onStateChange,

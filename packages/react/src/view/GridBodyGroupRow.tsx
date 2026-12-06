@@ -39,6 +39,8 @@ type GridBodyGroupRowProps<T> = {
   rowHeaderCellStyle: CSSProperties;
   // 追加(1.1.0 / 固定行): aria-rowindex に足す数(上の固定行の数)。
   ariaRowOffset?: number;
+  // 追加(1.15.0 の実アプリの点検 PG6-02): 行番号に足す数(ページ送りの今のページの先頭の行。行番号は全ページの通し番号)。
+  rowNumberOffset?: number;
   isRowHovered: boolean;
   // 追加: 行ヘッダの列幅を揃えるためのフラグです(グループ行は行選択対象外のため、
   //   チェックボックスは描画せず行番号を出します)。
@@ -81,6 +83,7 @@ function GridBodyGroupRowInner<T>({
   top,
   rowHeight,
   ariaRowOffset = 0,
+  rowNumberOffset = 0,
   renderEntries,
   rowHeaderCellStyle,
   isRowHovered,
@@ -145,7 +148,7 @@ function GridBodyGroupRowInner<T>({
             height: rowHeight,
           }}
         >
-          {showRowCheckbox ? null : rowIndex + 1}
+          {showRowCheckbox ? null : rowIndex + rowNumberOffset + 1}
         </div>
       )}
 

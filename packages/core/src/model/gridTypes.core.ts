@@ -4619,9 +4619,9 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   //   - applyState による反映も「状態変化」として発火します(復元直後に同値を 1 回保存する可能性あり)。
   //   毎レンダーで新しいインライン関数を渡しても問題ありません(latest-ref 経由で読むため再評価しません)。
   /**
-   * 永続スライス(手動リサイズ幅 / フィルター / ソート)が**実際に変化したとき**に最新 `GridState`
-   * を渡して呼ばれる。保存タイミングの signal(例: localStorage 自動保存)。発火規約は「状態の保存 /
-   * 復元」節を参照。
+   * 永続スライス(手動リサイズ幅 / フィルター / ソート。ページ送りのページと 1 ページの行の数も
+   * = 1.15.0 から)が**実際に変化したとき**に最新 `GridState` を渡して呼ばれる。保存タイミングの
+   * signal(例: localStorage 自動保存)。発火規約は「状態の保存 / 復元」節を参照。
    */
   onStateChange?: ((state: GridState) => void) | undefined;
   // 追加(1.2.0 / 2026-11-09 実アプリの総点検 H-04): 行グルーピングの列(各列の rowGroup)と折りたたんだグループ(collapsedGroups)を
@@ -4640,13 +4640,14 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   //   呼ぶしかなく、SSRM はまず条件なしで取りに行き、サーバーの描画には URL から戻した絞り込みが載らなかった。
   //   列メタ(columns)は columns prop の側で決めるので受けません。
   /**
-   * 状態(列幅 / フィルター / ソート)の初期値。**最初の 1 回(マウント時)だけ**使い、
-   * 後から変えても今の状態は変わらない(変えるときは `applyState`)。最初の描画・サーバーの描画(SSR)
-   * ・serverSide の最初の `getRows` から効き(clientSide で 5 万行を超える表のグローバルフィルター
-   * `filters.globalText` だけは、時間を分けて評価するので最初の描画の少し後に効く)、`getState()`
-   * もその値を返す。マウント時は `onStateChange` / `onFiltersChange` / `onSortChange` を呼ばない。
-   * `getState()` の値をそのまま渡せる(列メタの `columns` は使わない。列の並び / 表示 / 固定は
-   * `columns` prop で決める。保存した値から戻すときは `restoreColumnsFromState(columns, saved)`
+   * 状態(列幅 / フィルター / ソート。ページ送りの `page` / `pageSize` も = 1.15.0 から)
+   * の初期値。**最初の 1 回(マウント時)だけ**使い、後から変えても今の状態は変わらない(変えるときは
+   * `applyState`)。最初の描画・サーバーの描画(SSR)・serverSide の最初の `getRows`
+   * から効き(clientSide で 5 万行を超える表のグローバルフィルター `filters.globalText` だけは、
+   * 時間を分けて評価するので最初の描画の少し後に効く)、`getState()` もその値を返す。マウント時は
+   * `onStateChange` / `onFiltersChange` / `onSortChange` を呼ばない。`getState()`
+   * の値をそのまま渡せる(列メタの `columns` は使わない。列の並び / 表示 / 固定は `columns` prop
+   * で決める。保存した値から戻すときは `restoreColumnsFromState(columns, saved)`
    * で作った配列を渡す。並び / 表示 / 固定が `columns` prop と見た目で違うときだけ開発時に警告)。
    * 今の `columns` に無い列の幅 / フィルター / ソートは捨てる(開発時に警告)。URL
    * のクエリや保存した状態から戻すときに使う。

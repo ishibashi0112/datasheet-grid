@@ -10,12 +10,15 @@ import {
   resolveLoadingPlaceholderRows,
   resolvePageWindow,
   resolvePagerItems,
+  resolvePagerSizerTexts,
+  resolveStatePage,
   resolvePaginationOptions,
   shiftSelectionRows,
   toAbsoluteRow,
   toGridPageInfo,
   wrapRowModelForPage,
 } from './pagination';
+import { isCopiedRangeCurrent } from '../model/gridStore';
 
 type Row = { id: number };
 const makeModel = (count: number): RowModel<Row> => {
@@ -163,5 +166,36 @@ describe('保存した状態のページ', () => {
     expect(normalizeStatePageSize(20.4)).toBe(20);
     expect(normalizeStatePageSize(0)).toBeUndefined();
     expect(normalizeStatePageSize(undefined)).toBeUndefined();
+  });
+});
+
+describe('実アプリの点検の修正(1.15.0)', () => {
+  it('ページ送りの幅の見本は一番長い行の範囲と「最後 / 最後」、番号の桁はページの数の桁(PG2-04 / PG3-02)', () => {
+    const texts = { pageRange: '{from}–{to} / {total} 行', pageRangeEmpty: '0 行', pageOfPages: '{page} / {pageCount}' };
+    expect(resolvePagerSizerTexts({ pageCount: 25, rowCount: 1234 }, texts)).toEqual({
+      range: '1234–1234 / 1234 行',
+      status: '25 / 25',
+      digits: 2,
+    });
+    expect(resolvePagerSizerTexts({ pageCount: 1, rowCount: 0 }, texts)).toEqual({ range: '0 行', status: '1 / 1', digits: 1 });
+  });
+
+  it('状態で数えるページは、行が 0 の間は store に残しているページ(PG1-04 ほか)', () => {
+    expect(resolveStatePage(null)).toBeUndefined();
+    expect(resolveStatePage({ ...resolvePageWindow(100, 3, 10) })).toBe(3);
+    expect(resolveStatePage({ ...resolvePageWindow(0, 3, 10), keptPage: 3 })).toBe(3);
+    expect(resolveStatePage(resolvePageWindow(0, 3, 10))).toBe(0);
+  });
+
+  it('切り取りの点線はほかのページへ替えたら今のものとしない(PG1-02 / PG1-03)', () => {
+    const view = { sort: [], filters: {}, collapsedGroupKeys: null, viewRowCount: 10, columns: [] };
+    const copied = {
+      selection: { type: 'cell' as const, range: { start: { row: 1, col: 1 }, end: { row: 2, col: 1 } } },
+      view: { ...view, pageStart: 10 },
+    };
+    expect(isCopiedRangeCurrent(copied, { ...view, pageStart: 10 })).toBe(true);
+    expect(isCopiedRangeCurrent(copied, { ...view, pageStart: 20 })).toBe(false);
+    // ページ送りの無い表(pageStart 無し)は今までどおり。
+    expect(isCopiedRangeCurrent({ ...copied, view }, view)).toBe(true);
   });
 });

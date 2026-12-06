@@ -521,3 +521,116 @@ describe('loading: 読み込み中の表示', () => {
     expect(started).toBe(true);
   });
 });
+
+describe('実アプリの点検の修正(1.15.0)', () => {
+  it('読み込みが始まったときに開いていたエディタは閉じず、確定すると書く(PG1-01 / PG2-02 / PG5-01)', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onRowsChange = vi.fn();
+    const rows = makeRows(10);
+    const props = {
+      rows,
+      columns,
+      rowKeyGetter: (row: Row) => row.id,
+      onRowsChange,
+    };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> ref={ref} {...props} />);
+    act(() => {
+      ref.current?.startEditing(2, 1);
+    });
+    const editor = container.querySelector<HTMLInputElement>('.ssg-cell-editor-input');
+    expect(editor).not.toBeNull();
+    rerender(<SpreadsheetGrid<Row> ref={ref} {...props} loading />);
+    // 読み込み中でもエディタは開いたまま。新しい編集は始めない。
+    expect(container.querySelector('.ssg-cell-editor-input')).toBe(editor);
+    act(() => {
+      fireEvent.change(editor as HTMLInputElement, { target: { value: '直した' } });
+      fireEvent.keyDown(editor as HTMLInputElement, { key: 'Enter' });
+    });
+    expect(onRowsChange).toHaveBeenCalledTimes(1);
+    expect((onRowsChange.mock.calls[0]?.[0] as Row[])[2]?.name).toBe('直した');
+    let started = true;
+    act(() => {
+      started = ref.current?.startEditing(3, 1) ?? false;
+    });
+    expect(started).toBe(false);
+  });
+
+  it('行が無いまま読み込んでいる間は、上部バーの件数とページ送りの行の範囲も「読み込み中」で、読み上げない', () => {
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        rows={[]}
+        columns={columns}
+        rowKeyGetter={(row) => row.id}
+        pagination={{ pageSize: 20 }}
+        loading
+      />,
+    );
+    expect(container.querySelector('.ssg-bar--top .ssg-bar-chip--loading')?.textContent).toBe('読み込み中');
+    expect(pager(container)?.querySelector('.ssg-pager-range > span')?.textContent).toBe('読み込み中');
+    expect(pager(container)?.querySelector('[aria-live="polite"]')?.textContent).toBe('');
+  });
+
+  it('読み込み前の initialState のページは、行が届いてそのページへ移っても onPageChange / onStateChange を呼ばず読み上げない', () => {
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const onPageChange = vi.fn<(info: GridPageInfo) => void>();
+    const onStateChange = vi.fn();
+    const props = {
+      columns,
+      rowKeyGetter: (row: Row) => row.id,
+      pagination: { pageSize: 20 },
+      initialState: { page: 2 },
+      onPageChange,
+      onStateChange,
+    };
+    const { container, rerender } = render(<SpreadsheetGrid<Row> ref={ref} rows={[]} loading {...props} />);
+    expect(ref.current?.getState().page).toBe(2);
+    expect(ref.current?.getPageInfo()?.page).toBe(0);
+    rerender(<SpreadsheetGrid<Row> ref={ref} rows={makeRows(45)} loading={false} {...props} />);
+    expect(ref.current?.getPageInfo()?.page).toBe(2);
+    expect(drawnRowKeys(container)[0]).toBe('41');
+    expect(onPageChange).not.toHaveBeenCalled();
+    expect(onStateChange).not.toHaveBeenCalled();
+    expect(pager(container)?.querySelector('[aria-live="polite"]')?.textContent).toBe('');
+  });
+
+  it('グループ行の行番号も全ページの通し番号(PG6-02)', () => {
+    type GroupRow = Row & { team: string };
+    const groupColumns: GridColumn<GroupRow>[] = [
+      { key: 'team', title: 'チーム', width: 80, rowGroup: true },
+      { key: 'name', title: '名前', width: 120 },
+    ];
+    const rows: GroupRow[] = makeRows(30).map((row) => ({ ...row, team: `t${Math.ceil(row.id / 3)}` }));
+    const ref = createRef<SpreadsheetGridHandle<GroupRow>>();
+    const { container } = render(
+      <SpreadsheetGrid<GroupRow> ref={ref} rows={rows} columns={groupColumns} rowKeyGetter={(row) => row.id} pagination={{ pageSize: 10 }} />,
+    );
+    act(() => {
+      ref.current?.setPage(1);
+    });
+    // 1 グループ = グループ行 + 3 行。2 ページ目(見た目の行 10〜19)のグループ行は 12 と 16 番目(0 始まり)。
+    const groupNumbers = Array.from(container.querySelectorAll('[data-ssg-group-row][data-pane="left"]')).map((row) =>
+      row.textContent?.trim(),
+    );
+    expect(groupNumbers).toEqual(['13', '17']);
+  });
+
+  it('‹ / › で端のページへ移ってボタンが押せなくなったら、ページ送りのボタンへフォーカスを移す(PG4-03)', async () => {
+    const { container } = render(<Harness />);
+    act(() => {
+      fireEvent.click(pager(container)?.querySelectorAll('.ssg-pager-button--page')[1] as Element);
+    });
+    const next = pager(container)?.querySelector('.ssg-pager-button--next') as HTMLButtonElement;
+    next.focus();
+    act(() => {
+      fireEvent.click(next);
+    });
+    expect(next.disabled).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
+    });
+    const active = document.activeElement as HTMLElement;
+    expect(active).not.toBe(next);
+    expect(active.classList.contains('ssg-pager-button')).toBe(true);
+    expect((active as HTMLButtonElement).disabled).toBe(false);
+  });
+});

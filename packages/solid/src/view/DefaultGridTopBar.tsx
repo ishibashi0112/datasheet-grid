@@ -59,6 +59,8 @@ type DefaultGridTopBarProps = {
   onFilterSummaryClick?: (() => void) | undefined;
   // フィルター管理のパネルが開いているか(要約のボタンの aria-expanded)。
   filterPanelOpen?: boolean | undefined;
+  // 追加(1.15.0 の実アプリの点検): 件数の所に出す「読み込み中」(loading のとき。無ければ null = 件数。React 版と同じ)。
+  loadingText?: string | null | undefined;
   slot?: GridResolvedSlot | undefined;
 };
 
@@ -91,7 +93,14 @@ export function DefaultGridTopBar(props: DefaultGridTopBarProps) {
         <Show when={props.showSummary}>
           <div class="ssg-bar-group ssg-bar-leading">
             <Show when={props.showCounts}>
-              <span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.rowSummaryText}</span>
+              <span
+                class={[
+                  'ssg-bar-chip ssg-bar-chip--emphasis',
+                  { 'ssg-bar-chip--loading': props.loadingText != null },
+                ]}
+              >
+                {props.loadingText ?? props.derivedSummary.rowSummaryText}
+              </span>
               <span class="ssg-bar-chip ssg-bar-chip--emphasis">{props.derivedSummary.columnSummaryText}</span>
             </Show>
             <Show

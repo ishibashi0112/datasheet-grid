@@ -1217,6 +1217,7 @@ export function GridBodyLayer<T>({
               top={virtualRow.start}
               rowHeight={rowSize}
               ariaRowOffset={rowAriaOffset}
+              rowNumberOffset={rowOffset}
               renderEntries={renderEntries}
               rowHeaderCellStyle={rowHeaderCellStyle}
               isRowHovered={hoveredRowIndex === rowIndex}

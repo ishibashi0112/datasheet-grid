@@ -6,6 +6,9 @@
 //     ページの行モデルの pageStart を足して出します(toAbsoluteRow)。
 import type { GridPageInfo, GridPaginationOptions, GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import type { LabelDisplay, StickyLabelMetrics, StickyLabelResolution } from './labelRows';
+import { formatLocaleText } from './localeTextFilters';
+import type { FeatureLocaleText } from './localeText';
+import type { DEFAULT_PAGINATION_LOCALE_TEXT } from './localeTextFeatures';
 
 // 1 ページの行の数の既定(AG Grid と MUI X の既定は 100。見本の A で決めた 50 にしています)と、「表示件数」の既定の選択肢。
 export const DEFAULT_PAGE_SIZE = 50;
@@ -63,7 +66,15 @@ export type PageWindow = GridPageInfo & {
   // 追加(1.15.0 のレビュー): autoPageSize の大きさがまだ決まらない間の仮のページ(pagination.pageSize で区切る)。仮のページから
   //   決まったページへ移るときは onPageChange / onStateChange を呼ばず、ページも動かしません(最初の描画の後の測り)。
   provisional?: true | undefined;
+  // 追加(1.15.0 の実アプリの点検 PG1-04 ほか): 行が 0 のとき(読み込み前・すべて外れた)に store に残しているページ(見せるページは
+  //   0 に寄せる)。状態(getState / onStateChange)と onPageChange はこのページで数えます(読み込みの間に initialState のページが
+  //   0 と読めて、行が届いたときに onPageChange / onStateChange が呼ばれていた)。行があるとき・寄せたページと同じときは undefined。
+  keptPage?: number | undefined;
 };
+
+// 状態と通知で数えるページ(行が 0 の間は store に残しているページ。ページ送りが無ければ undefined)。
+export const resolveStatePage = (window: PageWindow | null | undefined): number | undefined =>
+  window ? (window.keptPage ?? window.page) : undefined;
 
 // 行の数・ページ・1 ページの行の数から今のページを決めます(ページは範囲の中へ寄せる。行が無いときもページは 1 つ)。
 export const resolvePageWindow = (rowCount: number, page: number, pageSize: number): PageWindow => {
@@ -102,7 +113,8 @@ export const isSamePageWindow = (a: PageWindow | null, b: PageWindow | null): bo
     a.rowCount === b.rowCount &&
     a.firstRow === b.firstRow &&
     a.count === b.count &&
-    a.provisional === b.provisional);
+    a.provisional === b.provisional &&
+    a.keptPage === b.keptPage);
 
 // 区切る前の行モデルを今のページだけの行モデルにします(番号はページの中の番号。範囲の外は undefined = 今までの OOB の契約)。
 //   newRow は包みません(入力行はページの包みの後に重ねる)。pageStart にこのページの先頭の行の番号を入れます。
@@ -251,6 +263,22 @@ export const resolvePageRangeValues = (
         to: Math.min(info.firstRow + info.pageSize, info.rowCount),
         total: info.rowCount,
       };
+
+// 追加(1.15.0 の実アプリの点検 PG2-04 / PG3-02): ページ送りの幅をページで変えないための見本の文字(行の範囲と「3 / 25」の
+//   一番長い形 = 数字は等幅なので、どれも行の数・ページの数の桁にそろえた形)と、番号のボタンの桁(ページの数の桁)。
+//   ページ送りの部品は、見本の文字を見えない形で重ねて幅を取ります。
+export const resolvePagerSizerTexts = (
+  info: Pick<GridPageInfo, 'pageCount' | 'rowCount'>,
+  texts: Pick<FeatureLocaleText<typeof DEFAULT_PAGINATION_LOCALE_TEXT>, 'pageRange' | 'pageRangeEmpty' | 'pageOfPages'>,
+): { range: string; status: string; digits: number } => {
+  const pageCount = Math.max(1, Math.floor(info.pageCount));
+  const total = Math.max(0, Math.floor(info.rowCount));
+  return {
+    range: total <= 0 ? texts.pageRangeEmpty : formatLocaleText(texts.pageRange, { from: total, to: total, total }),
+    status: formatLocaleText(texts.pageOfPages, { page: pageCount, pageCount }),
+    digits: String(pageCount).length,
+  };
+};
 
 // 読み込み中で行が無い間に骨組みの行を描くための行モデル(count 行。行はどれも未ロード = getRow が undefined)。描く所(縦の
 //   配置と本体の層)だけに渡し、選択・キー操作・件数は空の行モデルのままにします。

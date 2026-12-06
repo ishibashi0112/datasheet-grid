@@ -14,6 +14,7 @@ description: 利用者が変えた列幅・フィルター・ソート・列の�
 | `collapsedGroups` | 折りたたんだグループのキー(`includeGroupingInState` のときだけ。1.2.0 から) |
 | `closedColumnGroups` | 閉じている[列のグループ](/docs/guides/column-groups)のキー(`columnGroups` に開閉できるグループ(`collapsible`)があるときだけ。1.6.0 から) |
 | `closedTreeRows` | [ツリーデータ](/docs/guides/tree-data#開閉を保存する)の閉じている親の行のキー(`treeData` のときだけ。絞り込みの間の開閉は入らない。1.9.0 から) |
+| `page` / `pageSize` | [ページ送り](/docs/guides/pagination#ページを覚えておく状態)の今のページ(0 始まり)と 1 ページの行の数(`pagination` のときだけ。1.15.0 から) |
 
 入らないもの: アクティブセル・選択・スクロール位置・編集の途中・行の選択。行のグループ化(列の `rowGroup`)とグループの開閉は、`includeGroupingInState` を付けたときだけ入ります(下の「行のグループ化を保存する」)。行のデータ(`rows`)はアプリが持つものなので、これとは別に保存します。
 

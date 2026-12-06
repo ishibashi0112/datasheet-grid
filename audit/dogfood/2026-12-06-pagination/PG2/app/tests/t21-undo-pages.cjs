@@ -1,0 +1,22 @@
+const { open, BASE, clickCell, state } = require('./helpers.cjs');
+const log = (...a) => console.log(...a);
+const v = (page, key) => page.evaluate((key) => { const d = window.__grid.getExportData({ includeRowKeys: true }); return d.rows[d.rowKeys.indexOf(key)][3].value; }, key);
+(async () => {
+  const { browser, page } = await open();
+  await page.goto(BASE + '/?page=2');
+  await page.waitForTimeout(1500);
+  await clickCell(page, 'SKU-00070', 'qty'); await page.keyboard.type('11'); await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__grid.setPage(5)); await page.waitForTimeout(200);
+  await clickCell(page, 'SKU-00260', 'qty'); await page.keyboard.type('22'); await page.keyboard.press('Enter');
+  await page.evaluate(() => window.__grid.setPage(0)); await page.waitForTimeout(200);
+  await clickCell(page, 'SKU-00003', 'name');
+  const s = async (l) => { const st = await state(page); log(l, 'page', st.pageInfo.page + 1, 'active', JSON.stringify(st.active), '70=', await v(page, 'SKU-00070'), '260=', await v(page, 'SKU-00260')); };
+  await s('start');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(250); await s('undo1');
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(250); await s('undo2');
+  await page.evaluate(() => window.__grid.setPage(30)); await page.waitForTimeout(200);
+  await clickCell(page, await page.evaluate(() => window.__grid.getRowKey(1500)), 'qty');
+  await page.keyboard.press('Control+y'); await page.waitForTimeout(250); await s('redo1');
+  await page.keyboard.press('Control+y'); await page.waitForTimeout(250); await s('redo2');
+  await browser.close();
+})();

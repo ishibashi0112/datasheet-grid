@@ -1,0 +1,18 @@
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { font-family: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif; color: #1f2937; background: #f8fafc; }
+.app { display: flex; flex-direction: column; height: 100%; padding: 12px 16px; gap: 8px; }
+.app-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.app-header h1 { font-size: 20px; margin: 0 12px 0 0; }
+.finder, .actions { display: flex; align-items: center; gap: 8px; }
+.finder label { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.finder input { width: 100px; padding: 4px 6px; }
+button { padding: 4px 10px; font: inherit; font-size: 14px; }
+.fail { font-size: 13px; display: flex; align-items: center; gap: 4px; }
+.status { margin: 0; min-height: 20px; font-size: 13px; color: #475569; }
+.page-text { margin-left: 12px; color: #64748b; }
+.grid-wrap { flex: 1; min-height: 0; }
+.employee-dialog { width: min(900px, 95vw); padding: 12px 16px; border: 1px solid #cbd5e1; border-radius: 8px; }
+.employee-dialog::backdrop { background: rgb(15 23 42 / 0.4); }
+.dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.dialog-head h2 { font-size: 16px; margin: 0; }

@@ -1,0 +1,23 @@
+{
+  "name": "pg5-reservations",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5685 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5685 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/claude-0/-home-user/6561e27f-9830-449d-a82e-859386122c36/scratchpad/dogfood-pg/pack/ishibashi0112-spreadsheet-grid-solid-1.14.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/claude-0/-home-user/6561e27f-9830-449d-a82e-859386122c36/scratchpad/dogfood-pg/pack/ishibashi0112-spreadsheet-grid-core-1.14.0.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "overrides": { "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core" }
+}

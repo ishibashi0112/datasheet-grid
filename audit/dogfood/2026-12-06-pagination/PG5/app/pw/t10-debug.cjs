@@ -1,0 +1,25 @@
+const { open, cellAtHeader } = require('./common.cjs');
+(async () => {
+  const mode = process.argv[2] || 'signal';
+  const { browser, page, logs } = await open(`http://localhost:5685/?mode=${mode}&delay=2500&savefail=0`);
+  const log = (...a) => console.log(...a);
+  await page.waitForFunction(() => window.__pg5.rows().length > 0, null, { timeout: 15000 });
+  await page.waitForTimeout(400);
+  const t0 = await page.evaluate(() => Date.now());
+  const probe = () => page.evaluate((t0) => ({ t: Date.now() - t0, root: !!document.querySelector('.ssg-root--loading'), flag: window.__pg5.loadingFlag(), server: window.__pg5.serverLog.map((e) => `${e.kind}@${e.at - t0}`) }), t0);
+  log('start', JSON.stringify(await probe()));
+  let c = await cellAtHeader(page, 4, 'memo');
+  await page.mouse.click(c.x, c.y);
+  log('after click', JSON.stringify(await probe()));
+  await page.keyboard.press('F2');
+  log('after F2', JSON.stringify(await probe()));
+  await page.keyboard.type('開いたまま');
+  log('after type', JSON.stringify(await probe()));
+  await page.evaluate(() => { window.__pg5.reload(); });
+  await page.waitForTimeout(100);
+  log('+100', JSON.stringify(await probe()));
+  await page.waitForTimeout(3000);
+  log('+3100', JSON.stringify(await probe()));
+  log(logs.join('\n'));
+  await browser.close();
+})();

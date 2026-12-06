@@ -331,7 +331,7 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 | `/lite`, no features | ~113KB |
 | `/lite` + `standardFeatures` (filters, column menu, tool panel, column autosize, export) | ~138KB |
 
-Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 32 features and their sizes.
+Props, the `ref` handle and types are the same as `SpreadsheetGrid`. Props of features you did not pass do nothing, and in development a `console.warn` names the feature to add. See the [`/lite` section of the API reference](packages/react/API_REFERENCE.en.md#picking-the-features-you-ship-the-lite-subpath) for the 34 features and their sizes.
 
 ## Natural-language filtering (`/ai`, 0.57.0+)
 
@@ -788,7 +788,7 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, serverSide
 | `/lite` 機能なし | 約 113KB |
 | `/lite` + `standardFeatures`(フィルター・列メニュー・ツールパネル・列幅の自動調整・エクスポート) | 約 138KB |
 
-props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。32 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
+props・`ref` ハンドル・型は `SpreadsheetGrid` と同じです。渡していない機能の prop は何もせず、開発時は足すべき機能を `console.warn` で知らせます。34 の機能とサイズは [API リファレンスの `/lite` の節](packages/react/API_REFERENCE.md#機能を選んで組み込むlite-サブパス)にあります。
 
 ### ことばで絞り込み(`/ai`、0.57.0 から)
 

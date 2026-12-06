@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif; color: #1f2933; background: #f6f7f9; }
+header { display: flex; gap: 4px; padding: 8px 12px; background: #1f3a5f; color: #fff; align-items: center; flex-wrap: wrap; }
+header a { color: #dbe7f5; text-decoration: none; padding: 4px 10px; border-radius: 4px; font-size: 13px; }
+header a.on { background: #fff; color: #1f3a5f; }
+header h1 { font-size: 15px; margin: 0 12px 0 0; }
+main { padding: 10px 12px; }
+.toolbar { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+.toolbar button { font: inherit; padding: 4px 10px; border: 1px solid #b8c2cc; background: #fff; border-radius: 4px; cursor: pointer; }
+.toolbar button:disabled { opacity: .5; cursor: default; }
+.toolbar .msg { margin-left: 8px; color: #52606d; }
+.toolbar .err { color: #c0392b; }
+.grid-wrap { position: relative; }
+.veil { position: absolute; inset: 0; background: rgba(255,255,255,.7); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.veil-box { background: #fff; border: 1px solid #cbd2d9; border-radius: 6px; padding: 10px 16px; display: flex; gap: 8px; align-items: center; box-shadow: 0 2px 8px rgba(0,0,0,.12); font-size: 14px; }
+.spinner { width: 14px; height: 14px; border: 2px solid #9fb3c8; border-top-color: #1f3a5f; border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.my-bottombar { display: flex; gap: 12px; padding: 4px 10px; font-size: 12px; border-top: 1px solid #d9e2ec; background: #f0f4f8; align-items: center; }
+.my-bottombar .chip { background: #fff3c4; border-radius: 10px; padding: 1px 8px; }

@@ -1,0 +1,37 @@
+const { open, waitLoaded, pageInfo, cellBox, SHOTS } = require('./lib.cjs');
+const sel = (page) => page.evaluate(() => JSON.stringify(window.__pg1.grid.current.getSelection()));
+(async () => {
+  const { browser, page, logs } = await open();
+  await page.goto('http://localhost:5681/?page=2&size=50');
+  await waitLoaded(page);
+  let b = await cellBox(page, 'JO-00060', 'memo');
+  await page.mouse.click(b.x, b.y);
+  console.log('page2 click JO-00060 memo ->', await sel(page));
+  await page.click('.ssg-pager--bar .ssg-pager-button--next');
+  await page.waitForTimeout(200);
+  console.log('after next ->', await sel(page), JSON.stringify(await pageInfo(page)));
+  b = await cellBox(page, 'JO-00120', 'unitPrice');
+  console.log('box JO-00120 unitPrice', JSON.stringify(b));
+  const hit = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const r = e.closest('[role=row]'); return (r?.getAttribute('data-row-key')) + ' / ' + (e.closest('[data-ssg-col-key]')?.getAttribute('data-ssg-col-key')) + ' / ' + e.className; }, [b.x, b.y]);
+  console.log('elementFromPoint', hit);
+  await page.mouse.click(b.x, b.y);
+  await page.waitForTimeout(50);
+  console.log('click JO-00120 unitPrice ->', await sel(page));
+  await page.waitForTimeout(500);
+  console.log('500ms later ->', await sel(page));
+  await page.screenshot({ path: SHOTS + '12-after-click-page3.png' });
+  b = await cellBox(page, 'JO-00125', 'qty');
+  await page.mouse.click(b.x, b.y);
+  await page.waitForTimeout(50);
+  console.log('click JO-00125 qty ->', await sel(page));
+  // マウスを動かしてからクリック
+  b = await cellBox(page, 'JO-00110', 'customer');
+  await page.mouse.move(b.x - 5, b.y); await page.mouse.move(b.x, b.y);
+  await page.mouse.down(); await page.mouse.up();
+  await page.waitForTimeout(50);
+  console.log('move+click JO-00110 customer ->', await sel(page));
+  await page.keyboard.press('ArrowDown');
+  console.log('ArrowDown ->', await sel(page));
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

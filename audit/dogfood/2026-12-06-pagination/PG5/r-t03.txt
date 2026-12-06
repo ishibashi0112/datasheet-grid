@@ -1,0 +1,21 @@
+edit p3 r103 key 2415 last change {"count":3000,"changedIds":[2415]} row "窓側の席"
+changes ["2415:memo"]
+active after Enter {"type":"cell","range":{"start":{"row":103,"col":6},"end":{"row":103,"col":6}}}
+p4 unsaved marks []
+p4 verify {"info":{"page":3,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":150},"count":38,"first":"151","last":"188","problems":[]}
+p3 unsaved marks [["103","2415",["memo"]]]
+clipboard "吉田 花子\t渋谷店\n渡辺 直樹\t池袋店\n木村 花子\t池袋店"
+paste at 199: keys 199/200/201 1587 2589 9 last change {"count":3000,"changedIds":[1587,2589]}
+delete 160-161 573 1929 last change {"count":3000,"changedIds":[573,1929]}
+ctrl+a selection {"type":"cell","range":{"start":{"row":150,"col":0},"end":{"row":199,"col":6}}}
+ctrl+a copy lines 50 "R-261779\t2026-12-04\t11:30\t高橋 陽菜\t渋谷店\t5\t" "R-262589\t2026-12-04\t20:00\t渡辺 直樹\t池袋店\t2\t窓側希望"
+undo 1: page 3 last change {"count":3000,"changedIds":[573,1929]} selection {"type":"cell","range":{"start":{"row":159,"col":5},"end":{"row":160,"col":5}}}
+undo 2: page 3 last change {"count":3000,"changedIds":[1587,2589]} selection {"type":"cell","range":{"start":{"row":198,"col":3},"end":{"row":198,"col":3}}}
+undo 3: page 2 last change {"count":3000,"changedIds":[2415]} selection {"type":"cell","range":{"start":{"row":102,"col":6},"end":{"row":102,"col":6}}}
+changes after undo []
+memo of 103 after undo "喫煙席不可"
+redo: page 3 {"count":3000,"changedIds":[2415]}
+changes ["2415:memo"]
+verify {"info":{"page":3,"pageCount":60,"pageSize":50,"rowCount":3000,"firstRow":150},"count":37,"first":"164","last":"200","problems":[]}
+LOGS
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

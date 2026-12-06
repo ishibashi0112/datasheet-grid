@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+  await page.goto('http://localhost:5681/min.html?nullmemo=1');
+  await page.waitForSelector('[data-row-key="R001"]');
+  await page.evaluate(() => { for (const t of ['pointerdown', 'mousedown', 'dblclick', 'click']) document.addEventListener(t, (e) => (window.ev = window.ev || []).push(`${t} d=${e.detail} tgt=${e.target.className}`), true); });
+  const c = await page.locator('[data-row-key="R003"] [data-ssg-col-key="memo"]').boundingBox();
+  await page.mouse.click(c.x + 20, c.y + 10); await page.keyboard.type("X"); await page.keyboard.press("Enter"); await page.mouse.click(c.x + 20, c.y + 10);
+  await page.waitForTimeout(200);
+  const fh = await page.evaluate(() => { const e = document.querySelector('.ssg-fill-handle'); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  await page.evaluate(() => (window.ev = []));
+  await page.mouse.move(fh.x, fh.y);
+  await page.mouse.down({ clickCount: 1 }); await page.mouse.up({ clickCount: 1 });
+  await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 });
+  await page.waitForTimeout(500);
+  console.log((await page.evaluate(() => window.ev)).join('\n'));
+  console.log('name filled', await page.evaluate(() => window.getRows().slice(0, 12).map((r) => r.memo).join(',')));
+  await browser.close();
+})();

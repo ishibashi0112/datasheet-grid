@@ -156,6 +156,7 @@ import {
   resolveCarriedLabelIndex,
   resolveLoadingPlaceholderRows,
   resolvePagedStickyLabel,
+  resolveStatePage,
   shiftRowRunsToPage,
   shiftSelectionRows,
   sliceLabelDisplayForPage,
@@ -969,6 +970,9 @@ function GridShellBody<T extends object>(
   // 変更(1.15.0): 読み込み中(loading)も止めます(差し替わる行へ書かないため。表示の読み取り専用の印は変えない。React 版と同じ)。
   const loading = () => props.loading ?? false;
   const editLocked = () => readOnly() || refetchingRows() || loading();
+  // 変更(1.15.0 の実アプリの点検 PG1-01 / PG5-01): 確定の時点の編集可否(editController)には loading を入れない(読み込みが
+  //   始まったときに開いていたエディタの確定は書く。React 版と同じ)。
+  const editCommitLocked = () => readOnly() || refetchingRows();
   // 以降はすべてこの行モデル越しに読む。サーバーサイドでラベル行を使うときは述語のラッパ(ラベル行では getRow が undefined、
   //   getLabelRow が記述子)を被せる(React 版と同じ)。
   const baseRowModel = createMemo(() => {
@@ -1030,6 +1034,9 @@ function GridShellBody<T extends object>(
     }),
   );
   const pageRowModel = createMemo(() => engine.pagination.wrapRowModel(baseRowModel(), pageWindow()));
+  // 追加(1.15.0 の実アプリの点検 PG1-03): コピー / 切り取りを控えたページの先頭の行(ページ送りが無ければ 0。無いときは
+  //   pageWindow を読まない)。
+  const copyPageStart = () => (paginationOptions() === null ? 0 : (pageWindow()?.firstRow ?? 0));
   // 読み込み中: 行が無ければ骨組みの行(行モデルは空のまま、描く所だけ)、行があれば取り直しと同じ薄くする面と動く線。
   const loadingEmpty = createMemo(() => loading() && baseRowCount() === 0);
   const loadingWithRows = createMemo(() => loading() && baseRowCount() > 0);
@@ -1831,6 +1838,7 @@ function GridShellBody<T extends object>(
       collapsedGroupKeys: state.collapsedGroupKeys,
       viewRowCount: viewRowCount(),
       columns: orderedColumnKeys(),
+      pageStart: copyPageStart(),
     })
       ? copied.selection
       : null;
@@ -2494,6 +2502,7 @@ function GridShellBody<T extends object>(
             collapsedGroupKeys: state.collapsedGroupKeys,
             viewRowCount: untrack(viewRowCount),
             columns: untrack(orderedColumnKeys),
+            pageStart: untrack(copyPageStart),
           },
           ...(cut === undefined ? {} : { cut }),
         },
@@ -2510,6 +2519,7 @@ function GridShellBody<T extends object>(
           collapsedGroupKeys: state.collapsedGroupKeys,
           viewRowCount: untrack(viewRowCount),
           columns: untrack(orderedColumnKeys),
+          pageStart: untrack(copyPageStart),
         })
         ? copied
         : null;
@@ -3070,7 +3080,8 @@ function GridShellBody<T extends object>(
     dispatch,
     gridRootRef,
     editorActionGuardRef,
-    readOnly: editLocked(),
+    readOnly: editCommitLocked(),
+    startLocked: loading(),
     canEditCell: canEditCell(),
     localeTexts: localeTexts(),
     followsRow: activeRowFollowEnabled(),
@@ -3727,7 +3738,12 @@ function GridShellBody<T extends object>(
       //   無い表ではページの memo を読みません(木の段と同じく、読むとこの effect の順番が React 版と変わる)。
       ...(paginationOptions() === null
         ? null
-        : { page: pageWindow()?.page, pageSize: pageWindow()?.pageSize, pageProvisional: pageWindow()?.provisional === true }),
+        : {
+            // 変更(1.15.0 の実アプリの点検): 行が 0 の間(読み込み前)は store に残しているページ(initialState のページ)。
+            page: resolveStatePage(pageWindow()),
+            pageSize: pageWindow()?.pageSize,
+            pageProvisional: pageWindow()?.provisional === true,
+          }),
       onStateChange: inOwnTick(props.onStateChange),
       onFiltersChange: inOwnTick(props.onFiltersChange),
       onSortChange: inOwnTick(props.onSortChange),
@@ -3935,6 +3951,7 @@ function GridShellBody<T extends object>(
               // 絞り込みのチップでツールパネルのフィルターのタブを開け閉めする(フィルターかツールパネルが無ければ押せない span)。
               onFilterSummaryClick={columnFilterEnabled() && toolPanel ? toggleFilterManager : undefined}
               filterPanelOpen={toolPanel?.activeTab() === 'filter'}
+              loadingText={loading() ? localeTexts().loadingRows : null}
             />
           </Show>
         }
@@ -3989,7 +4006,9 @@ function GridShellBody<T extends object>(
   const barPager = (): JSX.Element =>
     Pager ? (
       <Show when={paginationContext()}>
-        {(info) => <Pager info={info()} variant="bar" withCounts={props.showBottomBarCounts ?? true} />}
+        {(info) => (
+          <Pager info={info()} variant="bar" withCounts={props.showBottomBarCounts ?? true} loading={loading()} />
+        )}
       </Show>
     ) : null;
   const pagerBand = (): JSX.Element =>
@@ -3997,7 +4016,7 @@ function GridShellBody<T extends object>(
       <Show when={paginationContext()}>
         {(info) => (
           <div class="ssg-pager-band">
-            <Pager info={info()} variant="band" />
+            <Pager info={info()} variant="band" loading={loading()} />
           </div>
         )}
       </Show>

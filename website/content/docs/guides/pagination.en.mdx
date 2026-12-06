@@ -15,7 +15,7 @@ Each page still uses virtual scrolling, so the grid can show a million rows with
 - Sorting by a header or filtering by "Customer" goes back to page 1.
 - Arrow keys, `Ctrl+End`, `Ctrl+A`, copy and paste stay within the current page. Find (`Ctrl+F`) searches every page and switches to the page of the found cell.
 - "Fit to height" makes a page as many rows as fit in the visible height of the body (`autoPageSize`).
-- With "Hide the bottom bar", the pager appears in a band below the table. Make the table narrow and it shrinks to "‹ 3 of 25 ›".
+- With "Hide the bottom bar", the pager appears in a band below the table. Make the table narrow and the page number buttons become "3 of 25"; narrower still, the row range and the rows-per-page choice are hidden. The pager keeps its width when the page changes.
 - "Reload" keeps the rows, dims the table and shows a line under the column headers; "Load from scratch" empties the rows and shows skeleton rows (rows arrive after 1.5 seconds in both cases).
 
 ## Usage
@@ -58,7 +58,7 @@ What gets split are the **displayed rows** after filtering, sorting and opening 
 | Only within the page | Across all pages |
 | --- | --- |
 | Arrow keys, `PageUp` / `PageDown`, `Ctrl+Home` / `Ctrl+End` | Find (`find`) and replace (switches to the page of the found cell) |
-| Range selection, `Ctrl+A`, copy, paste, `Delete` | Undo / redo (goes back to the page of the changed cell) |
+| Range selection, `Ctrl+A`, copy, paste, `Delete` | Undo (goes back to the page of the changed cell), redo (goes back to where undo was pressed) |
 | The fill handle, row dragging | Row selection with the header checkbox |
 | Export scope `'page'` | Export scope `'view'` (default) |
 | | Total row aggregates, the bottom bar count "Rows 1234 of 1234" |
@@ -67,6 +67,11 @@ What gets split are the **displayed rows** after filtering, sorting and opening 
 - Changing the page commits a value being edited and scrolls the body back to the top. If there is an active cell, it is put on the same column of the new page's first row.
 - There is no key to change pages (use the pager buttons or the handle's `setPage`).
 - The total row and pinned rows appear on every page. The [entry row](/en/docs/guides/new-row) appears only on the last page.
+- When filtering or sorting takes you back to the first page, the active cell stays at the same position in the page (the same as sorting a table without pagination).
+- Pasting stops at the end of the page, and rows that overflow aren't pasted (treated like the end of the table, so they aren't in `onPasteSkipped`). On the last page it works as before (rows are added if there is `createRow`).
+- Cut (`Ctrl+X`) also stays within the page. If you move to another page and paste, the original cells aren't cleared and it becomes a normal paste.
+- The count chip of the bottom bar ("Rows 1234 of 1234" = data rows) and the pager's row range ("1–50 of 1240" = displayed rows, counting group rows and label rows) differ when there are group rows or label rows.
+- When you filter `rows` with conditions outside the grid, the grid doesn't change the page. Call `setPage(0)` when the conditions change to go back to the first page.
 
 ## Row numbers are continuous across pages
 
@@ -97,6 +102,10 @@ grid.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow } (null w
 
 `setPageSize` does nothing on an `autoPageSize` grid (the number follows the grid's height).
 
+`onPageChange` is called only when the page or the rows per page change (not when only the row count or the page count changes; read the current numbers with `getPageInfo()`).
+
+When the height of an `autoPageSize` table changes, it shows the page containing the first row from when the height started changing (or the active cell's row, if any); restoring the height brings back the original page. The body's height is measured after rendering, so HTML rendered on the server and the first render are split by `pageSize`.
+
 ## Remembering the page (state)
 
 `getState()` includes `page` and `pageSize`, so you can come back to the same page the same way as [saving and restoring state](/en/docs/guides/state). Changing the page also calls `onStateChange`.
@@ -118,7 +127,7 @@ grid.getPageInfo(); // { page, pageCount, pageSize, rowCount, firstRow } (null w
 />
 ```
 
-A page given before rows are loaded (while there are 0 rows) is kept as is, and pulled into range once rows arrive.
+A page given before rows are loaded (while there are 0 rows) is kept as is, and pulled into range once rows arrive. Meanwhile `page` in `getState()` is the page you gave, and moving to that page when the rows arrive doesn't call `onPageChange` / `onStateChange` (the pager shows the first page).
 
 ## Drawing the pager in your own bottom bar
 
@@ -213,7 +222,8 @@ onSettled(() => {
 ```
 
 - **With no rows** (the first load): skeleton rows fill the height of the body, and "No rows to show" isn't shown. The bottom bar shows "Loading…" where the counts are.
-- **With rows** (reloading): the current rows stay, the table is dimmed and a moving line appears under the column headers. Meanwhile editing, pasting, `Delete`, the fill handle and replacing are stopped (selecting, copying, scrolling, sorting and filtering still work).
+- **With rows** (reloading): the current rows stay, the table is dimmed and a moving line appears under the column headers. Meanwhile editing, pasting, `Delete`, the fill handle and replacing are stopped (selecting, copying, scrolling, sorting and filtering still work). An editor that was open when loading started stays open and writes its value when committed (new edits don't start).
+- The counts in the top and bottom bars, and the pager's row range (when there are no rows), show "Loading…".
 - The table gets `aria-busy="true"` and the root gets `.ssg-root--loading`. Colors use the same tokens as serverSide refetching (`serverSideRefetch="keep"`): `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track`.
 - serverSide (`dataSource`) tables don't need it, because the grid shows loading rows itself.
 

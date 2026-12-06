@@ -79,7 +79,11 @@ import type { ChangeTracker } from '../controllers/changeTracker';
 import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
 import type { PaginationController } from './paginationController';
-import { wrapRowModelForPage } from '../logic/pagination';
+import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
+
+// 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
+const statePageOf = (window: PageWindow | null): { page: number; pageSize: number } | null =>
+  window === null ? null : { page: window.keptPage ?? window.page, pageSize: window.pageSize };
 
 type ReadonlyRef<V> = { readonly current: V };
 
@@ -1163,7 +1167,9 @@ export const createGridApi = <T,>(
       if (s.isServerSide) {
         // 追加(別視点のレビュー M-4): 条件を変えた後の取り直しを待つ間(debounce)とブロックの読み込み中は loading。
         const loading = isServerSideQueryPending() || (s.serverSideLoading?.() ?? false);
-        return { shown: s.viewRowCount, total: s.viewRowCount, loading };
+        // 変更(1.15.0 の実アプリの点検 PG6-01): ページ送りの表もサーバーの件数(今のページの行の数を返していた)。
+        const count = paged(s)?.fullRowModel.getRowCount() ?? s.viewRowCount;
+        return { shown: count, total: count, loading };
       }
       const labels = s.labelRowExport;
       let total = s.rows.length;
@@ -1330,7 +1336,8 @@ export const createGridApi = <T,>(
         // 追加(1.9.0 / ツリーデータ): 閉じている親の行(ツリーデータのときだけ)。
         s.treeData?.getClosedRowKeys(ui.treeOpen) ?? undefined,
         // 追加(1.15.0 / ページ送り): 今のページと 1 ページの行の数(ページ送りが効いているときだけ)。
-        paged(s)?.controller.getPageInfo() ?? null,
+        //   変更(1.15.0 の実アプリの点検): 行が 0 の間(読み込み前)は store に残しているページ(initialState のページ)。
+        statePageOf(paged(s)?.controller.currentWindow() ?? null),
       );
     },
 
