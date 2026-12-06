@@ -33,7 +33,7 @@ A high-performance, virtualized spreadsheet / data grid for **React 18.3 / 19** 
 | Server-side row model (+ write-back) | MIT | Enterprise | Commercial | Pro (paged fetching is Community) |
 | Set filter (pick values from a list) | MIT | Enterprise | Commercial | Similar `isAnyOf` operator in Community |
 | Undo / redo | MIT | Community | Commercial | Premium |
-| IME-aware editing (composing Enter never commits) | MIT | — | — | — |
+| IME-aware editing (composing Enter never commits) | MIT (stated) | Not stated | IME documented (`imeFastEdit`; composing Enter not stated) | Not stated |
 
 Tiers reflect each vendor's public documentation as of 2026-12 (AG Grid 36.3, MUI X 9.19, Handsontable 19.0). Handsontable is free for non-commercial use only. Please open an issue if something is out of date.
 
@@ -492,7 +492,7 @@ Details: [Versioning](https://datasheet-grid.vercel.app/en/docs/versioning).
 | サーバーサイド行モデル(+ 書き戻し) | MIT | Enterprise | 商用有料 | Pro(ページ単位の取得は Community) |
 | set フィルター(値の一覧で絞り込み) | MIT | Enterprise | 商用有料 | 近い `isAnyOf` 演算子は Community |
 | 元に戻す / やり直す | MIT | Community | 商用有料 | Premium |
-| IME 対応の編集(変換中の Enter で確定しない) | MIT | — | — | — |
+| IME 対応の編集(変換中の Enter で確定しない) | MIT(明示) | 明示なし | IME の説明あり(`imeFastEdit`。変換中の Enter は明示なし) | 明示なし |
 
 各社の区分は 2026-12 時点の公式ドキュメント(AG Grid 36.3 / MUI X 9.19 / Handsontable 19.0)によるものです(価格は記載していません)。Handsontable は非商用のみ無料です。相違があれば Issue でお知らせください。
 
