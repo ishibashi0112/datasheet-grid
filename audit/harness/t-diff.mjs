@@ -227,6 +227,9 @@ async function snapshot(page) {
             .replace(/\?t=\d+/g, '')
             // はみ出しのツールチップはポインタが止まってからの時間で出る(同じ版どうしでも出たり出なかったりする)ので比べない。
             .replace(/<div class="ssg-tooltip[^"]*"[^>]*>.*?<\/div>/g, '')
+            // 追加(1.17.0): 中身の無いコメント(Solid の差し込み位置の印 `<!---->`)は比べない。描かない部品を足すと
+            //   印だけが 1 つ増え(見た目・読み上げ・セレクタ・:empty に効かない)、前の版との比べが最初の手で止まるため。
+            .replace(/<!---->/g, '')
         : null,
       // 作った行とセルの要素の数(前の版と今の版で、同じ操作で作り直す要素が増えていないか。SSG_DIFF_HTML=1 のとき)。
       created: strictHtml ? (window.__diffCreated.splice(0).join(',') || 'none') + (window.__diffResetCreated?.() ?? '') : null,
