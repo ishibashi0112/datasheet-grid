@@ -3565,7 +3565,8 @@ function GridShellBody<T extends object>(
         const ownerDocument = target.ownerDocument;
         return popupOpen && (target === ownerDocument.body || target === ownerDocument.documentElement);
       }
-      if (target.closest('.ssg-cell-editor, [data-ssg-find-bar]') !== null) {
+      // 変更(1.17.0 / レビュー B-3): 見出しのフィルター欄の Escape も(打ちかけを戻して表へ戻るのに使う)。
+      if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
         return true;
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {

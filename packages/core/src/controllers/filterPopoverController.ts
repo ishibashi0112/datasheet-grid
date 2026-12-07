@@ -49,9 +49,11 @@ import { isInsideDetailCardOf } from '../logic/detailRow';
 import { createValueStore } from '../logic/valueStore';
 import {
   blurForPopover,
+  captureHeaderFilterOpener,
   createPopoverWindowBindings,
   isInsideGridRoot,
   restoreGridFocus,
+  restoreHeaderFilterFocus,
   type ReadonlyElementRef,
 } from './popoverSupport';
 
@@ -147,6 +149,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
   const textInputRef: { current: HTMLInputElement | null } = { current: null };
   const selectRef: { current: HTMLSelectElement | null } = { current: null };
   let anchorElement: HTMLElement | null = null;
+  // 追加(1.17.0 / レビュー B-5): 見出しのフィルター欄から開いたときのその列のキー(閉じたら欄へフォーカスを戻す)。
+  let openerFieldKey: string | null = null;
   let measuredHeight: number | null = null;
   let resizeObserver: ResizeObserver | null = null;
   let observedPanel: HTMLDivElement | null = null;
@@ -255,7 +259,10 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     observedPanel = null;
   };
 
-  const closeWith = (restoreFocus: boolean) => {
+  // restoreFocus: 'opener' = 開いた見出しのフィルター欄があればそこへ(無ければグリッド)/ 'grid' = グリッドへ / 'none' = 戻さない。
+  const closeWith = (restoreFocus: 'opener' | 'grid' | 'none') => {
+    const fieldKey = openerFieldKey;
+    openerFieldKey = null;
     store.setSnapshot({ state: null, layout: null });
     anchorElement = null;
     textInputRef.current = null;
@@ -265,11 +272,16 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     disconnectObserver();
     cancelFocusFrames();
     lastFocusKey = null;
-    if (args !== null && restoreFocus) {
-      restoreGridFocus(args.gridRootRef);
+    if (args === null || restoreFocus === 'none') {
+      return;
     }
+    if (restoreFocus === 'opener' && fieldKey !== null) {
+      restoreHeaderFilterFocus(args.gridRootRef, fieldKey);
+      return;
+    }
+    restoreGridFocus(args.gridRootRef);
   };
-  const close = () => closeWith(true);
+  const close = () => closeWith('opener');
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,
@@ -277,12 +289,12 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     isInside: (target) => !isFilterPopoverOutsideTarget(target, panelRef.current),
     // グリッド外を押して閉じたときは押下先にフォーカスを残します(監査 C-3)。
     onOutsidePointerDown: (target) =>
-      closeWith(args !== null && isInsideGridRoot(args.gridRootRef, target)),
+      closeWith(args !== null && isInsideGridRoot(args.gridRootRef, target) ? 'grid' : 'none'),
     // 追加(段階 2 DF-23): グリッドが隠れたら閉じます(隠れたグリッドへフォーカスは戻さない)。
     getGridRoot: () => args?.gridRootRef.current ?? null,
-    onGridHidden: () => closeWith(false),
+    onGridHidden: () => closeWith('none'),
     // 追加(1.3.0 / S6-21): 別のグリッドのポップアップが開いたら閉じます(押した先にフォーカスを残す)。
-    onOtherGridPopupOpen: () => closeWith(false),
+    onOtherGridPopupOpen: () => closeWith('none'),
     // 追加(lazy-popups): パネルが未描画の間(部品の遅延読み込み中)は Escape で閉じます(開いている間はグリッドの
     //   キーボード操作が止まるため、見えないまま閉じられなくならないように)。描画後の Escape は従来どおり
     //   パネル側(入力欄)とツールパネルの suppressEscape が扱います。
@@ -300,6 +312,7 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       return;
     }
     const { gridRootRef, resolveColumnFilterType, columnFilterValues, resolveFilterConditions } = args;
+    openerFieldKey = captureHeaderFilterOpener(gridRootRef.current);
     blurForPopover(gridRootRef.current);
 
     anchorElement = resolveAnchor(column.key);

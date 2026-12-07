@@ -1332,6 +1332,35 @@
     background-color: var(--ssg-icon-hover-bg);
     color: var(--ssg-glyph-hover);
   }
+  /* ハイコントラスト(forced-colors)では影と色が消えるので、フォーカス・読めない式・条件が掛かっている欄を線の太さと形で
+     見分けます(1.17.0 のレビュー B-4。検索バーと同じ形。ふつうの表示は変えない)。 */
+  @media (forced-colors: active) {
+    .ssg-header-filter-input,
+    .ssg-header-filter-summary,
+    .ssg-header-filter-operator {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input,
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-summary,
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-operator {
+      outline-width: 2px;
+      outline-offset: -2px;
+    }
+    .ssg-header-filter-input--invalid {
+      outline: 2px dashed CanvasText;
+      outline-offset: -2px;
+    }
+    .ssg-header-filter-input:focus,
+    .ssg-header-filter-summary:focus-visible,
+    .ssg-header-filter-operator:focus-within {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .ssg-header-filter-input--invalid:focus {
+      outline-style: dashed;
+    }
+  }
 
   /* ── 行選択チェックボックス(CSS 描画・視覚専用。操作はガター/コーナーセル側)── */
   .ssg-row-checkbox {

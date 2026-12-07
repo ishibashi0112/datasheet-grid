@@ -348,16 +348,22 @@ const DROP_INDICATOR_CLASS = 'ssg-col-drop-indicator';
 const HEADER_CELL_CLASS = 'ssg-header-cell';
 const HEADER_ACTIONS_CLASS = 'ssg-header-actions';
 // 複製から外す属性(列キーで引くクエリ / ツールチップ / フォーカス移動の対象にしない)。
-const FLOAT_STRIP_ATTRIBUTES = ['data-ssg-col-key', 'data-ssg-tooltip', 'data-autoheight-cell', 'id', 'tabindex'];
+const FLOAT_STRIP_ATTRIBUTES = ['data-ssg-col-key', 'data-ssg-header-filter-key', 'data-ssg-tooltip', 'data-autoheight-cell', 'id', 'tabindex'];
 // 確定後に新しい位置へ滑り込む時間。
 const FLOAT_LAND_MS = 180;
 // 確定後に applyReorderSettle が来ない(利用側が columns を差し替えなかった等)ときに浮かぶ列を片付けるまでの猶予。
 const FLOAT_LAND_FALLBACK_MS = 400;
 
-// 列セル(ヘッダー / 本体 / グループ行。展開行カード内のネストしたグリッドは除外)を列挙します。
+// 列セルを引くセレクタと、セルの列のキーです。見出しのフィルター欄(1.17.0)のセルは列のキーを data-ssg-header-filter-key に
+//   持ちます(data-ssg-col-key を付けると、利用側が見出しのセルを `.ssg-header-cell[data-ssg-col-key]` で引いたときに欄のセルも
+//   当たるため。レビュー B-2 = live 方式で欄が列見出しに付いてこなかった)。
+const COLUMN_CELL_SELECTOR = '[data-ssg-col-key], .ssg-header-filter-cell[data-ssg-header-filter-key]';
+const columnKeyOfCell = (cell: HTMLElement): string | undefined => cell.dataset.ssgColKey ?? cell.dataset.ssgHeaderFilterKey;
+
+// 列セル(ヘッダー / 本体 / グループ行 / 見出しのフィルター欄。展開行カード内のネストしたグリッドは除外)を列挙します。
 const collectColumnCells = (container: HTMLElement): HTMLElement[] => {
   const result: HTMLElement[] = [];
-  container.querySelectorAll<HTMLElement>('[data-ssg-col-key]').forEach((cell) => {
+  container.querySelectorAll<HTMLElement>(COLUMN_CELL_SELECTOR).forEach((cell) => {
     if (isInsideDetailCardOf(container, cell)) return;
     result.push(cell);
   });
@@ -369,10 +375,10 @@ const collectColumnCells = (container: HTMLElement): HTMLElement[] => {
 const captureColumnLefts = (container: HTMLElement | null): Map<string, number> | null => {
   if (!container) return null;
   const map = new Map<string, number>();
-  container.querySelectorAll<HTMLElement>('[data-ssg-col-key]').forEach((cell) => {
+  container.querySelectorAll<HTMLElement>(COLUMN_CELL_SELECTOR).forEach((cell) => {
     // 展開行カード内にネストしたグリッドのセルは測りません(detail ④)。
     if (isInsideDetailCardOf(container, cell)) return;
-    const key = cell.dataset.ssgColKey;
+    const key = columnKeyOfCell(cell);
     if (key && !map.has(key)) {
       map.set(key, cell.getBoundingClientRect().left);
     }
@@ -775,7 +781,7 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
     const seen = new WeakSet<HTMLElement>();
     seenCells = seen;
     for (const cell of collectColumnCells(container)) {
-      const cellKey = cell.dataset.ssgColKey;
+      const cellKey = columnKeyOfCell(cell);
       if (cellKey === undefined) continue;
       seen.add(cell);
       // 前回の位置更新のあとに描画されたセルは、いまの配置へ transition なしで置きます。
@@ -1038,7 +1044,7 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
     if (current.pane !== null && !args?.paneLayout[current.pane].entries.some((entry) => entry.column.key === key)) return;
     current.key = null;
     const container = args?.scrollContainerRef.current ?? null;
-    const cells = container ? collectColumnCells(container).filter((cell) => cell.dataset.ssgColKey === key) : [];
+    const cells = container ? collectColumnCells(container).filter((cell) => columnKeyOfCell(cell) === key) : [];
     if (cells.length === 0) {
       finishLanding();
       return;
@@ -1311,9 +1317,9 @@ export const createColumnHeaderDragController = <T,>(): ColumnHeaderDragControll
 
     const cellsByKey = new Map<string, HTMLElement[]>();
     const newLeftByKey = new Map<string, number>();
-    container.querySelectorAll<HTMLElement>('[data-ssg-col-key]').forEach((cell) => {
+    container.querySelectorAll<HTMLElement>(COLUMN_CELL_SELECTOR).forEach((cell) => {
       if (isInsideDetailCardOf(container, cell)) return;
-      const key = cell.dataset.ssgColKey;
+      const key = columnKeyOfCell(cell);
       if (!key || !before.has(key)) return;
       const arr = cellsByKey.get(key);
       if (arr) {

@@ -78,6 +78,65 @@ export const restoreGridFocus = (gridRootRef: ReadonlyElementRef): void => {
   });
 };
 
+// 追加(1.17.0 / レビュー B-5): 見出しのフィルター欄から開いたフィルター画面を閉じたら、開いた欄へフォーカスを戻します
+//   (WAI-ARIA のダイアログの型。グリッドへ戻すと、続く ↓ でアクティブセルが動いていた)。開く前に欄の列のキーを控え
+//   (captureHeaderFilterOpener)、閉じたら同じ列の欄の部品へ戻します。適用で欄の形(要約 ↔ 入力欄)が替わることがあるので、
+//   描き直しの後のフレームで探し直します。グリッドの中のほかの所を押して閉じたときは使いません(押した所にフォーカス)。
+const HEADER_FILTER_FOCUS_TARGET = '[data-ssg-header-filter-primary]';
+const findHeaderFilterFocusTarget = (root: HTMLElement, columnKey: string): HTMLElement | null => {
+  for (const cell of Array.from(root.querySelectorAll<HTMLElement>('[data-ssg-header-filter-key]'))) {
+    if (cell.dataset.ssgHeaderFilterKey === columnKey && cell.closest('.ssg-header-filter-row') !== null) {
+      return cell.querySelector<HTMLElement>(HEADER_FILTER_FOCUS_TARGET);
+    }
+  }
+  return null;
+};
+export const captureHeaderFilterOpener = (gridRoot: HTMLElement | null): string | null => {
+  if (gridRoot === null) {
+    return null;
+  }
+  const active = getActiveElement(gridRoot);
+  if (active === null || !gridRoot.contains(active) || typeof active.closest !== 'function') {
+    return null;
+  }
+  const cell = active.closest<HTMLElement>('.ssg-header-filter-row [data-ssg-header-filter-key]');
+  return cell?.dataset.ssgHeaderFilterKey ?? null;
+};
+export const restoreHeaderFilterFocus = (gridRootRef: ReadonlyElementRef, columnKey: string): void => {
+  const focusField = (): boolean => {
+    const root = gridRootRef.current;
+    const target = root === null ? null : findHeaderFilterFocusTarget(root, columnKey);
+    if (target === null) {
+      return false;
+    }
+    if (getActiveElement(target) !== target) {
+      target.focus({ preventScroll: true });
+    }
+    return true;
+  };
+  // その場で戻し(フォーカスが body へ落ちない)、描き直しの後にもう一度(欄の部品が替わっていたら新しい方へ)。
+  const focusedNow = focusField();
+  requestAnimationFrame(() => {
+    const root = gridRootRef.current;
+    if (root === null) {
+      return;
+    }
+    const active = getActiveElement(root);
+    // 閉じた後にほかの所(別のポップアップ・グリッドの外の部品)へ移っていれば奪いません。
+    const stillOurs =
+      active === null ||
+      active === root.ownerDocument.body ||
+      active === root ||
+      (typeof active.closest === 'function' && active.closest('.ssg-header-filter-row') !== null);
+    if (!stillOurs) {
+      return;
+    }
+    if (!focusField() && !focusedNow) {
+      root.focus({ preventScroll: true });
+    }
+  });
+};
+
 // 追加(1.3.0 の確かめ直し): メニューの項目が開いた別のポップアップ(ツールパネル / 列フィルター)にフォーカスが移っているかです。
 //   メニュー(右クリックメニュー / 列メニュー)を閉じるときは、そのフォーカスをグリッドへ戻しません。Solid 版は利用者の
 //   onSelect を自分のフレームで呼ぶ(0.1.1 の S4-21)ので、メニューを閉じる前にツールパネルが描かれてタブへフォーカスが

@@ -27,6 +27,7 @@ import type {
   HeaderFilterController,
   HeaderFilterFieldView,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
+import { withFocusedHeaderFilterEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type {
   DEFAULT_FILTERING_LOCALE_TEXT,
@@ -344,15 +345,9 @@ export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
   const snapshot = createExternalStoreSignal(controller, 'headerFilterStore');
   const focusedKey = () => snapshot().focusedColumnKey;
   // 中央のペインでは、フォーカスのある欄の列が横の仮想化で外れても描き続けます。
-  const entries = createMemo(() => {
-    const focused = focusedKey();
-    const renderEntries = props.renderEntries;
-    if (focused === null || props.pane !== 'center' || renderEntries.some((entry) => entry.column.key === focused)) {
-      return renderEntries;
-    }
-    const entry = props.paneEntries.find((candidate) => candidate.column.key === focused);
-    return entry ? [...renderEntries, entry] : renderEntries;
-  });
+  const entries = createMemo(() =>
+    props.pane === 'center' ? withFocusedHeaderFilterEntry(props.renderEntries, props.paneEntries, focusedKey()) : props.renderEntries,
+  );
 
   const handleFocusIn = (event: FocusEvent) => {
     const key = (event.currentTarget as HTMLElement).dataset.ssgHeaderFilterKey;
@@ -419,6 +414,7 @@ export function GridHeaderFilterRow<T>(props: GridHeaderFilterRowProps<T>) {
                 <div
                   role="columnheader"
                   aria-colindex={entry().logicalIndex + 2}
+                  data-ssg-header-filter-key={key}
                   class="ssg-header-cell ssg-header-filter-cell ssg-header-filter-cell--empty"
                   style={style()}
                 />

@@ -92,7 +92,8 @@ describe('見出しのフィルター欄: 段と欄', () => {
     expect(filterInput(container, 'qty')).not.toBeNull();
     // 選ぶ型の列はボタン、filterType の無い列は欄の無いセル。
     expect(filterCell(container, 'kind')?.querySelector('.ssg-header-filter-summary--choice')?.textContent).toContain('すべて');
-    expect(filterCell(container, 'memo')).toBeNull();
+    expect(filterCell(container, 'memo')?.classList.contains('ssg-header-filter-cell--empty')).toBe(true);
+    expect(filterCell(container, 'memo')?.querySelector('[data-ssg-header-filter-primary]')).toBeNull();
     expect(container.querySelectorAll('.ssg-header-filter-row .ssg-header-filter-cell--empty')).toHaveLength(1);
     // 列見出し 1 + 欄 1 + データ行 4。
     expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('6');
@@ -100,6 +101,16 @@ describe('見出しのフィルター欄: 段と欄', () => {
     expect(firstBodyRow?.getAttribute('aria-rowindex')).toBe('3');
     // 欄は Tab の順番に入れない。
     expect(filterInput(container, 'name')?.tabIndex).toBe(-1);
+  });
+
+  // 追加(1.17.0 のレビュー B-2): 欄の無い列のセルも列のキーを持つ(列のドラッグの live 方式で見出しと一緒に動かす)。見出しのセルを
+  //   `.ssg-header-cell[data-ssg-col-key]` で引く利用側のために、欄のセルには data-ssg-col-key を付けない。
+  it('欄のセルは data-ssg-header-filter-key に列のキー(欄の無い列も)、data-ssg-col-key は付けない', () => {
+    const { container } = renderGrid();
+    const cells = Array.from(container.querySelectorAll<HTMLElement>('.ssg-header-filter-row .ssg-header-filter-cell'));
+    expect(cells.map((cell) => cell.dataset.ssgHeaderFilterKey)).toEqual(['name', 'qty', 'day', 'kind', 'memo']);
+    expect(cells.every((cell) => !cell.hasAttribute('data-ssg-col-key'))).toBe(true);
+    expect(container.querySelectorAll('.ssg-header-cell[data-ssg-col-key="qty"]')).toHaveLength(1);
   });
 
   it('headerFilters が無ければ段を出さない(今までどおり)', () => {
@@ -125,7 +136,8 @@ describe('見出しのフィルター欄: 段と欄', () => {
     const { container } = renderGrid({
       columns: columns.map((column) => (column.key === 'qty' ? { ...column, headerFilter: false } : column)),
     });
-    expect(filterCell(container, 'qty')).toBeNull();
+    expect(filterCell(container, 'qty')?.classList.contains('ssg-header-filter-cell--empty')).toBe(true);
+    expect(filterInput(container, 'qty')).toBeNull();
     expect(filterInput(container, 'name')).not.toBeNull();
   });
 });
@@ -360,6 +372,48 @@ describe('見出しのフィルター欄: キー', () => {
     await wait(350);
     expect(shownRows(ref)).toBe(4);
     expect(filterInput(container, 'name')?.value).toBe('');
+  });
+
+  // 追加(1.17.0 のレビュー B-5): 欄から開いたフィルター画面を閉じたら、開いた欄へフォーカスを戻す(グリッドへ戻すと続く ↓ で
+  //   アクティブセルが動いていた)。
+  it('欄から開いたフィルター画面を Escape で閉じると、開いた欄へフォーカスが戻る', async () => {
+    const { container, ref } = renderGrid();
+    act(() => {
+      ref.current?.selectCell(0, 0);
+    });
+    const button = filterCell(container, 'kind')!.querySelector<HTMLButtonElement>('.ssg-header-filter-summary')!;
+    act(() => {
+      button.focus();
+      fireEvent.keyDown(button, { key: 'ArrowDown', altKey: true });
+    });
+    await wait(0);
+    const popover = document.querySelector<HTMLElement>('.ssg-filter-popover');
+    expect(popover).not.toBeNull();
+    act(() => {
+      fireEvent.keyDown(popover!, { key: 'Escape' });
+    });
+    await wait(20);
+    expect(document.querySelector('.ssg-filter-popover')).toBeNull();
+    expect(document.activeElement).toBe(filterCell(container, 'kind')!.querySelector('.ssg-header-filter-summary'));
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 0 });
+  });
+
+  // 追加(1.17.0 のレビュー B-3): 欄の Escape はグリッドが使うキー(ダイアログの中の表で、ダイアログが閉じないように)。
+  it('欄の Escape は document のキャプチャで defaultPrevented になる', () => {
+    const { container } = renderGrid();
+    // Radix の DismissableLayer と同じく、document のキャプチャで(欄の処理より前に)見る。
+    const seen: boolean[] = [];
+    const listener = (event: KeyboardEvent) => {
+      seen.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', listener, true);
+    const input = filterInput(container, 'name')!;
+    typeInto(input, 'abc');
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    document.removeEventListener('keydown', listener, true);
+    expect(seen).toEqual([true]);
   });
 
   it('欄の中のキーと貼り付けは表へ伝えない(Delete で表のセルを消さない)', () => {

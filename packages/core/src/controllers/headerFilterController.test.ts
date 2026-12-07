@@ -9,6 +9,7 @@ import {
   type HeaderFilterControllerArgs,
   type HeaderFilterGridTarget,
   type HeaderFilterKeyEventLike,
+  withFocusedHeaderFilterEntry,
 } from './headerFilterController';
 
 const columns: HeaderFilterColumnInfo[] = [
@@ -332,5 +333,36 @@ describe('片付け', () => {
     t.controller.dispose();
     vi.advanceTimersByTime(1000);
     expect(t.calls).toEqual([]);
+  });
+});
+
+// 追加(1.17.0 のレビュー): 列が無くなったときのフォーカスのある欄と、横の仮想化で外れた欄の並び。
+describe('見出しのフィルター欄: レビューの修正', () => {
+  it('フォーカスのある欄の列が無くなったら、フォーカスのある欄も外す(欄の段を外したときも)', () => {
+    const { controller } = setup();
+    // 選ぶ型の列(打ちかけの無い欄)にフォーカス。
+    controller.focus('status');
+    expect(controller.getSnapshot().focusedColumnKey).toBe('status');
+    controller.update({
+      columns: [],
+      columnFilters: {},
+      setColumnFilter: () => {},
+      clearColumnFilter: () => {},
+      focusField: () => {},
+      focusGrid: () => {},
+      openPopover: () => {},
+    });
+    expect(controller.getSnapshot()).toEqual({ focusedColumnKey: null, draft: null });
+  });
+
+  it('横の仮想化で外れたフォーカスのある欄は、列の並びの位置へ差し込む(末尾へ足さない = レビュー B-1)', () => {
+    const entry = (key: string, start: number) => ({ column: { key }, paneLocalStart: start });
+    const pane = [entry('a', 0), entry('b', 100), entry('c', 200), entry('d', 300), entry('e', 400)];
+    const keys = (list: readonly { column: { key: string } }[]) => list.map((item) => item.column.key);
+    expect(keys(withFocusedHeaderFilterEntry(pane.slice(2, 4), pane, 'a'))).toEqual(['a', 'c', 'd']);
+    expect(keys(withFocusedHeaderFilterEntry(pane.slice(0, 2), pane, 'e'))).toEqual(['a', 'b', 'e']);
+    expect(keys(withFocusedHeaderFilterEntry(pane.slice(1, 4), pane, 'c'))).toEqual(['b', 'c', 'd']);
+    expect(withFocusedHeaderFilterEntry(pane.slice(1, 3), pane, null)).toEqual(pane.slice(1, 3));
+    expect(keys(withFocusedHeaderFilterEntry(pane.slice(1, 3), pane, 'zz'))).toEqual(['b', 'c']);
   });
 });

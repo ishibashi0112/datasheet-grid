@@ -122,6 +122,25 @@ export const resolveHeaderFilterColumns = <
   return result;
 };
 
+// 中央のペインで、フォーカスのある欄の列が横の仮想化で描く範囲から外れても描き続けるための並びです(React 版と Solid 版で共有)。
+//   列の並びの位置へ差し込みます(末尾へ足すと、フォーカスのある要素を DOM の中で動かすことになり、Solid の reconciler の
+//   moveBefore がフォーカスを保ったままその要素を見える所までスクロールして戻していた = レビュー B-1)。
+export const withFocusedHeaderFilterEntry = <E extends { column: { key: string }; paneLocalStart: number }>(
+  renderEntries: readonly E[],
+  paneEntries: readonly E[],
+  focusedKey: string | null,
+): readonly E[] => {
+  if (focusedKey === null || renderEntries.some((entry) => entry.column.key === focusedKey)) {
+    return renderEntries;
+  }
+  const focused = paneEntries.find((entry) => entry.column.key === focusedKey);
+  if (focused === undefined) {
+    return renderEntries;
+  }
+  const index = renderEntries.findIndex((entry) => entry.paneLocalStart > focused.paneLocalStart);
+  return index < 0 ? [...renderEntries, focused] : [...renderEntries.slice(0, index), focused, ...renderEntries.slice(index)];
+};
+
 export type HeaderFilterKeyEventLike = {
   key: string;
   shiftKey: boolean;
@@ -294,6 +313,12 @@ export const createHeaderFilterController = (options?: {
     update: (nextArgs) => {
       args = nextArgs;
       const snapshot = store.getSnapshot();
+      // フォーカスのある欄の列が無くなった(列を隠した・欄を外した。消えた要素は blur を出さないことがある)。
+      if (snapshot.focusedColumnKey !== null && columnOf(snapshot.focusedColumnKey) === undefined) {
+        clearTimer();
+        store.setSnapshot({ focusedColumnKey: null, draft: null });
+        return;
+      }
       const draft = snapshot.draft;
       if (draft === null) {
         return;
