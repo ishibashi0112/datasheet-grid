@@ -2,7 +2,7 @@
 //   onCellNotesChange / Shift+F2 / openCellNote / getExportData の notes)の結合テストです(全部入りの表)。
 // @vitest-environment jsdom
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
-import { render, cleanup, act, fireEvent } from '@testing-library/react';
+import { render, cleanup, act, fireEvent, screen } from '@testing-library/react';
 import { createRef, useEffect, useState, type Ref } from 'react';
 
 import { SpreadsheetGrid } from './SpreadsheetGrid';
@@ -145,19 +145,24 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
       '下に行を挿入',
       '行を削除',
       '内容を消す',
-      '“alpha” で絞り込む',
+      '「alpha」で絞り込む',
       '昇順で並び替え',
       '降順で並び替え',
     ]);
     const shortcuts = menuItems().map((item) => item.querySelector('.ssg-menu-shortcut')?.textContent ?? null);
     expect(shortcuts.slice(0, 3)).toEqual(['Ctrl+X', 'Ctrl+C', 'Ctrl+V']);
     expect(document.querySelectorAll('[role="menu"] [role="separator"]').length).toBeGreaterThan(0);
+    // キーの表示は読み上げの名前に入れず、aria-keyshortcuts で渡す(名前だけで項目を取れる)。
+    const copy = screen.getByRole('menuitem', { name: 'コピー' });
+    expect(copy.getAttribute('aria-keyshortcuts')).toBe('Control+C');
+    expect(screen.getByRole('menuitem', { name: '内容を消す' }).getAttribute('aria-keyshortcuts')).toBe('Delete');
+    expect(screen.getByRole('menuitem', { name: '上に行を挿入' }).hasAttribute('aria-keyshortcuts')).toBe(false);
   });
 
   it('読み取り専用の表は書き換える項目を出さない(コピー・絞り込み・並び替えは出る)', () => {
     const { container } = setup({ extra: { readOnly: true, cellNotes: undefined, onCellNotesChange: undefined } });
     openMenu(container, 0, 'name');
-    expect(menuLabels()).toEqual(['コピー', '“alpha” で絞り込む', '昇順で並び替え', '降順で並び替え']);
+    expect(menuLabels()).toEqual(['コピー', '「alpha」で絞り込む', '昇順で並び替え', '降順で並び替え']);
   });
 
   it('下に行を挿入は createRow の行を対象の行の下に足し、元に戻す 1 回で消える', async () => {
@@ -209,7 +214,7 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
     const { container, ref } = setup();
     openMenu(container, 1, 'name');
     act(() => {
-      menuItem('“beta” で絞り込む').click();
+      menuItem('「beta」で絞り込む').click();
     });
     expect(container.querySelectorAll('.ssg-body-row[data-row-key]').length).toBeGreaterThan(0);
     expect(cellOf(container, 0, 'name').textContent).toBe('beta');

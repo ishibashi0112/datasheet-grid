@@ -15,14 +15,14 @@
 
 ### 追加
 
-- 右クリックの標準の項目。`enableContextMenu="standard"` で、`getContextMenuItems` を書かなくても表計算ソフトと同じ右クリックのメニューを出します: 切り取り・コピー・貼り付け / 上に行を挿入・下に行を挿入・行を削除・内容を消す / メモ / “値” で絞り込む・昇順で並び替え・降順で並び替え / 変更の取り消し(`trackChanges`)。
+- 右クリックの標準の項目。`enableContextMenu="standard"` で、`getContextMenuItems` を書かなくても表計算ソフトと同じ右クリックのメニューを出します: 切り取り・コピー・貼り付け / 上に行を挿入・下に行を挿入・行を削除・内容を消す / メモ / 「値」で絞り込む・昇順で並び替え・降順で並び替え / 変更の取り消し(`trackChanges`)。
   - どの項目も今あるキーの操作と同じ規則で動き(切り取り・コピー・貼り付け = `Ctrl+X` / `Ctrl+C` / `Ctrl+V`、内容を消す = `Delete`、並び替え = 列メニュー)、書き換えは元に戻す 1 回です。右クリックしたセルが選んだ範囲の中なら範囲に、外ならそのセル(結合したセルは結合の全体)だけに効き、選択は変えません。
   - 表として使えない項目は出さず(書けない表の切り取り・貼り付け・内容を消す、`createRow` の無い表・ツリーデータ・行グルーピングの行の挿入 など)、対象や今の状態で使えない項目は押せない形にします(読み込み中・serverSide の取り直し中の書き換え、`filterType` の無い列の絞り込み など)。
   - 行の挿入は対象のデータの行の数だけ `createRow()` の行を足し(1 回に 1,000 行まで)、行の削除は確かめずに消します(元に戻すで戻せます)。「この値で絞り込む」はその列の条件を「この値に等しい」で置き換えます。貼り付けは `navigator.clipboard.readText()` で読み、読めない環境では押せない形、ブラウザに断られたらセルの近くに案内を出します。
   - `getContextMenuItems` の `params.defaultItems`(この表とこの対象で使える標準の項目の名前)で自分の項目と混ぜられ、返す配列に名前(`'copy'` / `'separator'` など。型 `GridContextMenuItemName`)を直接書けます。項目の右にキーの表示(`Ctrl+C`、Mac は `⌘C`)を出し、自分の項目にも `shortcut` で出せます。
   - 文言 `contextMenuCut` ほか 20 キー、`/lite` の `standardContextMenuFeature`(`contextMenuFeature` も要ります。`standardFeatures` には入れません)。
 - 画面で書けるメモ。prop `cellNotes`(`{ rowKey, columnKey, text, readOnly? }[]`。型 `GridCellNote`)と `onCellNotesChange(next, change)`(型 `GridCellNoteChange`)で、利用者がセルにメモを書けます(Excel のメモと同じ)。
-  - 右クリックの「メモを追加 / 編集 / 削除」、アクティブセルの `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)` で、セルの横にメモの画面を開きます。`Ctrl+Enter`(Mac は `⌘+Enter`)で保存、`Esc` でやめ、外を押したりスクロールしたりしたら書き換えた文を保存して閉じます。空にして保存するとメモを消します。
+  - 右クリックの「メモを追加 / 編集 / 削除」、アクティブセルの `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)` で、セルの横にメモの画面を開きます。`Ctrl+Enter`(Mac は `⌘+Enter`)で保存、`Esc` でやめ、外を押したり表をスクロールしたりしたら書き換えた文を保存して閉じます(ページのスクロールではセルについていきます)。空にして保存するとメモを消します。
   - メモのあるセルは列の `cellNote` と同じ右上の印とツールチップです(列の `cellNote` の後ろに改行でつなぎます)。`onCellNotesChange` の無い表と `readOnly` のメモは見るだけで、`readOnly` の表でもメモは書けます。メモの変更は元に戻すの履歴に入りません。`rowKeyGetter` が要ります(無ければ開発時に 1 回警告)。
   - `getExportData({ includeNotes: true })` の `notes`(`{ row, col, text }[]`。型 `GridExportNote`)。列の `cellNote` のメモも入ります。
   - 文言 `noteEditorTitle` ほか 8 キー、`/lite` の `cellNotesFeature`(メモの画面は初めて開くときに読み込みます。`standardFeatures` には入れません)。

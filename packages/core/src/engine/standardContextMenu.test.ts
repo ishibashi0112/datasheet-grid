@@ -197,7 +197,7 @@ describe('standardContextMenu', () => {
     const { menu, args } = setup();
     const state = { selection: null, activeCell: null };
     const text = asAction(menu.expand('filterByValue', cellParams(0, 0), state));
-    expect(text.label).toBe('“りんご” で絞り込む');
+    expect(text.label).toBe('「りんご」で絞り込む');
     text.onSelect();
     expect(args.applyColumnFilter).toHaveBeenCalledWith('name', { kind: 'text', value: 'りんご', mode: 'equals' });
     expect(asAction(menu.expand('filterByValue', cellParams(1, 1), state)).label).toBe('空白で絞り込む');

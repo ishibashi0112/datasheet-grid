@@ -115,14 +115,18 @@ describe('noteEditorController', () => {
     expect(commit).not.toHaveBeenCalled();
   });
 
-  it('外を押したら・外がスクロールしたら、変えていれば保存して閉じる(入力欄の中のスクロールでは閉じない)', () => {
-    const { controller, commit } = setup();
+  it('外を押したら・グリッドの中がスクロールしたら、変えていれば保存して閉じる(入力欄の中・グリッドの外のスクロールでは閉じない)', () => {
+    const { controller, commit, root } = setup();
     controller.open(target({ original: 'a' }), null);
     const { input } = mountPanel(controller, 'b');
     // window の capture で受けるので、パネルの中の要素の scroll は target が入力欄(閉じない)。
     input.dispatchEvent(new Event('scroll'));
     expect(controller.isOpen()).toBe(true);
+    // ページ(グリッドの外)のスクロールではセルについていく(閉じない)。
     document.body.dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(controller.isOpen()).toBe(true);
+    expect(commit).not.toHaveBeenCalled();
+    root.dispatchEvent(new Event('scroll', { bubbles: true }));
     expect(controller.isOpen()).toBe(false);
     expect(commit).toHaveBeenCalledWith(expect.anything(), 'b');
 
@@ -133,6 +137,18 @@ describe('noteEditorController', () => {
     expect(controller.isOpen()).toBe(false);
     // 変えていなければ書かない。
     expect(commit).not.toHaveBeenCalled();
+  });
+
+  it('グリッドの外のスクロールでは、セルの今の位置へ置き直す', () => {
+    const { controller } = setup();
+    const anchor = anchorAt({ left: 100, top: 50, width: 80, height: 24 });
+    controller.open(target(), anchor);
+    mountPanel(controller, '');
+    expect(controller.getSnapshot().layout).toMatchObject({ top: 50, left: 184 });
+    anchor.getBoundingClientRect = () => ({ left: 100, top: 20, right: 180, bottom: 44, width: 80, height: 24, x: 100, y: 20 }) as DOMRect;
+    document.dispatchEvent(new Event('scroll'));
+    expect(controller.isOpen()).toBe(true);
+    expect(controller.getSnapshot().layout).toMatchObject({ top: 20, left: 184 });
   });
 
   it('空白だけで保存するとメモを消す(空の文)。削除は空の文で書く。読むだけは書かない', () => {

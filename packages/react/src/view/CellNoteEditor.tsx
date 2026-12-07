@@ -2,7 +2,7 @@
 //   開閉・位置・キー(Ctrl+Enter / Esc / Tab の行き来)・外を押したら保存は core controllers/noteEditorController が持ち、ここは
 //   描くだけです。入力欄は uncontrolled(打つたびにシェルを描き直さない)で、閉じるときにコントローラが文を読みます。
 //   見た目はポップアップの外装(.ssg-popover)と同じトークン(ダーク・テーマ・ダイアログの中の描く場所も同じ)。
-import { useEffect, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useEffect, useId, type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -56,6 +56,8 @@ export function CellNoteEditor({
   const open = target !== null;
   usePortalTokens(panelRef, open, themeClassName, { layout });
   const popupContainer = usePopupContainer(open);
+  // 追加(1.18.0 の見直し): 入力欄の説明 = キーの案内(aria-describedby)。
+  const hintId = useId();
   // 描いたら位置を測り直し、入力欄へフォーカスを移します(部品の読み込みが開いた後に終わったときも)。
   const targetKey = target === null ? null : `${String(target.rowKey)}\u0000${target.columnKey}`;
   useEffect(() => {
@@ -100,13 +102,14 @@ export function CellNoteEditor({
         ref={inputRef}
         className="ssg-note-editor-input"
         aria-label={texts.noteEditorInput}
+        aria-describedby={hintId}
         rows={4}
         defaultValue={target.original}
         readOnly={target.readOnly}
         spellCheck={false}
       />
       <div className="ssg-note-editor-actions">
-        <span className="ssg-note-editor-hint">
+        <span id={hintId} className="ssg-note-editor-hint">
           {target.readOnly ? texts.noteEditorReadOnlyHint : formatLocaleText(texts.noteEditorHint, { key: saveKey })}
         </span>
         {target.readOnly ? (

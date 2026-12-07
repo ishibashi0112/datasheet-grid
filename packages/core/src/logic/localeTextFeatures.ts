@@ -202,7 +202,7 @@ export const DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuEditNote: 'メモを編集',
   contextMenuDeleteNote: 'メモを削除',
   contextMenuViewNote: 'メモを見る',
-  contextMenuFilterByValue: '“{value}” で絞り込む',
+  contextMenuFilterByValue: '「{value}」で絞り込む',
   contextMenuFilterByBlank: '空白で絞り込む',
   contextMenuSortAscending: '昇順で並び替え',
   contextMenuSortDescending: '降順で並び替え',

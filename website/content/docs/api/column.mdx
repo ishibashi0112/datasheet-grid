@@ -650,7 +650,7 @@ const [notes, setNotes] = useState<GridCellNote[]>([]);
 ```
 
 - **開き方**: 右クリックの標準の項目(`enableContextMenu="standard"` か `params.defaultItems` の `'note'`)、アクティブセルで `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)`。メモの画面はセルの右に開き(収まらなければ左、下に収まらなければ上へずらす)、入力欄にフォーカスが移る。
-- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表やページをスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
+- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表をスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。ページなど表の外のスクロールでは閉じず、セルについていく。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
 - **`onCellNotesChange(next, change)`**: `next` は変えた後の配列(ほかのメモは同じオブジェクトのまま)、`change` は `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }`(`note` は変えた後・`previous` は変える前のメモで、無いときは `null`)。サーバーへ 1 つずつ送るときは `change` を使う。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入らない。
 - **見るだけ**: `onCellNotesChange` の無い表と `readOnly: true` のメモは見るだけ(画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。`readOnly` の表(`readOnly` prop)でもメモは書ける(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡さない。
 - **見え方**: メモのあるセルは列の `cellNote` と同じ右上の印・ツールチップ・`aria-description`(列の `cellNote` → 改行 → 書いたメモの順)。公開契約のクラス `.ssg-body-cell--has-note` も同じ。

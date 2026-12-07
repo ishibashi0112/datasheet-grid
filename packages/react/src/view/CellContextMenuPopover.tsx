@@ -4,6 +4,7 @@
 //   (portal 先 = document.body で .ssg-root 外のため、CSS はリテラル色で定義済み)。
 import { createPortal } from 'react-dom';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
+import { toAriaKeyShortcuts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaKeyShortcuts';
 import type {
   CSSProperties,
   KeyboardEvent,
@@ -137,6 +138,8 @@ export function CellContextMenuPopover({
             type="button"
             role="menuitem"
             disabled={item.disabled}
+            // 追加(1.18.0 の見直し): キーは読み上げの名前に入れず、aria-keyshortcuts で渡します(読めない文なら付けない)。
+            aria-keyshortcuts={item.shortcut !== undefined ? toAriaKeyShortcuts(item.shortcut) : undefined}
             onClick={() => {
               item.onSelect();
               onRequestClose();
@@ -152,8 +155,12 @@ export function CellContextMenuPopover({
             {/* 左 14px アイコン枠。未指定でも空スペーサとして他項目とラベル左端を揃えます。 */}
             <span className="ssg-menu-icon">{item.icon}</span>
             <span className="ssg-menu-label">{item.label}</span>
-            {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ)。 */}
-            {item.shortcut !== undefined ? <span className="ssg-menu-shortcut">{item.shortcut}</span> : null}
+            {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ = 読み上げの名前に入れない)。 */}
+            {item.shortcut !== undefined ? (
+              <span className="ssg-menu-shortcut" aria-hidden="true">
+                {item.shortcut}
+              </span>
+            ) : null}
           </button>
         );
       })}

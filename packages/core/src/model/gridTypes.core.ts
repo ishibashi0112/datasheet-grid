@@ -3141,7 +3141,7 @@ export type GridLocaleText = {
   contextMenuDeleteNote: string;
   /** 同上の「メモを見る」(見るだけのメモ・書けない表)。既定 `メモを見る`、英語 `View note`。 */
   contextMenuViewNote: string;
-  /** 同上の「この値で絞り込む」(`{value}` = セルの文字。20 文字で切る)。既定 `“{value}” で絞り込む`、英語 `Filter by "{value}"`。 */
+  /** 同上の「この値で絞り込む」(`{value}` = セルの文字。20 文字で切る)。既定 `「{value}」で絞り込む`、英語 `Filter by "{value}"`。 */
   contextMenuFilterByValue: GridLocaleTextTemplate<{ value: string }>;
   /** 同上で、セルが空のとき。既定 `空白で絞り込む`、英語 `Filter by blank`。 */
   contextMenuFilterByBlank: string;
@@ -3482,6 +3482,10 @@ export type GridContextMenuActionItem<F extends GridFrameworkTypes = GridFramewo
   disabled?: boolean | undefined;
   danger?: boolean | undefined;
   // 追加(1.18.0): 項目の右に出すキーの表示(`Ctrl+C` など。表示だけで、そのキーで項目を押すことはしない)。
+  /**
+   * 項目の右に薄く出すキーの文字(`'Ctrl+C'` など。1.18.0 から)。表示だけで、そのキーで項目を押すことはしない。
+   * 読み上げの名前には入れず、`'Ctrl+C'` / `'⌘C'` / `'Shift+F2'` / `'Delete'` のような書き方なら `aria-keyshortcuts` で渡す。
+   */
   shortcut?: string | undefined;
   onSelect: () => void;
 };

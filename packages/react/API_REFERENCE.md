@@ -594,7 +594,7 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `contextMenuEditNote` | `メモを編集` | `Edit note` | 同上。 |
 | `contextMenuDeleteNote` | `メモを削除` | `Delete note` | 同上。 |
 | `contextMenuViewNote` | `メモを見る` | `View note` | 同上(メモを書けない表・`readOnly` のメモ)。 |
-| `contextMenuFilterByValue` | `“{value}” で絞り込む` | `Filter by "{value}"` | 同上。`{value}` はセルの文字(長いときは途中で切る)。 |
+| `contextMenuFilterByValue` | `「{value}」で絞り込む` | `Filter by "{value}"` | 同上。`{value}` はセルの文字(長いときは途中で切る)。 |
 | `contextMenuFilterByBlank` | `空白で絞り込む` | `Filter by blank` | 同上(セルが空のとき)。 |
 | `contextMenuSortAscending` | `昇順で並び替え` | `Sort ascending` | 同上。 |
 | `contextMenuSortDescending` | `降順で並び替え` | `Sort descending` | 同上。 |
@@ -989,7 +989,7 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 
 **`GridContextMenuItem`**(判別共用体)
 
-- **action(既定)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; shortcut?: string; onSelect: () => void }` — クリックで `onSelect` 実行後に自動で閉じる。`icon` 省略時も左 14px 枠が空スペーサになりラベル左端が揃う。`danger` は削除など危険操作の赤系強調(Mantine の `color="red"` 相当)。`shortcut` は項目の右に薄く出すキーの文字(`'Ctrl+C'` など。表示だけで、そのキーで項目を押すことはしない。1.18.0 から)。
+- **action(既定)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; shortcut?: string; onSelect: () => void }` — クリックで `onSelect` 実行後に自動で閉じる。`icon` 省略時も左 14px 枠が空スペーサになりラベル左端が揃う。`danger` は削除など危険操作の赤系強調(Mantine の `color="red"` 相当)。`shortcut` は項目の右に薄く出すキーの文字(`'Ctrl+C'` など。表示だけで、そのキーで項目を押すことはしない。読み上げの名前には入れず、`'Ctrl+C'` / `'⌘C'` / `'Shift+F2'` / `'Delete'` のような書き方なら `aria-keyshortcuts` で渡す。1.18.0 から)。
 - **label(見出し)**: `{ kind: 'label'; id?; label: ReactNode }` — 非インタラクティブなセクション見出し(Mantine の `Menu.Label` 相当)。項目群のグルーピング表示に使う。
 - **separator**: `{ kind: 'separator'; id? }` — 区切り線(Mantine の `Menu.Divider` 相当)。
 - **custom(レンダラ / エスケープハッチ)**: `{ kind: 'custom'; id?; render: (ctx: { close: () => void }) => ReactNode }` — パネル内に任意 JSX を差し込む。`close()` で任意タイミングに閉じられる。
@@ -1083,7 +1083,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 | `deleteRows` | 行を削除(2 行以上なら「3 行を削除」。赤) | — | 対象の行を消す(確かめずに消す。`Ctrl+Z` で戻せる) | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表だけ |
 | `clearContents` | 内容を消す | `Delete` | `Delete` と同じ | 書けない表には出さない |
 | `note` | メモを追加 / メモを編集とメモを削除 / メモを見る | `Shift+F2` | メモの画面を開く・メモを消す(「画面で書けるメモ(`cellNotes`)」節) | `cellNotes` / `onCellNotesChange` の無い表と行番号では出さない。メモの無いセルで、書けない表(`onCellNotesChange` が無い)では「メモを見る」を押せない形 |
-| `filterByValue` | “値” で絞り込む(空なら「空白で絞り込む」) | — | その列の列フィルターを「この値に等しい」で置き換える(ほかの列の条件は残る) | 列フィルター(`enableColumnFilter`)の無い表と行番号では出さない。`filterType` の無い列・`custom` の列・合成列では押せない |
+| `filterByValue` | 「値」で絞り込む(空なら「空白で絞り込む」) | — | その列の列フィルターを「この値に等しい」で置き換える(ほかの列の条件は残る) | 列フィルター(`enableColumnFilter`)の無い表と行番号では出さない。`filterType` の無い列・`custom` の列・合成列では押せない |
 | `sortAscending` / `sortDescending` | 昇順で並び替え / 降順で並び替え | — | 列メニューの並び替えと同じ(同じ向きをもう一度で外す) | 並べ替え(`enableSorting`)の無い表と行番号では出さない。合成列では押せない |
 | `revertChanges` | このセル / この行 / 選択範囲の変更を取り消す | — | `params.revertItems` の項目(変更の追跡) | `trackChanges` が効いていない表・`readOnly` の間・未保存のセルの無い対象では出さない |
 | `separator` | 区切り | — | — | 続いた区切りと端の区切りは詰める |
@@ -1391,7 +1391,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | `editor: { type: 'checkbox' }` のセル | `role="checkbox"`。`aria-label` は列の `title`(無ければ `key`)。 |
 | 編集中のエディタ | `role="group"`、`aria-label` は「`<列名> を編集`」(列名の後ろに半角の空白。例: `数量 を編集`)。組み込みのエディタの入力欄にも同じ `aria-label`(1.0.1)。行の外に重ねて描画するため、編集中のセルが `aria-owns` でエディタを子に持つ(支援技術ではエディタがセルの中に入る)。`select` エディタの入力欄は `role="combobox"`(選ぶだけ。`aria-expanded` / `aria-controls` / `aria-activedescendant` でハイライト中の候補を指す)、候補の一覧は `role="listbox"`(名前は同じ)、候補は `role="option"` + `aria-selected`(1.0.1)。検索できる選択エディタ(`search`)の入力欄は `aria-autocomplete="list"` も持ち、候補は `aria-setsize` / `aria-posinset` で全体の数と位置を伝える(1.7.0 から)。確定できない値(`validationMode: 'reject'`)のときは入力欄に `aria-invalid`、メッセージは `role="alert"`。 |
 | 列メニュー | `role="menu"`(`aria-label` は列名。1.1.0 から)。項目は `role="menuitem"`、並び替えの昇順 / 降順は `role="menuitemradio"` + `aria-checked`(今の並び)、区切りは `role="separator"`。「列の固定」の小メニューも `role="menu"` で、項目は `role="menuitemradio"` + `aria-checked`(固定できないときの説明は `aria-describedby`)。列見出しの `⋮` は `aria-haspopup="menu"` / `aria-expanded`。マウスで開いたときはパネルにフォーカスが移り(`↓` で先頭の項目)、`Alt+↓` で開いたときは先頭の項目へ。 |
-| 右クリックメニュー(`enableContextMenu`) | `role="menu"` + `aria-label`(セルで開くと「セルのメニュー」、行番号で開くと「行のメニュー」。`localeText` の `contextMenuCell` / `contextMenuRow`。1.2.0 から)、項目は `role="menuitem"`、区切りは `role="separator"`。右クリックで開いたときはパネルに、`Shift+F10` / メニューキーで開いたときは先頭の項目にフォーカスが移る(1.1.0 から)。 |
+| 右クリックメニュー(`enableContextMenu`) | `role="menu"` + `aria-label`(セルで開くと「セルのメニュー」、行番号で開くと「行のメニュー」。`localeText` の `contextMenuCell` / `contextMenuRow`。1.2.0 から)、項目は `role="menuitem"`(項目の右のキーの表示は読み上げの名前に入れず `aria-keyshortcuts`。1.18.0 から)、区切りは `role="separator"`。右クリックで開いたときはパネルに、`Shift+F10` / メニューキーで開いたときは先頭の項目にフォーカスが移る(1.1.0 から)。 |
 | メモの画面(`cellNotes`) | `role="dialog"` + `aria-label`(「メモ(B12)」。`localeText` の `noteEditorLabel`)、入力欄の名前は `noteEditorInput`。開くと入力欄へ、閉じるとグリッドへフォーカスが移る(グリッドの外を押して閉じたときは押した所のまま)。`Tab` はパネルの中を回る(1.18.0 から)。 |
 | ツールパネル | `role="dialog"`(モーダルではない)、`aria-label` は `localeText.toolPanelLabel`(既定 `ツールパネル`、英語 `Tool panel`)。開くと選ばれているタブへフォーカスが移り、`Tab` / `Shift+Tab` は中で回る(最後の次は先頭)。`Escape` / `×` / 開いた部品の押し直しで閉じると、開いた部品(上部バーの絞り込みの要約・利用側のボタンなど)へフォーカスを戻す(列メニューの項目から開いたときはグリッドへ)。上部バーの絞り込みの要約は `aria-haspopup="dialog"` / `aria-expanded`。「列」タブの検索欄へは、開いている間にそのタブへ切り替えたときだけフォーカスを移す(タッチが主の端末では移さない)。タブは `role="tablist"` / `role="tab"` + `aria-selected`、中身は `role="tabpanel"`(1.1.0 から。1.0.2 までは役割と名前が無く、開いてもフォーカスが移らなかった)。 |
 | 列フィルターのポップオーバー | `role="dialog"`(モーダルではない)、`aria-label` は「`列フィルター: <列名>`」。検索欄にも `aria-label`。`Tab` / `Shift+Tab` は中で回り(最後の次は先頭)、`Escape` で閉じてグリッドへ戻る(1.0.1)。 |
@@ -2102,7 +2102,7 @@ const [notes, setNotes] = useState<GridCellNote[]>([]);
 ```
 
 - **開き方**: 右クリックの標準の項目(`enableContextMenu="standard"` か `params.defaultItems` の `'note'`)、アクティブセルで `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)`。メモの画面はセルの右に開き(収まらなければ左、下に収まらなければ上へずらす)、入力欄にフォーカスが移る。
-- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表やページをスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
+- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表をスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。ページなど表の外のスクロールでは閉じず、セルについていく。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
 - **`onCellNotesChange(next, change)`**: `next` は変えた後の配列(ほかのメモは同じオブジェクトのまま)、`change` は `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }`(`note` は変えた後・`previous` は変える前のメモで、無いときは `null`)。サーバーへ 1 つずつ送るときは `change` を使う。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入らない。
 - **見るだけ**: `onCellNotesChange` の無い表と `readOnly: true` のメモは見るだけ(画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。`readOnly` の表(`readOnly` prop)でもメモは書ける(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡さない。
 - **見え方**: メモのあるセルは列の `cellNote` と同じ右上の印・ツールチップ・`aria-description`(列の `cellNote` → 改行 → 書いたメモの順)。公開契約のクラス `.ssg-body-cell--has-note` も同じ。

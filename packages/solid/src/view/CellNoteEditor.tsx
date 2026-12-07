@@ -4,7 +4,7 @@
 //   コントローラが文を読みます。見た目はポップアップの外装(.ssg-popover)と同じトークン(ダーク・テーマ・ダイアログの中の描く場所も同じ)。
 //   - 描く場所は開いたときに 1 回決めます(右クリックメニューと同じ)。
 //   - セルが替わったら入力欄を作り直します(初期値を替える。React 版の key と同じ)。
-import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js';
+import { Show, createEffect, createMemo, createSignal, createUniqueId, onCleanup, untrack } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import { formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_CELL_NOTES_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
@@ -43,6 +43,8 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
   const portal = useGridPortal();
   const container = portal.container();
   const [panel, setPanel] = createSignal<HTMLDivElement>();
+  // 追加(1.18.0 の見直し): 入力欄の説明 = キーの案内(aria-describedby。React 版と同じ)。
+  const hintId = createUniqueId();
   let panelElement: HTMLDivElement | undefined;
   onCleanup(() => {
     if (props.panelRef.current === panelElement) {
@@ -111,6 +113,7 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                         }}
                         class="ssg-note-editor-input"
                         aria-label={props.texts.noteEditorInput}
+                        aria-describedby={hintId}
                         rows={4}
                         // 初期値だけ(値は追わない。閉じるときにコントローラが入力欄から読む)。
                         value={untrack(() => target().original)}
@@ -121,7 +124,7 @@ export function CellNoteEditor(props: CellNoteEditorProps) {
                   }}
                 </Show>
                 <div class="ssg-note-editor-actions">
-                  <span class="ssg-note-editor-hint">
+                  <span id={hintId} class="ssg-note-editor-hint">
                     {target().readOnly
                       ? props.texts.noteEditorReadOnlyHint
                       : formatLocaleText(props.texts.noteEditorHint, { key: props.saveKey })}

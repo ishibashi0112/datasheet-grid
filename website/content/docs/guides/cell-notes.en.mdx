@@ -63,7 +63,7 @@ Notes are an array of `{ rowKey, columnKey, text, readOnly? }` and attach to cel
 | `Enter` | Line break |
 | `Ctrl+Enter` (`⌘+Enter` on a Mac) / "保存" (Save) | Saves and closes |
 | `Esc` | Closes without writing |
-| Clicking outside / scrolling | Saves and closes if the text changed (typed text isn't lost) |
+| Clicking outside / scrolling the table | Saves and closes if the text changed (typed text isn't lost). Scrolling the page doesn't close it; it follows the cell |
 | Saving empty text / "削除" (Delete) / right-click "Delete note" | Deletes the note |
 
 The note editor opens to the right of the cell (to the left when it doesn't fit). When closed with the text unchanged, `onCellNotesChange` isn't called. Note changes don't go into the undo (`Ctrl+Z`) history.

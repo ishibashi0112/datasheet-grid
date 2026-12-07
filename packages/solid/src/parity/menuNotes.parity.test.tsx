@@ -137,7 +137,7 @@ describe('右クリックの標準の項目(standardContextMenu)', () => {
         ctx.snapshot('外のセルの内容を消した(選択はそのまま)');
         // この値で絞り込む(その列の条件を置き換える)。
         await rightClick(ctx, ctx.cell(1, 'name'));
-        await pick(ctx, '“beta” で絞り込む');
+        await pick(ctx, '「beta」で絞り込む');
         ctx.log('この値で絞り込む', (call(ctx, 'getRowCounts') as { shown: number }).shown);
         ctx.snapshot('この値で絞り込んだ');
         await ctx.act(() => {
