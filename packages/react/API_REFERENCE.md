@@ -73,6 +73,9 @@
 | `enableColumnFilter` | `boolean` | `true` | 列ごとのフィルター。 |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | 内製の日付フィールド | dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」節と[ソートとフィルター](https://datasheet-grid.vercel.app/docs/guides/filter-sort)。 |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
+| `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }` で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。`enableColumnFilter` が `false` のときは出さない。詳細は「見出しのフィルター欄(`headerFilters`)」節。 |
+| `headerFilterHeight` | `number` | `headerHeight` | 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。書かなければ列見出しの行と同じ高さ。 |
+| `filterConditions` | `1 \| 2` | `1` | 1 つの列に置ける条件の数(1.17.0 から)。`2` でフィルター画面に「＋ 条件を追加」を出し、2 つ目の条件を「かつ(AND)」「または(OR)」でつなげる。text / date の列は条件の種類(含む / 等しい / で始まる / で終わる / 空白 / 空白でない)も選べる。列の `filterConditions` が先。select / set / custom の列では効かない。詳細は「2 つの条件(`filterConditions`)」節。 |
 | `enableSorting` | `boolean` | `true` | ソート機能の有効化。ソートは列メニュー(⋮)の「昇順 / 降順で並び替え」と「並び替えを管理…」パネルから行う(ヘッダー本体のクリックは列範囲選択。`Shift` を押しながら見出しを押すと、選ぶのではなくその列を並べ替えに足す = 押すたびに昇順 → 降順 → 外す)。`false` でメニューのソート項目が消え、`applyState` 等で載った `sort` も適用されない。ソート順は値で決まり、数値として解釈できる値 → 文字列(日本語照合・数字は数値順)→ 空白セル(null / undefined / 空文字)の順。**空白セルは昇順でも降順でも末尾**(Excel と同じ)。 |
 | `manualFiltering` | `boolean` | `false` | 列 / グローバルフィルターの**絞り込みをグリッドで行わない**(手動フィルターモード)。フィルター UI(popover / チップバー / フィルター管理 / フィルター中の印)と状態(`GridState.filters` / `onStateChange`)は従来どおり動き、`rows` は渡した件数・順のまま表示される(絞り込みはサーバ側 WHERE 等の外部責務)。`rows` が 0 件でフィルターが載っているときは `noMatchingRowsText` を表示。serverSide(`dataSource`)では無視。詳細は「ソートとフィルター」ガイド。 |
 | `manualSorting` | `boolean` | `false` | ソートの**並べ替えをグリッドで行わない**(手動ソートモード)。ソート UI と状態(`GridState.sort` / `onStateChange`)は従来どおり動き、`rows` は渡した順のまま。再マウントなしで切り替え可(`false` へ戻すと即座にクライアントソートが適用)。手動ソート中はラベル行の `sortMode` 連動 / 行ドラッグの無効化は起きない(並べ替えていない扱い)。serverSide では無視。 |
@@ -376,6 +379,19 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `filterCurrentNone` | `（なし）` | `(none)` | 列フィルターの「現在値」が無いとき。 |
 | `filterCurrentExcluded` | `{count}件を除外中` | (数で変わる) | 列フィルターの「現在値」(値の選択・除外)。 |
 | `filterCurrentSelected` | `{count}件を選択中` | `{count} selected` | 列フィルターの「現在値」(値の選択)。 |
+| `headerFilterLabel` | `{column} のフィルター` | `{column} filter` | 見出しのフィルター欄の読み上げの名前(1.17.0 から)。 |
+| `headerFilterOperator` | `{column} の条件の種類` | `{column} condition type` | 見出しのフィルター欄の条件のボタン(`operators: true`)の読み上げの名前(1.17.0 から)。 |
+| `headerFilterClear` | `{column} の条件を消す` | `Clear the {column} condition` | 見出しのフィルター欄の ×(1.17.0 から)。 |
+| `headerFilterInvalidNumber` | `数の条件として読めません(例: >1000、10..50、!=0)` | `Not a number condition (e.g. >1000, 10..50, !=0)` | 見出しのフィルター欄で読めない数の式(1.17.0 から)。 |
+| `headerFilterInvalidDate` | `日付の条件として読めません(例: >=12/1、12/1..12/31)` | `Not a date condition (e.g. >=12/1, 12/1..12/31)` | 見出しのフィルター欄で読めない日付の式(1.17.0 から)。 |
+| `headerFilterPlaceholderText` | `含む…` | `Contains…` | 見出しのフィルター欄(文字)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderNumber` | `例: >1000` | `e.g. >1000` | 見出しのフィルター欄(数)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderDate` | `例: >=12/1` | `e.g. >=12/1` | 見出しのフィルター欄(日付)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderNumberRange` | `例: 10..50` | `e.g. 10..50` | 見出しのフィルター欄で「範囲」を選んだときの入力欄(数)(1.17.0 から)。 |
+| `headerFilterPlaceholderDateRange` | `例: 12/1..12/31` | `e.g. 12/1..12/31` | 見出しのフィルター欄で「範囲」を選んだときの入力欄(日付)(1.17.0 から)。 |
+| `headerFilterPlaceholderValue` | `値` | `Value` | 見出しのフィルター欄で条件を選んだときの入力欄(1.17.0 から)。 |
+| `headerFilterAll` | `すべて` | `All` | 見出しのフィルター欄(選ぶ型の列)で値を選んでいないとき(1.17.0 から)。 |
+| `headerFilterSelected` | `{count} 件` | `{count} selected` | 見出しのフィルター欄(選ぶ型の列)で選んだ値の数(1.17.0 から)。 |
 
 **条件(要約と列フィルター)**
 
@@ -395,6 +411,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `conditionEndsWith` | `"{value}" で終わる` | `Ends with "{value}"` | 文字の条件の要約。 |
 | `conditionBlank` | `(空白)` | `(Blank)` | 空白の条件の要約。 |
 | `conditionNotBlank` | `(空白でない)` | `(Not blank)` | 空白でない条件の要約。 |
+| `conditionAnd` | `{first} かつ {second}` | `{first} and {second}` | 2 つの条件(`filterConditions: 2`)を「かつ」でつないだ要約(1.17.0 から)。 |
+| `conditionOr` | `{first} または {second}` | `{first} or {second}` | 2 つの条件を「または」でつないだ要約(1.17.0 から)。 |
+| `conditionGrouped` | `({condition})` | `({condition})` | 「または」でつないだ 2 つの条件と選んだ値の両方があるときの、2 つの条件の括り(1.17.0 から)。 |
 | `datePresetToday` | `今日` | `Today` | 日付の組み込みのプリセット。 |
 | `datePresetThisMonth` | `今月` | `This month` | 日付の組み込みのプリセット。 |
 | `datePresetLast30Days` | `過去 30 日` | `Last 30 days` | 日付の組み込みのプリセット。 |
@@ -450,6 +469,12 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `filterTextPlaceholder` | `部分一致で絞り込み` | `Contains…` | 文字のフィルターの入力欄。 |
 | `filterTextHint` | `部分一致検索です` | `Matches text anywhere in the value` | 文字のフィルターの説明。 |
 | `filterCurrentValue` | `現在値: {value}` | `Current: {value}` | 列フィルターの今の値。 |
+| `filterAddCondition` | `＋ 条件を追加` | `+ Add condition` | 列フィルターで 2 つ目の条件を足すボタン(`filterConditions: 2`)(1.17.0 から)。 |
+| `filterRemoveCondition` | `条件を消す` | `Remove condition` | 列フィルターの 2 つ目の条件の ×(1.17.0 から)。 |
+| `filterJoin` | `条件のつなぎ方` | `Join conditions with` | 列フィルターの「かつ」「または」の切り替えの読み上げの名前(1.17.0 から)。 |
+| `filterJoinAnd` | `かつ(AND)` | `AND` | 列フィルターの 2 つの条件を「かつ」でつなぐボタン(1.17.0 から)。 |
+| `filterJoinOr` | `または(OR)` | `OR` | 列フィルターの 2 つの条件を「または」でつなぐボタン(1.17.0 から)。 |
+| `filterSecondCondition` | `2 つ目の条件` | `Second condition` | 列フィルターの 2 つ目の条件の読み上げの名前(1.17.0 から)。 |
 | `treeExpand` | `展開する` | `Expand` | 日付の値の一覧の ▸。 |
 | `treeCollapse` | `折りたたむ` | `Collapse` | 日付の値の一覧の ▾。 |
 | `dateTreeYear` | `{year} 年` | `{year}` | 日付の値の一覧の年。 |
@@ -1384,6 +1409,8 @@ class InventoryGrid extends HTMLElement {
 | `renderHeader` | `(ctx: HeaderRenderContext<T>) => ReactNode` | — | カスタムヘッダー描画。中に置いたボタン / 入力欄 / リンク等(`button` / `input` / `select` / `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` 等)を押したときは列の範囲選択を始めない(既定動作も止めないため入力欄にフォーカスが入る)。それ以外の部分を押すと従来どおり列を選択する。細い列(120px 未満)では、ポインタが中のボタン等の上にある間はホバーで出る操作(並べ替えのつまみ / 列メニューの ⋮)を隠し、上に重なった操作ではなく中のボタンが押されるようにする(1.3.0 から。見出しの空いた所では今までどおり出る)。 |
 | `filterType` | `'text' \| 'textSet' \| 'number' \| 'numberSet' \| 'date' \| 'dateSet' \| 'select' \| 'set' \| 'custom' \| 'auto'` | — | フィルター UI の種別。`'auto'` は列の値から `numberSet` / `textSet` / `dateSet` を自動判定する opt-in(下記「filterType: 'auto'(自動判定)」節)。`'numberSet'` / `'textSet'` / `'dateSet'` は条件(演算子 + 値)と Set 一覧を 1 つの popover に縦に並べて **AND 結合**する複合フィルター(条件を適用すると Set 候補が連動して絞られる。候補外になった値の選択は破棄せず保持)。numberSet の一覧は数の順(数でない値はその後ろ、空白は最後。`filterOptions` / `getFilterOptions` で渡した候補は渡した順)。numberSet の演算子は 以上 / より大きい / 以下 / 未満 / に等しい / に等しくない / 範囲 / 空白 / 空白でない、textSet は を含む / に等しい / で始まる / で終わる / 空白 / 空白でない(判定は大文字小文字無視)。dateSet は 範囲 / 以降 / 以前 / に等しい / に等しくない / 空白 / 空白でない + 相対プリセット(今日 / 今月 / 過去 30 日。**相対のまま保存され評価のたびに解決**)で、Set 部分は年 / 月 / 日の 3 階層ツリー(親は 3 状態チェック)になる。 |
 | `filterOptions` | `readonly GridSelectFilterOption[]` | rows から自動収集 | select / set / numberSet / textSet / dateSet の候補(readonly / `as const` 配列も可)。 |
+| `headerFilter` | `false \| GridHeaderFiltersOptions` | — | この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。`{ operators: true }` / `{ operators: false }` でこの列だけ条件のボタンを出す / 出さない。グリッドの `headerFilters` があるときだけ効く。 |
+| `filterConditions` | `1 \| 2` | グリッドの `filterConditions` | この列に置ける条件の数(1.17.0 から)。`2` で 2 つ目の条件を足せる。number / numberSet / textSet / dateSet / text / date の列だけで効く(select / set / custom では効かず、開発時に 1 回警告)。 |
 | `dateFilterPresets` | `false \| DateFilterPresetOption[]` | ビルトイン 3 種 | dateSet の相対プリセットチップの構成。`false` / `[]` でチップ行を非表示(オプトアウト)。配列はビルトイン ID(`'today'` / `'thisMonth'` / `'last30days'`)の再利用とカスタム定義 `{ id, label, resolve }` を表示順のまま混在可。詳細は下記「dateSet の相対プリセット(dateFilterPresets)」節。 |
 | `filterFn` | `(row: T, filterValue: unknown) => boolean` | — | カスタムフィルター述語。`filterValue` は入力した値そのものではなく、その列のフィルターの記述子(`ColumnFilterValue`)。`filterType: 'custom'` なら `{ kind: 'custom', value: 入力した文字列 }`、ほかの種別ならその種別の形(「列フィルターの wire format」と同じ)。指定するとどの `filterType` でも組み込みの判定より優先する。`filterType: 'custom'` のフィルター画面は文字の入力欄 1 つ(text と同じ画面で、文言も「部分一致で絞り込み」のまま)で、`filterFn` が無ければ部分一致で絞る。 |
 | `editor` | `GridColumnEditor<T>` | text 相当 | セルエディタ種別(判別共用体)。`{ type: 'text' \| 'number' \| 'select' \| 'date' \| 'time' \| 'datetime' \| 'checkbox' \| 'custom', ... }`(`time` / `datetime` は 1.11.0 から)。行ごとに変えるときは `editorForRow`。詳細は「セルエディタ」節。 |
@@ -3289,6 +3316,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `operatorUnavailable` | `この列では{operator}の条件は使えません` | `{operator} can't be used on this column` | その列で使えない条件。 |
 | `oneCondition` | `条件は 1 列に 1 つまでです` | `Only one condition per column` | 1 列に条件が 2 つ。 |
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | 1 列に値の選択が 2 つ。 |
+| `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。1.17.0 から。 |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | 読めない条件。 |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | 数の範囲の両端が無い。 |
 | `notNumber` | `{value}は数として読めません` | `{value} is not a number` | 数として読めない。 |

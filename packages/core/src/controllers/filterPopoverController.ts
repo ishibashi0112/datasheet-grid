@@ -37,6 +37,12 @@ import {
   parsedDateFilterToConditionDraft,
   type DateFilterConditionDraft,
 } from '../logic/dateFilterCondition';
+import { usesTextFilterOperators } from '../logic/columnFilterConditions';
+import {
+  readSecondConditionDraft,
+  textLikeValueToConditionDraft,
+  type FilterSecondConditionDraft,
+} from '../logic/filterConditionDrafts';
 import { computeFilterPopoverPlacement } from '../logic/filterPopoverLayout';
 import { isFilterPopoverOutsideTarget } from '../logic/filterPopoverOutsideClick';
 import { isInsideDetailCardOf } from '../logic/detailRow';
@@ -54,8 +60,12 @@ export type HeaderFilterPopoverState = {
   filterType: ColumnFilterUiType;
   draftValue: string;
   numberDraft: NumberFilterConditionDraft | null;
+  // textSet と、条件の選択を出す text / date の列(filterConditions: 2 か、記述子が「含む」以外の条件か 2 つ目を持つ)。
   textDraft: TextFilterConditionDraft | null;
   dateDraft: DateFilterConditionDraft | null;
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数と、2 つ目の条件の下書き(null = 2 つ目の行を出さない)。
+  filterConditions: 1 | 2;
+  second: FilterSecondConditionDraft | null;
 };
 
 export type FilterPopoverLayout = {
@@ -79,6 +89,8 @@ export type FilterPopoverControllerArgs<T> = {
   // 追加(段階 2 DU-11): ポップオーバーを出す見出しの列 key(既定は開く列そのもの)。行グルーピング中のグループ元の列は
   //   表示から外れているので、自動グループ列の見出しの下に出します。
   resolveAnchorColumnKey?: (columnKey: string) => string;
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(既定 1。core logic/columnFilterConditions の resolveColumnFilterConditions)。
+  resolveFilterConditions?: ((column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2) | undefined;
 };
 
 export type FilterPopoverController<T> = {
@@ -94,6 +106,10 @@ export type FilterPopoverController<T> = {
   updateNumberDraft: (draft: NumberFilterConditionDraft) => void;
   updateTextDraft: (draft: TextFilterConditionDraft) => void;
   updateDateDraft: (draft: DateFilterConditionDraft) => void;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件の下書き(null = 2 つ目の行を消す)。
+  updateSecondDraft: (second: FilterSecondConditionDraft | null) => void;
+  // 追加(1.17.0 / 2 つの条件): 1 つ目と 2 つ目の下書きをまとめて替える(1 つ目を消して 2 つ目を上げるとき)。
+  patchDrafts: (patch: Partial<Pick<HeaderFilterPopoverState, 'numberDraft' | 'textDraft' | 'dateDraft' | 'second'>>) => void;
   dispose: () => void;
 };
 
@@ -275,7 +291,7 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     if (args === null || !args.enableColumnFilter) {
       return;
     }
-    const { gridRootRef, resolveColumnFilterType, columnFilterValues } = args;
+    const { gridRootRef, resolveColumnFilterType, columnFilterValues, resolveFilterConditions } = args;
     blurForPopover(gridRootRef.current);
 
     anchorElement = resolveAnchor(column.key);
@@ -296,12 +312,18 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
               isNumberSetColumnFilterValue(currentValue) ? currentValue.condition : undefined,
             )
           : null;
+    const filterConditions = resolveFilterConditions?.(column, filterType) ?? 1;
+    // 変更(1.17.0 / 2 つの条件): text / date の列も、2 つの条件の列か「含む」以外の条件(見出しの欄の条件のボタン・applyState)の
+    //   ときは条件の選択を出します(出さないと適用で条件の種類が消える)。
     const textDraft =
       filterType === 'textSet'
         ? parsedTextFilterToConditionDraft(
             isTextSetColumnFilterValue(currentValue) ? currentValue.condition : undefined,
           )
-        : null;
+        : (filterType === 'text' || filterType === 'date') &&
+            (filterConditions === 2 || usesTextFilterOperators(currentValue))
+          ? textLikeValueToConditionDraft(currentValue)
+          : null;
     const dateDraft =
       filterType === 'dateSet'
         ? parsedDateFilterToConditionDraft(
@@ -318,6 +340,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
         numberDraft,
         textDraft,
         dateDraft,
+        filterConditions,
+        second: readSecondConditionDraft(filterType, currentValue),
       },
     });
     updateLayout();
@@ -427,6 +451,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     updateNumberDraft: (draft) => patchState({ numberDraft: draft }),
     updateTextDraft: (draft) => patchState({ textDraft: draft }),
     updateDateDraft: (draft) => patchState({ dateDraft: draft }),
+    updateSecondDraft: (second) => patchState({ second }),
+    patchDrafts: (patch) => patchState(patch),
     dispose: () => {
       bindings.detach();
       disconnectObserver();

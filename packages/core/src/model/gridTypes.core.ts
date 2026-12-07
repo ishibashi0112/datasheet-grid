@@ -304,6 +304,12 @@ export type ColumnFilterUiType =
 //   (適用済みフィルター値がある列は、その記述子の kind が優先されます)。
 export type ColumnFilterTypeOption = ColumnFilterUiType | 'auto';
 
+// 追加(1.17.0 / 見出しのフィルター欄): headerFilters と列の headerFilter のオプションです。
+//   operators: true で欄の左に条件のボタン(含む・等しい・以上 など)を出します(見本の B)。省くと入力欄だけ(見本の A)。
+export type GridHeaderFiltersOptions = {
+  operators?: boolean | undefined;
+};
+
 // 追加(12-A): set フィルター(AG Grid の Set Filter 相当)の列フィルター値です。
 //             columnFilters[columnKey] にこのオブジェクトが入っているときだけ
 //             set フィルターが「有効」です。全候補が選択された状態は
@@ -353,20 +359,38 @@ export type NumberColumnFilterValue = {
   kind: 'number';
   raw: string;
   parsed: ParsedNumberFilter | null;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件(filterConditions: 2 の列だけ)。raw は 1 つ目の文のまま。
+  second?: ColumnFilterSecond<ParsedNumberFilter> | undefined;
+};
+
+// 追加(1.17.0 / 2 つの条件): 1 つの列の 2 つ目の条件のつなぎです('and' = かつ / 'or' = または)。
+export type ColumnFilterJoin = 'and' | 'or';
+
+// 追加(1.17.0 / 2 つの条件): 2 つ目の条件です。判定は「(1 つ目 かつ / または 2 つ目) かつ 選んだ値」で、
+//   1 つ目があるときだけ効きます(1 つ目が無い記述子の second は読まない)。condition の形は 1 つ目と同じ種類です。
+export type ColumnFilterSecond<C> = {
+  join: ColumnFilterJoin;
+  condition: C;
 };
 
 // 追加(記述子化): text / date の部分一致フィルターのタグ付き記述子です。
 //   value は trim 済みの検索文字列です(判定側で toLowerCase して contains)。
 //   date は今は text と同じ部分一致述語を共有しますが、将来の相対日付(評価時に解決)のため
 //   箱(kind)を分けて確保しています。number のように commit 時へ parse を焼くことはしません。
+// 変更(1.17.0): text / date にも条件の種類(mode)と 2 つ目の条件を足しました。mode を省くと今までどおり「含む」で、
+//   blank / notBlank のときは value を読みません。
 export type TextColumnFilterValue = {
   kind: 'text';
   value: string;
+  mode?: ParsedTextFilter['mode'] | undefined;
+  second?: ColumnFilterSecond<ParsedTextFilter> | undefined;
 };
 
 export type DateColumnFilterValue = {
   kind: 'date';
   value: string;
+  mode?: ParsedTextFilter['mode'] | undefined;
+  second?: ColumnFilterSecond<ParsedTextFilter> | undefined;
 };
 
 // 追加(filter-ext B): 「条件 AND 選択」複合フィルター(AG Grid の Multi Filter 相当)の
@@ -382,6 +406,8 @@ export type NumberSetColumnFilterValue = {
     mode?: 'include' | 'exclude' | undefined;
     values: string[];
   } | null;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件(condition があるときだけ効く)。
+  second?: ColumnFilterSecond<ParsedNumberFilter> | undefined;
 };
 
 // 追加(filter-ext C): テキスト条件の解釈結果です(ParsedNumberFilter のテキスト版)。
@@ -409,6 +435,8 @@ export type TextSetColumnFilterValue = {
     mode?: 'include' | 'exclude' | undefined;
     values: string[];
   } | null;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件(condition があるときだけ効く)。
+  second?: ColumnFilterSecond<ParsedTextFilter> | undefined;
 };
 
 // 追加(filter-ext D): 相対日付プリセットです。合意済み仕様: 相対のまま保存し、フィルター
@@ -488,6 +516,8 @@ export type DateSetColumnFilterValue = {
     mode?: 'include' | 'exclude' | undefined;
     values: string[];
   } | null;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件(condition があるときだけ効く)。
+  second?: ColumnFilterSecond<ParsedDateFilter> | undefined;
 };
 
 // 追加(記述子化): select の完全一致フィルターのタグ付き記述子です。
@@ -2224,6 +2254,21 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * @defaultValue rows から自動収集
    */
   filterOptions?: readonly GridSelectFilterOption[] | undefined;
+  // 追加(1.17.0 / 見出しのフィルター欄): この列の欄。false で出さない、{ operators } でこの列だけ条件のボタン。
+  /**
+   * この列の見出しのフィルター欄(1.17.0 から)。`false` で欄を出さない(空のセル)。
+   * `{ operators: true }` / `{ operators: false }` でこの列だけ条件のボタンを出す / 出さない。
+   * グリッドの `headerFilters` があるときだけ効く。
+   */
+  headerFilter?: false | GridHeaderFiltersOptions | undefined;
+  // 追加(1.17.0 / 2 つの条件): この列に置ける条件の数(グリッドの filterConditions より先)。
+  /**
+   * この列に置ける条件の数(1.17.0 から)。`2` で 2 つ目の条件を足せる。number / numberSet / textSet
+   * / dateSet / text / date の列だけで効く(select / set / custom では効かず、開発時に 1 回警告)。
+   *
+   * @defaultValue グリッドの `filterConditions`
+   */
+  filterConditions?: 1 | 2 | undefined;
   // 追加(preset-opt): dateSet フィルターの相対プリセットチップの構成です。
   //   - 未指定: ビルトイン 3 種(今日 / 今月 / 過去 30 日)を表示(従来挙動)。
   //   - false または []: チップ行そのものを非表示にします(オプトアウト)。
@@ -2699,6 +2744,32 @@ export type GridLocaleText = {
   filterCurrentExcluded: GridLocaleTextTemplate<{ count: number }>;
   /** 列フィルターの「現在値」(値の選択)。既定 `{count}件を選択中`、英語 `{count} selected`。 */
   filterCurrentSelected: GridLocaleTextTemplate<{ count: number }>;
+  /** 見出しのフィルター欄の読み上げの名前。既定 `{column} のフィルター`、英語 `{column} filter`。1.17.0 から。 */
+  headerFilterLabel: GridLocaleTextTemplate<{ column: string }>;
+  /** 見出しのフィルター欄の条件のボタン(`operators: true`)の読み上げの名前。既定 `{column} の条件の種類`、英語 `{column} condition type`。1.17.0 から。 */
+  headerFilterOperator: GridLocaleTextTemplate<{ column: string }>;
+  /** 見出しのフィルター欄の ×。既定 `{column} の条件を消す`、英語 `Clear the {column} condition`。1.17.0 から。 */
+  headerFilterClear: GridLocaleTextTemplate<{ column: string }>;
+  /** 見出しのフィルター欄で読めない数の式。既定 `数の条件として読めません(例: >1000、10..50、!=0)`、英語 `Not a number condition (e.g. >1000, 10..50, !=0)`。1.17.0 から。 */
+  headerFilterInvalidNumber: string;
+  /** 見出しのフィルター欄で読めない日付の式。既定 `日付の条件として読めません(例: >=12/1、12/1..12/31)`、英語 `Not a date condition (e.g. >=12/1, 12/1..12/31)`。1.17.0 から。 */
+  headerFilterInvalidDate: string;
+  /** 見出しのフィルター欄(文字)の入力欄。既定 `含む…`、英語 `Contains…`。1.17.0 から。 */
+  headerFilterPlaceholderText: string;
+  /** 見出しのフィルター欄(数)の入力欄。既定 `例: >1000`、英語 `e.g. >1000`。1.17.0 から。 */
+  headerFilterPlaceholderNumber: string;
+  /** 見出しのフィルター欄(日付)の入力欄。既定 `例: >=12/1`、英語 `e.g. >=12/1`。1.17.0 から。 */
+  headerFilterPlaceholderDate: string;
+  /** 見出しのフィルター欄で「範囲」を選んだときの入力欄(数)。既定 `例: 10..50`、英語 `e.g. 10..50`。1.17.0 から。 */
+  headerFilterPlaceholderNumberRange: string;
+  /** 見出しのフィルター欄で「範囲」を選んだときの入力欄(日付)。既定 `例: 12/1..12/31`、英語 `e.g. 12/1..12/31`。1.17.0 から。 */
+  headerFilterPlaceholderDateRange: string;
+  /** 見出しのフィルター欄で条件を選んだときの入力欄。既定 `値`、英語 `Value`。1.17.0 から。 */
+  headerFilterPlaceholderValue: string;
+  /** 見出しのフィルター欄(選ぶ型の列)で値を選んでいないとき。既定 `すべて`、英語 `All`。1.17.0 から。 */
+  headerFilterAll: string;
+  /** 見出しのフィルター欄(選ぶ型の列)で選んだ値の数。既定 `{count} 件`、英語 `{count} selected`。1.17.0 から。 */
+  headerFilterSelected: GridLocaleTextTemplate<{ count: number }>;
   // ── 条件(要約と列フィルター) ──
   /** 条件の要約。既定 `{value} 以上`、英語 `≥ {value}`。 */
   conditionGreaterThanOrEqual: GridLocaleTextTemplate<{ value: string }>;
@@ -2728,6 +2799,12 @@ export type GridLocaleText = {
   conditionBlank: string;
   /** 空白でない条件の要約。既定 `(空白でない)`、英語 `(Not blank)`。 */
   conditionNotBlank: string;
+  /** 2 つの条件(`filterConditions: 2`)を「かつ」でつないだ要約。既定 `{first} かつ {second}`、英語 `{first} and {second}`。1.17.0 から。 */
+  conditionAnd: GridLocaleTextTemplate<{ first: string; second: string }>;
+  /** 2 つの条件を「または」でつないだ要約。既定 `{first} または {second}`、英語 `{first} or {second}`。1.17.0 から。 */
+  conditionOr: GridLocaleTextTemplate<{ first: string; second: string }>;
+  /** 「または」でつないだ 2 つの条件と選んだ値の両方があるときの、2 つの条件の括り。既定 `({condition})`、英語 `({condition})`。1.17.0 から。 */
+  conditionGrouped: GridLocaleTextTemplate<{ condition: string }>;
   /** 日付の組み込みのプリセット。既定 `今日`、英語 `Today`。 */
   datePresetToday: string;
   /** 日付の組み込みのプリセット。既定 `今月`、英語 `This month`。 */
@@ -2829,6 +2906,18 @@ export type GridLocaleText = {
   filterTextHint: string;
   /** 列フィルターの今の値。既定 `現在値: {value}`、英語 `Current: {value}`。 */
   filterCurrentValue: GridLocaleTextTemplate<{ value: string }>;
+  /** 列フィルターで 2 つ目の条件を足すボタン(`filterConditions: 2`)。既定 `＋ 条件を追加`、英語 `+ Add condition`。1.17.0 から。 */
+  filterAddCondition: string;
+  /** 列フィルターの 2 つ目の条件の ×。既定 `条件を消す`、英語 `Remove condition`。1.17.0 から。 */
+  filterRemoveCondition: string;
+  /** 列フィルターの「かつ」「または」の切り替えの読み上げの名前。既定 `条件のつなぎ方`、英語 `Join conditions with`。1.17.0 から。 */
+  filterJoin: string;
+  /** 列フィルターの 2 つの条件を「かつ」でつなぐボタン。既定 `かつ(AND)`、英語 `AND`。1.17.0 から。 */
+  filterJoinAnd: string;
+  /** 列フィルターの 2 つの条件を「または」でつなぐボタン。既定 `または(OR)`、英語 `OR`。1.17.0 から。 */
+  filterJoinOr: string;
+  /** 列フィルターの 2 つ目の条件の読み上げの名前。既定 `2 つ目の条件`、英語 `Second condition`。1.17.0 から。 */
+  filterSecondCondition: string;
   /** 日付の値の一覧の ▸。既定 `展開する`、英語 `Expand`。 */
   treeExpand: string;
   /** 日付の値の一覧の ▾。既定 `折りたたむ`、英語 `Collapse`。 */
@@ -5559,6 +5648,34 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。
    */
   getFilterOptions?: ((params: GetFilterOptionsParams<T, F>) => Promise<GetFilterOptionsResult>) | undefined;
+  // 追加(1.17.0 / 見出しのフィルター欄): 列見出しの下のフィルター欄の段と、その高さ。
+  /**
+   * **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。
+   * 欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。
+   * 文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて
+   * 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }`
+   * で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。
+   * `enableColumnFilter` が `false` のときは出さない。
+   * 詳細は「見出しのフィルター欄(`headerFilters`)」節。
+   */
+  headerFilters?: boolean | GridHeaderFiltersOptions | undefined;
+  /**
+   * 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。
+   * 書かなければ列見出しの行と同じ高さ。
+   *
+   * @defaultValue `headerHeight`
+   */
+  headerFilterHeight?: number | undefined;
+  // 追加(1.17.0 / 2 つの条件): 1 つの列に置ける条件の数。
+  /**
+   * 1 つの列に置ける条件の数(1.17.0 から)。`2` でフィルター画面に「＋ 条件を追加」を出し、2
+   * つ目の条件を「かつ(AND)」「または(OR)」でつなげる。text / date の列は条件の種類(含む / 等しい /
+   * で始まる / で終わる / 空白 / 空白でない)も選べる。列の `filterConditions` が先。select / set /
+   * custom の列では効かない。詳細は「2 つの条件(`filterConditions`)」節。
+   *
+   * @defaultValue `1`
+   */
+  filterConditions?: 1 | 2 | undefined;
   /**
    * ソート機能の有効化。ソートは列メニュー(⋮)の「昇順 / 降順で並び替え」と「並び替えを管理…」
    * パネルから行う(ヘッダー本体のクリックは列範囲選択。`Shift` を押しながら見出しを押すと、

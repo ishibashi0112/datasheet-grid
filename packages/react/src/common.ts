@@ -168,6 +168,10 @@ export type {
   // 追加(filter-ext D): 日付版の複合フィルター(filterType: 'dateSet')の記述子です。
   DateSetColumnFilterValue,
   ParsedDateFilter,
+  // 追加(1.17.0): 2 つ目の条件と見出しのフィルター欄のオプションです。
+  ColumnFilterJoin,
+  ColumnFilterSecond,
+  GridHeaderFiltersOptions,
   DateFilterPreset,
   // 追加(preset-opt): dateSet プリセットの列オプション(GridColumn.dateFilterPresets)の型族です
   //   (ビルトイン ID の再利用 / カスタム { id, label, resolve } / false でチップ非表示)。

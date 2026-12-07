@@ -106,6 +106,9 @@ export type KeyboardControllerArgs<T> = {
   scrollContainerRef?: { readonly current: HTMLElement | null } | undefined;
   // 追加(1.16.0 / セルの結合): 結合したセルを 1 つのセルとして飛ぶ(結合の無い構成は未指定)。
   cellSpans?: KeyboardCellSpans | undefined;
+  // 追加(1.17.0 / 見出しのフィルター欄): 表の最初の行(結合ならその上の端が最初の行)で修飾キーの無い ↑。その列の見出しの
+  //   フィルター欄へ移ったら true(欄の無い構成・欄の無い列は false で、今までどおり動かない)。
+  onArrowUpFromFirstRow?: ((cell: CellCoord) => boolean) | undefined;
 };
 
 // 追加(dogfood DU-01): Home / Ctrl+Home / Ctrl+← で止まる先頭の列は、操作用の合成列(行ドラッグのハンドル列・展開トグル列)を
@@ -579,6 +582,18 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
 
     if (event.key === 'ArrowUp') {
       event.preventDefault();
+      // 追加(1.17.0 / 見出しのフィルター欄): 最初の行の ↑ はその列の見出しのフィルター欄へ。
+      if (
+        !event.shiftKey &&
+        !event.altKey &&
+        !ctrlOrMeta &&
+        uiState.activeCell &&
+        args.onArrowUpFromFirstRow !== undefined &&
+        spanExitOrigin(uiState.activeCell, -1, 0).row <= firstRowIndex(args.rowModel) &&
+        args.onArrowUpFromFirstRow(uiState.activeCell)
+      ) {
+        return;
+      }
       moveActiveCell(-1, 0, event.shiftKey);
       return;
     }

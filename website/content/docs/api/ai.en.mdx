@@ -195,6 +195,7 @@ The core functions (`createGridAskRequest` / `readGridAskAnswer` / `describeGrid
 | `operatorUnavailable` | `この列では{operator}の条件は使えません` | `{operator} can't be used on this column` | A condition that column can't use. |
 | `oneCondition` | `条件は 1 列に 1 つまでです` | `Only one condition per column` | Two conditions on one column. |
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | Two value selections on one column. |
+| `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | A column with two conditions or a text condition other than "contains" (the AI doesn't change it). Since 1.17.0. |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | Unreadable conditions. |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | A number range missing an end. |
 | `notNumber` | `{value}は数として読めません` | `{value} is not a number` | Can't be read as a number. |

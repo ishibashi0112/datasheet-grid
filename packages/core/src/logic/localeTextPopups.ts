@@ -2,7 +2,7 @@
 //   最初に読み込む部品の文言は localeText.ts。ここをその部品からだけ読み込むので、初期 JS には入りません。
 import type { GridLocaleText } from '../model/gridTypes.core';
 import type { ResolvedGridLocaleText } from './localeText';
-import { DEFAULT_FILTERING_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_FILTERING_LOCALE_TEXT, DEFAULT_FILTER_OPERATOR_LOCALE_TEXT } from './localeTextFeatures';
 
 export const DEFAULT_POPUP_LOCALE_TEXT = {
   apply: '適用',
@@ -46,20 +46,9 @@ export const DEFAULT_POPUP_LOCALE_TEXT = {
   sortPanelAdd: '＋ 基準を追加',
   sortPanelClearHint: 'すべての並び替えを解除します',
   sortPanelReadOnly: '並び替えが無効のため編集できません',
-  operatorEquals: 'に等しい',
-  operatorNotEquals: 'に等しくない',
-  operatorGreaterThanOrEqual: '以上',
-  operatorGreaterThan: 'より大きい',
-  operatorLessThanOrEqual: '以下',
-  operatorLessThan: '未満',
-  operatorBetween: '範囲',
-  operatorContains: 'を含む',
-  operatorStartsWith: 'で始まる',
-  operatorEndsWith: 'で終わる',
-  operatorOnOrAfter: '以降',
-  operatorOnOrBefore: '以前',
-  operatorBlank: '空白',
-  operatorNotBlank: '空白でない',
+  // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベルの本体はフィルターの機能の表(logic/localeTextFeatures)。公開している
+  //   この表の形は変えないため、同じ値を入れておきます。
+  ...DEFAULT_FILTER_OPERATOR_LOCALE_TEXT,
   filterTitle: '列フィルター: {column}',
   filterCollecting: '候補を収集中… {percent}%',
   filterOptionsLoading: '候補を取得中…',
@@ -93,6 +82,12 @@ export const DEFAULT_POPUP_LOCALE_TEXT = {
   filterTextPlaceholder: '部分一致で絞り込み',
   filterTextHint: '部分一致検索です',
   filterCurrentValue: '現在値: {value}',
+  filterAddCondition: '＋ 条件を追加',
+  filterRemoveCondition: '条件を消す',
+  filterJoin: '条件のつなぎ方',
+  filterJoinAnd: 'かつ(AND)',
+  filterJoinOr: 'または(OR)',
+  filterSecondCondition: '2 つ目の条件',
   treeExpand: '展開する',
   treeCollapse: '折りたたむ',
   dateTreeYear: '{year} 年',

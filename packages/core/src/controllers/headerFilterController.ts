@@ -1,0 +1,455 @@
+// 追加(1.17.0 / 見出しのフィルター欄): 欄の段の打ちかけ・待ち・IME・読めない印・書き直し・キーの扱いです(DOM / フレームワーク
+//   非依存。React 版と Solid 版の GridHeaderFilterRow が欄を描き、イベントをここへ渡す)。
+//   - 打った文字は、打ち終えて 300ms 後(HEADER_FILTER_DEBOUNCE_MS)に記述子へ読んで適用します。Enter はすぐ。IME の変換中は
+//     適用しません(確定してから待つ)。読めない式は適用せず invalid の印を付けます。
+//   - フォーカスのある欄だけ打ちかけ(draft)を持ちます。ほかの欄は記述子から作った文字です(フィルター画面・チップ・applyState の
+//     変更がそのまま出る)。フォーカスのある欄も、打ちかけが無ければ(適用済み)ほかの所の変更で書き直します。
+//   - 欄を離れたら、待っている文字を適用し(読めなければ捨てる)、打ちかけを捨てて記述子の書き方に戻します(全角や「=1000」は
+//     「1000」に)。
+//   - キー: Enter = すぐ適用して欄に留まる / Escape = 打ちかけを戻して表へ / ↓ = 表の 1 行目の同じ列へ / Tab・Shift+Tab = 次・前の欄
+//     (欄の無い列は飛ばす。最後の欄の Tab は表の 1 行目の最初の列、最初の欄の Shift+Tab は表へ)/ Alt+↓ = その列のフィルター画面。
+import type { ColumnFilterUiType, ColumnFilterValue } from '../model/gridTypes.unbound';
+import {
+  defaultHeaderFilterOperator,
+  describeHeaderFilterView,
+  isValuelessHeaderFilterOperator,
+  readHeaderFilterInput,
+  type HeaderFilterField,
+  type HeaderFilterOperator,
+} from '../logic/headerFilter';
+import { isSameColumnFilterValue } from '../logic/gridState';
+import type { FilterLocaleText } from '../logic/localeTextFilters';
+import { createValueStore } from '../logic/valueStore';
+
+// 打ち終えてから適用するまでの待ち(serverSide の問い合わせの待ちと同じ)。
+export const HEADER_FILTER_DEBOUNCE_MS = 300;
+
+// 欄のある列です(見えている順。合成列と欄を出さない列は入れない)。field 'choice' = select / set の列(フィルター画面を開くボタン)。
+export type HeaderFilterColumnInfo = {
+  key: string;
+  field: HeaderFilterField | 'choice';
+  // 列のフィルターの種類('auto' は推定した後の種類)。
+  filterType: ColumnFilterUiType;
+  // 条件のボタンがあるか。
+  withOperators: boolean;
+};
+
+export type HeaderFilterControllerArgs = {
+  columns: readonly HeaderFilterColumnInfo[];
+  columnFilters: Readonly<Record<string, ColumnFilterValue>>;
+  texts?: FilterLocaleText | undefined;
+  setColumnFilter: (columnKey: string, value: ColumnFilterValue) => void;
+  clearColumnFilter: (columnKey: string) => void;
+  // 欄へフォーカスを移す(列が横の仮想化で描かれていなければ、見える所へ動かしてから)。
+  focusField: (columnKey: string) => void;
+  // 表へ戻る(column = 表の 1 行目のその列 / firstColumn = 表の 1 行目の最初の列 / keep = アクティブセルを変えない)。
+  focusGrid: (target: HeaderFilterGridTarget) => void;
+  // その列のフィルター画面を開く。
+  openPopover: (columnKey: string) => void;
+};
+
+export type HeaderFilterGridTarget = { kind: 'column'; columnKey: string } | { kind: 'firstColumn' } | { kind: 'keep' };
+
+// フォーカスのある欄の打ちかけです。
+export type HeaderFilterDraft = {
+  columnKey: string;
+  text: string;
+  operator: HeaderFilterOperator | null;
+  // 適用していない文字がある(待っている / 変換中 / 読めない)。
+  pending: boolean;
+  composing: boolean;
+  invalid: boolean;
+  // 最後に知った記述子(ほかの所の変更を見分ける)。
+  known: ColumnFilterValue | undefined;
+};
+
+export type HeaderFilterSnapshot = {
+  // フォーカスのある欄の列(列の仮想化で描き続けるため)。
+  focusedColumnKey: string | null;
+  draft: HeaderFilterDraft | null;
+};
+
+// 欄の見え方(描く側が使う)。
+export type HeaderFilterFieldView =
+  | {
+      type: 'input';
+      text: string;
+      operator: HeaderFilterOperator | null;
+      invalid: boolean;
+      // 列に条件が掛かっているか(アクセント色の枠)。
+      active: boolean;
+    }
+  | { type: 'summary'; active: true }
+  | { type: 'choice'; active: boolean };
+
+export type HeaderFilterKeyEventLike = {
+  key: string;
+  shiftKey: boolean;
+  altKey: boolean;
+  ctrlKey?: boolean | undefined;
+  metaKey?: boolean | undefined;
+  isComposing?: boolean | undefined;
+  preventDefault: () => void;
+};
+
+export type HeaderFilterController = {
+  update: (args: HeaderFilterControllerArgs) => void;
+  getSnapshot: () => HeaderFilterSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  // 列の欄の見え方(描くたびに呼ぶ)。
+  viewOf: (column: HeaderFilterColumnInfo) => HeaderFilterFieldView;
+  focus: (columnKey: string) => void;
+  blur: (columnKey: string) => void;
+  input: (columnKey: string, text: string) => void;
+  compositionStart: (columnKey: string) => void;
+  compositionEnd: (columnKey: string, text: string) => void;
+  // 条件のボタンで条件を選んだ。
+  setOperator: (columnKey: string, operator: HeaderFilterOperator) => void;
+  // 欄の × / 要約の ×(要約は列のフィルターを外す。欄は空にする = 複合の列は条件だけ)。
+  clear: (columnKey: string) => void;
+  // 割り当てたキーなら true(preventDefault 済み)。
+  keyDown: (columnKey: string, event: HeaderFilterKeyEventLike) => boolean;
+  // 表の 1 行目で ↑ を押した(その列に欄があれば欄へ移って true)。
+  enterFromGrid: (columnKey: string) => boolean;
+  dispose: () => void;
+};
+
+const NO_FILTERS: Readonly<Record<string, ColumnFilterValue>> = {};
+
+export const createHeaderFilterController = (options?: {
+  now?: (() => Date) | undefined;
+  debounceMs?: number | undefined;
+}): HeaderFilterController => {
+  const now = options?.now ?? (() => new Date());
+  const debounceMs = options?.debounceMs ?? HEADER_FILTER_DEBOUNCE_MS;
+  let args: HeaderFilterControllerArgs = {
+    columns: [],
+    columnFilters: NO_FILTERS,
+    setColumnFilter: () => {},
+    clearColumnFilter: () => {},
+    focusField: () => {},
+    focusGrid: () => {},
+    openPopover: () => {},
+  };
+  const store = createValueStore<HeaderFilterSnapshot>({ focusedColumnKey: null, draft: null });
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  const columnOf = (columnKey: string) => args.columns.find((column) => column.key === columnKey);
+  const setDraft = (draft: HeaderFilterDraft | null) => {
+    const snapshot = store.getSnapshot();
+    store.setSnapshot({ ...snapshot, draft });
+  };
+
+  // 記述子から作った欄の文字と条件(打ちかけの元)。
+  const baseOf = (column: HeaderFilterColumnInfo, value: ColumnFilterValue | undefined) => {
+    if (column.field === 'choice') {
+      return null;
+    }
+    const view = describeHeaderFilterView(value, column.field, column.withOperators);
+    return view.type === 'input' ? view : null;
+  };
+
+  // 打ちかけを読んで適用します。読めなければ invalid の印だけ(適用しない)。
+  const apply = (columnKey: string) => {
+    clearTimer();
+    const snapshot = store.getSnapshot();
+    const draft = snapshot.draft;
+    const column = columnOf(columnKey);
+    if (draft === null || draft.columnKey !== columnKey || column === undefined || column.field === 'choice' || draft.composing) {
+      return;
+    }
+    const current = args.columnFilters[columnKey];
+    const result = readHeaderFilterInput({
+      field: column.field,
+      filterType: column.filterType,
+      operator: draft.operator,
+      text: draft.text,
+      current,
+      texts: args.texts,
+      today: now(),
+    });
+    if (result.type === 'invalid') {
+      setDraft({ ...draft, pending: true, invalid: true });
+      return;
+    }
+    let next: ColumnFilterValue | undefined;
+    if (result.type === 'clear') {
+      next = undefined;
+      if (current !== undefined) {
+        args.clearColumnFilter(columnKey);
+      }
+    } else {
+      next = result.value;
+      if (current === undefined || !isSameColumnFilterValue(current, result.value)) {
+        args.setColumnFilter(columnKey, result.value);
+      }
+    }
+    // 適用した後も、フォーカスのある間は打った文字のまま(「10..」を「>=10」に書き換えない)。
+    const latest = store.getSnapshot().draft;
+    if (latest !== null && latest.columnKey === columnKey) {
+      setDraft({ ...latest, pending: false, invalid: false, known: next });
+    }
+  };
+
+  const schedule = (columnKey: string) => {
+    clearTimer();
+    timer = setTimeout(() => {
+      timer = null;
+      apply(columnKey);
+    }, debounceMs);
+  };
+
+  const ensureDraft = (columnKey: string): HeaderFilterDraft | null => {
+    const draft = store.getSnapshot().draft;
+    if (draft !== null && draft.columnKey === columnKey) {
+      return draft;
+    }
+    const column = columnOf(columnKey);
+    if (column === undefined || column.field === 'choice') {
+      return null;
+    }
+    const current = args.columnFilters[columnKey];
+    const base = baseOf(column, current);
+    if (base === null) {
+      return null;
+    }
+    return {
+      columnKey,
+      text: base.text,
+      operator: base.operator,
+      pending: false,
+      composing: false,
+      invalid: false,
+      known: current,
+    };
+  };
+
+  // 打ちかけを捨てる(待っている適用も止める)。
+  const dropDraft = () => {
+    clearTimer();
+    setDraft(null);
+  };
+
+  const moveBy = (columnKey: string, delta: 1 | -1): void => {
+    const index = args.columns.findIndex((column) => column.key === columnKey);
+    const next = index < 0 ? undefined : args.columns[index + delta];
+    if (next !== undefined) {
+      args.focusField(next.key);
+      return;
+    }
+    // 最後の欄の Tab は表の 1 行目の最初の列へ、最初の欄の Shift+Tab は表へ(アクティブセルはそのまま)。
+    args.focusGrid(delta === 1 ? { kind: 'firstColumn' } : { kind: 'keep' });
+  };
+
+  return {
+    update: (nextArgs) => {
+      args = nextArgs;
+      const snapshot = store.getSnapshot();
+      const draft = snapshot.draft;
+      if (draft === null) {
+        return;
+      }
+      const column = columnOf(draft.columnKey);
+      if (column === undefined || column.field === 'choice') {
+        // 欄が無くなった(列を隠した・欄を外した)。
+        dropDraft();
+        return;
+      }
+      const current = args.columnFilters[draft.columnKey];
+      const changed =
+        current === undefined || draft.known === undefined ? current !== draft.known : !isSameColumnFilterValue(current, draft.known);
+      if (!changed) {
+        return;
+      }
+      if (draft.pending || draft.composing) {
+        // 打っている途中は書き直さない(打った文字の適用で上書きする)。
+        setDraft({ ...draft, known: current });
+        return;
+      }
+      // ほかの所で変わった: 記述子の書き方へ書き直す(欄で表せなくなったら打ちかけを捨てて要約に)。
+      const base = baseOf(column, current);
+      setDraft(base === null ? null : { ...draft, text: base.text, operator: base.operator, invalid: false, known: current });
+    },
+    getSnapshot: store.getSnapshot,
+    subscribe: store.subscribe,
+    viewOf: (column) => {
+      const current = args.columnFilters[column.key];
+      if (column.field === 'choice') {
+        return { type: 'choice', active: current !== undefined };
+      }
+      const draft = store.getSnapshot().draft;
+      if (draft !== null && draft.columnKey === column.key) {
+        return { type: 'input', text: draft.text, operator: draft.operator, invalid: draft.invalid, active: current !== undefined };
+      }
+      const view = describeHeaderFilterView(current, column.field, column.withOperators);
+      return view.type === 'input'
+        ? { type: 'input', text: view.text, operator: view.operator, invalid: false, active: current !== undefined }
+        : { type: 'summary', active: true };
+    },
+    focus: (columnKey) => {
+      const snapshot = store.getSnapshot();
+      if (snapshot.focusedColumnKey === columnKey && snapshot.draft?.columnKey === columnKey) {
+        return;
+      }
+      if (snapshot.draft !== null && snapshot.draft.columnKey !== columnKey) {
+        // 前の欄の待っている文字を適用してから移る。
+        if (snapshot.draft.pending && !snapshot.draft.invalid) {
+          apply(snapshot.draft.columnKey);
+        }
+        clearTimer();
+      }
+      store.setSnapshot({ focusedColumnKey: columnKey, draft: ensureDraft(columnKey) });
+    },
+    blur: (columnKey) => {
+      const snapshot = store.getSnapshot();
+      if (snapshot.focusedColumnKey !== columnKey) {
+        return;
+      }
+      const draft = snapshot.draft;
+      if (draft !== null && draft.columnKey === columnKey && draft.pending && !draft.invalid && !draft.composing) {
+        apply(columnKey);
+      }
+      clearTimer();
+      // 読めない文字は捨て、記述子の書き方へ戻す。
+      store.setSnapshot({ focusedColumnKey: null, draft: null });
+    },
+    input: (columnKey, text) => {
+      const draft = ensureDraft(columnKey);
+      if (draft === null) {
+        return;
+      }
+      if (draft.text === text && draft.pending) {
+        return;
+      }
+      setDraft({ ...draft, text, pending: true, invalid: draft.composing ? draft.invalid : false });
+      if (!draft.composing) {
+        schedule(columnKey);
+      }
+    },
+    compositionStart: (columnKey) => {
+      const draft = ensureDraft(columnKey);
+      if (draft === null) {
+        return;
+      }
+      clearTimer();
+      setDraft({ ...draft, composing: true, pending: true });
+    },
+    compositionEnd: (columnKey, text) => {
+      const draft = ensureDraft(columnKey);
+      if (draft === null) {
+        return;
+      }
+      setDraft({ ...draft, text, composing: false, pending: true, invalid: false });
+      schedule(columnKey);
+    },
+    setOperator: (columnKey, operator) => {
+      const draft = ensureDraft(columnKey);
+      if (draft === null) {
+        return;
+      }
+      // 空白 / 空白でない は値を読まない(欄を空にする)。どの条件もすぐ適用します(値が空なら条件を外す)。条件の一覧から戻った
+      //   欄へ描く側がフォーカスを戻すので、この欄をフォーカスのある欄にしておきます(選んだ条件を打ちかけに残す)。
+      const text =
+        isValuelessHeaderFilterOperator(operator) || (draft.operator !== null && isValuelessHeaderFilterOperator(draft.operator)) ? '' : draft.text;
+      store.setSnapshot({ focusedColumnKey: columnKey, draft: { ...draft, operator, text, pending: true, invalid: false, composing: false } });
+      apply(columnKey);
+    },
+    clear: (columnKey) => {
+      const column = columnOf(columnKey);
+      if (column === undefined) {
+        return;
+      }
+      const current = args.columnFilters[columnKey];
+      const field = column.field;
+      if (field === 'choice' || describeHeaderFilterView(current, field, column.withOperators).type === 'summary') {
+        // 要約(と選ぶ型のボタン)の × は列のフィルターを外す(チップの × と同じ)。
+        const draft = store.getSnapshot().draft;
+        if (draft !== null && draft.columnKey === columnKey) {
+          dropDraft();
+        }
+        if (current !== undefined) {
+          args.clearColumnFilter(columnKey);
+        }
+        return;
+      }
+      const draft = ensureDraft(columnKey);
+      if (draft === null) {
+        return;
+      }
+      // 空白 / 空白でない の欄は既定の条件に戻す。描く側が欄へフォーカスを移すので、この欄をフォーカスのある欄にします。
+      const operator =
+        draft.operator !== null && isValuelessHeaderFilterOperator(draft.operator) ? defaultHeaderFilterOperator(field) : draft.operator;
+      store.setSnapshot({ focusedColumnKey: columnKey, draft: { ...draft, text: '', operator, pending: true, invalid: false, composing: false } });
+      apply(columnKey);
+    },
+    keyDown: (columnKey, event) => {
+      if (event.isComposing) {
+        return false;
+      }
+      const modifier = event.ctrlKey === true || event.metaKey === true;
+      switch (event.key) {
+        case 'Enter': {
+          if (modifier || event.altKey) {
+            return false;
+          }
+          event.preventDefault();
+          const column = columnOf(columnKey);
+          if (column?.field === 'choice') {
+            args.openPopover(columnKey);
+            return true;
+          }
+          const draft = store.getSnapshot().draft;
+          if (draft !== null && draft.columnKey === columnKey && draft.pending) {
+            apply(columnKey);
+          }
+          return true;
+        }
+        case 'Escape': {
+          event.preventDefault();
+          dropDraft();
+          store.setSnapshot({ focusedColumnKey: null, draft: null });
+          args.focusGrid({ kind: 'keep' });
+          return true;
+        }
+        case 'ArrowDown': {
+          if (modifier) {
+            return false;
+          }
+          event.preventDefault();
+          if (event.altKey) {
+            args.openPopover(columnKey);
+            return true;
+          }
+          args.focusGrid({ kind: 'column', columnKey });
+          return true;
+        }
+        case 'Tab': {
+          if (modifier || event.altKey) {
+            return false;
+          }
+          event.preventDefault();
+          moveBy(columnKey, event.shiftKey ? -1 : 1);
+          return true;
+        }
+        default:
+          return false;
+      }
+    },
+    enterFromGrid: (columnKey) => {
+      if (columnOf(columnKey) === undefined) {
+        return false;
+      }
+      args.focusField(columnKey);
+      return true;
+    },
+    dispose: () => {
+      clearTimer();
+    },
+  };
+};

@@ -1,4 +1,5 @@
 import type {
+  ColumnFilterJoin,
   ColumnFilterValue,
   DateFilterPreset,
   DateSetColumnFilterValue,
@@ -30,6 +31,13 @@ import {
 } from './multiSelect';
 import { hasRowEditor, resolveColumnEditor, resolveStaticColumnEditor } from './columnEditor';
 import { formatDateTimeText } from './dateTimeValues';
+import {
+  isTextLikeFirstConditionActive,
+  joinConditionPredicates,
+  readColumnFilterSecond,
+  readTextFilterMode,
+  toParsedTextFilterFromTextValue,
+} from './columnFilterConditions';
 
 // 追加(DS-1 / index ベースパイプライン): 「ビュー順に並んだ元 rows の index 列」です。
 //   オブジェクト配列({row, sourceIndex, ...})を各段で割り当て直す従来方式に代えて、
@@ -107,9 +115,10 @@ export const isActiveColumnFilterValue = (
       return value.condition !== null || value.set !== null;
     case 'select':
       return value.value.length > 0;
+    // 変更(1.17.0): 条件の種類(mode)が空白 / 空白でないなら値が空でも有効です。
     case 'text':
     case 'date':
-      return value.value.trim().length > 0;
+      return isTextLikeFirstConditionActive(value);
   }
 };
 
@@ -362,7 +371,11 @@ export const columnFiltersUseRelativeDate = (
   columnFilters: Readonly<Record<string, ColumnFilterValue>>,
 ): boolean =>
   Object.values(columnFilters).some(
-    (value) => value?.kind === 'dateSet' && value.condition?.mode === 'preset',
+    (value) =>
+      value?.kind === 'dateSet' &&
+      (value.condition?.mode === 'preset' ||
+        // 追加(1.17.0): 2 つ目の条件のプリセットも日付が変わったら決め直します。
+        readColumnFilterSecond(value)?.condition.mode === 'preset'),
   );
 
 // 追加(監査 L-15): 相対日付プリセットを基準日(dateKey = 'YYYY-MM-DD')で解決した範囲を、列ごとに並べたキーです
@@ -386,7 +399,19 @@ export const resolveRelativeDateFilterKey = <T,>(
   let effectiveDateKey = dateKey;
   const parts: string[] = [];
   for (const [columnKey, value] of Object.entries(columnFilters)) {
-    if (value?.kind !== 'dateSet' || value.condition?.mode !== 'preset') {
+    if (value?.kind !== 'dateSet') {
+      continue;
+    }
+    // 変更(1.17.0): 2 つ目の条件のプリセットも同じ規則でキーに入れます(1 つ目だけの列のキーは 1.16 と同じ形)。
+    const second = readColumnFilterSecond(value);
+    const presetConditions: [string, ParsedDateFilter][] = [];
+    if (value.condition?.mode === 'preset') {
+      presetConditions.push([columnKey, value.condition]);
+    }
+    if (second?.condition.mode === 'preset') {
+      presetConditions.push([`${columnKey}#2`, second.condition]);
+    }
+    if (presetConditions.length === 0) {
       continue;
     }
     if (now === null) {
@@ -394,19 +419,21 @@ export const resolveRelativeDateFilterKey = <T,>(
       effectiveDateKey = match ? dateKey : formatDateKey(now);
     }
     const column = columns.find((candidate) => candidate.key === columnKey);
-    let resolved: ReturnType<typeof resolveParsedDateFilter>;
-    try {
-      resolved = resolveParsedDateFilter(
-        value.condition,
-        now,
-        normalizeDateFilterPresets(column?.dateFilterPresets),
+    for (const [partKey, condition] of presetConditions) {
+      let resolved: ReturnType<typeof resolveParsedDateFilter>;
+      try {
+        resolved = resolveParsedDateFilter(
+          condition,
+          now,
+          normalizeDateFilterPresets(column?.dateFilterPresets),
+        );
+      } catch {
+        resolved = null;
+      }
+      parts.push(
+        `${partKey}=${resolved === null ? `?${effectiveDateKey}` : JSON.stringify(resolved)}`,
       );
-    } catch {
-      resolved = null;
     }
-    parts.push(
-      `${columnKey}=${resolved === null ? `?${effectiveDateKey}` : JSON.stringify(resolved)}`,
-    );
   }
   return parts.join('\u0000');
 };
@@ -423,7 +450,15 @@ export const columnFilterUsesNumericKey = (
       : value?.kind === 'numberSet'
         ? value.condition
         : null;
-  return parsed?.mode === 'comparison' || parsed?.mode === 'range';
+  if (parsed?.mode === 'comparison' || parsed?.mode === 'range') {
+    return true;
+  }
+  // 追加(1.17.0): 2 つ目の条件が比較か範囲でも key を作ります(1 つ目が空白などのとき)。
+  const secondMode =
+    value?.kind === 'number' || value?.kind === 'numberSet'
+      ? readColumnFilterSecond(value)?.condition.mode
+      : undefined;
+  return secondMode === 'comparison' || secondMode === 'range';
 };
 
 // 注記(記述子化): ParsedNumberFilter 型は gridTypes へ移設しました(ColumnFilterValue が
@@ -779,6 +814,42 @@ const compileParsedDatePredicate = <T,>(
   };
 };
 
+// 追加(1.17.0 / 2 つの条件): 複合(numberSet / textSet / dateSet)の 1 つ目の述語に 2 つ目をつなぎます
+//   (2 つ目が無い・1 つ目が無いときは 1 つ目のまま)。
+const joinComboSecondCondition = <T,>(
+  value: NumberSetColumnFilterValue | TextSetColumnFilterValue | DateSetColumnFilterValue,
+  first: CompiledColumnFilterPredicate<T> | null,
+  column: GridColumn<T>,
+  numericKey: Float64Array | undefined,
+  now: Date | undefined,
+): CompiledColumnFilterPredicate<T> | null => {
+  if (first === null) {
+    return null;
+  }
+  let second: CompiledColumnFilterPredicate<T> | null = null;
+  let join: ColumnFilterJoin = 'and';
+  if (value.kind === 'numberSet') {
+    const read = readColumnFilterSecond(value);
+    if (read !== null) {
+      second = compileParsedNumberPredicate(read.condition, column, numericKey);
+      join = read.join;
+    }
+  } else if (value.kind === 'textSet') {
+    const read = readColumnFilterSecond(value);
+    if (read !== null) {
+      second = compileParsedTextPredicate(read.condition, column);
+      join = read.join;
+    }
+  } else {
+    const read = readColumnFilterSecond(value);
+    if (read !== null) {
+      second = compileParsedDatePredicate(read.condition, column, now ?? new Date());
+      join = read.join;
+    }
+  }
+  return joinConditionPredicates(first, second, join);
+};
+
 // 追加(12-A): 1 列ぶんのフィルター値を predicate へコンパイルします。
 //             無効(未設定)なら null を返し、行ループから除外します。
 // 変更(記述子化): filterValue を ColumnFilterValue へ閉じ、判別を switch(value.kind) 一本に
@@ -820,14 +891,26 @@ const compileSingleColumnFilter = <T,>(
     //     - それ以外     → compileParsedNumberPredicate(filter-ext B で抽出。numberSet と共有)。
     case 'number': {
       const parsed = value.parsed;
+      let firstPredicate: CompiledColumnFilterPredicate<T>;
       if (parsed === null) {
         const needle = value.raw.toLowerCase();
-        return (row) =>
+        firstPredicate = (row) =>
           String(getCellValue(row, column) ?? '')
             .toLowerCase()
             .includes(needle);
+      } else {
+        firstPredicate = compileParsedNumberPredicate(parsed, column, numericKey);
       }
-      return compileParsedNumberPredicate(parsed, column, numericKey);
+      // 追加(1.17.0 / 2 つの条件): 2 つ目があれば かつ / または でつなぎます(無い列は 1 つ目の述語そのまま)。
+      const second = readColumnFilterSecond(value);
+      if (second === null) {
+        return firstPredicate;
+      }
+      return joinConditionPredicates(
+        firstPredicate,
+        compileParsedNumberPredicate(second.condition, column, numericKey),
+        second.join,
+      );
     }
 
     // 追加(filter-ext B/C/D): 条件 AND 選択の複合です。condition(述語)と set(列挙)を
@@ -836,7 +919,7 @@ const compileSingleColumnFilter = <T,>(
     case 'numberSet':
     case 'textSet':
     case 'dateSet': {
-      const conditionPredicate =
+      const firstConditionPredicate =
         value.kind === 'numberSet'
           ? value.condition
             ? compileParsedNumberPredicate(value.condition, column, numericKey)
@@ -852,6 +935,8 @@ const compileSingleColumnFilter = <T,>(
                   now ?? new Date(),
                 )
               : null;
+      // 追加(1.17.0 / 2 つの条件): 2 つ目は 1 つ目と かつ / または でつなぎ、その結果と選んだ値を かつ でつなぎます。
+      const conditionPredicate = joinComboSecondCondition(value, firstConditionPredicate, column, numericKey, now);
       // dateSet の set 照合は正規化日付キー(toDateSetKey)、他は生値照合です。
       const setPredicate = value.set
         ? value.kind === 'dateSet'
@@ -893,6 +978,18 @@ const compileSingleColumnFilter = <T,>(
     //   同述語を共有しますが、将来の相対日付は評価時解決の専用分岐をここに足して切り出せます。
     case 'text':
     case 'date': {
+      // 追加(1.17.0): 条件の種類(mode)が「含む」以外なら textSet の条件と同じ述語、2 つ目があればつなぎます。
+      //   mode を書かない「含む」だけの記述子は下の今までの述語のままです。
+      const second = readColumnFilterSecond(value);
+      const mode = readTextFilterMode(value);
+      if (second !== null || mode !== 'contains') {
+        const first = isTextLikeFirstConditionActive(value)
+          ? compileParsedTextPredicate(toParsedTextFilterFromTextValue(value), column)
+          : null;
+        return second === null
+          ? first
+          : joinConditionPredicates(first, compileParsedTextPredicate(second.condition, column), second.join);
+      }
       const normalizedFilter = value.value.trim().toLowerCase();
       // 変更(1.11.0 / レビュー EB-3): 複数選択の列は値ごとの名前と値で比べます。
       if (mayBeMultiSelectColumn(column)) {

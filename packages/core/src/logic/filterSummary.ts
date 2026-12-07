@@ -1,4 +1,12 @@
-import type { ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
+import type {
+  ColumnFilterJoin,
+  ColumnFilterValue,
+  DateSetColumnFilterValue,
+  GridColumn,
+  NumberSetColumnFilterValue,
+  TextSetColumnFilterValue,
+} from '../model/gridTypes.unbound';
+import { readColumnFilterSecond, toParsedTextFilterFromTextValue } from './columnFilterConditions';
 // 追加(filter-ext B): numberSet の条件部の表示文字列です(「10 以上」等。演算子ラベルと対応)。
 import { formatParsedNumberFilter } from './numberFilterCondition';
 // 追加(filter-ext C): textSet の条件部の表示文字列です(「"x" を含む」等)。
@@ -123,6 +131,38 @@ export const createColumnFilterDescribeOptions = <T,>(
   };
 };
 
+// 追加(1.17.0 / 2 つの条件): 2 つの条件の文をつなぎます。grouped(選んだ値もある)の「または」だけ括弧で括ります
+//   (「(1000 未満 または 50000 以上) かつ 3 件を選択」。かつ は括弧が無くても同じ意味なので付けない)。
+const joinConditionTexts = (
+  first: string,
+  second: string,
+  join: ColumnFilterJoin,
+  grouped: boolean,
+  texts: FilterLocaleText,
+): string => {
+  const joined = formatLocaleText(join === 'or' ? texts.conditionOr : texts.conditionAnd, { first, second });
+  return grouped && join === 'or' ? formatLocaleText(texts.conditionGrouped, { condition: joined }) : joined;
+};
+
+// 追加(1.17.0 / 2 つの条件): 複合の 2 つ目の条件の文です(無ければ null)。
+const describeComboSecond = (
+  value: NumberSetColumnFilterValue | TextSetColumnFilterValue | DateSetColumnFilterValue,
+  formatNumber: ((value: number) => string) | undefined,
+  datePresets: readonly NormalizedDateFilterPreset[] | undefined,
+  texts: FilterLocaleText,
+): { text: string; join: ColumnFilterJoin } | null => {
+  if (value.kind === 'numberSet') {
+    const second = readColumnFilterSecond(value);
+    return second && { text: formatParsedNumberFilter(second.condition, formatNumber, texts), join: second.join };
+  }
+  if (value.kind === 'textSet') {
+    const second = readColumnFilterSecond(value);
+    return second && { text: formatParsedTextFilter(second.condition, texts), join: second.join };
+  }
+  const second = readColumnFilterSecond(value);
+  return second && { text: formatParsedDateFilter(second.condition, datePresets, texts), join: second.join };
+};
+
 // 列フィルター値の要約文字列を返します。有効判定(isActiveColumnFilterValue)は呼び出し側の
 //   責務です(無効値でも安全に文字列を返しますが、一覧に載せる/載せないの判断は行いません)。
 // 変更(preset-opt): dateSet のカスタムプリセットをラベル表示するため、対象列の正規化済み
@@ -135,24 +175,37 @@ export const describeColumnFilterValue = (
 ): string => {
   const { datePresets, labelOf, formatNumber, texts = DEFAULT_FILTER_LOCALE_TEXT } = options;
   switch (value.kind) {
+    // 変更(1.17.0): 条件の種類(mode)と 2 つ目の条件も出します(mode の無い「含む」だけの記述子は今までと同じ文)。
     case 'text':
-    case 'date':
-      return formatLocaleText(texts.conditionContains, { value: value.value.trim() });
+    case 'date': {
+      const first =
+        value.mode === undefined
+          ? formatLocaleText(texts.conditionContains, { value: value.value.trim() })
+          : formatParsedTextFilter(toParsedTextFilterFromTextValue(value), texts);
+      const second = readColumnFilterSecond(value);
+      return second === null ? first : joinConditionTexts(first, formatParsedTextFilter(second.condition, texts), second.join, false, texts);
+    }
     case 'select':
       return formatLocaleText(texts.filterMatches, { value: labelOf?.(value.value) ?? value.value });
     case 'number':
       // 変更(dogfood DU-07): 数値の書き方があって式が読めていれば、数値に書き方を当てて出します。
       // 変更(英語対応): raw が既定(日本語)の書き方どおりなら、文言の表で作り直します(raw は言語によらず日本語のため)。
       //   利用側が渡した式(">= 1000" など)はそのままです。
-      if (!value.parsed) {
-        return value.raw;
+      // 変更(1.17.0 / 2 つの条件): 2 つ目があれば「1 つ目 かつ / または 2 つ目」(raw は 1 つ目の文)。
+      {
+        const first = !value.parsed
+          ? value.raw
+          : // 変更(1.0.2 / D-03): raw はグリッドの文言で作るので、今の文言の書き方どおりのときも作り直します。
+            formatNumber ||
+              value.raw === formatParsedNumberFilter(value.parsed) ||
+              value.raw === formatParsedNumberFilter(value.parsed, String, texts)
+            ? formatParsedNumberFilter(value.parsed, formatNumber, texts)
+            : value.raw;
+        const second = readColumnFilterSecond(value);
+        return second === null
+          ? first
+          : joinConditionTexts(first, formatParsedNumberFilter(second.condition, formatNumber, texts), second.join, false, texts);
       }
-      // 変更(1.0.2 / D-03): raw はグリッドの文言で作るので、今の文言の書き方どおりのときも作り直します。
-      return formatNumber ||
-        value.raw === formatParsedNumberFilter(value.parsed) ||
-        value.raw === formatParsedNumberFilter(value.parsed, String, texts)
-        ? formatParsedNumberFilter(value.parsed, formatNumber, texts)
-        : value.raw;
     case 'set':
       // 変更(filter-ext B): 実装は describeSetSelection へ抽出しました(numberSet と共有)。
       return describeSetSelection(value.mode, value.values, labelOf, texts);
@@ -161,13 +214,19 @@ export const describeColumnFilterValue = (
     case 'numberSet':
     case 'textSet':
     case 'dateSet': {
-      const conditionText = value.condition
+      const firstConditionText = value.condition
         ? value.kind === 'numberSet'
           ? formatParsedNumberFilter(value.condition, formatNumber, texts)
           : value.kind === 'textSet'
             ? formatParsedTextFilter(value.condition, texts)
             : formatParsedDateFilter(value.condition, datePresets, texts)
         : null;
+      // 追加(1.17.0 / 2 つの条件): 2 つ目を「かつ / または」でつなぎ、選んだ値もある「または」は括弧で括ります。
+      const secondConditionText = describeComboSecond(value, formatNumber, datePresets, texts);
+      const conditionText =
+        firstConditionText !== null && secondConditionText !== null
+          ? joinConditionTexts(firstConditionText, secondConditionText.text, secondConditionText.join, value.set !== null, texts)
+          : firstConditionText;
       // dateSet の選択は日付の値(ツリーの葉)なので、ラベル / 書き方は当てません。numberSet の選択は、ラベルが無ければ
       //   数として読めるキーに数値の書き方を当てます。
       const setLabelOf =

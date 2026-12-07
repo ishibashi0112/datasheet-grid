@@ -1,4 +1,6 @@
 import type {
+  ColumnFilterJoin,
+  ColumnFilterSecond,
   ColumnFilterValue,
   GridColumn,
   GridColumnPinned,
@@ -15,6 +17,12 @@ import type {
 //   正規化するために再利用します。grid 本体の reorder 経路と同じ関数で、適用結果の pane 連結を
 //   一致させます(視覚順 = 論理 index 空間の不変条件を applyState でも守るため)。
 import { isSyntheticColumnKey } from './detailRow';
+import {
+  isColumnFilterSecondShape,
+  isParsedDateFilterShape,
+  isParsedNumberFilterShape,
+  isParsedTextFilterShape,
+} from './columnFilterConditions';
 import { reorderColumnsByPaneKeepingGroupOrder } from './geometry';
 
 // 追加(state #1): 列状態のシリアライズ(getState / applyState)の純ロジックです。ハンドル
@@ -44,30 +52,31 @@ export const cloneColumnFilterValue = (
     case 'set':
       return { ...value, values: [...value.values] };
     case 'number':
-      return { ...value, parsed: value.parsed ? { ...value.parsed } : null };
+      return withClonedSecond({ ...value, parsed: value.parsed ? { ...value.parsed } : null });
     // 追加(filter-ext B/C): 複合(条件 AND 選択)は condition(入れ子)と set(values 配列)を
     //   複製します。numberSet / textSet で同形ですが、condition の型判別(数値 / テキスト)を
     //   保つため case は分けています(まとめると union spread で型が緩みます)。
     case 'numberSet':
-      return {
+      return withClonedSecond({
         ...value,
         condition: value.condition ? { ...value.condition } : null,
         set: value.set ? { ...value.set, values: [...value.set.values] } : null,
-      };
+      });
     case 'textSet':
-      return {
+      return withClonedSecond({
         ...value,
         condition: value.condition ? { ...value.condition } : null,
         set: value.set ? { ...value.set, values: [...value.set.values] } : null,
-      };
+      });
     case 'dateSet':
-      return {
+      return withClonedSecond({
         ...value,
         condition: value.condition ? { ...value.condition } : null,
         set: value.set ? { ...value.set, values: [...value.set.values] } : null,
-      };
+      });
     case 'text':
     case 'date':
+      return withClonedSecond({ ...value });
     case 'select':
       return { ...value };
     case 'custom':
@@ -75,40 +84,23 @@ export const cloneColumnFilterValue = (
   }
 };
 
+// 追加(1.17.0 / 2 つの条件): 2 つ目の条件(second)も 1 段深くコピーします(無い記述子はそのまま)。
+const withClonedSecond = <V extends { second?: { join: ColumnFilterJoin; condition: object } | undefined }>(
+  value: V,
+): V => (value.second ? { ...value, second: { ...value.second, condition: { ...value.second.condition } } } : value);
+
 // 追加(audit L-09): 外部入力の列フィルター値が「既知の kind + shape」かを判定します。
 //   変更(1.0 前の最終チェック FC-06): 絞り込みが読むフィールドの型まで検査します(文字列であるべき value / raw /
 //   values の要素、条件の mode と数値)。旧実装は配列 / 入れ子だけを見ていたため、{ kind: 'text' }(value 欠け)や
 //   value が数値の値を通し、絞り込みで TypeError になってグリッドごと落ちていた(壊れた入力は捨てる = applyState の
 //   「耐える」契約)。値の意味(日付として読めるか等)までは見ません(絞り込み側が読めない条件を無視する)。
+// 変更(1.17.0): 条件の形の検査は logic/columnFilterConditions と共有します(2 つ目の条件の検査も同じ規則)。
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object';
-const isFiniteNumber = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x);
 const isSetMode = (x: unknown): boolean => x === undefined || x === 'include' || x === 'exclude';
 const isStringArray = (x: unknown): boolean => Array.isArray(x) && x.every((item) => typeof item === 'string');
-const NUMBER_OPERATORS = new Set(['>', '>=', '<', '<=', '=', '!=']);
-const TEXT_MODES = new Set(['contains', 'equals', 'startsWith', 'endsWith']);
-const DATE_VALUE_MODES = new Set(['onOrAfter', 'onOrBefore', 'equals', 'notEquals']);
-const isBlankMode = (mode: unknown): boolean => mode === 'blank' || mode === 'notBlank';
-const isParsedNumberFilter = (x: unknown): boolean => {
-  if (x === null) return true;
-  if (!isRecord(x)) return false;
-  if (x.mode === 'comparison') return NUMBER_OPERATORS.has(x.operator as string) && isFiniteNumber(x.value);
-  if (x.mode === 'range') return isFiniteNumber(x.min) && isFiniteNumber(x.max);
-  return isBlankMode(x.mode);
-};
-const isParsedTextFilter = (x: unknown): boolean => {
-  if (x === null) return true;
-  if (!isRecord(x)) return false;
-  if (TEXT_MODES.has(x.mode as string)) return typeof x.value === 'string';
-  return isBlankMode(x.mode);
-};
-const isParsedDateFilter = (x: unknown): boolean => {
-  if (x === null) return true;
-  if (!isRecord(x)) return false;
-  if (x.mode === 'range') return typeof x.from === 'string' && typeof x.to === 'string';
-  if (DATE_VALUE_MODES.has(x.mode as string)) return typeof x.value === 'string';
-  if (x.mode === 'preset') return typeof x.preset === 'string';
-  return isBlankMode(x.mode);
-};
+const isParsedNumberFilter = (x: unknown): boolean => x === null || isParsedNumberFilterShape(x);
+const isParsedTextFilter = (x: unknown): boolean => x === null || isParsedTextFilterShape(x);
+const isParsedDateFilter = (x: unknown): boolean => x === null || isParsedDateFilterShape(x);
 const isSetPart = (x: unknown): boolean => x === null || (isRecord(x) && isSetMode(x.mode) && isStringArray(x.values));
 const isAcceptableColumnFilterValue = (value: unknown): value is ColumnFilterValue => {
   if (!isRecord(value) || !('kind' in value)) {
@@ -135,6 +127,28 @@ const isAcceptableColumnFilterValue = (value: unknown): value is ColumnFilterVal
     default:
       return false;
   }
+};
+
+// 追加(1.17.0 / 2 つの条件): 外から来た記述子の、形の合わない 2 つ目の条件と読めない条件の種類(text / date の mode)を
+//   外します(記述子の残りは使う = 「形の合わない second は捨てる」)。形の合う second は 1 つ目が無くてもそのまま残し、
+//   絞り込みと要約が 1 つ目のあるときだけ読みます。
+const TEXT_FILTER_MODES = new Set(['contains', 'equals', 'startsWith', 'endsWith', 'blank', 'notBlank']);
+export const dropMalformedConditionParts = (value: ColumnFilterValue): ColumnFilterValue => {
+  const raw = value as ColumnFilterValue & { second?: unknown; mode?: unknown };
+  const badSecond = raw.second !== undefined && !isColumnFilterSecondShape(raw.kind, raw.second);
+  const badMode =
+    (raw.kind === 'text' || raw.kind === 'date') && raw.mode !== undefined && !TEXT_FILTER_MODES.has(raw.mode as string);
+  if (!badSecond && !badMode) {
+    return value;
+  }
+  const next: Record<string, unknown> = { ...raw };
+  if (badSecond) {
+    delete next.second;
+  }
+  if (badMode) {
+    delete next.mode;
+  }
+  return next as ColumnFilterValue;
 };
 
 // columnFilters マップを値ごと clone して新規マップを返します(キー集合は同一)。
@@ -286,7 +300,7 @@ export const migrateGridState = (input: unknown): GridState => {
       //   (将来版の保存 state を旧版が読む)では undefined を格納して次の getState / onStateChange で
       //   TypeError、values 欠損では clone 自体が throw していました。値は clone して参照を切ります。
       if (isAcceptableColumnFilterValue(v)) {
-        columnFilters[key] = cloneColumnFilterValue(v);
+        columnFilters[key] = cloneColumnFilterValue(dropMalformedConditionParts(v));
       }
     }
   }
@@ -729,7 +743,8 @@ export const isSameColumnFilterValue = (
       return (
         b.kind === 'number' &&
         a.raw === b.raw &&
-        isSameParsedNumberFilter(a.parsed, b.parsed)
+        isSameParsedNumberFilter(a.parsed, b.parsed) &&
+        isSameSecond(a.second, b.second, isSameParsedNumberFilter)
       );
     // 追加(filter-ext B/C): 複合(条件 AND 選択)は condition と set(mode + values)を
     //   それぞれ構造比較します(set 部分の規則は kind:'set' と同一)。
@@ -737,29 +752,55 @@ export const isSameColumnFilterValue = (
       return (
         b.kind === 'numberSet' &&
         isSameParsedNumberFilter(a.condition, b.condition) &&
-        isSameComboSetPart(a.set, b.set)
+        isSameComboSetPart(a.set, b.set) &&
+        isSameSecond(a.second, b.second, isSameParsedNumberFilter)
       );
     case 'textSet':
       return (
         b.kind === 'textSet' &&
         isSameParsedTextFilter(a.condition, b.condition) &&
-        isSameComboSetPart(a.set, b.set)
+        isSameComboSetPart(a.set, b.set) &&
+        isSameSecond(a.second, b.second, isSameParsedTextFilter)
       );
     case 'dateSet':
       return (
         b.kind === 'dateSet' &&
         isSameParsedDateFilter(a.condition, b.condition) &&
-        isSameComboSetPart(a.set, b.set)
+        isSameComboSetPart(a.set, b.set) &&
+        isSameSecond(a.second, b.second, isSameParsedDateFilter)
       );
+    // 変更(1.17.0): 条件の種類(省く = 含む)と 2 つ目の条件も比べます。
     case 'text':
-      return b.kind === 'text' && a.value === b.value;
+      return (
+        b.kind === 'text' &&
+        a.value === b.value &&
+        (a.mode ?? 'contains') === (b.mode ?? 'contains') &&
+        isSameSecond(a.second, b.second, isSameParsedTextFilter)
+      );
     case 'date':
-      return b.kind === 'date' && a.value === b.value;
+      return (
+        b.kind === 'date' &&
+        a.value === b.value &&
+        (a.mode ?? 'contains') === (b.mode ?? 'contains') &&
+        isSameSecond(a.second, b.second, isSameParsedTextFilter)
+      );
     case 'select':
       return b.kind === 'select' && a.value === b.value;
     case 'custom':
       return b.kind === 'custom' && Object.is(a.value, b.value);
   }
+};
+
+// 追加(1.17.0 / 2 つの条件): 2 つ目の条件の構造等価です(無い同士は等しい)。
+const isSameSecond = <C,>(
+  a: ColumnFilterSecond<C> | undefined,
+  b: ColumnFilterSecond<C> | undefined,
+  isSameCondition: (x: C | null, y: C | null) => boolean,
+): boolean => {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  return a.join === b.join && isSameCondition(a.condition, b.condition);
 };
 
 // number レコード(columnWidths)の構造等価です(キー集合 + 各値が一致)。

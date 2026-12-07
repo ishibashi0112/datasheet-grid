@@ -380,3 +380,29 @@ describe('keyboardController', () => {
     expect(element.scrollLeft).toBe(500);
   });
 });
+
+describe('見出しのフィルター欄へ(1.17.0)', () => {
+  const rowModel: RowModel<Row> = {
+    getRow: (i) => rows[i],
+    getRowCount: () => rows.length,
+    getSourceIndex: (i) => i,
+    getRowKey: (i) => rows[i]?.id ?? i,
+  };
+  it('最初の行の ↑ だけ欄へ移す(Shift / 2 行目 / 欄の無い列は今までどおり)', async () => {
+    const c = createKeyboardController<Row>();
+    const onArrowUpFromFirstRow = vi.fn((cell: { row: number; col: number }) => cell.col === 0);
+    const t = makeArgs(rowModel);
+    c.update({ ...t.args, onArrowUpFromFirstRow });
+    await c.handleKeyDown(ev('ArrowUp'));
+    expect(onArrowUpFromFirstRow).toHaveBeenCalledWith({ row: 0, col: 0 });
+    expect(t.dispatch).not.toHaveBeenCalled();
+
+    await c.handleKeyDown({ ...ev('ArrowUp'), shiftKey: true });
+    expect(onArrowUpFromFirstRow).toHaveBeenCalledTimes(1);
+
+    c.update({ ...t.args, uiState: { ...t.args.uiState, activeCell: { row: 1, col: 0 } }, onArrowUpFromFirstRow });
+    await c.handleKeyDown(ev('ArrowUp'));
+    expect(onArrowUpFromFirstRow).toHaveBeenCalledTimes(1);
+    expect(t.dispatch).toHaveBeenCalledWith(gridActions.activateCell({ row: 0, col: 0 }));
+  });
+});

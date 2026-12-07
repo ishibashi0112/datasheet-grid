@@ -7,7 +7,7 @@ import {
   createFilterPopoverController,
   resolveOpenedFilterColumn,
 } from './filterPopoverController';
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
 
 let rafCallbacks: FrameRequestCallback[] = [];
 beforeEach(() => {
@@ -37,7 +37,16 @@ const columns: GridColumn<unknown>[] = [
 describe('resolveOpenedFilterColumn', () => {
   it('閉じているときは null、開いた種別が列定義と違えば filterType を上書きした列を返す', () => {
     expect(resolveOpenedFilterColumn(columns, null)).toBeNull();
-    const state = { columnKey: 'qty', filterType: 'number' as const, draftValue: '', numberDraft: null, textDraft: null, dateDraft: null };
+    const state = {
+      columnKey: 'qty',
+      filterType: 'number' as const,
+      draftValue: '',
+      numberDraft: null,
+      textDraft: null,
+      dateDraft: null,
+      filterConditions: 1 as const,
+      second: null,
+    };
     expect(resolveOpenedFilterColumn(columns, state)).toMatchObject({ key: 'qty', filterType: 'number' });
     expect(resolveOpenedFilterColumn(columns, { ...state, columnKey: 'name', filterType: 'text' })).toBe(columns[0]);
     expect(resolveOpenedFilterColumn(columns, { ...state, columnKey: 'missing' })).toBeNull();
@@ -206,6 +215,53 @@ describe('createFilterPopoverController', () => {
     const moved = c.getSnapshot().layout;
     expect(moved?.top).toBe(opened?.top);
     expect(moved?.left).not.toBe(opened?.left);
+    c.dispose();
+  });
+});
+
+describe('2 つの条件(1.17.0)', () => {
+  it('開いたとき、2 つ目の下書きと text の条件の選択を記述子と条件の数から作る', () => {
+    const c = createFilterPopoverController<unknown>();
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const update = (columnFilterValues: Record<string, ColumnFilterValue>, conditions: 1 | 2) =>
+      c.update({
+        visibleColumns: columns,
+        columnFilterValues,
+        enableColumnFilter: true,
+        gridRootRef: { current: root },
+        resolveColumnFilterType: () => 'number',
+        resolveFilterConditions: () => conditions,
+      });
+    // text の列: 1 つの条件で「含む」なら今までどおり(条件の選択なし)。
+    update({ name: { kind: 'text', value: 'a' } }, 1);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({ filterConditions: 1, textDraft: null, second: null, draftValue: 'a' });
+    c.close();
+    // 2 つの条件の列か「含む」以外の条件なら条件の選択と 2 つ目。
+    update({ name: { kind: 'text', value: 'a', mode: 'equals', second: { join: 'or', condition: { mode: 'blank' } } } }, 1);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({
+      textDraft: { operator: 'equals', value: 'a' },
+      second: { join: 'or', text: { operator: 'blank', value: '' }, number: null, date: null },
+    });
+    c.close();
+    update({}, 2);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({ filterConditions: 2, textDraft: { operator: 'contains', value: '' }, second: null });
+    // auto の列(number と推定)。
+    c.close();
+    update({ qty: { kind: 'number', raw: '5 未満', parsed: { mode: 'comparison', operator: '<', value: 5 }, second: { join: 'and', condition: { mode: 'notBlank' } } } }, 2);
+    c.open(columns[1]);
+    expect(c.getSnapshot().state).toMatchObject({
+      filterType: 'number',
+      numberDraft: { operator: 'lt', value1: '5' },
+      second: { join: 'and', number: { operator: 'notBlank' } },
+    });
+    c.updateSecondDraft(null);
+    expect(c.getSnapshot().state?.second).toBeNull();
+    c.patchDrafts({ numberDraft: { operator: 'gt', value1: '1', value2: '' } });
+    expect(c.getSnapshot().state?.numberDraft).toEqual({ operator: 'gt', value1: '1', value2: '' });
     c.dispose();
   });
 });

@@ -13,7 +13,7 @@ import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '../logic/localeTextFeatures';
-import { DEFAULT_FILTERING_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_FILTERING_LOCALE_TEXT, DEFAULT_FILTER_OPERATOR_LOCALE_TEXT, DEFAULT_HEADER_FILTERS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FIND_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_GROUPING_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -50,7 +50,10 @@ const sortedKeys = (value: object) => Object.keys(value).sort();
 // 既定(日本語)の表: 本体・遅れて読み込む部品・機能ごと。合わせて GridLocaleText のすべてのキー。
 const DEFAULT_TABLES = {
   main: DEFAULT_GRID_LOCALE_TEXT,
-  popup: DEFAULT_POPUP_LOCALE_TEXT,
+  // 演算子のラベルはフィルターの機能の表が本体(1.17.0。公開している DEFAULT_POPUP_LOCALE_TEXT にも同じ値がある)。
+  popup: Object.fromEntries(
+    Object.entries(DEFAULT_POPUP_LOCALE_TEXT).filter(([key]) => !Object.hasOwn(DEFAULT_FILTER_OPERATOR_LOCALE_TEXT, key)),
+  ),
   aggregates: DEFAULT_AGGREGATES_LOCALE_TEXT,
   changeTracking: DEFAULT_CHANGE_TRACKING_LOCALE_TEXT,
   columnGroups: DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
@@ -63,6 +66,7 @@ const DEFAULT_TABLES = {
   find: DEFAULT_FIND_LOCALE_TEXT,
   findReplace: DEFAULT_FIND_REPLACE_LOCALE_TEXT,
   grouping: DEFAULT_GROUPING_LOCALE_TEXT,
+  headerFilters: DEFAULT_HEADER_FILTERS_LOCALE_TEXT,
   multiSelect: DEFAULT_MULTI_SELECT_LOCALE_TEXT,
   newRow: DEFAULT_NEW_ROW_LOCALE_TEXT,
   pagination: DEFAULT_PAGINATION_LOCALE_TEXT,
