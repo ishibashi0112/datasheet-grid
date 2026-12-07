@@ -188,3 +188,33 @@ export const resolveColumnFilterConditions = (
   }
   return (columnValue ?? gridValue) === 2 ? 2 : 1;
 };
+
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+let warnedIgnoredConditions: Set<string> | null = null;
+// 追加(1.17.0 / 2 つの条件): select / set / custom の列に filterConditions: 2 を書いたら開発時に 1 回だけ知らせます(効かない)。
+//   グリッドの filterConditions はどの列にも掛かるので知らせません。呼び出す側も process.env.NODE_ENV で囲みます。
+export const warnIgnoredFilterConditions = (
+  columns: readonly { key: string; filterType?: string | undefined; filterConditions?: 1 | 2 | undefined }[],
+): void => {
+  if (process.env.NODE_ENV === 'production') {
+    return;
+  }
+  for (const column of columns) {
+    if (
+      column.filterConditions !== 2 ||
+      (column.filterType !== 'select' && column.filterType !== 'set' && column.filterType !== 'custom')
+    ) {
+      continue;
+    }
+    warnedIgnoredConditions ??= new Set();
+    if (warnedIgnoredConditions.has(column.key)) {
+      continue;
+    }
+    warnedIgnoredConditions.add(column.key);
+    console.warn(
+      `[spreadsheet-grid] 列 \`${column.key}\` の filterConditions: 2 は効きません(filterType '${column.filterType}' の列は条件が 1 つです)。\n` +
+        `[spreadsheet-grid] filterConditions: 2 on column \`${column.key}\` has no effect (filterType '${column.filterType}' columns take one condition).`,
+    );
+  }
+};

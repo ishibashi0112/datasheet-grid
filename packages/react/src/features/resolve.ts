@@ -15,6 +15,7 @@ import {
   warnUnregisteredFeatureState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
 import type { FillHandleFeatureResult, GridShellFeatures, ReactGridFeatures, ServerSideFeatureResult } from './types';
+import type { ColumnFilterUiType } from '../model/gridTypes';
 
 const INERT_FILL_HANDLE: FillHandleFeatureResult = {
   filling: false,
@@ -179,6 +180,10 @@ const INERT_FILTER_POPOVER = {
   updateFilterPopoverNumberDraft: noop,
   updateFilterPopoverTextDraft: noop,
   updateFilterPopoverDateDraft: noop,
+  updateFilterPopoverSecondDraft: noop,
+  patchFilterPopoverDrafts: noop,
+  resolveColumnFilterType: (column: { filterType?: ColumnFilterUiType | 'auto' | undefined }): ColumnFilterUiType =>
+    column.filterType === undefined || column.filterType === 'auto' ? 'text' : column.filterType,
 };
 
 // 適用中フィルターの一覧は空(列フィルターを切るのでツールパネルのフィルタータブもチップバーも出ない)。

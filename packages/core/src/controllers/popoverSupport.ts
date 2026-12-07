@@ -65,7 +65,8 @@ export const restoreGridFocus = (gridRootRef: ReadonlyElementRef): void => {
       return;
     }
     const active = getActiveElement(root);
-    if (active !== null && active !== root && root.contains(active) && active.closest('.ssg-cell-editor') !== null) {
+    // 変更(1.17.0): 見出しのフィルター欄(欄から開いたフィルター画面を閉じて欄へ戻した・閉じるときに欄を押した)も。
+    if (active !== null && active !== root && root.contains(active) && active.closest('.ssg-cell-editor, .ssg-header-filter-row') !== null) {
       return;
     }
     // 変更(1.1.0 / RV2-L2 の見直し): 閉じた後に別のポップアップ(列メニューから開いたツールパネル / 列フィルターなど)へ

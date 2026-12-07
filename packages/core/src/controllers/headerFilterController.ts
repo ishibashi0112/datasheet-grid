@@ -8,10 +8,17 @@
 //     「1000」に)。
 //   - キー: Enter = すぐ適用して欄に留まる / Escape = 打ちかけを戻して表へ / ↓ = 表の 1 行目の同じ列へ / Tab・Shift+Tab = 次・前の欄
 //     (欄の無い列は飛ばす。最後の欄の Tab は表の 1 行目の最初の列、最初の欄の Shift+Tab は表へ)/ Alt+↓ = その列のフィルター画面。
-import type { ColumnFilterUiType, ColumnFilterValue } from '../model/gridTypes.unbound';
+import type {
+  ColumnFilterTypeOption,
+  ColumnFilterUiType,
+  ColumnFilterValue,
+  GridHeaderFiltersOptions,
+} from '../model/gridTypes.unbound';
+import { isSyntheticColumnKey } from '../logic/detailRow';
 import {
   defaultHeaderFilterOperator,
   describeHeaderFilterView,
+  resolveHeaderFilterField,
   isValuelessHeaderFilterOperator,
   readHeaderFilterInput,
   type HeaderFilterField,
@@ -82,6 +89,39 @@ export type HeaderFilterFieldView =
   | { type: 'summary'; active: true }
   | { type: 'choice'; active: boolean };
 
+// 欄のある列を選びます(見えている順の列から。合成列・filterType の無い列・headerFilter: false の列は欄を出さない)。
+//   条件のボタンは列の headerFilter.operators > グリッドの headerFilters.operators(select / set / custom は出さない)。
+export const resolveHeaderFilterColumns = <
+  C extends {
+    key: string;
+    filterType?: ColumnFilterTypeOption | undefined;
+    headerFilter?: false | GridHeaderFiltersOptions | undefined;
+  },
+>(
+  columns: readonly C[],
+  options: boolean | GridHeaderFiltersOptions | undefined,
+  resolveFilterType: (column: C) => ColumnFilterUiType,
+): HeaderFilterColumnInfo[] => {
+  const gridOperators = typeof options === 'object' && options !== null && options.operators === true;
+  const result: HeaderFilterColumnInfo[] = [];
+  for (const column of columns) {
+    if (isSyntheticColumnKey(column.key) || column.filterType === undefined || column.headerFilter === false) {
+      continue;
+    }
+    const filterType = resolveFilterType(column);
+    const field = resolveHeaderFilterField(filterType);
+    const columnOperators =
+      typeof column.headerFilter === 'object' && column.headerFilter !== null ? column.headerFilter.operators : undefined;
+    result.push({
+      key: column.key,
+      field,
+      filterType,
+      withOperators: field !== 'choice' && filterType !== 'custom' && (columnOperators ?? gridOperators),
+    });
+  }
+  return result;
+};
+
 export type HeaderFilterKeyEventLike = {
   key: string;
   shiftKey: boolean;
@@ -96,8 +136,11 @@ export type HeaderFilterController = {
   update: (args: HeaderFilterControllerArgs) => void;
   getSnapshot: () => HeaderFilterSnapshot;
   subscribe: (listener: () => void) => () => void;
-  // 列の欄の見え方(描くたびに呼ぶ)。
-  viewOf: (column: HeaderFilterColumnInfo) => HeaderFilterFieldView;
+  // 列の欄の見え方(描くたびに呼ぶ)。columnFilters は描く側の今の値(update はコミットの後なので、描く間は前の値のことがある)。
+  viewOf: (
+    column: HeaderFilterColumnInfo,
+    columnFilters?: Readonly<Record<string, ColumnFilterValue>>,
+  ) => HeaderFilterFieldView;
   focus: (columnKey: string) => void;
   blur: (columnKey: string) => void;
   input: (columnKey: string, text: string) => void;
@@ -278,8 +321,8 @@ export const createHeaderFilterController = (options?: {
     },
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
-    viewOf: (column) => {
-      const current = args.columnFilters[column.key];
+    viewOf: (column, columnFilters = args.columnFilters) => {
+      const current = columnFilters[column.key];
       if (column.field === 'choice') {
         return { type: 'choice', active: current !== undefined };
       }
@@ -452,4 +495,19 @@ export const createHeaderFilterController = (options?: {
       clearTimer();
     },
   };
+};
+
+// 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
+declare const process: { env: { NODE_ENV?: string } };
+let warnedWithoutColumnFilter = false;
+// 追加(1.17.0): enableColumnFilter={false} の表で headerFilters を書いたら開発時に 1 回だけ知らせます(欄は出さない)。
+export const warnHeaderFiltersWithoutColumnFilter = (): void => {
+  if (process.env.NODE_ENV === 'production' || warnedWithoutColumnFilter) {
+    return;
+  }
+  warnedWithoutColumnFilter = true;
+  console.warn(
+    '[spreadsheet-grid] headerFilters は enableColumnFilter={false} の表では出しません(列フィルターを止めているため)。\n' +
+      '[spreadsheet-grid] headerFilters are not shown when enableColumnFilter={false} (column filters are turned off).',
+  );
 };

@@ -183,6 +183,14 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       return null;
     }
     const columnKey = args?.resolveAnchorColumnKey?.(openedColumnKey) ?? openedColumnKey;
+    // 追加(1.17.0 / 見出しのフィルター欄): 欄の段があれば欄のセルの下に出します(列見出しの下だと欄に重なる)。
+    const filterCells = rootEl.querySelectorAll<HTMLElement>('[data-ssg-header-filter-key]');
+    const filterCell = Array.from(filterCells).find(
+      (cell) => cell.dataset.ssgHeaderFilterKey === columnKey && !isInsideDetailCardOf(rootEl, cell),
+    );
+    if (filterCell !== undefined) {
+      return filterCell;
+    }
     const headerCells = rootEl.querySelectorAll<HTMLElement>('[data-ssg-col-key]');
     return (
       Array.from(headerCells).find(

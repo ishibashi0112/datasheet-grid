@@ -9,6 +9,8 @@
 import type {
   ColumnFilterUiType,
   ColumnFilterValue,
+  GridColumn,
+  GridLocaleText,
   ParsedDateFilter,
   ParsedNumberFilter,
   ParsedTextFilter,
@@ -19,7 +21,8 @@ import { parseNumberText } from './editorValues';
 import { formatParsedNumberFilter, type NumberFilterOperator } from './numberFilterCondition';
 import type { TextFilterOperator } from './textFilterCondition';
 import type { DateFilterOperator } from './dateFilterCondition';
-import type { FilterLocaleText } from './localeTextFilters';
+import { formatLocaleText, type FilterLocaleText, type FilterOperatorLocaleTextKey } from './localeTextFilters';
+import { createColumnFilterDescribeOptions, describeColumnFilterValue } from './filterSummary';
 
 // 欄の種類です('choice' = select / set の列。欄ではなくフィルター画面を開くボタン)。
 export type HeaderFilterField = 'text' | 'number' | 'date';
@@ -75,6 +78,27 @@ export const HEADER_FILTER_OPERATOR_SYMBOLS: Readonly<Partial<Record<HeaderFilte
   notEquals: '≠',
   onOrAfter: '≥',
   onOrBefore: '≤',
+};
+
+// 条件の名前の文言のキー(条件のボタンの読み上げと一覧。フィルター画面の演算子と同じ文言)。
+export const HEADER_FILTER_OPERATOR_LABEL_KEYS: Readonly<Record<HeaderFilterOperator, FilterOperatorLocaleTextKey>> = {
+  eq: 'operatorEquals',
+  ne: 'operatorNotEquals',
+  gte: 'operatorGreaterThanOrEqual',
+  gt: 'operatorGreaterThan',
+  lte: 'operatorLessThanOrEqual',
+  lt: 'operatorLessThan',
+  between: 'operatorBetween',
+  contains: 'operatorContains',
+  equals: 'operatorEquals',
+  notEquals: 'operatorNotEquals',
+  startsWith: 'operatorStartsWith',
+  endsWith: 'operatorEndsWith',
+  onOrAfter: 'operatorOnOrAfter',
+  onOrBefore: 'operatorOnOrBefore',
+  range: 'operatorBetween',
+  blank: 'operatorBlank',
+  notBlank: 'operatorNotBlank',
 };
 
 // ── 式の読み方 ──────────────────────────
@@ -485,4 +509,24 @@ export const describeHeaderFilterChoice = (value: ColumnFilterValue | undefined,
     return texts.formatSelected(value.values.length);
   }
   return texts.describe(value);
+};
+
+// 要約の欄と選ぶ型のボタンの文(描く側が使う。React 版と Solid 版で共有)。要約はチップと同じ文、選ぶ型は「すべて」/ 選んだ名前 /
+//   「3 件」。select / set の値は列の候補のラベル、数は列の valueFormatter で出します(チップと同じ)。
+export const describeHeaderFilterText = <T,>(
+  column: GridColumn<T>,
+  value: ColumnFilterValue | undefined,
+  kind: 'summary' | 'choice',
+  texts: FilterLocaleText & Readonly<Pick<GridLocaleText, 'headerFilterAll' | 'headerFilterSelected'>>,
+): string => {
+  const options = createColumnFilterDescribeOptions(column, texts);
+  if (kind === 'summary') {
+    return value === undefined ? '' : describeColumnFilterValue(value, options);
+  }
+  return describeHeaderFilterChoice(value, {
+    headerFilterAll: texts.headerFilterAll,
+    formatSelected: (count) => formatLocaleText(texts.headerFilterSelected, { count }),
+    describe: (current) => describeColumnFilterValue(current, options),
+    labelOf: (current) => options.labelOf?.(current),
+  });
 };

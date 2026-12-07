@@ -20,6 +20,8 @@ type UseFilterPopoverControllerArgs<T> = {
   resolveColumnFilterType?: (column: GridColumn<T>) => ColumnFilterUiType;
   // 追加(段階 2 DU-11): ポップオーバーを出す見出しの列 key(グループ元の列は自動グループ列の見出しの下)。
   resolveAnchorColumnKey?: (columnKey: string) => string;
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions)。
+  resolveFilterConditions?: (column: GridColumn<T>, filterType: ColumnFilterUiType) => 1 | 2;
 };
 
 export const useFilterPopoverController = <T,>(args: UseFilterPopoverControllerArgs<T>) => {
@@ -51,6 +53,9 @@ export const useFilterPopoverController = <T,>(args: UseFilterPopoverControllerA
     updateFilterPopoverNumberDraft: controller.updateNumberDraft,
     updateFilterPopoverTextDraft: controller.updateTextDraft,
     updateFilterPopoverDateDraft: controller.updateDateDraft,
+    // 追加(1.17.0 / 2 つの条件)
+    updateFilterPopoverSecondDraft: controller.updateSecondDraft,
+    patchFilterPopoverDrafts: controller.patchDrafts,
   };
 };
 
