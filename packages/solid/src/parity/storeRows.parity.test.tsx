@@ -43,11 +43,15 @@ const key = async (ctx: ParityContext, init: KeyboardEventInit & { key: string }
   });
 };
 
+const sameRowContents = (a: readonly unknown[], b: readonly unknown[]) =>
+  a.length === b.length && a.every((row, index) => row === b[index] || JSON.stringify(row) === JSON.stringify(b[index]));
+
 const logHistory = (ctx: ParityContext, label: string, initial: readonly unknown[] | null) => {
   ctx.log(label, {
     canUndo: call(ctx, 'canUndo'),
     canRedo: call(ctx, 'canRedo'),
-    backToInitial: initial === null ? null : ctx.rows() === initial,
+    // 変更(1.16.1 / CS5-05): 中身で比べます(Solid 版で store に持つときは、元に戻すで戻す行を写して渡すため)。
+    backToInitial: initial === null ? null : sameRowContents(ctx.rows(), initial),
     names: ctx.rows().map((row) => (row as Row).name),
   });
 };

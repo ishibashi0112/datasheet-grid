@@ -6,6 +6,13 @@
 
 使い方は [Solid で使う](https://datasheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- Solid 2.0.5(2026-12-06 公開)で、`rows` を `createStore` で持ち `onRowsChange` で `reconcile(next, 'id')(s.rows)` と戻す表の元に戻す / やり直すが効かなかったのを直しました(Solid 2.0.4 までは効いていました)。Solid 2.0.5 の store には 2 つの変化があり、(1) reconcile で戻した store の中身(snapshot)がグリッドの渡した配列そのものではなく中身の同じ新しい配列になるので、どの編集も外からの差し替えに見えて履歴が消えていました。(2) 前に store が持っていた行と同じオブジェクトを reconcile で戻すと、その後に書いた値のまま残るので、元に戻すで初めの行を戻しても画面が戻りませんでした。(1) は、戻ってきた配列が最近グリッドの渡した配列と行ごとに同じ中身なら、渡した配列として読むようにしました。(2) は、store で持つときは `onRowsChange` へ渡す配列の中の、今の行に無い行(変えた行・足した行・元に戻すで戻す行)を写して渡すようにしました(中身は同じです。変えていない行は同じオブジェクトのままです)。signal で持つ表は今までどおり、グリッドの中の行そのものを渡します。
+- Solid 2.0.5 の開発ビルドで、セルの飾りの計算(検索の印・条件付き書式・保存していない印など)を使い始めたときに後から作ると、Solid の知らせ `[RUN_WITH_ANCESTOR_OWNER]` が出ていたのを直しました(後から作る計算をハイドレーションの番号を使わない `transparent` にしました)。
+
 ## 1.16.0 — 2026-12-06
 
 Solid 版だけの変更はありません(React 版と共通の変更は [CHANGELOG.md](../../CHANGELOG.md) の 1.16.0)。
