@@ -10,7 +10,7 @@ description: With useGridAgentTools / createGridAgentTools, build tools for AI a
 - **The grid doesn't call AI.** Showing the tools to AI and running the tools AI calls are up to you. The API key can stay on your server.
 - **By default, only the view tools.** The 3 tools for reading rows, reading selected cells and writing cells are shown to AI only when allowed by options.
 - **Written cells can be undone.** Writing follows the same rules as paste, and however many cells are written, one `Ctrl/Cmd+Z` undoes them. With `trackChanges`, they get the unsaved mark. You can add `confirm` to check with a person before writing too (tables read from a server (SSRM) save to the server right away and can't be undone).
-- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 16.9KB gzip for the tools alone; about 21.0KB for both when used with `GridAskBar`).
+- It's a separate entry from the full build and `/lite`, so it goes into the bundle only when used (about 17.5KB gzip for the tools alone; about 21.5KB for both when used with `GridAskBar`).
 
 ## Demo
 

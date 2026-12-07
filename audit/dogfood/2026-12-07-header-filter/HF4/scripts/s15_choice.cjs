@@ -1,0 +1,30 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?nofail=1')
+  await L.settle(page)
+  const show = async (label) => {
+    const t = await page.evaluate(() => ['prefecture', 'rank'].map((k) => {
+      const b = document.querySelector(`.ssg-header-filter-cell[data-ssg-header-filter-key="${k}"] .ssg-header-filter-summary`)
+      return k + ':「' + b?.textContent + '」 aria=' + b?.getAttribute('aria-label') + ' tip=' + b?.getAttribute('data-ssg-tooltip')
+    }).join(' | '))
+    console.log(label, t)
+  }
+  await show('初期')
+  const g = (cf) => page.evaluate((cf) => window.__hf4.gridRef.current.applyState({ filters: { globalText: '', columnFilters: cf } }), cf)
+  await g({ prefecture: { kind: 'set', mode: 'include', values: ['大阪府'] }, rank: { kind: 'select', value: 'S' } })
+  await L.sleep(500); await show('1 つ')
+  await g({ prefecture: { kind: 'set', mode: 'include', values: ['大阪府', '東京都'] } })
+  await L.sleep(500); await show('2 つ')
+  await g({ prefecture: { kind: 'set', mode: 'exclude', values: ['大阪府'] } })
+  await L.sleep(500); await show('除外 1 つ')
+  await g({ prefecture: { kind: 'set', mode: 'include', values: [] } })
+  await L.sleep(500); await show('0 件')
+  // ボタンを押す → フィルター画面
+  await L.hfCell(page, 'prefecture').locator('.ssg-header-filter-summary').click()
+  await L.sleep(500)
+  console.log('popover after click:', await page.locator('.ssg-filter-popover').getAttribute('aria-label').catch(() => 'none'))
+  console.log('focus', JSON.stringify(await L.activeInfo(page)))
+  await page.screenshot({ path: '../shots/15-choice.png' })
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

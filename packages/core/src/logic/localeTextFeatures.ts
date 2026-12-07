@@ -32,8 +32,16 @@ export const DEFAULT_FILTER_OPERATOR_LOCALE_TEXT = {
   operatorNotBlank: '空白でない',
 } satisfies Partial<GridLocaleText>;
 
+// 演算子のラベルを足した表を作ります。モジュール直下のスプレッドは、束ねる道具(esbuild など)が副作用があるかもしれないと
+//   見て残すため、`/* @__PURE__ */` を付けた呼び出しにして、使わない構成(機能なしの /lite・Solid 版の機能なし)から表を
+//   消せるようにします(locales/en.ts の withFilterTexts と同じ。直接スプレッドしたら Solid 版の機能なしの初期 JS に約 6KB 入った)。
+export const withFilterOperatorTexts = <T extends object>(texts: T): T & typeof DEFAULT_FILTER_OPERATOR_LOCALE_TEXT => ({
+  ...texts,
+  ...DEFAULT_FILTER_OPERATOR_LOCALE_TEXT,
+});
+
 // フィルターのチップのバーと管理(filtering の機能とツールパネル)
-export const DEFAULT_FILTERING_LOCALE_TEXT = {
+export const DEFAULT_FILTERING_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts({
   clearAll: 'すべてクリア',
   groupedColumnTitle: '{column}(グループ化中)',
   filterHiddenColumn: '(非表示列)',
@@ -47,9 +55,8 @@ export const DEFAULT_FILTERING_LOCALE_TEXT = {
   filterCurrentNone: '（なし）',
   filterCurrentExcluded: '{count}件を除外中',
   filterCurrentSelected: '{count}件を選択中',
-  // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベル(見出しのフィルター欄の条件のボタンも使う)。
-  ...DEFAULT_FILTER_OPERATOR_LOCALE_TEXT,
-} satisfies Partial<GridLocaleText>;
+  // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベル(見出しのフィルター欄の条件のボタンも使う)は上の withFilterOperatorTexts で足す。
+} satisfies Partial<GridLocaleText>);
 
 // 見出しのフィルター欄(headerFilters の機能)
 export const DEFAULT_HEADER_FILTERS_LOCALE_TEXT = {

@@ -1,0 +1,11 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?nofail=1')
+  await L.settle(page)
+  const h = page.locator('[role="columnheader"][data-ssg-col-key="sales"]')
+  await h.hover()
+  await h.getByRole('button', { name: '年間売上 の列メニュー' }).click()
+  await L.sleep(500)
+  console.log(await page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => e.getAttribute('role') + ':' + e.textContent).join(' / ')))
+  await browser.close()
+})()

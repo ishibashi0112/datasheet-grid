@@ -1,0 +1,11 @@
+A 直後: staff=input:鈴木 count=input:25 f.staff={"kind":"text","value":"鈴木"} shown=266
+A 600ms 後: staff=input:鈴木 f.staff={"kind":"text","value":"鈴木"} shown=266 focus=担当 のフィルター
+A 離れた後: staff=input:鈴木 f.staff={"kind":"text","value":"鈴木"}
+B 打ちかけ(読めない)で 2 つ目の条件を入れる: count=input:>>(赤) f.count={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":3},"set":null,"second":{"join":"or","condition":{"mode":"comparison","operator":">=","value":20}}} shown=8225 focus=ssg-header-filter-input ssg-header-filter-input--invalid 件数 のフィルター
+B 続けて 1 を打つ: count=input:>>1(赤) f.count={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":3},"set":null,"second":{"join":"or","condition":{"mode":"comparison","operator":">=","value":20}}} focus=ssg-header-filter-input ssg-header-filter-input--invalid
+B 離れた後: count=summary:3 未満 または 20 以上 f.count={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":3},"set":null,"second":{"join":"or","condition":{"mode":"comparison","operator":">=","value":20}}}
+C 直後: count=input:5 f.count={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":3},"set":null,"second":{"join":"or","condition":{"mode":"comparison","operator":">=","value":20}}}
+C 600ms 後: count=input:5 f.count={"kind":"numberSet","condition":{"mode":"comparison","operator":"=","value":5},"set":null} shown=652 focus=ssg-header-filter-input
+[log] MARK A done
+[log] MARK B done
+[log] MARK C done

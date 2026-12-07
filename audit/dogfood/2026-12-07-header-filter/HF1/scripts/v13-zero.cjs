@@ -1,0 +1,24 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.open({ query: '?motion=off' });
+  await L.input(page, 'name').click();
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  await L.settle(page, 500);
+  console.log('zero rows', (await L.counts(page)).shown);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  console.log('↓ with 0 rows:', JSON.stringify(await L.activeInfo(page)));
+  await page.keyboard.press('ArrowUp');
+  await page.waitForTimeout(200);
+  console.log('then ↑:', JSON.stringify(await L.activeInfo(page)));
+  await L.input(page, 'status').count().then(n => console.log('status is input?', n));
+  await L.input(page, 'supplier').click();
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  await page.keyboard.press('Tab'); await page.waitForTimeout(150);
+  console.log('Tab past last field with 0 rows:', JSON.stringify(await L.activeInfo(page)));
+  await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(150);
+  console.log('Shift+Tab:', JSON.stringify(await L.activeInfo(page)));
+  console.log(logs.filter((l) => !l.includes('vite') && !l.includes('DevTools')));
+  await browser.close();
+})();

@@ -1,0 +1,26 @@
+const { open, field } = require('./lib.cjs');
+(async () => {
+  const { browser, page } = await open('/orders');
+  await page.click('[data-testid=clear]');
+  await page.waitForTimeout(600);
+  const n = () => page.evaluate(() => window.__hf2.filtersLog.length);
+  let b = await n();
+  await field(page, 'customer').locator('input').click();
+  await page.keyboard.type('acme'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(700);
+  console.log('type+Enter → onFiltersChange calls:', (await n()) - b);
+  b = await n();
+  await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  console.log('Enter again (no change) → calls:', (await n()) - b);
+  b = await n();
+  await page.click('h1'); await page.waitForTimeout(400);
+  console.log('blur → calls:', (await n()) - b);
+  b = await n();
+  await field(page, 'amount').locator('input').click();
+  await page.keyboard.type('>=1000'); await page.keyboard.press('Tab'); await page.waitForTimeout(600);
+  console.log('type + Tab (before 300ms) → calls:', (await n()) - b, JSON.stringify(await page.evaluate(() => window.__hf2.filtersLog.at(-1).columnFilters.amount)));
+  b = await n();
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Control+A'); await page.keyboard.type('＞＝１，０００'); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+  console.log('same condition in full-width + Enter → calls:', (await n()) - b);
+  await browser.close();
+})();

@@ -1,0 +1,67 @@
+// serverSide とアプリで絞る表(manualFiltering)で欄を使う
+const { chromium } = require('playwright')
+const { fieldSel } = require('./hflib.cjs')
+const checker = require('./checker.cjs')
+;(async () => {
+  const port = process.argv[2] || '5786'
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const msgs = []
+  page.on('console', (m) => { if (!/\[vite\]|React DevTools/.test(m.text())) msgs.push(`[${m.type()}] ${m.text()}`) })
+  page.on('pageerror', (e) => msgs.push(`[pageerror] ${e.message}`))
+  const field = (k) => page.locator(`${fieldSel(k)} input`).first()
+  const queries = () => page.evaluate(() => window.__log.filter((e) => e.type === 'query').map((e) => e.value.query))
+  for (const refetch of ['skeleton', 'keep']) {
+    await page.goto(`http://localhost:${port}/?scene=server&hf=1&fc=2&refetch=${refetch}`)
+    await page.waitForSelector('.ssg-body-row[data-row-key]')
+    await page.waitForTimeout(1500)
+    await page.evaluate(() => window.__log.splice(0))
+    await field('code').click()
+    await page.keyboard.type('P-001', { delay: 60 })
+    await page.waitForTimeout(1500)
+    let q = await queries()
+    console.log(`[${refetch}] 速く打つ(60ms) → 問い合わせ ${q.length} 回: ${q.map((x) => JSON.stringify(x.columnFilters)).join(' / ')}`)
+    await page.evaluate(() => window.__log.splice(0))
+    await page.keyboard.press('Control+a')
+    for (const ch of '>=100') { await page.keyboard.type(ch); await page.waitForTimeout(350) }
+    await page.waitForTimeout(100)
+    await field('stock').click()
+    for (const ch of '>=100') { await page.keyboard.type(ch); await page.waitForTimeout(350) }
+    await page.waitForTimeout(1500)
+    q = await queries()
+    console.log(`[${refetch}] 在庫に 1 文字ずつ 350ms 空けて → 問い合わせ ${q.length} 回: ${q.map((x) => JSON.stringify(x.columnFilters)).join(' / ')}`)
+    const shot = `/tmp/dogfood-hf/HF6/runs/hf/S-${refetch}.png`
+    // 取り直しの間に欄へ打つ
+    await page.evaluate(() => window.__log.splice(0))
+    await field('name').click()
+    await page.keyboard.type('ねじ')
+    await page.waitForTimeout(380)
+    await page.screenshot({ path: shot })
+    await page.keyboard.type(' ')
+    await page.keyboard.press('Backspace')
+    await page.waitForTimeout(1500)
+    q = await queries()
+    const total = await page.evaluate(() => window.__grid.getRowCounts())
+    console.log(`[${refetch}] 取り直し中に打つ → 問い合わせ ${q.length} 回、件数 ${JSON.stringify(total)}、最後 ${JSON.stringify(q.at(-1)?.columnFilters)}`)
+    // 失敗
+    await page.getByRole('button', { name: '次の取得を失敗させる' }).click()
+    await field('owner').click()
+    await page.keyboard.type('田')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(1500)
+    console.log(`[${refetch}] 失敗の後: 欄=${await field('owner').inputValue()} 条件=${JSON.stringify(await page.evaluate(() => window.__grid.getState().filters.columnFilters.owner))} 再試行ボタン=${await page.getByRole('button', { name: '再試行' }).count()}`)
+  }
+  // アプリで絞る表
+  await page.goto(`http://localhost:${port}/?scene=manual&hf=ops&fc=2`)
+  await page.waitForSelector('.ssg-body-row[data-row-key]')
+  await page.waitForTimeout(800)
+  await field('price').click(); await page.keyboard.type('>=5000'); await page.keyboard.press('Enter')
+  await field('name').click(); await page.keyboard.type('ペン'); await page.keyboard.press('Enter')
+  await page.waitForTimeout(300)
+  const st = await page.evaluate(() => window.__grid.getState().filters)
+  const text = await page.getByTestId('manual-count').textContent()
+  console.log(`[manual] アプリの件数 ${text} / 自分で数えた ${checker.expectedCount(1500, 99, st)} / 条件 ${JSON.stringify(st.columnFilters)}`)
+  await page.screenshot({ path: '/tmp/dogfood-hf/HF6/runs/hf/M-ops.png' })
+  console.log('console:', msgs.join(' || '))
+  await browser.close()
+})()

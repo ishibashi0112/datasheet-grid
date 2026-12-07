@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": true, "exactOptionalPropertyTypes": true, "noEmit": true, "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx", "skipLibCheck": false, "target": "ES2022", "lib": ["dom","esnext"], "types": [] }, "files": ["types.tsx"] }

@@ -1,0 +1,19 @@
+NG  担当 含む 佐藤: shown=20000 expected=1603 filters={"staff":{"kind":"text","value":"佐藤"}}
+OK  担当 空: shown=20000 expected=20000 filters={}
+NG  件数 = 10: shown=20000 expected=645 filters={"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":"=","value":10},"set":null}}
+NG  件数 >20 (ボタンのある欄に式): shown=645 expected=5665 filters={"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":">","value":20},"set":null}}
+NG  件数 10..12: shown=5665 expected=1905 filters={"count":{"kind":"numberSet","condition":{"mode":"range","min":10,"max":12},"set":null}}
+NG  件数 全角 ５: shown=1905 expected=652 filters={"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":"=","value":5},"set":null}}
+invalid abc: {"cls":"ssg-header-filter-input ssg-header-filter-input--invalid","aria":"true","tip":"に等しい"}
+OK  件数 abc → 前の条件のまま(５): shown=652 expected=652 filters={"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":"=","value":5},"set":null}}
+離れた後の件数の欄: "5"
+NG  日付 = 12/1: shown=20000 expected=209 filters={"date":{"kind":"dateSet","condition":{"mode":"equals","value":"2026-12-01"},"set":null}}
+NG  日付 >=12/1 (ボタンのある欄に式): shown=209 expected=1455 filters={"date":{"kind":"dateSet","condition":{"mode":"onOrAfter","value":"2026-12-01"},"set":null}}
+OK  日付 11/1..11/30: shown=6097 expected=6097 filters={"date":{"kind":"dateSet","condition":{"mode":"range","from":"2026-11-01","to":"2026-11-30"},"set":null}}
+NG  気温 >=29.5: shown=20000 expected=440 filters={"temperature":{"kind":"number","raw":"29.5 以上","parsed":{"mode":"comparison","operator":">=","value":29.5}}}
+OK  来客数 1,000..1,010 + Enter (100ms 後): shown=108 expected=108 filters={"visitors":{"kind":"number","raw":"1000 〜 1010","parsed":{"mode":"range","min":1000,"max":1010}}}
+OK  内容 含む 冷蔵: shown=1638 expected=1638 filters={"content":{"kind":"textSet","condition":{"mode":"contains","value":"冷蔵"},"set":null}}
+NG  更新日時 含む 2026-12-0: shown=20000 expected=1455 filters={"updatedAt":{"kind":"date","value":"2026-12-0"}}
+OK  備考 含む 要確認: shown=2891 expected=2891 filters={"note":{"kind":"text","value":"要確認"}}
+--- logs
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

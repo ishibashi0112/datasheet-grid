@@ -1,0 +1,30 @@
+{
+  "name": "hf3-ledger",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5773 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5773 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/dogfood-hf/pack/ishibashi0112-spreadsheet-grid-1.16.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/dogfood-hf/pack/ishibashi0112-spreadsheet-grid-core-1.16.0.tgz",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^5.2.0",
+    "axe-core": "^4.10.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.7"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

@@ -1,0 +1,11 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?nofail=1')
+  await L.settle(page)
+  await page.screenshot({ path: '../shots/01-initial.png' })
+  const html = await page.evaluate(() => document.querySelector('.ssg-header-filter-row').outerHTML.slice(0, 3000))
+  console.log(html)
+  console.log('reqs', await L.reqCount(page))
+  console.log(logs.join('\n'))
+  await browser.close()
+})()

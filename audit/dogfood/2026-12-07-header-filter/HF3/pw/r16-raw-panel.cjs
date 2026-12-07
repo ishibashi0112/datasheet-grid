@@ -1,0 +1,16 @@
+const { open, counts } = require('./common.cjs')
+;(async () => {
+  const { browser, page } = await open('')
+  await page.evaluate(() => window.__app.grid().applyState({ filters: { globalText: '', columnFilters: { amount: { kind: 'number', raw: '', parsed: { mode: 'comparison', operator: '<', value: 1000 }, second: { join: 'or', condition: { mode: 'comparison', operator: '>=', value: 500000 } } } } } }))
+  await page.waitForTimeout(400)
+  await page.locator('.ssg-bar-chip', { hasText: '絞り込み' }).first().click()
+  await page.waitForTimeout(700)
+  console.log('shown', (await counts(page)).shown, 'ツールパネル:', await page.evaluate(() => document.querySelector('[role=dialog]')?.innerText.replace(/\n/g, ' | ').slice(0, 200)))
+  // フィルター画面
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  await page.locator('[data-ssg-header-filter-key=amount] input').click()
+  await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(600)
+  console.log('フィルター画面:', await page.evaluate(() => { const p = document.querySelector('.ssg-filter-popover'); return p ? [...p.querySelectorAll('input,select,button')].map((e) => e.tagName + '=' + (e.value || e.textContent)).join(' | ') : null }))
+  await page.screenshot({ path: '../shots/r16-raw-popover.png' })
+  await browser.close()
+})()

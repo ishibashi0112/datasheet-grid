@@ -1,0 +1,21 @@
+const { chromium } = require('playwright')
+const { openFilter, clickCell } = require('./lib.cjs')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  await page.goto('http://localhost:5776/?scene=client')
+  await page.waitForSelector('.ssg-body-row[data-row-key]')
+  await page.waitForTimeout(800)
+  for (const key of ['stock', 'name', 'warehouse']) {
+    const p = await openFilter(page, key)
+    const info = await p.evaluate((el) => [...el.querySelectorAll('input,select,button,[role=option],[role=radio]')].map((e) => `${e.tagName} type=${e.type} ph=${e.placeholder} label=${e.getAttribute('aria-label')} role=${e.getAttribute('role')} txt=${e.textContent.slice(0,15)} disabled=${e.disabled}`).slice(0, 14).join('\n'))
+    console.log('==', key, '\n' + info)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+  }
+  await clickCell(page, 'price')
+  await page.keyboard.press('Alt+ArrowDown')
+  await page.waitForTimeout(300)
+  console.log(await page.evaluate(() => [...document.querySelectorAll('[role=menuitem],[role=menuitemradio]')].map((e) => e.getAttribute('role') + ':' + e.textContent + ':' + e.getAttribute('aria-label')).join('\n')))
+  await browser.close()
+})()

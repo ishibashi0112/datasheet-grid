@@ -1,0 +1,12 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`見出しのフィルター欄 > serverSide: 欄で打った条件が query に届く 1`] = `1`;
+
+exports[`見出しのフィルター欄 > 表の 1 行目の ↑ で欄へ、Esc で表へ戻る。欄は Tab の順に入らない 1`] = `
+[
+  "ssg-bar-chip",
+  "グローバルフィルター",
+  "ssg-shell",
+  "ssg-shell",
+]
+`;

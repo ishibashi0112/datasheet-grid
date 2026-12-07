@@ -2,9 +2,11 @@
 //   最初に読み込む部品の文言は localeText.ts。ここをその部品からだけ読み込むので、初期 JS には入りません。
 import type { GridLocaleText } from '../model/gridTypes.core';
 import type { ResolvedGridLocaleText } from './localeText';
-import { DEFAULT_FILTERING_LOCALE_TEXT, DEFAULT_FILTER_OPERATOR_LOCALE_TEXT } from './localeTextFeatures';
+import { DEFAULT_FILTERING_LOCALE_TEXT, withFilterOperatorTexts } from './localeTextFeatures';
 
-export const DEFAULT_POPUP_LOCALE_TEXT = {
+// 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベルの本体はフィルターの機能の表(logic/localeTextFeatures)。公開している
+//   この表の形は変えないため、同じ値を足します(`/* @__PURE__ */` の呼び出し = 使わない構成の初期 JS に表を残さない)。
+export const DEFAULT_POPUP_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts({
   apply: '適用',
   // 追加(1.1.0 / RV2-L2): ツールパネル(role="dialog")の読み上げの名前。
   toolPanelLabel: 'ツールパネル',
@@ -46,9 +48,6 @@ export const DEFAULT_POPUP_LOCALE_TEXT = {
   sortPanelAdd: '＋ 基準を追加',
   sortPanelClearHint: 'すべての並び替えを解除します',
   sortPanelReadOnly: '並び替えが無効のため編集できません',
-  // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベルの本体はフィルターの機能の表(logic/localeTextFeatures)。公開している
-  //   この表の形は変えないため、同じ値を入れておきます。
-  ...DEFAULT_FILTER_OPERATOR_LOCALE_TEXT,
   filterTitle: '列フィルター: {column}',
   filterCollecting: '候補を収集中… {percent}%',
   filterOptionsLoading: '候補を取得中…',
@@ -104,7 +103,7 @@ export const DEFAULT_POPUP_LOCALE_TEXT = {
   calendarChangeView: '表示単位を切り替える',
   calendarBack: '← 戻る',
   calendarToday: '今日',
-} satisfies Partial<GridLocaleText>;
+} satisfies Partial<GridLocaleText>);
 
 // 遅れて読み込む部品が読む文言(本体の文言 + ここの文言 + フィルターの管理の文言)。
 export type PopupLocaleText = ResolvedGridLocaleText &

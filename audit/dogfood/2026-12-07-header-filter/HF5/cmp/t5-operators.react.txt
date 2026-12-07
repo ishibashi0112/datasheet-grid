@@ -1,0 +1,20 @@
+NG = のまま >=20 (欄の中): shown=20000 exp=6280 face={"face":"=","sel":"eq","input":">=20","tip":"に等しい","active":true} f={"kind":"numberSet","condition":{"mode":"comparison","operator":">=","value":20},"set":null}
+OK = のまま >=20 → 離れる: shown=6280 exp=6280 face={"face":"≥","sel":"gte","input":"20","tip":"以上","active":true} f={"kind":"numberSet","condition":{"mode":"comparison","operator":">=","value":20},"set":null}
+OK ボタン 未満: shown=12954 exp=12954 face={"face":"<","sel":"lt","input":"20","tip":"未満","active":true} f={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":20},"set":null}
+範囲を選んだ直後 face={"face":"範囲","sel":"between","input":"20","tip":"範囲","active":true} f={"kind":"numberSet","condition":{"mode":"comparison","operator":"<","value":20},"set":null}
+NG 範囲 10..12: shown=12954 exp=1905 face={"face":"範囲","sel":"between","input":"10..12","tip":"範囲","active":true} f={"kind":"numberSet","condition":{"mode":"range","min":10,"max":12},"set":null}
+範囲のボタンで 15 → face={"face":"範囲","sel":"between","input":"15","tip":"範囲","active":true} f={"kind":"numberSet","condition":{"mode":"range","min":10,"max":12},"set":null} counts={"shown":1905,"total":20000,"loading":false}
+OK 空白: shown=766 exp=766 face={"face":"空白","sel":"blank","input":"","tip":"空白","active":true} f={"kind":"numberSet","condition":{"mode":"blank"},"set":null}
+OK 空白でない: shown=19234 exp=19234 face={"face":"空白でない","sel":"notBlank","input":"","tip":"空白でない","active":true} f={"kind":"numberSet","condition":{"mode":"notBlank"},"set":null}
+空白でない → 等しい face={"face":"=","sel":"eq","input":"","tip":"に等しい","active":false} f=undefined counts={"shown":20000,"total":20000,"loading":false}
+content options=["contains:を含む","equals:= に等しい","startsWith:で始まる","endsWith:で終わる","blank:空白","notBlank:空白でない"]
+NG 内容 で始まる クレーム: shown=20000 exp=1543 face={"face":"で始まる","sel":"startsWith","input":"クレーム","tip":"で始まる","active":true} f={"kind":"textSet","condition":{"mode":"startsWith","value":"クレーム"},"set":null}
+OK 内容 で終わる クレーム → 0?: shown=0 exp=0 face={"face":"で終わる","sel":"endsWith","input":"クレーム","tip":"で終わる","active":true} f={"kind":"textSet","condition":{"mode":"endsWith","value":"クレーム"},"set":null}
+NG 内容 で終わる 対応: shown=0 exp=3197 face={"face":"で終わる","sel":"endsWith","input":"対応","tip":"で終わる","active":true} f={"kind":"textSet","condition":{"mode":"endsWith","value":"対応"},"set":null}
+OK 内容 空白: shown=646 exp=646 face={"face":"空白","sel":"blank","input":"","tip":"空白","active":true} f={"kind":"textSet","condition":{"mode":"blank"},"set":null}
+空白 → 含む face={"face":"を含む","sel":"contains","input":"","tip":"を含む","active":false} f=undefined counts={"shown":20000,"total":20000,"loading":false}
+NG 担当 等しい 佐藤 彩: shown=20000 exp=166 face={"face":"=","sel":"equals","input":"佐藤 彩","tip":"に等しい","active":true} f={"kind":"text","value":"佐藤 彩","mode":"equals"}
+date options=["equals:= に等しい","notEquals:≠ に等しくない","onOrAfter:≥ 以降","onOrBefore:≤ 以前","range:範囲","blank:空白","notBlank:空白でない"]
+NG 日付 (index2) 12/5: shown=20000 exp=638 face={"face":"≥","sel":"onOrAfter","input":"12/5","tip":"以降","active":true} f={"kind":"dateSet","condition":{"mode":"onOrAfter","value":"2026-12-05"},"set":null}
+離れた後 face={"face":"≥","sel":"onOrAfter","input":"2026-12-05","tip":"以降","active":true}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

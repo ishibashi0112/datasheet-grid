@@ -1,0 +1,9 @@
+DOM {"rows":80,"rowcount":"20001","firstRowIdx":"2,3","headerRowIdx":"1:ssg-header-row,2:ssg-body-row,3:ssg-body-row","hdrHeight":40,"bodyTop":180}
+1 行目を押す: {"row":0,"col":2,"rowKey":1} DIV.ssg-shell 
+↑: {"row":0,"col":2,"rowKey":1} DIV.ssg-shell 
+Alt+↓: BUTTON.ssg-menu-item  popover=1
+Esc: DIV.ssg-shell 
+件数で Alt+↓: BUTTON.ssg-menu-item  中身="件数|フィルター…|↑|昇順で並び替え|↓|降順で並び替え|並び替えを管理…|フィルターを管理…|列の固定|›|この列の幅を自動調整|すべての列の幅を自動調整|列の表示|列のリセット|閉じる"
+applyState 後: shown=112 chips=["行 112 / 20000","列 14 / 14","絞り込み: 2 列","並び替え: なし","行 112 / 20000","列 14 / 14","セル E1","範囲 E1","1 セル / 1 行","1 列"] log=["count+staff"]
+最終列で Tab: BODY. 
+logs: 

@@ -7,6 +7,9 @@
 //   欄の中の貼り付けは表へ効かない / 日本語の変換中は絞らない(Chromium の CDP)/ 縦に流しても見出しの下に留まる・固定行と
 //   列のグループの下 / 横に流しても欄のフォーカスが残り位置が戻らない(B-1)/ live の列のドラッグで欄も付いてくる(B-2)/
 //   強制カラーの枠(B-4)/ serverSide の問い合わせ / 英語の条件のボタン / 開発時のエラーが無いこと。
+//   実アプリの点検(HF1〜HF6)の修正: 打った式と条件のボタン(M1)・0 件の表の ↑(M2)・5 万行を超える select の列のフィルター画面の
+//   フォーカス(M4)・欄を押すと開いている画面を閉じる(M5)・日付の 12/1-12/31(M6)・表へ移った後の文字の入力(M7)・条件のボタンも
+//   Tab の止まり・選ぶ型の Delete・読めない式の例をフォーカスで出す・打ちかけとほかの所の変更・狭い列。
 //   React 版と Solid 版(SSG_AUDIT_FRAMEWORK=solid)の両方で回す。スクリーンショットは .out/header-filter-*.png。
 import { open, check, skip, summary, OUT, FRAMEWORK, BROWSER, SUPPORTS, unexpectedPageErrors, waitIdle, focusGrid, header, pasteText, events, clearEvents } from './pw.mjs';
 
@@ -110,7 +113,7 @@ const clearTyped = async (page) => {
       const a = f.getBoundingClientRect();
       const b = h.getBoundingClientRect();
       if (Math.abs(a.left - b.left) > 1 || Math.abs(a.width - b.width) > 1 || Math.abs(a.top - b.bottom) > 1) misaligned.push(`${key}: ${Math.round(a.left)}/${Math.round(b.left)} ${Math.round(a.width)}/${Math.round(b.width)} ${Math.round(a.top)}/${Math.round(b.bottom)}`);
-      if (f.getAttribute('aria-colindex') !== h.getAttribute('aria-colindex') || f.getAttribute('role') !== 'columnheader') colIndexMismatch.push(key);
+      if (f.getAttribute('aria-colindex') !== h.getAttribute('aria-colindex') || f.getAttribute('role') !== 'gridcell') colIndexMismatch.push(key);
     }
     const focusables = rows.flatMap((row) => [...row.querySelectorAll('input, button, select')]);
     return {
@@ -130,7 +133,7 @@ const clearTyped = async (page) => {
   });
   check('段: 左・中央・右のペインに role="row" の段(aria-rowindex 2、表の 1 行目は 3)', JSON.stringify(shape.panes) === JSON.stringify(['center', 'left', 'right']) && shape.roles && JSON.stringify(shape.ariaRowIndex) === '["2"]' && shape.bodyAriaRowIndex === '3', JSON.stringify(shape));
   check('段: 表の aria-rowcount に段を数える(230 行 + 見出し + 段)', shape.rowCount === String(total + 2), shape.rowCount);
-  check('段: 欄のセルは列見出しの真下で同じ左端と幅・同じ aria-colindex の columnheader', shape.misaligned.length === 0 && shape.colIndexMismatch.length === 0, JSON.stringify({ misaligned: shape.misaligned, colIndexMismatch: shape.colIndexMismatch }));
+  check('段: 欄のセルは列見出しの真下で同じ左端と幅・同じ aria-colindex の gridcell(1.17.0 の実アプリの点検 HF6-05 で columnheader から)', shape.misaligned.length === 0 && shape.colIndexMismatch.length === 0, JSON.stringify({ misaligned: shape.misaligned, colIndexMismatch: shape.colIndexMismatch }));
   check('段: 欄は Tab の順に入らない(すべて tabindex=-1)・欄の名前「名前 のフィルター」', shape.tabbable.length === 0 && shape.nameLabel === '名前 のフィルター', JSON.stringify(shape.tabbable));
   check('段: filterType の無い列は中身の無い空のセル・列見出しのロケーターは 1 つだけ', shape.empty.every(Boolean) && !shape.emptyHasControls && shape.headerQtyMatches === 1, JSON.stringify(shape));
   const category = await fieldInfo(page, 'category');
@@ -420,6 +423,173 @@ const clearTyped = async (page) => {
   await close();
 }
 
+// ── 実アプリの点検の修正(1.17.0 の HF1〜HF6。M1〜M7 と低)──
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=230', viewport: { width: 1500, height: 800 } });
+  await page.evaluate(() => window.__setProps({ headerFilters: { operators: true }, filterConditions: 2 }));
+  await waitIdle(page, 300);
+  const total = await viewCount(page);
+  const operatorOf = (key) =>
+    page.evaluate((k) => {
+      const cell = document.querySelector(`.ssg-header-filter-row [data-ssg-header-filter-key="${k}"]`);
+      return { value: cell?.querySelector('.ssg-header-filter-operator-select')?.value ?? null, face: cell?.querySelector('.ssg-header-filter-operator-face')?.textContent ?? null };
+    }, key);
+  const focusedPart = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (active?.matches?.('select.ssg-header-filter-operator-select')) return 'operator';
+      if (active?.matches?.('.ssg-header-filter-row input, .ssg-header-filter-row .ssg-header-filter-summary')) return 'field';
+      return 'other';
+    });
+
+  // M1(HF1-01 / HF2-03 / HF4-01 / HF5-02): 打った式で絞ると条件のボタンも合わせ、ボタンを替えると式の記号を外して値だけ残す。
+  await clickField(page, 'price');
+  await page.keyboard.type('>500');
+  await page.keyboard.press('Enter');
+  const gtExpected = await countWhere(page, "typeof r.price === 'number' && r.price > 500");
+  await waitCount(page, gtExpected);
+  const typedFace = await operatorOf('price');
+  check('M1: 打った式 >500 で絞ると、離れる前から条件のボタンも「>」', (await viewCount(page)) === gtExpected && typedFace.value === 'gt' && typedFace.face === '>', JSON.stringify({ count: await viewCount(page), gtExpected, typedFace }));
+  await setSelect(page, '[data-ssg-header-filter-key="price"] .ssg-header-filter-operator-select', 'lt');
+  const ltExpected = await countWhere(page, "typeof r.price === 'number' && r.price < 500");
+  await waitCount(page, ltExpected);
+  await waitIdle(page, 150);
+  const ltFace = await operatorOf('price');
+  const ltField = await fieldInfo(page, 'price');
+  check('M1: その後にボタンを「<」へ替えると欄は 500 で「500 未満」で絞る(前の式の条件が残らない)', (await viewCount(page)) === ltExpected && ltFace.value === 'lt' && ltField.value === '500', JSON.stringify({ count: await viewCount(page), ltExpected, ltFace, ltField }));
+
+  // M6(HF2-02): 日付の 12/1-12/31 は読めない式(後ろの文字を捨てて 2012-12-01 と読んでいた)。欄にフォーカスがある間は例を見せる。
+  await clearFilters(page);
+  await clickField(page, 'date');
+  await clearTyped(page);
+  await page.keyboard.type('12/1-12/31');
+  await page.keyboard.press('Enter');
+  await waitIdle(page, 400);
+  const badDate = await fieldInfo(page, 'date');
+  check('M6: 日付の 12/1-12/31 は読めない式で、条件を掛けない', badDate.invalid && (await columnFilters(page)).date === undefined && (await viewCount(page)) === total, JSON.stringify({ badDate, filters: await columnFilters(page) }));
+  const described = await page.evaluate(() => {
+    const input = document.querySelector('[data-ssg-header-filter-key="date"] input.ssg-header-filter-input');
+    const id = input?.getAttribute('aria-describedby') ?? null;
+    return {
+      id,
+      text: id ? (document.getElementById(id)?.textContent ?? null) : null,
+      tips: [...document.querySelectorAll('.ssg-tooltip.ssg-tooltip--visible')].map((el) => el.textContent),
+    };
+  });
+  check('読めない式: フォーカスのある間にツールチップで例を出し、aria-describedby でも読む(HF1-05 ほか)', (described.text ?? '').includes('日付の条件として読めません') && described.tips.some((t) => (t ?? '').includes('日付の条件として読めません')), JSON.stringify(described));
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 200);
+  const tipsAfter = await page.evaluate(() => document.querySelectorAll('.ssg-tooltip.ssg-tooltip--visible').length);
+  check('読めない式: 欄を離れるとツールチップも消える', tipsAfter === 0 && (await focusedAt(page)) === '#grid', String(tipsAfter));
+
+  // 条件のボタンも Tab の止まり(5 本が「キーで届かない」)。
+  await page.evaluate(() => window.__grid.selectCell(0, 1));
+  await focusGrid(page);
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 100);
+  const parts = [`${await focusedAt(page)}:${await focusedPart()}`];
+  for (const key of ['Shift+Tab', 'Tab', 'Tab', 'Tab']) {
+    await page.keyboard.press(key);
+    await waitIdle(page, 80);
+    parts.push(`${await focusedAt(page)}:${await focusedPart()}`);
+  }
+  check('Tab: 条件のボタンも止まる(欄 → Shift+Tab でボタン → Tab で欄 → 次の列のボタン → 欄)', JSON.stringify(parts) === JSON.stringify(['name:field', 'name:operator', 'name:field', 'qty:operator', 'qty:field']), JSON.stringify(parts));
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 120);
+
+  // 1 つだけ選んだ値は名前(「1 件」ではなく。HF3-08 / HF4-02)・要約と選ぶ型のボタンの Delete で条件を外す。
+  await page.evaluate(() => window.__grid.applyState({ filters: { columnFilters: { category: { kind: 'set', values: ['A'] } } } }));
+  await waitIdle(page, 250);
+  const oneValue = (await fieldInfo(page, 'category')).summary?.trim();
+  await page.evaluate(() => document.querySelector('[data-ssg-header-filter-key="category"] .ssg-header-filter-summary')?.focus());
+  await waitIdle(page, 80);
+  await page.keyboard.press('Delete');
+  await waitCount(page, total);
+  check('選ぶ型: 1 つだけ選んだ値は名前(カテゴリ A)、Delete で条件を外す(フォーカスはボタンのまま)', oneValue === 'カテゴリ A' && (await columnFilters(page)).category === undefined && (await focusedAt(page)) === 'category', JSON.stringify({ oneValue, filters: await columnFilters(page), focus: await focusedAt(page) }));
+
+  // M5(HF2-01): フィルター画面を開いたまま別の欄を押すと閉じる・選ぶ型のボタンをもう一度押すと閉じる。
+  await clickField(page, 'category');
+  await waitIdle(page, 350);
+  const opened = (await popoverInfo(page)) !== null;
+  await clickField(page, 'name');
+  await waitIdle(page, 300);
+  const afterOther = { pop: await popoverInfo(page), focus: await focusedAt(page) };
+  check('M5: フィルター画面を開いたまま別の欄を押すと閉じ、フォーカスは押した欄', opened && afterOther.pop === null && afterOther.focus === 'name', JSON.stringify({ opened, afterOther }));
+  await clickField(page, 'category');
+  await waitIdle(page, 350);
+  const reopened = (await popoverInfo(page)) !== null;
+  await clickField(page, 'category');
+  await waitIdle(page, 300);
+  check('M5: 選ぶ型のボタンをもう一度押すと閉じる', reopened && (await popoverInfo(page)) === null, JSON.stringify({ reopened, pop: await popoverInfo(page) }));
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+
+  // 打ちかけの間にほかの所(applyState)で同じ列の条件が変わったら、打ちかけを捨てて新しい条件を出す(5 本)。
+  if (TIMING) {
+    await clickField(page, 'name');
+    await clearTyped(page);
+    await page.keyboard.type('item');
+    await page.evaluate(() => window.__grid.applyState({ filters: { columnFilters: { name: { kind: 'text', value: 'item-00002' } } } }));
+    await waitIdle(page, 600);
+    const kept = { filter: (await columnFilters(page)).name, value: (await fieldInfo(page, 'name')).value };
+    check('打ちかけ: 待つ間に applyState で同じ列が変わると、打ちかけは捨てて applyState の条件のまま', kept.filter?.value === 'item-00002' && kept.value === 'item-00002', JSON.stringify(kept));
+    await page.keyboard.press('Escape');
+    await waitIdle(page, 120);
+  } else {
+    skip('打ちかけ: 待つ間に applyState で同じ列が変わると、打ちかけは捨てて applyState の条件のまま', '300ms の間に操作を送れない(WebDriver)');
+  }
+
+  // M2(HF1-02 / HF3-03): 絞って 0 件になっても、表から ↑ で最後にいた欄へ戻れる。
+  await clearFilters(page);
+  await clickField(page, 'name');
+  await clearTyped(page);
+  await page.keyboard.type('zzzz');
+  await page.keyboard.press('Enter');
+  await waitCount(page, 0);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 150);
+  const leftTo = await focusedAt(page);
+  await page.keyboard.press('ArrowUp');
+  await waitIdle(page, 150);
+  check('M2: 行が 0 件の表でも、表から ↑ で最後にいた欄へ戻れる', (await viewCount(page)) === 0 && leftTo === '#grid' && (await focusedAt(page)) === 'name', JSON.stringify({ count: await viewCount(page), leftTo, focus: await focusedAt(page) }));
+  await clearFilters(page);
+
+  // 狭い列(100px 以下)では条件のボタンを細くし、× は欄に乗せたとき / フォーカスのある間だけ(HF1-07)。
+  await page.evaluate(() => window.__grid.applyState({ columnWidths: { qty: 90 }, filters: { columnFilters: { qty: { kind: 'numberSet', condition: { mode: 'comparison', operator: '>=', value: 5 }, set: null } } } }));
+  await waitIdle(page, 300);
+  await page.mouse.move(5, 790);
+  await waitIdle(page, 100);
+  const narrow = await page.evaluate(() => {
+    const cell = document.querySelector('.ssg-header-filter-row [data-ssg-header-filter-key="qty"]');
+    const width = (s) => Math.round(cell?.querySelector(s)?.getBoundingClientRect().width ?? -1);
+    const clear = cell?.querySelector('.ssg-header-filter-clear');
+    return { cell: Math.round(cell?.getBoundingClientRect().width ?? -1), input: width('input.ssg-header-filter-input'), operator: width('.ssg-header-filter-operator'), clear: clear ? getComputedStyle(clear).display : null };
+  });
+  check('狭い列: 90px の列でも値の欄は 40px 以上・× は乗せていない間は隠す', narrow.cell === 90 && narrow.input >= 40 && narrow.operator <= 36 && narrow.clear === 'none', JSON.stringify(narrow));
+  await page.screenshot({ path: `${OUT}header-filter-${tag}-narrow.png` });
+  check('開発時のエラーや警告が出ない(点検の修正)', unexpectedPageErrors(pageErrors).length === 0 && (await page.evaluate(() => window.__errors.length)) === 0, unexpectedPageErrors(pageErrors).concat(await page.evaluate(() => window.__errors)).slice(0, 4).join(' | '));
+  await close();
+}
+
+// M4(HF3-02): 5 万行を超える select の列のフィルター画面は、候補を集めている間もフォーカスを画面の中に置き(パネル)、
+//   集め終えたら選択へ移す・Esc で閉じて欄へ戻る。
+{
+  const { page, pageErrors, close } = await open('basic', { query: 'n=60000', viewport: { width: 1500, height: 800 } });
+  await page.evaluate(() => window.__setProps({ headerFilters: true }));
+  await waitIdle(page, 500);
+  await clickField(page, 'status');
+  await page.waitForFunction(() => document.querySelector('.ssg-filter-popover') !== null, null, { timeout: 4000 }).catch(() => {});
+  await waitIdle(page, 50);
+  const early = await page.evaluate(() => document.activeElement?.closest?.('.ssg-filter-popover') != null);
+  await page.waitForFunction(() => document.activeElement?.matches?.('.ssg-filter-popover select') === true, null, { timeout: 8000 }).catch(() => {});
+  const settled = await page.evaluate(() => document.activeElement?.matches?.('.ssg-filter-popover select') === true);
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 300);
+  check('M4: 5 万行を超える select の列も、フォーカスはフィルター画面の中(集め終えたら選択)・Esc で閉じて欄へ', early && settled && (await popoverInfo(page)) === null && (await focusedAt(page)) === 'status', JSON.stringify({ early, settled, pop: await popoverInfo(page), focus: await focusedAt(page) }));
+  check('開発時のエラーや警告が出ない(大きな表のフィルター画面)', unexpectedPageErrors(pageErrors).length === 0 && (await page.evaluate(() => window.__errors.length)) === 0, unexpectedPageErrors(pageErrors).slice(0, 4).join(' | '));
+  await close();
+}
+
 // ── 日本語の変換中は絞らない(Chromium の CDP)──
 if (SUPPORTS.cdp) {
   const { page, pageErrors, close } = await open('basic', { query: 'n=230' });
@@ -436,10 +606,19 @@ if (SUPPORTS.cdp) {
   const committedExpected = await countWhere(page, "String(r.note).toLowerCase().includes('note')");
   await waitCount(page, committedExpected);
   check('IME: 変換中は 600ms 待っても絞らず、確定した文字で絞る', composing.count === total && composing.filters.note === undefined && (await viewCount(page)) === committedExpected, JSON.stringify({ composing, after: await viewCount(page), committedExpected }));
+  // M7(HF5-01): 欄から ↓ で表へ移った後の文字の入力(IME の確定・insertText)は欄へ戻らない(欄の中に残った選択を外す)。
+  await page.keyboard.press('ArrowDown');
+  await waitIdle(page, 150);
+  const beforeInsert = (await fieldInfo(page, 'note')).value;
+  await cdp.send('Input.insertText', { text: 'ず' });
+  await waitIdle(page, 450);
+  const afterInsert = { value: (await fieldInfo(page, 'note')).value, focus: await focusedAt(page), filter: (await columnFilters(page)).note };
+  check('M7: 欄から ↓ で表へ移った後の文字の入力は欄へ入らない', beforeInsert === 'note' && afterInsert.value === 'note' && afterInsert.filter?.condition?.value === 'note', JSON.stringify({ beforeInsert, afterInsert }));
   check('開発時のエラーや警告が出ない(IME)', unexpectedPageErrors(pageErrors).length === 0, unexpectedPageErrors(pageErrors).slice(0, 4).join(' | '));
   await close();
 } else {
   skip('IME: 変換中は 600ms 待っても絞らず、確定した文字で絞る', 'CDP の IME が無い');
+  skip('M7: 欄から ↓ で表へ移った後の文字の入力は欄へ入らない', 'CDP の IME が無い');
 }
 
 // ── 縦に流す・固定行・列のグループ・高さ ──
@@ -594,11 +773,11 @@ if (SUPPORTS.emulateMedia) {
     const idle = getComputedStyle(document.querySelector('[data-ssg-header-filter-key="price"] input'));
     return { focused: `${focused.outlineStyle} ${focused.outlineWidth}`, idle: `${idle.outlineStyle} ${idle.outlineWidth}` };
   });
-  check('強制カラー: 欄に枠(フォーカスは 2px)', forced.idle.startsWith('solid') && forced.focused === 'solid 2px', JSON.stringify(forced));
+  check('強制カラー: 欄に枠(フォーカスは条件の掛かった枠の 2px より太い 3px。HF3-07)', forced.idle.startsWith('solid') && forced.focused === 'solid 3px', JSON.stringify(forced));
   await page.screenshot({ path: `${OUT}header-filter-${tag}-forced.png` });
   await close();
 } else {
-  skip('強制カラー: 欄に枠(フォーカスは 2px)', 'メディアの模擬が無い');
+  skip('強制カラー: 欄に枠(フォーカスは条件の掛かった枠の 2px より太い 3px。HF3-07)', 'メディアの模擬が無い');
 }
 
 // ── serverSide ──

@@ -1,0 +1,20 @@
+const { open, counts, filters, filterInput } = require('../pw/lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '');
+  const out = [];
+  const h = page.locator('.ssg-header-cell[data-ssg-col-key="count"]:not(.ssg-header-filter-cell)').first();
+  out.push('header cls=' + await h.getAttribute('class'));
+  const hb = await h.boundingBox();
+  await page.mouse.move(hb.x + hb.width - 20, hb.y + hb.height / 2);
+  await page.keyboard.down('Shift'); await page.mouse.down(); await page.mouse.up(); await page.keyboard.up('Shift');
+  await page.waitForTimeout(400);
+  out.push('Shift+押す(欄なし): sort=' + JSON.stringify(await page.evaluate(() => window.__grid.getState().sort)));
+  await page.evaluate(() => window.__grid.applyState({ sort: [] }));
+  await (await filterInput(page, 'staff')).click();
+  await page.keyboard.type('田中');
+  await page.keyboard.down('Shift'); await page.mouse.move(hb.x + hb.width - 20, hb.y + hb.height / 2); await page.mouse.down(); await page.mouse.up(); await page.keyboard.up('Shift');
+  await page.waitForTimeout(700);
+  out.push(`打って直ぐに Shift+押す: f=${JSON.stringify((await filters(page)).columnFilters.staff ?? null)} sort=${JSON.stringify(await page.evaluate(() => window.__grid.getState().sort))} shown=${(await counts(page)).shown} first=${await page.evaluate(() => [0,1,2].map((i) => window.__grid.getRowKey(i)).join(','))}`);
+  console.log(out.join('\n'));
+  await browser.close();
+})();
