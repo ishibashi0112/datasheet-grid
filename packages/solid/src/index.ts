@@ -15,6 +15,7 @@ export { conditionalFormatFeature } from './features/conditionalFormat';
 export { totalRowFeature } from './features/totalRow';
 export { pinnedRowsFeature } from './features/pinnedRows';
 export { columnGroupsFeature } from './features/columnGroups';
+export { headerFiltersFeature } from './features/headerFilters';
 export { selectionAggregatesFeature } from './features/selectionAggregates';
 export { scrollHintFeature } from './features/scrollHint';
 export { motionExtrasFeature } from './features/motionExtras';

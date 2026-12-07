@@ -34,6 +34,8 @@ import {
   createColumnFilterDescribeOptions,
   describeColumnFilterValue,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filterSummary';
+// 追加(1.17.0 / 2 つの条件): 条件の種類(mode)か 2 つ目の条件のある text / date の記述子か。
+import { usesTextFilterOperators } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnFilterConditions';
 import { normalizeDateFilterPresets } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/dateFilterPresets';
 import { formatLocaleText, type FeatureLocaleText, type ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
@@ -184,6 +186,9 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
     updateTextDraft: filterPopover.updateTextDraft,
     updateDateDraft: filterPopover.updateDateDraft,
     filterTexts: props.localeTexts,
+    // 追加(1.17.0 / 2 つの条件)
+    updateSecondDraft: filterPopover.updateSecondDraft,
+    patchDrafts: filterPopover.patchDrafts,
   }), 'render', 'filterPopoverCommands');
 
   const texts = () => props.localeTexts as FilteringTexts;
@@ -200,6 +205,10 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
       });
     }
     if (isNumberColumnFilterValue(rawValue)) {
+      return describeColumnFilterValue(rawValue, { texts: props.localeTexts });
+    }
+    // 追加(1.17.0 / 2 つの条件): 条件の種類(mode)か 2 つ目の条件のある text / date は文で出します(「"ペン" を含む または …」)。
+    if (rawValue !== undefined && usesTextFilterOperators(rawValue)) {
       return describeColumnFilterValue(rawValue, { texts: props.localeTexts });
     }
     const text = columnFilterValueToDraftText(rawValue);
@@ -295,6 +304,12 @@ export function ColumnFilterPopoverHost<T>(props: ColumnFilterPopoverHostProps<T
                         onSetSelectAllChange={commands.handleSetFilterSelectAllChange}
                         onSetClear={commands.clearSetFilterPopoverValue}
                         onSetReplaceSelection={commands.handleSetFilterReplaceSelection}
+                        // 追加(1.17.0 / 2 つの条件)
+                        filterConditions={filterPopover.state()?.filterConditions ?? 1}
+                        secondConditionDraft={filterPopover.state()?.second ?? null}
+                        onSecondConditionAdd={commands.handleSecondConditionAdd}
+                        onSecondConditionChange={commands.handleSecondConditionChange}
+                        onSecondConditionRemove={commands.handleSecondConditionRemove}
                       />
                     )}
                   </Show>

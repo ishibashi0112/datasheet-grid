@@ -56,6 +56,12 @@ import type {
   splitRangesByChips,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiSelect';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
+import type { GridHeaderFilterRow } from '../view/GridHeaderFilterRow';
+import type {
+  createHeaderFilterController,
+  resolveHeaderFilterColumns,
+  warnHeaderFiltersWithoutColumnFilter,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import type { GridTreeAggregateValue, GridTreeCellPrefix } from '../view/GridTreeCell';
 import type {
   buildColumnGroupTree,
@@ -229,6 +235,15 @@ export type SolidGridFeatures = {
           createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
           ColumnGroupHeader: typeof GridColumnGroupHeader;
         })
+    | undefined;
+  // 追加(1.17.0 / 見出しのフィルター欄): 欄のコントローラ・欄のある列の選び方(core)+ 欄の段の部品。filtering も要る。
+  headerFilters?:
+    | (FeatureLocaleDefaults & {
+        createHeaderFilterController: typeof createHeaderFilterController;
+        resolveHeaderFilterColumns: typeof resolveHeaderFilterColumns;
+        warnHeaderFiltersWithoutColumnFilter: typeof warnHeaderFiltersWithoutColumnFilter;
+        HeaderFilterRow: typeof GridHeaderFilterRow;
+      })
     | undefined;
   // 選択範囲の集計(既定の下部バーの平均 / データの個数 / 合計): 集計を求めるアダプタ(core のコントローラ)+ バーの部品。
   selectionAggregates?:

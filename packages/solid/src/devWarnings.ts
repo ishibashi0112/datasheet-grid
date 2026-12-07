@@ -131,6 +131,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     { prop: 'pinnedBottomRows', isUsed: (props) => (props.pinnedBottomRows?.length ?? 0) > 0 },
   ],
   columnGroups: [{ prop: 'columnGroups', isUsed: (props) => (props.columnGroups?.length ?? 0) > 0 }],
+  // 追加(1.17.0 / 見出しのフィルター欄)
+  headerFilters: [
+    { prop: 'headerFilters', isUsed: (props) => props.headerFilters !== undefined && props.headerFilters !== false },
+    { prop: 'headerFilterHeight', isUsed: (props) => props.headerFilterHeight !== undefined },
+  ],
   columnAutosize: [
     {
       prop: 'autoSizeColumns',
@@ -169,6 +174,11 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
     {
       prop: 'columns[].filterType',
       isUsed: (props) => props.enableColumnFilter !== false && props.columns.some((column) => column.filterType !== undefined),
+    },
+    // 追加(1.17.0 / 2 つの条件)
+    {
+      prop: 'filterConditions',
+      isUsed: (props) => props.filterConditions === 2 || props.columns.some((column) => column.filterConditions === 2),
     },
     { prop: 'manualFiltering', isUsed: (props) => props.manualFiltering === true },
     { prop: 'getFilterOptions', isUsed: (props) => props.getFilterOptions !== undefined },

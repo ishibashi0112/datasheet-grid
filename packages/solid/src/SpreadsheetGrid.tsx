@@ -20,6 +20,7 @@ import { isServer } from '@solidjs/web';
 import type {
   CellCoord,
   CellDetailContext,
+  ColumnFilterValue,
   EditorCommitDirection,
   GridChangesSummary,
   GridContextMenuItem,
@@ -39,6 +40,11 @@ import type { FindRange } from '@ishibashi0112/spreadsheet-grid-core/internal/lo
 import type { RangeDecorationFrame } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rangeDecorations';
 import type { AutosizeChipOf, AutosizeTotalRowText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnAutosize';
 import { gridActions } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridActions';
+// 追加(1.17.0 / 見出しのフィルター欄)
+import type {
+  HeaderFilterColumnInfo,
+  HeaderFilterGridTarget,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import {
   resolveChangeNavOrigin,
   resolveRowOffRemovedRow,
@@ -248,6 +254,21 @@ type TreeCellAggregate = { has: () => boolean; value: () => unknown };
 const NO_TREE_DATA_WARNINGS: readonly { id: string; message: string }[] = [];
 const NO_COLUMNS: never[] = [];
 const NO_COLUMN_FILTERS: Record<string, never> = {};
+const EMPTY_HEADER_FILTER_COLUMNS: HeaderFilterColumnInfo[] = [];
+// 欄のある列の表が同じか(打っている間に列フィルターや行が変わって作り直しても、同じなら欄の段を描き直さない)。
+const sameHeaderFilterColumns = (a: HeaderFilterColumnInfo[], b: HeaderFilterColumnInfo[]): boolean =>
+  a === b ||
+  (a.length === b.length &&
+    a.every((info, index) => {
+      const other = b[index];
+      return (
+        other !== undefined &&
+        info.key === other.key &&
+        info.field === other.field &&
+        info.filterType === other.filterType &&
+        info.withOperators === other.withOperators
+      );
+    }));
 // 展開トグル列(合成列)の列定義の renderCell は印として置くだけで、ボタンは renderCellContent が描きます(読み上げの名前に
 //   行見出しと同じ番号を入れるため。番号はラベル行を数えないので行の並びが要る。React 版の renderDetailToggleCell と同じ)。
 const renderDetailToggleCell = (): JSX.Element => null;
@@ -516,7 +537,25 @@ function GridShellBody<T extends object>(
   const columnGroupDepth = () => columnGroupTree()?.depth ?? 0;
   const columnGroupRowHeight = () => Math.max(0, props.columnGroupHeaderHeight ?? columnHeaderHeight());
   const columnGroupHeight = () => columnGroupDepth() * columnGroupRowHeight();
-  const headerHeight = createMemo(() => columnGroupHeight() + columnHeaderHeight() + pinnedTopCount() * rowHeight());
+  // 追加(1.17.0 / 見出しのフィルター欄): 列見出しの下の欄の段(機能セットに headerFilters があり、列フィルターが使えるときだけ。
+  //   無ければ 0 = 今までどおり)。段の行の数(headerRowDepth)は aria-rowindex をずらすのに使います(列見出しの行の番号は変えない)。
+  //   React 版と同じ。
+  const headerFiltersFeature = features.headerFilters;
+  const headerFiltersActive = createMemo(
+    () =>
+      headerFiltersFeature !== undefined &&
+      props.headerFilters !== undefined &&
+      props.headerFilters !== false &&
+      columnFilterEnabled(),
+  );
+  const headerFilterRowHeight = () =>
+    headerFiltersActive() ? Math.max(0, props.headerFilterHeight ?? columnHeaderHeight()) : 0;
+  const headerRowDepth = () => columnGroupDepth() + (headerFiltersActive() ? 1 : 0);
+  // 欄の打ちかけ・待ち・キーのコントローラ(機能があれば 1 回だけ作る)。
+  const headerFilterController = headerFiltersFeature?.createHeaderFilterController() ?? null;
+  const headerHeight = createMemo(
+    () => columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight() + pinnedTopCount() * rowHeight(),
+  );
   const footerHeight = createMemo(() => totalRowHeight() + pinnedBottomCount() * rowHeight());
   // 下の固定行を合計行の下に置く('belowTotal')。合計行が無ければいつもどおり。高さは同じで、並び(描く順・sticky の bottom・
   //   aria-rowindex・エクスポート)だけ変わる。
@@ -524,7 +563,8 @@ function GridShellBody<T extends object>(
     () => props.pinnedBottomRowsPlacement === 'belowTotal' && pinnedBottom() !== null && totalRowEnabled(),
   );
   // ドラッグのヒットテストと上の自動スクロールの帯に渡す、上端に固定する高さ(上の固定行か列のグループの段があるときだけ)。
-  const stickyTopHeight = () => (pinnedTopCount() > 0 || columnGroupHeight() > 0 ? headerHeight() : 0);
+  const stickyTopHeight = () =>
+    pinnedTopCount() > 0 || columnGroupHeight() > 0 || headerFilterRowHeight() > 0 ? headerHeight() : 0;
 
   // ── エンジン(1 回だけ作る) ──
   const engine = createGridEngine<T>({
@@ -2993,9 +3033,119 @@ function GridShellBody<T extends object>(
     isLabelRow: () => (labelRowEnabled() ? labelIsLabelRow() : undefined),
     // グループ化している間のグループ元の列(表示から外れているが絞り込める。見出しの代わりに自動グループ列の下に開く)。
     groupColumns: activeGroupColumns,
+    // 追加(1.17.0 / 2 つの条件): グリッドの filterConditions(列の filterConditions が先)。
+    filterConditions: () => props.filterConditions,
   });
   const FilterPopoverHost = features.filtering?.FilterPopoverHost;
   const filteringFeature = features.filtering;
+
+  // ── 見出しのフィルター欄(1.17.0。機能 features/headerFilters) ──
+  // 欄のある列(見えている順。合成列・filterType の無い列・headerFilter: false の列は欄を出さない)と、欄のコントローラの接続。
+  //   欄は列フィルターの記述子を読み書きします('auto' の列はフィルター画面と同じ推定 = 最初に見出しを描いたときの行から。
+  //   行が来る前の推定は控えないので、行と列フィルターが変わったら選び直す)。React 版と同じ。
+  const headerFilterColumns = createMemo(
+    () => {
+      if (!headerFiltersActive() || headerFiltersFeature === undefined || !filterPopover) {
+        return EMPTY_HEADER_FILTER_COLUMNS;
+      }
+      rows();
+      columnFilters();
+      return headerFiltersFeature.resolveHeaderFilterColumns(
+        orderedColumns(),
+        props.headerFilters,
+        filterPopover.resolveColumnFilterType,
+      );
+    },
+    { equals: sameHeaderFilterColumns },
+  );
+  const headerFilterFields = createMemo(() => new Map(headerFilterColumns().map((info) => [info.key, info] as const)));
+  // 欄の読み上げの名前(同じ名前の列はグループの道筋つき)。
+  const headerFilterTitleOf = (column: { key: string; title?: string | undefined }) =>
+    columnTitles()?.get(column.key) ?? (column.title || column.key);
+  // 欄の要素(入れ子の表の欄は除く)。
+  const findHeaderFilterField = (columnKey: string): HTMLElement | null => {
+    const root = gridRootRef.current;
+    if (!root) {
+      return null;
+    }
+    const cell = Array.from(root.querySelectorAll<HTMLElement>('[data-ssg-header-filter-key]')).find(
+      (element) => element.dataset.ssgHeaderFilterKey === columnKey && !isInsideDetailCardOf(root, element),
+    );
+    return cell?.querySelector<HTMLElement>('[data-ssg-header-filter-primary]') ?? null;
+  };
+  if (headerFilterController !== null) {
+    connectController(
+      headerFilterController,
+      () => ({
+        columns: headerFilterColumns(),
+        columnFilters: columnFilters(),
+        texts: localeTexts(),
+        setColumnFilter: (columnKey: string, value: ColumnFilterValue) =>
+          dispatch(gridActions.setColumnFilter(columnKey, value)),
+        clearColumnFilter: (columnKey: string) => dispatch(gridActions.clearColumnFilter(columnKey)),
+        // 欄へ(中央の列が横の仮想化で描かれていなければ、見える所へ動かして描かれるのを待つ)。
+        focusField: (columnKey: string) => {
+          const colIndex = untrack(orderedColumns).findIndex((column) => column.key === columnKey);
+          if (colIndex < 0) {
+            return;
+          }
+          const left = engine.gridApi.horizontalTargetFor(colIndex, 'auto');
+          if (left !== null) {
+            engine.gridApi.applyScroll(null, left, 'auto');
+          }
+          let tries = 0;
+          const attempt = () => {
+            const field = findHeaderFilterField(columnKey);
+            if (field) {
+              field.focus({ preventScroll: true });
+              return;
+            }
+            tries += 1;
+            if (tries < 8) {
+              requestAnimationFrame(attempt);
+            }
+          };
+          attempt();
+        },
+        // 表へ戻る(column / firstColumn = 表の 1 行目のその列 / 最初の列を選ぶ。行が無ければ選ばずにフォーカスだけ)。
+        focusGrid: (target: HeaderFilterGridTarget) => {
+          const model = untrack(rowModel);
+          const columnsNow = untrack(orderedColumns);
+          if (target.kind !== 'keep' && model.getRowCount() > 0) {
+            const first = resolveFirstDataCell(model, columnsNow);
+            const col =
+              target.kind === 'column' ? columnsNow.findIndex((column) => column.key === target.columnKey) : first.col;
+            if (col >= 0) {
+              dispatch(gridActions.startSelection({ row: first.row, col }));
+              dispatch(gridActions.endSelection());
+              engine.gridApi.scrollToCellInternal(first.row, col, 'auto');
+            }
+          }
+          gridRootRef.current?.focus({ preventScroll: true });
+        },
+        openPopover: (columnKey: string) => {
+          const column = untrack(orderedColumns).find((candidate) => candidate.key === columnKey);
+          if (column && filterPopover) {
+            filterPopover.open(column);
+          }
+        },
+      }),
+      'render',
+      'headerFilters',
+    );
+  }
+  // enableColumnFilter={false} の表で headerFilters を書いたら開発時に 1 回だけ知らせます(欄は出さない。React 版と同じ)。
+  if (headerFiltersFeature) {
+    createEffect(
+      () => props.headerFilters !== undefined && props.headerFilters !== false && !columnFilterEnabled(),
+      (warn: boolean) => {
+        if (warn) {
+          headerFiltersFeature.warnHeaderFiltersWithoutColumnFilter();
+        }
+      },
+      { name: 'warnHeaderFiltersWithoutColumnFilter' },
+    );
+  }
 
   // ── 列メニュー(機能 features/columnMenu) ──
   //   見出しの ⋮(マウスは pointerdown、タッチとキーボードは click で開く)/ 見出しの右クリック / アクティブセルの Alt+↓ で開き、
@@ -3278,6 +3428,14 @@ function GridShellBody<T extends object>(
     onToggleTreeRow: treeStage() ? engine.gridApi.toggleTreeCell : undefined,
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
+    // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
+    onArrowUpFromFirstRow:
+      headerFiltersActive() && headerFilterController !== null
+        ? (cell: CellCoord) => {
+            const column = untrack(orderedColumns)[cell.col];
+            return column !== undefined && headerFilterController.enterFromGrid(column.key);
+          }
+        : undefined,
   }), 'render', 'keyboard');
 
   // ── 編集(コントローラは上のポインタの前で作っている) ──
@@ -4760,6 +4918,7 @@ function GridShellBody<T extends object>(
   //   ペインごとの段の見出し(中央は描いている列に重なるものだけ描く = 横の仮想化)。列見出しの行へは、段の高さ(sticky の top)・
   //   行番号・列を上へ伸ばす段の数を渡します(段が無ければ何も渡さない = 今までどおり。React 版と同じ)。
   const ColumnGroupHeader = columnGroupsFeature?.ColumnGroupHeader;
+  const HeaderFilterRow = headerFiltersFeature?.HeaderFilterRow;
   const columnGroupStickyInset = createMemo(() => ({
     left: paneResolution().leftPaneTotalWidth + paneResolution().centerLeadingWidth,
     right: paneResolution().rightPaneTotalWidth,
@@ -4794,14 +4953,18 @@ function GridShellBody<T extends object>(
               rows={pinnedRows() as readonly T[]}
               rowHeight={rowHeight()}
               stickyOffset={
-                position === 'top' ? columnGroupHeight() + columnHeaderHeight() : pinnedBelowTotal() ? 0 : totalRowHeight()
+                position === 'top'
+                  ? columnGroupHeight() + columnHeaderHeight() + headerFilterRowHeight()
+                  : pinnedBelowTotal()
+                    ? 0
+                    : totalRowHeight()
               }
               bodyHeight={position === 'top' || pinnedBelowTotal() ? 0 : vertical().physicalBodyHeight}
               entries={entries()}
               rowKeyGetter={resolvedRowKeyGetter()}
               ariaRowIndexStart={
                 (position === 'top' ? 2 : ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 1 : 0)) +
-                columnGroupDepth()
+                headerRowDepth()
               }
               getRowClassName={props.getRowClassName}
               showCellOverflowTooltip={props.showCellOverflowTooltip ?? false}
@@ -4832,7 +4995,7 @@ function GridShellBody<T extends object>(
             label={totalRowLabel()}
             labelColumnKey={totalRowLabelColumnKey()}
             ariaRowIndex={
-              ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + columnGroupDepth()
+              ariaBodyRowCount() + 2 + pinnedTopCount() + (pinnedBelowTotal() ? 0 : pinnedBottomCount()) + headerRowDepth()
             }
             renderCell={totalRowOptions()?.renderCell}
             rowClassName={totalRowSlot().className}
@@ -4918,6 +5081,29 @@ function GridShellBody<T extends object>(
           onColumnMenuButtonClick={columnMenu?.openFromButtonClick}
           onColumnHeaderContextMenu={columnMenu?.openFromContextMenu}
         />
+        {/* 追加(1.17.0): 見出しのフィルター欄の段(列見出しの行の直後の sticky の行。中央は描いている列だけ =
+            フォーカスのある欄の列は部品の中で外さない)。 */}
+        {HeaderFilterRow && headerFilterController !== null ? (
+          <Show when={headerFiltersActive()}>
+            <HeaderFilterRow<T>
+              pane={pane}
+              ownsRowHeader={ownsRowHeader()}
+              leadingWidth={leadingWidth()}
+              rowHeaderWidth={rowHeaderWidth()}
+              height={headerFilterRowHeight()}
+              stickyTop={columnGroupHeight() + columnHeaderHeight()}
+              ariaRowIndex={columnGroupDepth() + 2}
+              renderEntries={entries()}
+              paneEntries={paneLayout()[pane].entries}
+              fields={headerFilterFields()}
+              columnFilters={columnFilters()}
+              controller={headerFilterController}
+              titleOf={headerFilterTitleOf}
+              openedPopoverColumnKey={filterPopover?.openedColumn()?.key ?? null}
+              slots={slots()}
+            />
+          </Show>
+        ) : null}
         {/* 上に固定する行(列見出しの直後の sticky の器)。 */}
         {renderPinnedRows('top')}
         {/* ラベル行の縦スクロールの固定の層(見出しの直後の sticky。中身は中央ペインだけ)。 */}
@@ -5092,7 +5278,7 @@ function GridShellBody<T extends object>(
             rows={bodyRowsWithSpans()}
             entries={entries()}
             rowModel={layoutRowModel()}
-            ariaRowOffset={pinnedTopCount() + columnGroupDepth()}
+            ariaRowOffset={pinnedTopCount() + headerRowDepth()}
             activeCell={ui().activeCell}
             editingCell={ui().editingCell}
             selection={selectionSnapshot()}
@@ -5303,7 +5489,7 @@ function GridShellBody<T extends object>(
             role={treeStage() ? 'treegrid' : 'grid'}
             aria-label={props.ariaLabel}
             aria-rowcount={
-              ariaBodyRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + columnGroupDepth()
+              ariaBodyRowCount() + 1 + pinnedTopCount() + pinnedBottomCount() + (totalRowEnabled() ? 1 : 0) + headerRowDepth()
             }
             aria-colcount={orderedColumns().length + 1}
             aria-multiselectable={enableRangeSelection() ? 'true' : undefined}
