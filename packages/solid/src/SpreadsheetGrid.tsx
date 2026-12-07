@@ -427,7 +427,7 @@ function GridShellBody<T extends object>(
     if (props.dataSource != null || !hydrated()) {
       return EMPTY_ROWS as T[];
     }
-    return (plainRows() ?? EMPTY_ROWS) as T[];
+    return (plainRows.rows() ?? EMPTY_ROWS) as T[];
   });
   const columns = createMemo(() => props.columns as unknown as UnboundGridColumn<T>[]);
   const density = () => props.density ?? 'standard';
@@ -2385,6 +2385,12 @@ function GridShellBody<T extends object>(
 
   // ── 元に戻す(履歴) ──
   const history = createHistoryController<T>();
+  const notingEmittedRows = (onRowsChange: ((rows: T[]) => void) | undefined) =>
+    onRowsChange === undefined
+      ? undefined
+      : (next: T[]) => {
+          onRowsChange(plainRows.prepareEmit(next));
+        };
   // 変更(1.15.0 / ページ送り): ページ送りのときは区切る前の行モデルで引き、ほかのページの行ならそのページへ替えます(React 版と同じ)。
   const historyRowLocator = createMemo(() => {
     const locator = createHistoryRowLocator(fullRowModel(), treeStage());
@@ -2394,7 +2400,9 @@ function GridShellBody<T extends object>(
     rows: rows(),
     selection: ui().selection,
     activeCell: ui().activeCell,
-    onRowsChange: inOwnTick(props.onRowsChange),
+    // 変更(1.16.1 / CS5-05): 渡す配列を控えます(store で持つ表で、戻ってきた中身の同じ配列を渡した配列として読むため)。
+    //   store のときは、今の行に無い行を写して渡します(Solid 2.0.5 の store は前に持っていた行をそのまま戻すと値が戻らない)。
+    onRowsChange: notingEmittedRows(inOwnTick(props.onRowsChange)),
     dispatch,
     // サーバーサイドは rows を持たず戻す先が無いので無効(React 版と同じ)。
     // 変更(1.15.0 のレビュー): 読み込み中(loading)も止めます(差し替わる行へ戻さない。積んだ履歴は消さない)。

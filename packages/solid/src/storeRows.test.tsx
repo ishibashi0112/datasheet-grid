@@ -24,7 +24,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Write = 'assign' | 'reconcile';
+// 'copy': 中身の同じ別の配列と行を書く(Solid 2.0.5 からの reconcile の snapshot と同じ形。1.16.1 / CS5-05)。
+//   'normalize': 書くときに値を変える(利用者が直した = 外からの変更)。
+type Write = 'assign' | 'reconcile' | 'copy' | 'normalize';
 
 function mountStore(count: number, write: Write) {
   const initial = makeRows(count);
@@ -44,6 +46,10 @@ function mountStore(count: number, write: Write) {
         setState((draft) => {
           if (write === 'assign') {
             draft.rows = next;
+          } else if (write === 'copy') {
+            draft.rows = structuredClone(next);
+          } else if (write === 'normalize') {
+            draft.rows = next.map((row) => ({ ...row, name: row.name.toLowerCase() }));
           } else {
             reconcile(next, 'id')(draft.rows);
           }
@@ -78,8 +84,11 @@ describe.each(['assign', 'reconcile'] as const)('rows を store で持つ(%s で
     t.key({ key: 'z', ctrlKey: true });
     expect(t.cellText(0, 'name')).toBe('r1');
     expect(t.state.rows[0]?.name).toBe('r1');
-    // 元に戻すは初めの配列そのもの(参照)をグリッドから返す(signal で持つときと同じ)。
-    expect(t.received.at(-1)).toBe(t.initial);
+    // 元に戻すは初めの配列と同じ中身を返す。store のときは、今の行に無い行(戻す行)を写して渡し、変えていない行は同じ
+    //   オブジェクトのまま(1.16.1 / CS5-05。Solid 2.0.5 の store は、前に持っていた行と同じオブジェクトを戻すと値が戻らない)。
+    expect(t.received.at(-1)).toEqual(t.initial);
+    expect(t.received.at(-1)?.[0]).not.toBe(t.initial[0]);
+    expect(t.received.at(-1)?.[2]).toBe(t.initial[2]);
     expect(t.grid().canUndo()).toBe(false);
     expect(t.grid().canRedo()).toBe(true);
     t.key({ key: 'y', ctrlKey: true });
@@ -91,7 +100,7 @@ describe.each(['assign', 'reconcile'] as const)('rows を store で持つ(%s で
     t.key({ key: 'z', ctrlKey: true });
     expect(t.cellText(0, 'name')).toBe('r1');
     expect(t.cellText(1, 'qty')).toBe('1');
-    expect(t.received.at(-1)).toBe(t.initial);
+    expect(t.received.at(-1)).toEqual(t.initial);
   });
 
   it('store の中を直接変えると画面に映り、外からの変更として履歴は消える', () => {
@@ -142,6 +151,37 @@ describe.each(['assign', 'reconcile'] as const)('rows を store で持つ(%s で
     expect(t.grid().getViewRowIndex(9999)).toBe(2500);
     expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([]);
     expect(error.mock.calls.map((call) => String(call[0]))).toEqual([]);
+  });
+});
+
+// 追加(1.16.1 / CS5-05): Solid 2.0.5 から、reconcile で戻した store の snapshot はグリッドが渡した配列そのものではなく、中身の
+//   同じ新しい配列になり、どの編集も外からの差し替えに見えて元に戻すが効かなかった。中身の同じ配列はグリッドが渡した配列として
+//   読む(lockfile の Solid 2.0.0 の reconcile では起きないので、中身の同じ別の配列を書く形で確かめる)。
+describe('store に中身の同じ別の配列が戻る', () => {
+  it('元に戻す / やり直す・続けた編集の履歴が続き、戻す配列は初めの配列と同じ中身', () => {
+    const t = mountStore(5, 'copy');
+    t.paste(0, 0, 'EDITED');
+    expect(t.cellText(0, 'name')).toBe('EDITED');
+    expect(t.grid().canUndo()).toBe(true);
+    t.paste(1, 1, '42');
+    expect(t.grid().canUndo()).toBe(true);
+    t.key({ key: 'z', ctrlKey: true });
+    expect(t.cellText(1, 'qty')).toBe('1');
+    expect(t.cellText(0, 'name')).toBe('EDITED');
+    t.key({ key: 'z', ctrlKey: true });
+    expect(t.cellText(0, 'name')).toBe('r1');
+    expect(t.state.rows[0]?.name).toBe('r1');
+    expect(t.received.at(-1)).toEqual(t.initial);
+    expect(t.grid().canRedo()).toBe(true);
+    t.key({ key: 'y', ctrlKey: true });
+    expect(t.cellText(0, 'name')).toBe('EDITED');
+  });
+
+  it('書くときに値を変えたら外からの変更として履歴は消える', () => {
+    const t = mountStore(5, 'normalize');
+    t.paste(0, 0, 'EDITED');
+    expect(t.cellText(0, 'name')).toBe('edited');
+    expect(t.grid().canUndo()).toBe(false);
   });
 });
 

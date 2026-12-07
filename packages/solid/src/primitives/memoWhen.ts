@@ -32,7 +32,10 @@ export function createMemoWhen<V>(
     if (!owner || isDisposed(owner)) {
       return compute();
     }
-    memo = runWithOwner(owner, () => createMemo(guarded, options));
+    // 変更(1.16.1): 後から作る memo は transparent にします。Solid 2.0.5 から、セルの中の計算(セルの子孫)の途中でセルへ
+    //   runWithOwner で入って作ると開発時に RUN_WITH_ANCESTOR_OWNER が出るため。transparent はハイドレーションの番号を使わない
+    //   memo(サーバーが作らない、後から作るもの)の印で、この memo はまさにそれ(ハイドレーションの番号もずらさない)。
+    memo = runWithOwner(owner, () => createMemo(guarded, { ...options, transparent: true }));
     return memo();
   };
 }

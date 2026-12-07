@@ -115,7 +115,7 @@ pack した core・React 版・Solid 版(1.15.0 の番号のまま)で 6 本の�
 | CS5-04 | 中 | 外したグリッドのハンドルの `getExportData` に `cellSpans` が無い(外すときに保存する書き方) | 外す前の結合の表を残す |
 | CS2-03 | 低 | 横の結合に隠れたセルの値がコピーと CSV に出る | 仕様(値は残る)。ガイドに書いた |
 | CS1-06 / CS2-06 / CS3-06 / CS4-02 / CS4-05 / CS4-06 / CS5-06 / CS6-03 | 文書 | 隠した列と結合・押す所とスクロール・範囲の結び直し・`Home` / `End`・何も変えない書き込み・1 つの結合の貼り付け・結合が変わったとき・集計と変更の取り消し・`/lite` で `getExportData` を使うには `exportFeature` も要る・README に新しい機能が無い | ガイド(日英)・API リファレンス・README に書いた |
-| CS5-05 | 中 | Solid 版で行を `createStore` で持ち `reconcile` で書く表は、実ブラウザで元に戻すが効かない(jsdom のテストは通る。`assign` と signal は効く) | 1.15.0 から(結合とは関係なし)。別に直す。今のガイドはこの書き方で元に戻すが効くと書いている |
+| CS5-05 | 中 | Solid 版で行を `createStore` で持ち `reconcile` で書く表は、実ブラウザで元に戻すが効かない(jsdom のテストは通る。`assign` と signal は効く) | 1.16.1 で直した。原因は 1.15.0 ではなく Solid 2.0.5(2026-12-06 公開。点検のアプリは公開から 2 日たっていない 2.0.5 を入れ、リポジトリの jsdom のテストは lockfile の 2.0.0 で回っていた)。2.0.5 の store は (1) reconcile で戻した snapshot がグリッドの渡した配列ではなく中身の同じ新しい配列になり、取るたびに変わる (2) 前に持っていた行と同じオブジェクトを reconcile で戻すと値が戻らない(行のプロキシを取った後)。(1) は中身の同じ配列を渡した配列として読む、(2) は store のときに今の行に無い行を写して渡す(`primitives/storeRows.ts` の `prepareEmit`)。2.0.5 で出るようになった開発時の `RUN_WITH_ANCESTOR_OWNER`(`primitives/memoWhen.ts`)も直した。記録は下の「1.16.1(CS5-05)」 |
 | CS1-08 | 低 | 何も変えない貼り付けでも元に戻すに 1 つ積まれる | 記録だけ |
 | CS5-02 | 低 | (報告の細部は失われた) | 記録だけ |
 | — | 低 | 行のドラッグを押した瞬間に結合が外れて一瞬ちらつく | 記録だけ(ドラッグの間は結合を外す決まり) |
@@ -125,3 +125,14 @@ pack した core・React 版・Solid 版(1.15.0 の番号のまま)で 6 本の�
 ## 初期 JS
 
 `size:check`(2026-12-06 の dist): full 246.25 / lite 122.35 / standard 148.67 / ai 14.20 / ai-agent 16.89 / solid-full 267.18 / solid-lite 130.91 / solid-standard 161.11 / solid-ai 14.87KB(lite と solid-lite は測るたびに 0.03KB ほど揺れる)。1.15.0 の上限(236.9 / 119.7 / 145.7 / 258.0 / 128.1 / 157.8KB)を超えたので、ユーザーの OK で実測 + 0.5KB(切り上げ)= 246.8 / 122.9 / 149.2 / 267.7 / 131.5 / 161.7KB にした(ai / ai-agent / solid-ai は不変)。`cellSpanFeature` を機能なしに足すと React 版 +5.86KB・Solid 版 +5.92KB、`standardFeatures` + `serverSideFeature` は 153.60KB。機能なしの lite が +3.2KB 増えたのは本体の配線(結合の表の読み口・選択の広げ方の reducer の包み・キーの入った行・書き込みの付け替えの口・エクスポートの `cellSpans` の口・描き方の結合の行の通り道)。
+
+## 1.16.1(CS5-05。2026-12-07)
+
+1.16.0 の点検で見つけた CS5-05(Solid 版で行を `createStore` で持ち `reconcile` で戻す表は、実ブラウザで元に戻すが効かない)を直した版。結合とは関係がない。
+
+- 原因: 1.15.0 からではなく Solid 2.0.5(`solid-js` / `@solidjs/signals` 2.0.5、2026-12-06 10:16Z 公開)。点検のアプリは公開から間もない 2.0.5 を入れ、リポジトリのテストは lockfile の 2.0.0、CI の solid-latest は「公開から 2 日たった最新」= 2.0.4 で回っていた(2026-12-08 からは 2.0.5 を選び、直していなければ落ちていた)。2.0.4 までは実ブラウザでも元に戻すが効く。
+- 2.0.5 の store の変化は 2 つ: (1) `reconcile(next, 'id')(s.rows)` の後の `snapshot(s.rows)` がグリッドの渡した配列ではなく中身の同じ新しい配列になり、取るたびに別の配列になる。グリッドは渡した配列が戻ったかで自分の編集を見分けるので、どの編集も外からの差し替えに見えて履歴が消えた。(2) 行のプロキシを取った後(グリッドは行ごとに `deep` で追う)、別のオブジェクトで書いてから前に持っていた行と同じオブジェクトを `reconcile` で戻すと、値が戻らない(store は書いた値のまま)。元に戻すで初めの行を戻すのがこれ。最小の形は `untrack(() => s.rows[0])` → `reconcile(edited)` → `reconcile(rows0)` で `s.rows[0].name` が `edited` のまま(2.0.0 は戻る)。
+- 直し方(`packages/solid/src/primitives/storeRows.ts`): (1) 取った snapshot が、最近グリッドが渡した配列(最大 16 個)か前に返した配列と行ごとに同じ中身なら、その配列を返す(行は同じオブジェクトか同じ値。配列とふつうのオブジェクトは中まで、Date は時刻で比べる)。(2) store で持つときは、`onRowsChange` へ渡す配列の中の今の行に無い行(変えた行・足した行・元に戻すで戻す行)を写して渡す(`prepareEmit`。ふつうのオブジェクトと配列だけ。中身は同じ。控えるのは写す前の配列なので、戻ってきた中身は写す前の配列 = 履歴の知る配列として読む)。signal で持つ表は今までどおり同じ配列を渡す。
+- 2.0.5 で新しく出るようになった開発時の `RUN_WITH_ANCESTOR_OWNER`(セルの飾りの計算を使い始めたときに後から作る `primitives/memoWhen.ts`)は、後から作る memo を `transparent`(ハイドレーションの番号を使わない)にして出さない。
+- 確かめたこと: Solid 2.0.5 に上げた作業ツリーで Solid 版のテスト全体 518 / 518(直す前は 7 本落ちた)・`test:ssr` 13 / 13・`typecheck`。lockfile の 2.0.0 でもテスト全体 518 / 518。実ブラウザ(Chromium。公開した 1.16.0 を入れた点検のアプリに直した版の pack を入れ、Solid 2.0.5)で、`reconcile` で戻す / `s.rows = next` で戻す / signal の 3 つ × 結合あり・なしで、3 回編集 → 3 回元に戻す → 3 回やり直す → 編集して 2 回元に戻すが、画面・store の値・`canUndo` / `canRedo` とも正しい。開発時の知らせは前からの `EFFECT_WRITES_OWN_SOURCE`(`history`。docs/solid/README.md の表にあるもの)と、`s.rows = next` の `IMMUTABLE_UPDATE_IN_STORE`(ガイドに書いてあるもの)だけ。
+- テストの変更: store で持つときの元に戻すの配列は初めの配列と同じ中身(`toEqual`)で、戻した行は写したもの・変えていない行は同じオブジェクト(`storeRows.test.tsx`)。比較テストの「初めに戻った」は中身で比べる(`parity/storeRows.parity.test.tsx`)。2.0.5 の (2) は lockfile の 2.0.0 では起きないので、CI では solid-latest のジョブ(2026-12-08 から 2.0.5)で確かめる。
