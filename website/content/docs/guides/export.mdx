@@ -132,6 +132,20 @@ for (const span of cellSpans ?? []) {
 }
 ```
 
+### セルのメモを含める(includeNotes)
+
+[セルのメモ](/docs/guides/cell-notes)(列の `cellNote` と、画面で書いたメモ `cellNotes`)は CSV / TSV に出ません。`getExportData({ includeNotes: true })` の `notes` にメモの位置と文(`{ row, col, text }`。`row` は `rows` の位置、`col` は `columns` の位置)が入るので、Excel のメモにできます(1.18.0 から)。
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // 見出しの 1 行のぶん + 2
+}
+```
+
 ## Excel(xlsx)など
 
 ```tsx tab="React"

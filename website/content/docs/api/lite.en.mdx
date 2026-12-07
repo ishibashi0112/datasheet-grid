@@ -46,7 +46,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `columnGroups` | `columnGroupsFeature` | Column groups (multi-level column headers; `columnGroups` / `onColumnGroupOpenChange`. The handle's `setColumnGroupOpen()` is in the core. The grip on group headers also needs `columnReorder`, and the open / close item of the column menu needs `columnMenu`) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | The header filter row (`headerFilters` / `headerFilterHeight`, the column's `headerFilter`. Also needs `filtering`. The two conditions `filterConditions` are in `filtering`) | +6.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
+| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.7KB |
+| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +4.2KB |
 | `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +3.8KB |
 | `findReplace` | `findReplaceFeature` | Find and replace (`find={{ replace: true }}`, `Ctrl+H`, the handle's `replaceNext` / `replaceAll`. Needs `find` too) | +4.3KB |
 | `richCopy` | `richCopyFeature` | Formatted copy (the text/html table of `copyFormat="rich"`. The TSV of `copyHeaders` is in the core) | +2.9KB |
@@ -71,6 +72,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
+| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.2KB (+ 0.9KB lazy) |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 

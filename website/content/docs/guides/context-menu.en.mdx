@@ -1,0 +1,152 @@
+---
+title: Context menu
+description: Show the same right-click items as spreadsheet apps (cut, copy, paste, insert and delete rows, filter by this value), mix them with your own items, or build your own menu
+---
+
+With `enableContextMenu="standard"`, right-clicking a cell shows the same items as spreadsheet apps (since 1.18.0): cut, copy and paste, inserting and deleting rows, clearing contents, notes, filtering by the value, sorting and reverting changes. With `getContextMenuItems`, you can mix the standard items with your own, or build the whole menu yourself.
+
+There is no context menu by default (a table without `enableContextMenu` keeps the browser's menu, as before).
+
+## Demo (a parts inventory)
+
+<StandardContextMenuDemo />
+
+- Right-click a cell to see the standard items. `Ctrl+C` and the like on the right are the keys that do the same thing (`⌘C` on a Mac).
+- Select a range and right-click inside it, and cut, copy, paste, clear contents and inserting and deleting rows act on the range (select 3 rows to get "Insert 3 rows above"). Right-click outside the range, and they act on that cell only.
+- "Filter by "Hex bolt"" sets that column's condition to "equals this value". Remove it from the column header's filter or the chip's ×.
+- "Add note" writes a note on the cell ([Cell notes](/en/docs/guides/cell-notes)).
+- "Show my own item too" adds "Duplicate row" under the standard items (spreading `params.defaultItems`). "Read-only" makes the items that change data disappear.
+- Every action can be undone with `Ctrl+Z`.
+
+## Usage
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // used by "Insert row above / below"
+  enableContextMenu="standard"
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // used by "Insert row above / below"
+  enableContextMenu="standard"
+/>
+```
+
+Every item follows the same rules as the existing keys (copy is the same as `Ctrl+C`, clear contents the same as `Delete`; read-only cells and `canEditCell` are respected the same way). Each change is one `onRowsChange` call and one entry in the undo history.
+
+## Standard items
+
+Items the table can't use at all aren't shown, and items the target or the current state can't use are disabled.
+
+| Item | Name | Tables it appears in / when it's disabled |
+| --- | --- | --- |
+| Cut, copy, paste | `cut` / `copy` / `paste` | Copy always. Cut and paste only in tables that can be written (not `readOnly`, with `onRowsChange` or serverSide's `dataSource.updateRows`). Paste reads the clipboard with `navigator.clipboard.readText()`; where it can't be read, the item is disabled with "Ctrl+V を押してください" (press Ctrl+V) on the right, and when the browser refuses, a notice appears near the cell |
+| Insert row above, insert row below | `insertRowAbove` / `insertRowBelow` | clientSide tables with `onRowsChange` and `createRow` that aren't `readOnly`, [tree data](/en/docs/guides/tree-data) or [row grouping](/en/docs/guides/grouping). Calls `createRow()` once per target row, adds the rows, and moves to a cell of the first added row (up to 1,000 rows at a time) |
+| Delete row | `deleteRows` | clientSide tables with `onRowsChange` that aren't `readOnly` or tree data. Deletes without asking (`Ctrl+Z` brings the rows back) |
+| Clear contents | `clearContents` | Tables that can be written. The same as `Delete` |
+| Add / edit / delete / view note | `note` | Tables with [editable notes](/en/docs/guides/cell-notes) (`cellNotes` / `onCellNotesChange`). Not on row numbers |
+| Filter by "value" | `filterByValue` | Tables with column filters (`enableColumnFilter`). Replaces that column's condition with "equals this value" ("Filter by blank" for an empty cell). Disabled on columns without `filterType` and `custom` columns |
+| Sort ascending, sort descending | `sortAscending` / `sortDescending` | Tables with sorting (`enableSorting`). The same as the column menu's sort |
+| Revert this cell / row / the selection | `revertChanges` | Tables with [change tracking](/en/docs/guides/change-tracking) (`trackChanges`), when the target has unsaved cells |
+
+While `loading` and while serverSide refetches, the items that change data (cut, paste, inserting and deleting rows, clear contents) are disabled.
+
+## What they act on
+
+- When the right-clicked cell is **inside the selected range**, cut, copy, paste, clear contents and inserting and deleting rows act on the range. **Outside** it, they act on that cell only (the whole merge for a merged cell). Neither changes the selection.
+- While columns are selected, inserting and deleting rows act on the right-clicked row only.
+- Notes, filtering and sorting always act on the right-clicked cell (its column).
+- Right-clicking a row number targets that row (the selected rows when it's among them), with no note, filter or sort items.
+- Inserting and deleting rows count only data rows (label rows, group rows and the [entry row](/en/docs/guides/new-row) aren't counted or deleted). While sorted or filtered, rows are added next to the target rows in `rows` and appear in the table at their sorted position.
+
+## Mixing with your own items
+
+`params.defaultItems` of `getContextMenuItems` holds the names of the standard items usable in this table for this target. Spread them and add your own items.
+
+```tsx tab="React"
+<SpreadsheetGrid
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
+  ]}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: 'Duplicate row', onSelect: () => duplicate(params.target.rowKey) },
+  ]}
+/>
+```
+
+You can also list names one by one (the type is `GridContextMenuItemName`). A name the table can't use shows nothing, and repeated dividers and dividers at the ends are collapsed.
+
+```tsx
+getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sortAscending', 'sortDescending']}
+```
+
+Your own items can show key text on the right too (`shortcut`; display only, pressing that key doesn't run the item).
+
+```tsx
+{ label: 'Save', shortcut: 'Ctrl+S', onSelect: save }
+```
+
+### Adding child rows in tree data
+
+Tables with tree data don't get the insert and delete items (the grid can't decide the parent-child links). Write an item that adds child rows yourself.
+
+```tsx
+getContextMenuItems={(params) => [
+  ...(params.defaultItems ?? []),
+  'separator',
+  {
+    label: 'Add a child row',
+    onSelect: () => {
+      const parent = params.target.row;
+      setRows((rows) => [...rows, { id: crypto.randomUUID(), parentId: parent.id, name: '' }]);
+    },
+  },
+]}
+```
+
+## Building your own menu
+
+With `enableContextMenu={true}`, only the items `getContextMenuItems` returns are shown (the same as up to 1.17). Items come in four kinds: `action` / `label` (a heading) / `separator` / `custom` (draw anything). See [Customization](/en/docs/guides/customization#context-menu-right-click) and the [API reference](/en/docs/api/props#context-menu-enablecontextmenu--getcontextmenuitems).
+
+When it returns `[]` (or no items remain after expanding the names), the browser's menu is shown.
+
+## Keys
+
+`Shift+F10` / the Menu key on the active cell opens that cell's menu. Inside the menu, `↓` / `↑` move, `Enter` presses and `Esc` closes ([Keyboard](/en/docs/guides/keyboard#context-menu)).
+
+## Text and English
+
+The item names can be changed with `localeText`'s `contextMenuCut` / `contextMenuCopy` / `contextMenuPaste` / `contextMenuInsertRowAbove` and so on. For English, use `localeTextEn` ([Localization](/en/docs/guides/localization)).
+
+## When picking features
+
+With `/lite`, add `contextMenuFeature` and `standardContextMenuFeature` (neither is in `standardFeatures`).
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, contextMenuFeature, standardContextMenuFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: { ...standardFeatures, contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature },
+});
+```

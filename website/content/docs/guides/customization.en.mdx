@@ -192,7 +192,7 @@ When the built-in editors (text / number / select / date / checkbox) aren't enou
 
 ## Context menu (right click)
 
-With `enableContextMenu` + `getContextMenuItems`, you can define the right-click menu for cells and the row number gutter. It's a fully custom design in which **the library has no default items at all**, and returning an empty array falls through to the browser's standard menu.
+With `enableContextMenu` + `getContextMenuItems`, you can define the right-click menu for cells and the row number gutter. With `enableContextMenu={true}`, only the items you return are shown, and returning an empty array falls through to the browser's standard menu. Standard items such as cut, copy, paste and inserting and deleting rows come with `enableContextMenu="standard"`, and `params.defaultItems` mixes them with your own items (since 1.18.0; [Context menu](/en/docs/guides/context-menu)).
 
 <ContextMenuDemo />
 
@@ -220,11 +220,11 @@ Items are a discriminated union (`action` / `label` / `separator` / `custom`), a
 | --- | --- |
 | Formatting the displayed text (thousands separators and so on) | `valueFormatter` |
 | Conditional colors and backgrounds | `cellClassName` + CSS |
-| A note on a cell (top-right mark + tooltip) | `cellNote` |
+| A note on a cell (top-right mark + tooltip) | `cellNote` (notes users write on screen are `cellNotes`; [Cell notes](/en/docs/guides/cell-notes)) |
 | Your own UI in cells (badges / bars / buttons) | `renderCell` |
 | Replacing the editing UI itself | `editor: { type: 'custom' }` |
 | Decorating header labels | `renderHeader` |
 | Toggling parts of the bars | the `showTopBar*` / `showBottomBar*` props |
 | Building a bar from scratch | `renderTopBar` / `renderBottomBar` |
-| A right-click menu | `getContextMenuItems` |
+| A right-click menu | `enableContextMenu="standard"` / `getContextMenuItems` |
 | Adjusting color and size tokens at once | [Theming and styling](/en/docs/guides/theming) |

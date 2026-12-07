@@ -25,6 +25,8 @@ import { TotalRowDemo } from '@/components/demo/total-row-demo';
 import { PinnedRowsDemo } from '@/components/demo/pinned-rows-demo';
 import { PaginationDemo } from '@/components/demo/pagination-demo';
 import { CellSpanDemo } from '@/components/demo/cell-span-demo';
+import { StandardContextMenuDemo } from '@/components/demo/standard-context-menu-demo';
+import { CellNotesDemo } from '@/components/demo/cell-notes-demo';
 import { HeaderFiltersDemo } from '@/components/demo/header-filters-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
@@ -90,6 +92,8 @@ export function getMDXComponents(components?: MDXComponents) {
     PinnedRowsDemo,
     PaginationDemo,
     CellSpanDemo,
+    StandardContextMenuDemo,
+    CellNotesDemo,
     HeaderFiltersDemo,
     FillHandleDemo,
     SelectSearchDemo,

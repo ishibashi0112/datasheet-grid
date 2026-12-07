@@ -17,6 +17,7 @@ These keys work while the grid itself has focus (not while editing). They are of
 | `Alt+↓` (`Option+↓` on Mac) | Open the column menu of the active cell's column (with `enableColumnMenu`; focus goes to the first item. Inside the menu, `↓` / `↑` / `Home` / `End` move, `Enter` / `Space` run, `Escape` / `Tab` close. "Pin column" opens its submenu with `→` / `Enter` / `Space` and focuses its first item; `←` in the submenu closes it and goes back. For a column inside a collapsible column group (`columnGroups`), the top item is "Close …" / "Open …") |
 | `↑` (on the grid's first row) | In a table with [header filter fields](/en/docs/guides/header-filters#keyboard) (`headerFilters`), move to that column's field (when filtering leaves 0 rows, to the field you were last in. Since 1.17.0) |
 | `Shift+F10` / Menu key | Open the context menu of the active cell (with `enableContextMenu`; see "Context menu" below. Since 1.1.0) |
+| `Shift+F2` | Open the note editor for the active cell (in tables with [editable notes](/en/docs/guides/cell-notes), `cellNotes`; since 1.18.0. Inside, `Enter` adds a line break, `Ctrl/Cmd+Enter` saves and `Escape` cancels) |
 | `Alt+Shift+↓` / `Alt+Shift+↑` (`Option` on Mac) | On a cell of the tree column in [tree data](/en/docs/guides/tree-data#open-and-close), open / close that row (since 1.9.0. In other columns, the same range extension as `Shift+↓` / `↑`) |
 | `Enter` / `F2` / typing a printable key | Start editing (a printable key becomes the initial value. A date column opens a text input and reads the text as a date when you commit) |
 | `Escape` | Clear the selection (with just one cell selected, nothing visibly changes. Inside a dialog, see "A grid inside a dialog" below) |
@@ -144,7 +145,7 @@ There is no key to change pages. `Tab` moves to the pager buttons (‹ page numb
 | `Enter` / `Space` | Run the item |
 | `Escape` / `Tab` | Close and return to the grid |
 
-Besides a right-click, the menu also opens with `Shift+F10` / the Menu key (the application key on Windows) on the active cell (since 1.1.0). A menu opened from the keyboard appears at the bottom left of the cell, with focus on its first item. If `getContextMenuItems` returns no items (including when there is no active cell), the browser's own menu stays. The row number menu doesn't open from the keyboard.
+The standard items (cut, copy, paste, inserting and deleting rows and so on) come with `enableContextMenu="standard"` ([Context menu](/en/docs/guides/context-menu)). Besides a right-click, the menu also opens with `Shift+F10` / the Menu key (the application key on Windows) on the active cell (since 1.1.0). A menu opened from the keyboard appears at the bottom left of the cell, with focus on its first item. If `getContextMenuItems` returns no items (including when there is no active cell), the browser's own menu stays. The row number menu doesn't open from the keyboard.
 
 ## Column filter popover
 

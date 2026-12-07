@@ -20,7 +20,7 @@
 | `onColumnsChange` | `(nextColumns: GridColumn<T>[]) => void` | — | Called when the columns change. Pinning from the column menu takes effect only when this is given. The `nextColumns` passed by column reordering (header drag / the columns panel) and by `applyState` are reordered by pinning group (left pinned → center → right pinned) (the on-screen order doesn't change. For example, a column declared after a right-pinned column moves the right-pinned column to the end of the array). Pinning from the column menu doesn't change the array order and updates only `pinned`. Without it, the column menu's pin / reset and the tool panel's "Columns" tab show / hide, reorder and reset can't be used (the current state is still shown). The tooltip explaining why is written for end users ("Column pinning can't be changed in this table" and so on; since 1.0.2. Up to 1.0.1 it said "because onColumnsChange is not given…"). |
 | `rowKeyGetter` | `(row: T, index: number) => GridRowKey` | index based | Returns a stable row key. In React, pass the same function on every render too (define it outside the component or use `useCallback`). When the function changes, the row order and the aggregates that use it are rebuilt for every row (on large tables, every parent re-render gets slow). |
 | `isRowExportable` | `(row: T, ctx: { viewRowIndex: number; rowKey: GridRowKey }) => boolean` | true for every row | A row filter for copying (`Ctrl/Cmd+C` TSV) / `exportCsv` / `getExportData`. Rows returning `false` are removed from the output **as whole rows** (rows only; it doesn't affect the select-all check or pasting). `ctx.viewRowIndex` is the view row index after filtering / sorting (only scope `'raw'` uses the source index in the rows array), and `ctx.rowKey` is the value of `rowKeyGetter`. Use it to drop display-only filler such as placeholder rows from the output. |
-| `createRow` | `() => T` | — | A new-row factory that creates the missing rows when a paste runs past the end of the table (called once per overflowing row). The grid adds rows only here and in the entry row (`newRow`, called once when editing starts in the entry row); without it, the overflow is discarded. To add rows from a button and the like, add them to `rows` yourself (the grid doesn't call `createRow`. Not used in serverSide). |
+| `createRow` | `() => T` | — | A new-row factory that creates the missing rows when a paste runs past the end of the table (called once per overflowing row). The grid adds rows only here, in the entry row (`newRow`, called once when editing starts in the entry row) and with the context menu's standard items "Insert row above / below" (called once per added row; without it those items aren't shown; since 1.18.0); without it, the overflow is discarded. To add rows from a button and the like, add them to `rows` yourself (the grid doesn't call `createRow`. Not used in serverSide). |
 | `newRow` | `boolean \| GridNewRowOptions<T>` | `false` | **Entry row** (since 1.10.0). Shows an empty entry row at the end of the table (row number "＊"), and typing there adds a row. When editing starts in the entry row, `createRow` is called once to create the row. Writing a value turns it into a draft (row number "✎"), which is appended to the end of `rows` on `Enter`, `Tab` in the last column, the active cell leaving the entry row, or focus leaving the grid (one `onRowsChange`, one undo step). `Escape` in an entry row that isn't being edited discards the draft. Shown only in clientSide (`rows` + `onRowsChange`) with `createRow` and `rowKeyGetter` and when not `readOnly` (when something is missing, in serverSide, and with row grouping (`rowGroup`), it isn't shown and a development warning is logged). The entry row is left out of counts, aggregates, copying, find, export and range selection. `{ placeholder }` changes the text of the empty entry row (a string shows only in the first editable column, a function is per column, `''` hides it; defaults to `localeText.newRowPlaceholder`). `{ onDraftChange }` receives draft changes (the draft row or `null`). Details are in "Entry row (`newRow`)". |
 | `createOverflowColumn` | `(columnIndex: number) => GridColumn<T>` | — | A column factory that creates the missing columns when a paste runs past the rightmost column (use with `onColumnsChange`). |
 | `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | Reports the cells a paste didn't write (since 1.1.0). Called once per paste, only when some cells weren't written (the other cells are written). Each cell in `params.cells` has `row` / `rowKey` / `rowIndex` (view row) / `columnKey` / `colIndex` / `text` (the pasted text) / `reason` (`'readOnly'` = a cell that can't be edited (the column's `editable` / `canEditCell`), `'invalid'` = a value that fails validation in a `validationMode: 'reject'` column) / `value` (for `'invalid'`, the value the parser read) / `message` (for `'invalid'`, the validation message). Columns with `validationMode: 'mark'` (the default) are written and marked, so they aren't included. Cells outside the table (rows / columns that can't be added without `createRow` / `createOverflowColumn`), label rows, group rows, and empty text pasted into cells that can't be edited (since 1.3.0) aren't counted. Details are in "Values that can't be read when pasting". |
@@ -36,7 +36,7 @@
 | `density` | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | The density preset. Switches the defaults of rowHeight / headerHeight and the size tokens (horizontal cell padding / bar padding / icon button size / relative scale of cell text) at once. `'standard'` matches the previous values. Fine-tune by overriding tokens (`--ssg-cell-pad-x` and so on). Portals such as popovers and menus are not affected. |
 | `theme` | `'light' \| 'dark' \| 'auto' \| 'class'` | `'light'` | The color theme. `'dark'` applies the dark preset (a bulk override of tokens with `.ssg-theme-dark`, a Mantine dark style palette) to the grid itself, all portals (popover / menu / panel), drag ghosts and tooltips. `'auto'` follows `prefers-color-scheme`. `'class'` turns dark through CSS when an ancestor has `class="dark"` or `data-theme="dark"` (for class-based dark modes such as Tailwind / next-themes / shadcn/ui / HeroUI; the colors are right from the server render. Popups render outside the table (directly under `document.body` by default; see `popupContainer`), so put the `dark` class / attribute on `<html>` or `<body>`). For libraries that decide dark mode another way, such as Mantine, pass your resolved value as `'light' \| 'dark'`. Fine-tune individual colors by overriding tokens (`--ssg-*`). |
 | `motion` | `'auto' \| 'on' \| 'off'` | `'auto'` | Enables motion (animations / transitions). `'auto'` is treated as `'off'` when the OS / browser "reduce motion" setting (`prefers-reduced-motion: reduce`) is on, and as `'on'` otherwise. With `'off'`, `.ssg-motion-off` is added to the root, all portals (popover / menu / panel), drag ghosts and tooltips, and the duration tokens (`--ssg-motion-fast` / `--ssg-motion-base` / `--ssg-motion-slow`) become 0, so nothing moves (the result looks the same). `'on'` animates regardless of the OS setting. Adjust speeds by overriding the tokens. Details are in "Motion". |
-| `popupContainer` | `'auto' \| 'body' \| HTMLElement \| ((gridElement: HTMLElement) => HTMLElement \| null \| undefined)` | `'auto'` | Where popups (column menu / column filter / context menu / select options / tool panel / fill handle menu / tooltips / drag ghosts) are rendered (since 1.1.0). `'auto'` renders inside a dialog that encloses the grid (`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` / `role="alertdialog"`); without one, for a grid inside a shadow root, inside the element that wraps the grid directly under that shadow root (since 1.3.0); otherwise `document.body`. `'body'` is always `document.body` (the same as up to 1.0). An element renders inside it, and a function receives the grid's element and returns where to render (`null` / `undefined` means `document.body`; it is called on every render while a popup is open, never while closed). Details are in "Grids inside dialogs". |
+| `popupContainer` | `'auto' \| 'body' \| HTMLElement \| ((gridElement: HTMLElement) => HTMLElement \| null \| undefined)` | `'auto'` | Where popups (column menu / column filter / context menu / note editor / select options / tool panel / fill handle menu / tooltips / drag ghosts) are rendered (since 1.1.0). `'auto'` renders inside a dialog that encloses the grid (`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` / `role="alertdialog"`); without one, for a grid inside a shadow root, inside the element that wraps the grid directly under that shadow root (since 1.3.0); otherwise `document.body`. `'body'` is always `document.body` (the same as up to 1.0). An element renders inside it, and a function receives the grid's element and returns where to render (`null` / `undefined` means `document.body`; it is called on every render while a popup is open, never while closed). Details are in "Grids inside dialogs". |
 | `animateRows` | `boolean` | `true` | Row movement animation. When sorting / filtering / opening or closing groups / replacing `rows`, rendered rows slide to their new positions (`--ssg-motion-base`), and rows that appear without scrolling fade in from the top. Rows entering and leaving through virtualization while scrolling are not animated. Automatically disabled for auto-height rows and serverSide (SSRM). Nothing moves when the effective `motion` is `'off'`. Details are in "Motion". |
 | `showCopyRange` | `boolean` | `true` | After `Ctrl/Cmd+C`, leaves the same "marching ants" as Excel around the copied range (`.ssg-copy-range-overlay`; a static dashed line when `motion` is `'off'`). It disappears on `Esc` and when editing starts, and stops being drawn when sorting / filtering / opening or closing groups / the row count / the columns change (it stays after pasting). `false` hides it (copying itself works as before). The line for cut (`Ctrl/Cmd+X`) shows even with `false` (so you can see what was cut; since 1.10.0). |
 | `hoverHighlight` | `'row' \| 'cross'` | `'row'` | What hover highlights. `'row'` is only the row under the pointer (as before). `'cross'` adds the pointer's column (the column header plus a faint band over the column's other cells, `.ssg-col-hover-overlay`) and the row number, for a crosshair. Colors come from the tokens `--ssg-col-hover-bg` (band) / `--ssg-select-bg` (header and row number). It answers "which column is this value in?" on wide tables without moving your eyes. |
@@ -578,6 +578,34 @@ List of keys (default and English):
 | `dateTimeEditorTime` | `時刻` | `Time` | The name of the time input below the calendar in the datetime editor (`timeInput`). |
 | `contextMenuCell` | `セルのメニュー` | `Cell menu` | The screen reader name of the context menu (`enableContextMenu`) opened on a cell (since 1.2.0). |
 | `contextMenuRow` | `行のメニュー` | `Row menu` | Same as above (opened on a row number). |
+| `contextMenuCut` | `切り取り` | `Cut` | The names of the context menu's standard items (`enableContextMenu="standard"` / `params.defaultItems`) (since 1.18.0). |
+| `contextMenuCopy` | `コピー` | `Copy` | Same as above. |
+| `contextMenuPaste` | `貼り付け` | `Paste` | Same as above. |
+| `contextMenuPasteUnavailable` | `{key} を押してください` | `Press {key}` | Shown on the right instead of the key when "Paste" is disabled because the clipboard can't be read in this environment (`{key}` is `Ctrl+V` / `⌘V`). |
+| `contextMenuPasteFailed` | `クリップボードを読めませんでした。{key} で貼り付けてください` | `Couldn't read the clipboard. Press {key} to paste.` | A notice shown near the cell for a few seconds when "Paste" couldn't read the clipboard (the browser refused). |
+| `contextMenuInsertRowAbove` | `上に行を挿入` | `Insert row above` | Same as above (when the target is one row). |
+| `contextMenuInsertRowsAbove` | `上に {count} 行を挿入` | `Insert {count} rows above` | Same as above (when the target is two or more rows; `{count}` is the number of rows to add). |
+| `contextMenuInsertRowBelow` | `下に行を挿入` | `Insert row below` | Same as above. |
+| `contextMenuInsertRowsBelow` | `下に {count} 行を挿入` | `Insert {count} rows below` | Same as above. |
+| `contextMenuDeleteRow` | `行を削除` | `Delete row` | Same as above. |
+| `contextMenuDeleteRows` | `{count} 行を削除` | `Delete {count} rows` | Same as above (when the target is two or more rows). |
+| `contextMenuClearContents` | `内容を消す` | `Clear contents` | Same as above. |
+| `contextMenuAddNote` | `メモを追加` | `Add note` | Same as above (editable notes, `cellNotes`). |
+| `contextMenuEditNote` | `メモを編集` | `Edit note` | Same as above. |
+| `contextMenuDeleteNote` | `メモを削除` | `Delete note` | Same as above. |
+| `contextMenuViewNote` | `メモを見る` | `View note` | Same as above (tables where notes can't be written, and `readOnly` notes). |
+| `contextMenuFilterByValue` | `“{value}” で絞り込む` | `Filter by "{value}"` | Same as above. `{value}` is the cell's text (cut short when long). |
+| `contextMenuFilterByBlank` | `空白で絞り込む` | `Filter by blank` | Same as above (when the cell is empty). |
+| `contextMenuSortAscending` | `昇順で並び替え` | `Sort ascending` | Same as above. |
+| `contextMenuSortDescending` | `降順で並び替え` | `Sort descending` | Same as above. |
+| `noteEditorTitle` | `メモ` | `Note` | The heading of the note editor (`cellNotes`) (since 1.18.0). |
+| `noteEditorLabel` | `メモ({cell})` | `Note ({cell})` | The note editor's screen reader name. `{cell}` is the cell address (such as "B12"). |
+| `noteEditorInput` | `メモの文` | `Note text` | The name of the note editor's input. |
+| `noteEditorHint` | `{key} で保存 · Esc でやめる` | `{key} to save · Esc to cancel` | The key hint at the bottom of the note editor (`{key}` is `Ctrl+Enter` / `⌘+Enter`). |
+| `noteEditorReadOnlyHint` | `Esc で閉じる` | `Esc to close` | Same as above (view-only notes). |
+| `noteEditorSave` | `保存` | `Save` | A note editor button. |
+| `noteEditorDelete` | `削除` | `Delete` | Same as above (when the cell has a note). |
+| `noteEditorClose` | `閉じる` | `Close` | Same as above (view-only notes). |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | The screen reader name and tooltip of the open button in the header of a closed column group (`columnGroups`' `collapsible`) (since 1.6.0). `{group}` is the group's `title`. |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | Same as above (the close button of an open group). |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | The screen reader name and tooltip of the open / close marker of a closed tree data (`treeData`) row (since 1.9.0). `{row}` is the value of the tree column (the text after `valueFormatter`, with surrounding whitespace trimmed; when empty, `treeRowNumber`'s "Row 3"). |
@@ -929,13 +957,14 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 
 ### Context menu (`enableContextMenu` / `getContextMenuItems`)
 
-A **fully custom** menu that opens on right-clicking a cell / row. **Off by default** (`enableContextMenu={false}`); like the other features' `enable*`, turn it on with the master switch (off by default because the feature / UI still has room for improvement). The library has no built-in items at all and draws only the array of items `getContextMenuItems` returns. It provides only the "window" (the panel shell, placement at the right-click position, opening / closing on Escape / outside click / scroll); all the content (labels / icons / `onSelect`) comes from you. It reuses the same `.ssg-menu-panel` / `.ssg-menu-item` shell as the column menu.
+A menu that opens on right-clicking a cell / row. **Off by default** (`enableContextMenu={false}`); like the other features' `enable*`, turn it on with the master switch. `enableContextMenu="standard"` shows a menu of **standard items** such as cut, copy, paste and inserting and deleting rows (since 1.18.0; "Standard items" below). `enableContextMenu={true}` draws only the items `getContextMenuItems` returns (the same as up to 1.17; you can mix in standard items by name). The grid provides the "window" (the panel shell, placement at the right-click position, opening / closing on Escape / outside click / scroll) and the standard items; the content of your own items (labels / icons / `onSelect`) comes from you. It reuses the same `.ssg-menu-panel` / `.ssg-menu-item` shell as the column menu.
 
 **Opt-in and falling through to the browser menu**
 
 - `enableContextMenu` unset / `false` (default) → the browser's own right-click menu (it doesn't fire even if you pass `getContextMenuItems`).
-- `enableContextMenu={true}` and `getContextMenuItems` returned items → a menu with those items at the right-click position.
-- `enableContextMenu={true}` but `getContextMenuItems` is missing / returned `[]` (no items for the target) → the browser's own menu (**no empty panel floats up**).
+- `enableContextMenu="standard"` without `getContextMenuItems` → a menu of the standard items (in the order of `params.defaultItems`; since 1.18.0).
+- `enableContextMenu={true}` (or `'standard'`) and `getContextMenuItems` returned items → a menu with those items at the right-click position. Standard item names in the returned array are expanded into items, and repeated dividers and dividers at the ends are collapsed (without names, the array is used as is, as up to 1.17).
+- `enableContextMenu={true}` with `getContextMenuItems` missing / returning `[]` (no items for the target) / no items other than headings and dividers left after expanding the names → the browser's own menu (**no empty panel floats up**).
 
 **Targets and behavior**
 
@@ -960,7 +989,7 @@ A **fully custom** menu that opens on right-clicking a cell / row. **Off by defa
 
 **`GridContextMenuItem`** (discriminated union)
 
-- **action (default)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; onSelect: () => void }` — on click, runs `onSelect` and closes automatically. Without `icon`, a 14px empty spacer on the left still keeps label left edges aligned. `danger` highlights dangerous actions such as delete in red (like Mantine's `color="red"`).
+- **action (default)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; shortcut?: string; onSelect: () => void }` — on click, runs `onSelect` and closes automatically. Without `icon`, a 14px empty spacer on the left still keeps label left edges aligned. `danger` highlights dangerous actions such as delete in red (like Mantine's `color="red"`). `shortcut` is key text shown faintly on the right of the item (such as `'Ctrl+C'`; display only, pressing that key doesn't press the item; since 1.18.0).
 - **label (heading)**: `{ kind: 'label'; id?; label: ReactNode }` — a non-interactive section heading (like Mantine's `Menu.Label`). Use it to group items.
 - **separator**: `{ kind: 'separator'; id? }` — a divider (like Mantine's `Menu.Divider`).
 - **custom (renderer / escape hatch)**: `{ kind: 'custom'; id?; render: (ctx: { close: () => void }) => ReactNode }` — puts any JSX in the panel. `close()` closes it whenever you like.
@@ -1029,6 +1058,58 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   ]}
 />;
 ```
+
+#### Standard items (`enableContextMenu="standard"`)
+
+`enableContextMenu="standard"` shows the same right-click items as spreadsheet apps (since 1.18.0). Every item follows the same rules as the existing keys (copy is the same as `Ctrl+C`, clear contents the same as `Delete`; read-only cells and `canEditCell` are respected the same way), and each change goes into the undo (`Ctrl+Z`) history as one change.
+
+```tsx
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // used by "Insert row above / below"
+  enableContextMenu="standard"
+/>
+```
+
+| Name (`GridContextMenuItemName`) | Item | Key shown | What it does | When it's hidden / disabled |
+| --- | --- | --- | --- | --- |
+| `cut` | "切り取り" (Cut) | `Ctrl+X` | The same as `Ctrl+X` (a dashed outline, and pasting empties the source) | Hidden in tables that can't be written (`readOnly`, or neither `onRowsChange` nor serverSide's `dataSource.updateRows`) |
+| `copy` | "コピー" (Copy) | `Ctrl+C` | The same as `Ctrl+C` (`copyFormat` / `copyHeaders` too) | Always shown |
+| `paste` | "貼り付け" (Paste) | `Ctrl+V` | Pastes the clipboard text (`navigator.clipboard.readText()`) with the same rules as `Ctrl+V` | Hidden in tables that can't be written. Disabled where the clipboard can't be read, with "Ctrl+V を押してください" (press Ctrl+V) on the right. When the browser refuses, a notice near the cell for a few seconds |
+| `insertRowAbove` / `insertRowBelow` | "上に行を挿入" / "下に行を挿入" (Insert row above / below; "上に 3 行を挿入" (insert 3 rows above) for two or more) | — | Adds as many `createRow()` rows as the target has, above the target's top row / below its bottom row, and moves to a cell of the first added row (up to 1,000 rows at a time) | Only clientSide tables with `onRowsChange` and `createRow` that aren't `readOnly`, tree data (`treeData`) or row grouping (`rowGroup`). Disabled for targets over 1,000 rows |
+| `deleteRows` | "行を削除" (Delete row; "3 行を削除" (delete 3 rows) for two or more; red) | — | Deletes the target rows (without asking; `Ctrl+Z` brings them back) | Only clientSide tables with `onRowsChange` that aren't `readOnly` or tree data |
+| `clearContents` | "内容を消す" (Clear contents) | `Delete` | The same as `Delete` | Hidden in tables that can't be written |
+| `note` | "メモを追加" (Add note) / "メモを編集" (Edit note) and "メモを削除" (Delete note) / "メモを見る" (View note) | `Shift+F2` | Opens the note editor / deletes the note ("Editable notes (`cellNotes`)") | Hidden in tables without `cellNotes` / `onCellNotesChange` and on row numbers. On a cell without a note in a table where notes can't be written (no `onCellNotesChange`), "メモを見る" is disabled |
+| `filterByValue` | "“値” で絞り込む" (Filter by "value"; "空白で絞り込む" (filter by blank) when empty) | — | Replaces that column's column filter with "equals this value" (other columns' conditions stay) | Hidden in tables without column filters (`enableColumnFilter`) and on row numbers. Disabled on columns without `filterType`, `custom` columns and synthetic columns |
+| `sortAscending` / `sortDescending` | "昇順で並び替え" (Sort ascending) / "降順で並び替え" (Sort descending) | — | The same as the column menu's sort (the same direction again removes it) | Hidden in tables without sorting (`enableSorting`) and on row numbers. Disabled on synthetic columns |
+| `revertChanges` | "このセルの変更を取り消す" / "この行の変更を取り消す" / "選択範囲の変更を取り消す" (revert this cell / row / the selection) | — | The `params.revertItems` items (change tracking) | Hidden in tables without `trackChanges` in effect, while `readOnly` and for targets without unsaved cells |
+| `separator` | Divider | — | — | Repeated dividers and dividers at the ends are collapsed |
+
+- **Target**: when the right-clicked cell is inside the selected range, cut, copy, paste, clear contents and inserting and deleting rows act on the range; outside it, only on that cell (the whole merge for a merged cell). Neither changes the selection (moving the selection to the right-clicked cell like Excel is a 2.0 candidate). While columns are selected, inserting and deleting rows act on the right-clicked row only. Notes, filtering and sorting always act on the right-clicked cell (its column). A menu opened on a row number targets that row (the selected rows when it's among them) and has no note, filter or sort items.
+- **Rows that count**: inserting and deleting rows count only data rows (label rows, group rows, the entry row and the diff view's removed rows aren't counted or deleted). While sorted or filtered, rows are added next to the target rows in `rows` and appear in the table at their sorted position (if the filter hides them, the selection doesn't move). With pagination, the target is the current page's rows.
+- **While loading**: while `loading` and while serverSide refetches, the items that change data (cut, paste, inserting and deleting rows, clear contents) are disabled.
+- **Mixing with your own items**: spread `params.defaultItems` in `getContextMenuItems`, or list names one by one (a name the table can't use shows nothing).
+
+```tsx
+<SpreadsheetGrid<Row>
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: 'Show change history', onSelect: () => openHistory(params.target.rowKey) },
+  ]}
+/>
+
+// Only the items you need
+getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sortAscending', 'sortDescending']}
+```
+
+- **ids and text**: item `id`s are `ssg-cut` / `ssg-copy` / `ssg-paste` / `ssg-insert-row-above` / `ssg-insert-row-below` / `ssg-delete-rows` / `ssg-clear-contents` / `ssg-note` / `ssg-note-delete` / `ssg-filter-by-value` / `ssg-sort-ascending` / `ssg-sort-descending`. The text comes from `localeText`'s `contextMenuCut` and so on ("Text (`localeText`) and English"). On a Mac the keys show as `⌘X` / `⌘C` / `⌘V` / `⇧F2`. Items have no icons.
+- **`/lite`**: `standardContextMenuFeature` (`contextMenuFeature` is also needed). Without it, `params.defaultItems` is `[]` and names show nothing (a development warning names the part to add).
 
 ### Scroll position indicator (`scrollHint`)
 
@@ -1251,6 +1332,7 @@ Operations while the grid body has focus (not editing). They don't work while a 
 | `Ctrl/Cmd+Home` / `Ctrl/Cmd+End` (+ `Shift`) | To the first cell / last cell. |
 | `PageUp` / `PageDown` (+ `Shift`) | To the row one visible body height above / below (at least one row). |
 | `Shift+F10` / Menu key | Opens the active cell's context menu (when `enableContextMenu` is on and `getContextMenuItems` returns items; opens at the cell's bottom left and focuses the first item; since 1.1.0). Inside it works as in "Context menu", and `Escape` / `Tab` close it and go back to the grid. |
+| `Shift+F2` | Opens the note editor for the active cell (in tables with `cellNotes` / `onCellNotesChange`, when notes can be written or the cell has a note; since 1.18.0). Inside it works as in "Editable notes (`cellNotes`)". |
 | `Alt+↓` (`Option+↓` on Mac) | Opens the column menu of the active cell's column (with `enableColumnMenu`; opens below the header and focuses the first item). Inside the menu, `↓` / `↑` / `Home` / `End` move between items, `Enter` / `Space` run them, and `Escape` / `Tab` close it and go back to the grid (the same when opened with the mouse). "列の固定" (pin column) opens its submenu with `→` / `Enter` / `Space` and moves to its first item; `←` in the submenu closes it and goes back to "列の固定" (opens with a tap on touch; since 1.0.1). On synthetic columns without a column menu (such as the auto group column) it is a plain `↓`. |
 | `↑` (on the grid's first row) | In a table with the header filter row (`headerFilters`), moves to that column's field (since 1.17.0; only `↑` without modifiers; nothing happens on columns without a field. When filtering leaves 0 rows, it goes to the field you were last in, or the first field. For keys inside a field, see the section "Header filter row (`headerFilters`)"). |
 | `Enter` / `F2` / typing a printable key | Start editing (a printable key becomes the initial value; in select editors it jumps to the first candidate starting with that character (columns with `search: true` filter by it); date editors open with a text input). Whether editing is allowed follows `readOnly` / the column / `canEditCell`. |
@@ -1310,6 +1392,7 @@ Following the WAI-ARIA grid pattern, the table, rows and cells get roles and sta
 | The editor while editing | `role="group"`, `aria-label` "`<column name> を編集`" (edit; a half-width space after the column name, e.g. `数量 を編集`). Built-in editors' inputs get the same `aria-label` (1.0.1). Because it is drawn over the row, outside it, the cell being edited owns the editor as a child with `aria-owns` (assistive technology sees the editor inside the cell). The `select` editor's input is `role="combobox"` (choose only; `aria-expanded` / `aria-controls` / `aria-activedescendant` point at the highlighted candidate), the candidate list is `role="listbox"` (same name), and candidates are `role="option"` + `aria-selected` (1.0.1). The searchable select editor's (`search`) input also has `aria-autocomplete="list"`, and candidates tell the total and position with `aria-setsize` / `aria-posinset` (since 1.7.0). For values that can't be committed (`validationMode: 'reject'`), the input gets `aria-invalid` and the message `role="alert"`. |
 | Column menu | `role="menu"` (`aria-label` is the column name; since 1.1.0). Items are `role="menuitem"`, sort ascending / descending are `role="menuitemradio"` + `aria-checked` (the current order), and dividers `role="separator"`. The "列の固定" (pin column) submenu is also `role="menu"`, with `role="menuitemradio"` + `aria-checked` items (the explanation when pinning isn't possible is `aria-describedby`). The column header `⋮` has `aria-haspopup="menu"` / `aria-expanded`. Opened with the mouse, focus moves to the panel (`↓` to the first item); opened with `Alt+↓`, to the first item. |
 | Context menu (`enableContextMenu`) | `role="menu"` + `aria-label` ("セルのメニュー" (cell menu) when opened on a cell, "行のメニュー" (row menu) when opened on a row number; `localeText`'s `contextMenuCell` / `contextMenuRow`; since 1.2.0), items `role="menuitem"`, dividers `role="separator"`. Opened with a right click, focus moves to the panel; opened with `Shift+F10` / the Menu key, to the first item (since 1.1.0). |
+| Note editor (`cellNotes`) | `role="dialog"` + `aria-label` ("メモ(B12)" (Note (B12)); `localeText`'s `noteEditorLabel`); the input is named by `noteEditorInput`. Opening moves focus to the input and closing moves it back to the grid (it stays where you clicked when closed by clicking outside the grid). `Tab` cycles inside the panel (since 1.18.0). |
 | Tool panel | `role="dialog"` (not modal), `aria-label` is `localeText.toolPanelLabel` (default `ツールパネル`, English `Tool panel`). Opening moves focus to the selected tab, and `Tab` / `Shift+Tab` cycle inside (after the last comes the first). Closing with `Escape` / `×` / pressing the opener again returns focus to the opener (the top bar filter summary, your own button and so on) (to the grid when opened from a column menu item). The top bar filter summary has `aria-haspopup="dialog"` / `aria-expanded`. Focus moves to the "列" (Columns) tab's search box only when you switch to that tab while the panel is open (not on touch-first devices). Tabs are `role="tablist"` / `role="tab"` + `aria-selected`, and the content `role="tabpanel"` (since 1.1.0; up to 1.0.2 there were no roles or names, and opening didn't move focus). |
 | Column filter popover | `role="dialog"` (not modal), `aria-label` "`列フィルター: <column name>`" (column filter). The search box has an `aria-label` too. `Tab` / `Shift+Tab` cycle inside (after the last comes the first), and `Escape` closes it and goes back to the grid (1.0.1). |
 | Total row (`totalRow`) | `role="row"` (the table's last row; `aria-rowindex` = shown rows + 2 + the number of pinned rows). The heading ("合計" (total)) cell is `role="rowheader"` and the cells `role="gridcell"`. When the heading goes in the first data column, that cell is the row header and the row number cell is visual only (`aria-hidden`; since 1.2.0; no text-less row headers). |
@@ -1325,7 +1408,7 @@ Following the WAI-ARIA grid pattern, the table, rows and cells get roles and sta
 
 ### Grids inside dialogs (`popupContainer`)
 
-Popups (the column menu / column filter / context menu / select editor candidates / tool panel / the fill handle menu and value tooltip / tooltips / drag ghosts) are drawn outside the table. By default (`popupContainer="auto"`), inside a dialog around the grid, or directly under `document.body` if there is none (since 1.1.0; up to 1.0.2 always directly under `document.body`, so inside modals they sometimes couldn't be clicked or were hidden behind).
+Popups (the column menu / column filter / context menu / note editor / select editor candidates / tool panel / the fill handle menu and value tooltip / tooltips / drag ghosts) are drawn outside the table. By default (`popupContainer="auto"`), inside a dialog around the grid, or directly under `document.body` if there is none (since 1.1.0; up to 1.0.2 always directly under `document.body`, so inside modals they sometimes couldn't be clicked or were hidden behind).
 
 | Value | Where they are drawn |
 | --- | --- |
@@ -1998,8 +2081,35 @@ const columns: GridColumn<Part>[] = [
 - **Mark**: a 10px triangle at the top right of the cell (default color light `#f59e0b` / dark `#fbbf24`). Change the color with the token `--ssg-note-indicator`. Cells with a note get the public contract class `.ssg-body-cell--has-note` (the mark is `::before`; to change its shape, override `.ssg-body-cell.ssg-body-cell--has-note::before`).
 - **On a cell with an input error too**: the error's 6px red triangle (`::after`) sits on top of the note's triangle, so both show as a double triangle. The tooltip is "error message → line break → note". While `showValidationMarks={false}`, only the note shows.
 - **Tooltip**: shown with the grid's existing custom tooltip (`data-ssg-tooltip`; see "Tooltips"). It shows on hover (with the existing delay). The note also goes into the cell's `aria-description`, and assistive technology reads it as the active cell's description (1.0.1). On cells with a note, the note takes priority over the full-text tooltip for truncated text (`showCellOverflowTooltip`).
-- **Not included in output**: not output to CSV / TSV (copy) / `getExportData` (display-only information).
+- **Output**: not output to CSV / TSV (copy) (display-only information). Included in `notes` of `getExportData({ includeNotes: true })` (since 1.18.0; joined with notes written on screen (`cellNotes`) by a line break. Up to 1.17 it wasn't in `getExportData` either).
 - **When it is evaluated**: only for rendered cells, every time the row re-renders (the same cost class as the `cellClassName` function; keep it pure and light). Rows re-render when the row data, column definitions and the like change, so when the note content comes from state other than `rows` (a Map of import results and so on), put that state in the `useMemo` dependencies and re-create `columns`.
+
+### Editable notes (`cellNotes`)
+
+Users can write notes on cells on screen (since 1.18.0; like Excel's notes). You keep the notes as an array `cellNotes` keyed by row key × column key (controlled), and when a note is added, edited or deleted on screen, `onCellNotesChange` passes the new array. They work together with the column's `cellNote` (the section above; notes decided by the column definition).
+
+```tsx
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // right-click "メモを追加" (add note), "メモを編集" (edit note), "メモを削除" (delete note)
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>;
+```
+
+- **Opening**: the context menu's standard items (`enableContextMenu="standard"` or `'note'` in `params.defaultItems`), `Shift+F2` on the active cell, or the handle's `openCellNote(viewRowIndex?, colIndex?)`. The note editor opens to the right of the cell (to the left when it doesn't fit, shifted up when it doesn't fit below), and focus moves to the input.
+- **Writing**: `Enter` adds a line break, `Ctrl+Enter` (`⌘+Enter` on a Mac) or "保存" (Save) saves, and `Esc` closes without writing (ignored while the IME is composing). Clicking outside, scrolling the table or the page, or another popup opening saves and closes if the text changed (typed text isn't lost). Saving empty text deletes the note (so do the "削除" (Delete) button and the right-click "メモを削除"). With the text unchanged, nothing is called.
+- **`onCellNotesChange(next, change)`**: `next` is the array after the change (other notes stay the same objects), and `change` is `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }` (`note` is the note after the change and `previous` the note before; `null` when there is none). Use `change` to send changes to a server one at a time. Note changes don't go into the undo (`Ctrl+Z`) history.
+- **View only**: in tables without `onCellNotesChange` and for notes with `readOnly: true`, notes are view only (the editor's input is read-only, and the right-click item is "メモを見る" (view note)). Notes can be written even in `readOnly` tables (the `readOnly` prop), because `readOnly` protects cell values. For a table where users shouldn't write notes, don't pass `onCellNotesChange`.
+- **Display**: cells with a note get the same top-right mark, tooltip and `aria-description` as the column's `cellNote` (the column's `cellNote` → line break → the written note). The public contract class `.ssg-body-cell--has-note` too.
+- **Targets**: cells of data rows × your columns (not synthetic columns, group rows, label rows, the entry row, pinned rows or the total row). For merged cells (`spanRows` / `colSpan`), the top-left cell's note. `rowKeyGetter` is required (without it, notes do nothing and one development warning is shown). In serverSide, notes attach to loaded rows (they attach by row key, so they stay on the same row after a refetch).
+- **When rows are deleted**: notes stay in the array (when undo brings the row back, its notes come back too). Remove them yourself if you don't need them (`notes.filter((note) => rowKeys.has(note.rowKey))`).
+- **Export**: `notes` of `getExportData({ includeNotes: true })` (`{ row, col, text }[]`; positions within `rows` / `columns`, and the text joins the column's `cellNote` and the written note). Not in CSV / TSV or copies. For writing them as Excel notes, see "Recipe: write cell notes as Excel notes (ExcelJS)" in "Export".
+- **`/lite`**: `cellNotesFeature` (the right-click items also need `contextMenuFeature` and `standardContextMenuFeature`). The note editor loads the first time it opens (`preloadGridPopups()` loads it ahead).
 
 ### Conditional formatting (`conditionalFormat`)
 
@@ -2538,7 +2648,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
 `viewRowIndex` / `colIndex` are **view coordinates** (display indexes after filtering / sorting; `colIndex` is the visual order including pinned columns = left → center → right). `viewRowIndex` counts label rows and group rows as one row each, and `colIndex` counts the row drag handle column, the expand toggle column and the auto group column (columns the library adds) too. Look them up from row keys / column keys with `getViewRowIndex(rowKey)` / `getColIndex(columnKey)`. The active cell sticks to a display position (removing a row above makes it point at another row that came to the same position; the same as Excel). Out-of-range indexes are clamped / ignored internally. When the number of shown rows drops (rows replaced / filtering / collapsing groups and so on), an active cell / selection that sticks out is pulled back into range (the active cell moves to the last row, and ranges are trimmed of the part that sticks out; at 0 rows the cell / row selection and active cell are cleared). The same goes when columns drop (removed from `columns` / hidden): pulled to the last column and trimmed (at 0 columns the active cell and cell / column selection are cleared). When columns are changed inside the grid (header drag, the column menu's "列の固定" (pin column) and "列を隠す" (hide column), the tool panel's "列" (Columns) tab, resetting columns), the active cell follows its column (when that column is hidden, it stays at the same position), and the selection becomes the active cell alone (since 1.3.0; before that it was cleared. It is cleared when grouping is changed from the column menu). The selection after a paste covers the written range. With 0 rows, `selectCell` / `selectRange` / `setActiveCell` do nothing. So `getActiveCell()` / `getSelection()` never return rows or columns that don't exist.
 
-**The handle of a removed grid** (since 1.3.0): after the grid is removed (unmounted), a handle kept in a variable can still be called. Methods that change state (`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` and so on) do nothing (those that return a value return the value for doing nothing: `startEditing` / `focusNewRow` / `commitNewRow` return `false`, `replaceNext` returns `{ replaced: 0, skipped: 0 }`, and `replaceAll` a Promise resolving to that), with one console warning in development builds only. Methods that read (names starting with `get` / `is` / `can` / `export` / `download`) return the values at removal (for code that saves `getState()` right before removal). However, scroll positions are read from the table element, so `getScrollPosition()` returns `null` and `isAtBottom()` returns `false` (to keep the position, read it before removal or remember it from `onScroll`). When the same grid is rendered again, it works as before.
+**The handle of a removed grid** (since 1.3.0): after the grid is removed (unmounted), a handle kept in a variable can still be called. Methods that change state (`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` and so on) do nothing (those that return a value return the value for doing nothing: `startEditing` / `focusNewRow` / `commitNewRow` / `openCellNote` return `false`, `replaceNext` returns `{ replaced: 0, skipped: 0 }`, and `replaceAll` a Promise resolving to that), with one console warning in development builds only. Methods that read (names starting with `get` / `is` / `can` / `export` / `download`) return the values at removal (for code that saves `getState()` right before removal). However, scroll positions are read from the table element, so `getScrollPosition()` returns `null` and `isAtBottom()` returns `false` (to keep the position, read it before removal or remember it from `onScroll`). When the same grid is rendered again, it works as before.
 
 ### Scrolling
 
@@ -2751,7 +2861,7 @@ Note for serverSide (SSRM): `'view'` skips unloaded rows (= loaded view rows onl
 | --- | --- |
 | `getExportData(options?)` | Returns formatted data of column metadata + 2D cells, independent of any serialization (pure, no side effects). |
 
-`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0).
+`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0), `includeNotes` (default `false`; puts cell notes (the column's `cellNote` and notes written on screen, `cellNotes`) in `notes`. Since 1.18.0).
 
 The return value `GridExportData`:
 
@@ -2769,6 +2879,8 @@ type GridExportData = {
   //   given, stops at the first unloaded row in the range (nothing after it is output)
   cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // only with includeCellSpans (since 1.16.0).
   //   The top-left position (within rows and columns) and size of each merge. Only merges between data rows; cut at the table's edge
+  notes?: { row: number; col: number; text: string }[]; // only with includeNotes (since 1.18.0). The position (within rows and columns)
+  //   and text (the column's cellNote → line break → the note written on screen) of each cell with a note. Data rows only
 };
 ```
 
@@ -2840,6 +2952,20 @@ for (const r of rows) ws.addRow(r.map((cell) => cell.value));
 for (const span of cellSpans ?? []) {
   // ExcelJS rows and columns start at 1. One header row, so data rows are + 2
   ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
+```
+
+#### Recipe: write cell notes as Excel notes (ExcelJS)
+
+Put `notes` from `includeNotes: true` into ExcelJS cells' `note`, and the column's `cellNote` and notes written on screen (`cellNotes`) become Excel notes.
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // + 2 for the one header row
 }
 ```
 
@@ -3144,7 +3270,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `columnGroups` | `columnGroupsFeature` | Column groups (multi-level column headers; `columnGroups` / `onColumnGroupOpenChange`. The handle's `setColumnGroupOpen()` is in the core. The grip on group headers also needs `columnReorder`, and the open / close item of the column menu needs `columnMenu`) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | The header filter row (`headerFilters` / `headerFilterHeight`, the column's `headerFilter`. Also needs `filtering`. The two conditions `filterConditions` are in `filtering`) | +6.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
+| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.7KB |
+| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +4.2KB |
 | `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +3.8KB |
 | `findReplace` | `findReplaceFeature` | Find and replace (`find={{ replace: true }}`, `Ctrl+H`, the handle's `replaceNext` / `replaceAll`. Needs `find` too) | +4.3KB |
 | `richCopy` | `richCopyFeature` | Formatted copy (the text/html table of `copyFormat="rich"`. The TSV of `copyHeaders` is in the core) | +2.9KB |
@@ -3169,6 +3296,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
+| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.2KB (+ 0.9KB lazy) |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3634,7 +3762,7 @@ type GridSlotProps = string | { className?: string; style?: CSSProperties };
 | `labelRow` / `labelRowContent` | The row element of label rows (heading / separator rows) `.ssg-body-row[data-ssg-label-row]` (added on top of `bodyRow` / `labelRow.className`; also on the vertically pinned copy) / the content container `.ssg-label-row-content` |
 | `totalRow` / `totalCell` | The row element of the total row `.ssg-total-row` (for the 3 panes; added on top of `totalRow.className`) / cells of the total row `.ssg-total-cell` (added on top of `bodyCell`) |
 | `iconButton` | Icon buttons in the header `.ssg-icon-btn` |
-| `popover` | The root of portal panels (column menu / filter / context menu / select editor options / tool panel; outside the table = `popupContainer`) |
+| `popover` | The root of portal panels (column menu / filter / context menu / note editor / select editor options / tool panel; outside the table = `popupContainer`) |
 | `menuItem` | Menu items `.ssg-menu-item` (column menu / context menu) |
 | `tooltip` | The custom tooltip `.ssg-tooltip` (a singleton outside the table. With several grids, the value of the grid that updated last) |
 | `dragGhost` | The ghost of column / row drags `[data-grid-drag-ghost]` |
@@ -3834,7 +3962,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 
 The main way to change the look. `style.css` defines them with `:where` (specificity 0) on `.ssg-root`, each portal (popover / menu / drag ghost / tooltip) and `GridAskBar`'s `.ssg-ask`, so your overrides beat the defaults, the dark preset (`.ssg-theme-dark`) and `themes/*.css` regardless of load order.
 
-Parts shown outside the table (directly under `document.body` by default, or inside a dialog that surrounds the grid if any; `popupContainer`) (column menu / column filter / context menu / select editor options / tool panel / fill handle menu and value tooltip / tooltips / drag ghost) aren't inside the table, so tokens written on the table or its ancestors don't reach them by inheritance. When the grid shows a part, it copies the token values resolved on the table's root inline onto that part's root.
+Parts shown outside the table (directly under `document.body` by default, or inside a dialog that surrounds the grid if any; `popupContainer`) (column menu / column filter / context menu / note editor / select editor options / tool panel / fill handle menu and value tooltip / tooltips / drag ghost) aren't inside the table, so tokens written on the table or its ancestors don't reach them by inheritance. When the grid shows a part, it copies the token values resolved on the table's root inline onto that part's root.
 
 - `.ssg-root { … }` / classes from `className` / ancestor selectors like `.card .ssg-root { … }` / values using ancestors' variables (`--ssg-panel-bg: var(--card-head)`) also show in the parts with the same values.
 - Values decided on the part's side aren't copied (the style of `classNames.popover` / `classNames.tooltip` / `classNames.dragGhost`, and rules applied only to the parts like `.ssg-menu-panel { … }` / `.ssg-tooltip { … }`, work as they are). However, if the value of CSS applied only to a part is the same as the default, it can't be told apart and the table's value is copied (to keep a part at the default color, write it in the style of `classNames.popover` and so on; the style stays even when equal to the default).

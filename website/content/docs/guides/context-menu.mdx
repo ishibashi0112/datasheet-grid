@@ -1,0 +1,152 @@
+---
+title: 右クリックメニュー
+description: 表計算ソフトと同じ右クリックの項目(切り取り・コピー・貼り付け・行の挿入と削除・この値で絞り込む)を出す・自分の項目と混ぜる・項目を自作する
+---
+
+`enableContextMenu="standard"` で、セルの右クリックに表計算ソフトと同じ項目を出します(1.18.0 から)。切り取り・コピー・貼り付け、行の挿入と削除、内容を消す、メモ、この値で絞り込む、並び替え、変更の取り消しです。`getContextMenuItems` を書くと、標準の項目と自分の項目を混ぜたり、メニューを丸ごと自作したりできます。
+
+右クリックメニューは既定では出ません(`enableContextMenu` を書かない表は、今までどおりブラウザのメニュー)。
+
+## デモ(部品の在庫表)
+
+<StandardContextMenuDemo />
+
+- セルを右クリックすると、標準の項目が出ます。項目の右の `Ctrl+C` などは同じことをするキーです(Mac では `⌘C`)。
+- 範囲を選んでから範囲の中を右クリックすると、切り取り・コピー・貼り付け・内容を消す・行の挿入と削除は範囲に効きます(3 行を選ぶと「上に 3 行を挿入」)。範囲の外を右クリックすると、そのセルだけに効きます。
+- 「“六角ボルト” で絞り込む」はその列の条件を「この値に等しい」にします。外すときは列見出しのフィルターかチップの ×。
+- 「メモを追加」でセルにメモを書けます([セルのメモ](/docs/guides/cell-notes))。
+- 「自分の項目も出す」で、標準の項目の下に「行を複製」を足します(`params.defaultItems` を広げる書き方)。「読み取り専用」にすると、書き換える項目が消えます。
+- どの操作も `Ctrl+Z` で戻せます。
+
+## 使い方
+
+```tsx tab="React"
+<SpreadsheetGrid
+  rows={rows}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // 「上に / 下に行を挿入」が使う
+  enableContextMenu="standard"
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  rows={rows()}
+  onRowsChange={setRows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // 「上に / 下に行を挿入」が使う
+  enableContextMenu="standard"
+/>
+```
+
+どの項目も今あるキーの操作と同じ規則で動きます(コピーは `Ctrl+C`、内容を消すは `Delete` と同じ。読み取り専用のセルと `canEditCell` も同じく守ります)。書き換えは `onRowsChange` の 1 回の変更で、元に戻すの履歴に 1 つ積みます。
+
+## 標準の項目
+
+表として使えない項目は出さず、対象や今の状態で使えない項目は押せない形にします。
+
+| 項目 | 名前 | 出す表 / 押せないとき |
+| --- | --- | --- |
+| 切り取り・コピー・貼り付け | `cut` / `copy` / `paste` | コピーはいつも。切り取りと貼り付けは書ける表(`readOnly` でなく、`onRowsChange` か serverSide の `dataSource.updateRows` がある)だけ。貼り付けはクリップボードを `navigator.clipboard.readText()` で読み、読めない環境では押せない形で右に「Ctrl+V を押してください」、ブラウザに断られたらセルの近くに案内を出します |
+| 上に行を挿入・下に行を挿入 | `insertRowAbove` / `insertRowBelow` | clientSide で `onRowsChange` と `createRow` があり、`readOnly`・[ツリーデータ](/docs/guides/tree-data)・[行グルーピング](/docs/guides/grouping)でない表。対象の行の数だけ `createRow()` を呼んで足し、足した最初の行のセルへ移ります(1 回に 1,000 行まで) |
+| 行を削除 | `deleteRows` | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表。確かめずに消します(`Ctrl+Z` で戻せます) |
+| 内容を消す | `clearContents` | 書ける表。`Delete` と同じ |
+| メモを追加 / 編集 / 削除 / 見る | `note` | [画面で書けるメモ](/docs/guides/cell-notes)(`cellNotes` / `onCellNotesChange`)の表。行番号では出しません |
+| “値” で絞り込む | `filterByValue` | 列フィルター(`enableColumnFilter`)の表。その列の条件を「この値に等しい」で置き換えます(空のセルは「空白で絞り込む」)。`filterType` の無い列・`custom` の列では押せません |
+| 昇順で並び替え・降順で並び替え | `sortAscending` / `sortDescending` | 並べ替え(`enableSorting`)の表。列メニューの並び替えと同じです |
+| このセル / この行 / 選択範囲の変更を取り消す | `revertChanges` | [変更の追跡](/docs/guides/change-tracking)(`trackChanges`)の表で、対象に未保存のセルがあるとき |
+
+`loading` の間と serverSide の取り直しの間は、書き換える項目(切り取り・貼り付け・行の挿入と削除・内容を消す)を押せない形にします。
+
+## 何に効くか
+
+- 右クリックしたセルが**選んだ範囲の中**なら、切り取り・コピー・貼り付け・内容を消す・行の挿入と削除は範囲に効きます。**外**ならそのセル(結合したセルなら結合の全体)だけに効きます。どちらも選択は変えません。
+- 列を選んでいるときの行の挿入と削除は、右クリックした行だけです。
+- メモ・絞り込み・並び替えは、いつも右クリックしたセル(の列)です。
+- 行番号の右クリックはその行(選んだ行の中なら選んだ行)が対象で、メモ・絞り込み・並び替えは出しません。
+- 行の挿入と削除で数えるのはデータの行だけです(ラベル行・グループ行・[入力行](/docs/guides/new-row)は数えず、消しません)。並べ替えや絞り込みの間も `rows` の中では対象の行の隣に足し、表では並べ替えの位置に出ます。
+
+## 自分の項目と混ぜる
+
+`getContextMenuItems` の `params.defaultItems` に、この表とこの対象で使える標準の項目の名前が入ります。広げて自分の項目を足します。
+
+```tsx tab="React"
+<SpreadsheetGrid
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: '行を複製', onSelect: () => duplicate(params.target.rowKey) },
+  ]}
+/>
+```
+```tsx tab="Solid"
+<SpreadsheetGrid
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: '行を複製', onSelect: () => duplicate(params.target.rowKey) },
+  ]}
+/>
+```
+
+名前は 1 つずつ並べてもかまいません(型は `GridContextMenuItemName`)。表で使えない名前は何も出さず、続いた区切りと端の区切りは詰めます。
+
+```tsx
+getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sortAscending', 'sortDescending']}
+```
+
+自分の項目にも、右にキーの表示を出せます(`shortcut`。表示だけで、そのキーを押しても項目は動きません)。
+
+```tsx
+{ label: '保存', shortcut: 'Ctrl+S', onSelect: save }
+```
+
+### ツリーデータで子の行を足す
+
+ツリーデータの表には行の挿入と削除を出しません(親子のつなぎをグリッドが決められないため)。子の行を足す項目は自分で書きます。
+
+```tsx
+getContextMenuItems={(params) => [
+  ...(params.defaultItems ?? []),
+  'separator',
+  {
+    label: '子の行を足す',
+    onSelect: () => {
+      const parent = params.target.row;
+      setRows((rows) => [...rows, { id: crypto.randomUUID(), parentId: parent.id, name: '' }]);
+    },
+  },
+]}
+```
+
+## 項目を自作する
+
+`enableContextMenu={true}` では、`getContextMenuItems` が返した項目だけを出します(1.17 までと同じ)。項目は `action` / `label`(見出し)/ `separator` / `custom`(自由に描く)の 4 種類です。書き方は[カスタマイズ](/docs/guides/customization#コンテキストメニュー右クリック)と [API リファレンス](/docs/api/props#コンテキストメニューenablecontextmenu--getcontextmenuitems)にあります。
+
+`[]` を返したとき(名前を広げた後に項目が残らないときも)は、ブラウザのメニューを出します。
+
+## キー操作
+
+アクティブセルで `Shift+F10` / メニューキーを押すと、そのセルのメニューを開きます。メニューの中は `↓` / `↑` で移り、`Enter` で押し、`Esc` で閉じます([キーボード](/docs/guides/keyboard#右クリックメニュー))。
+
+## 文言と英語
+
+項目の名前は `localeText` の `contextMenuCut` / `contextMenuCopy` / `contextMenuPaste` / `contextMenuInsertRowAbove` ほかで変えられます。英語は `localeTextEn`([多言語](/docs/guides/localization))。
+
+## 機能を選んで組み込むとき
+
+`/lite` では `contextMenuFeature` と `standardContextMenuFeature` を足します(どちらも `standardFeatures` には入っていません)。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, contextMenuFeature, standardContextMenuFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({
+  features: { ...standardFeatures, contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature },
+});
+```

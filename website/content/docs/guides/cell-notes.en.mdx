@@ -1,0 +1,140 @@
+---
+title: Cell notes
+description: Let users write notes on cells on screen (cellNotes), show notes decided by the column definition (cellNote), save them, and export them as Excel notes
+---
+
+A cell can get a mark at its top right and show a note on hover (like Excel's notes). There are two kinds of notes.
+
+- **Editable notes** (`cellNotes` / `onCellNotesChange`; since 1.18.0): users write notes on cells with a right click or `Shift+F2`. You keep the array of notes.
+- **Notes decided by the column definition** (the column's `cellNote`): show remarks decided by the row's values, such as "the unit price is 0". Users can't edit them.
+
+When a cell has both, they show in the order: the column's `cellNote` → line break → the written note.
+
+## Demo (a task list)
+
+<CellNotesDemo />
+
+- Select an "Owner" cell and press `Shift+F2`, or right-click and choose "Add note", to open the note editor. `Ctrl+Enter` (`⌘+Enter` on a Mac) saves and `Esc` cancels.
+- Cells with a note get a mark at the top right, and hovering shows the note. The right-click "Edit note" and "Delete note" edit and delete it.
+- The marks in "Due" come from the column's `cellNote` (a remark shown for overdue tasks) and can't be edited on screen.
+- The note on the second row of "Progress" is `readOnly: true` and view only. "View-only table" removes `onCellNotesChange`, making every note view only.
+- Below the grid are the last change (the second argument of `onCellNotesChange`) and `notes` from the export.
+
+## Editable notes (`cellNotes`)
+
+```tsx tab="React"
+import type { GridCellNote } from '@ishibashi0112/spreadsheet-grid';
+
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // right-click "Add note", "Edit note", "Delete note"
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>
+```
+```tsx tab="Solid"
+import type { GridCellNote } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const [notes, setNotes] = createSignal<GridCellNote[]>([]);
+
+<SpreadsheetGrid
+  rows={rows()}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // right-click "Add note", "Edit note", "Delete note"
+  cellNotes={notes()}
+  onCellNotesChange={(next) => setNotes(next)}
+/>
+```
+
+Notes are an array of `{ rowKey, columnKey, text, readOnly? }` and attach to cells by row key (`rowKeyGetter`) and column key. They follow the same cell through sorting, filtering and column reordering. In a table without `rowKeyGetter`, notes don't show (one development warning).
+
+### Opening and writing
+
+| Action | What happens |
+| --- | --- |
+| Right-click "Add note" / "Edit note" | Opens the note editor (`enableContextMenu="standard"`, or `'note'` in `getContextMenuItems`) |
+| `Shift+F2` | Opens the note editor for the active cell |
+| The handle's `openCellNote(viewRowIndex?, colIndex?)` | Opens the note editor for the given cell (the active cell when omitted). Returns `true` when it opened |
+| `Enter` | Line break |
+| `Ctrl+Enter` (`⌘+Enter` on a Mac) / "保存" (Save) | Saves and closes |
+| `Esc` | Closes without writing |
+| Clicking outside / scrolling | Saves and closes if the text changed (typed text isn't lost) |
+| Saving empty text / "削除" (Delete) / right-click "Delete note" | Deletes the note |
+
+The note editor opens to the right of the cell (to the left when it doesn't fit). When closed with the text unchanged, `onCellNotesChange` isn't called. Note changes don't go into the undo (`Ctrl+Z`) history.
+
+### Saving
+
+In `onCellNotesChange(next, change)`, `next` is the array after the change and `change` is the single change. Use `change` to send changes to a server one at a time.
+
+```tsx
+onCellNotesChange={(next, change) => {
+  setNotes(next);
+  // change = { type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }
+  void saveNote(change);
+}}
+```
+
+When a row is deleted, its notes stay in the array (when undo brings the row back, its notes show again). Drop the notes you don't need when saving.
+
+```tsx
+const save = async () => {
+  const rowKeys = new Set(rows.map((row) => row.id));
+  await api.save({ rows, notes: notes.filter((note) => rowKeys.has(note.rowKey)) });
+};
+```
+
+### View-only notes
+
+- Notes with `readOnly: true` are view only (the note editor's input is read-only, and the right-click item is "View note"). Use it for notes added by the system and the like.
+- In a table without `onCellNotesChange`, every note is view only.
+- Notes can be written even in `readOnly` tables (the `readOnly` prop), because `readOnly` protects cell values. For a table where users shouldn't write notes, don't pass `onCellNotesChange`.
+
+### Cells you can write on
+
+Cells of data rows × your columns. Not group rows, label rows, the [entry row](/en/docs/guides/new-row), [pinned rows](/en/docs/guides/pinned-rows), the total row, or columns the grid adds (such as the row drag handle). For [merged cells](/en/docs/guides/cell-span), the top-left cell's note. In serverSide tables, you can write on loaded rows.
+
+## Notes decided by the column definition (`cellNote`)
+
+Cells for which the column's `cellNote` returns text get a mark. Use it for remarks decided by the row's values.
+
+```tsx
+const columns: GridColumn<Task>[] = [
+  {
+    key: 'due',
+    title: 'Due',
+    cellNote: ({ row }) => (row.due < today && !row.done ? 'Past the due date' : undefined),
+  },
+];
+```
+
+See the [API reference](/en/docs/api/column#cell-notes-cellnote) for details.
+
+## Exporting as Excel notes
+
+`notes` (`{ row, col, text }[]`) of `getExportData({ includeNotes: true })` holds the column's `cellNote` and the written notes. In ExcelJS, putting them in a cell's `note` makes Excel notes ([Export](/en/docs/guides/export#including-cell-notes-includenotes)). They aren't in CSV / TSV or copies.
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // + 2 for the one header row
+}
+```
+
+## When picking features
+
+With `/lite`, add `cellNotesFeature` (for the right-click items, also `contextMenuFeature` and `standardContextMenuFeature`). The note editor loads the first time it opens. The column's `cellNote` and `includeNotes` work without any feature.
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, cellNotesFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellNotes: cellNotesFeature } });
+```

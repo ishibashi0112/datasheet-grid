@@ -3736,8 +3736,8 @@ export type GridClassNames<F extends GridFrameworkTypes = GridFrameworkTypes> = 
   // ポータル系パネルのルート(列メニュー / フィルター / コンテキストメニュー / select エディタ候補 /
   //   ツールパネル。document.body 直下に描画されるため .ssg-root の子孫ではありません)。
   /**
-   * 付与先: ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / select
-   * エディタ候補 / ツールパネル。表の外 = `popupContainer`)
+   * 付与先: ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / メモの画面 /
+   * select エディタ候補 / ツールパネル。表の外 = `popupContainer`)
    */
   popover?: GridSlotProps<F> | undefined;
   // メニュー項目(.ssg-menu-item。列メニュー / コンテキストメニュー)。
@@ -5142,9 +5142,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * 貼り付けが表の末尾より下へはみ出したとき、
    * 足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。
-   * グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)だけで、
-   * 無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは
-   * `createRow` を呼ばない。serverSide では使わない)。
+   * グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)
+   * と右クリックの標準の項目「上に / 下に行を挿入」(足す行の数だけ呼ぶ。
+   * 無ければその項目を出さない。1.18.0 から)だけで、無ければはみ出した分は捨てる。
+   * ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。
+   * serverSide では使わない)。
    */
   createRow?: (() => T) | undefined;
   /**
@@ -5322,11 +5324,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   motion?: GridMotion | undefined;
   // 追加(1.1.0 / AP-07): ポップアップを描く場所です(既定 'auto' = グリッドを囲むダイアログの中、無ければ body)。
   /**
-   * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / select の候補 / ツールパネル /
-   * フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0 から)。`'auto'`
-   * はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` /
-   * `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow root
-   * の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
+   * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select の候補 /
+   * ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0
+   * から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` /
+   * `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow
+   * root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
    * `document.body`(1.0 までと同じ)。要素ならその中、
    * 関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。
    * ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。

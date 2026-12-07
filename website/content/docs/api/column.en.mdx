@@ -629,8 +629,35 @@ const columns: GridColumn<Part>[] = [
 - **Mark**: a 10px triangle at the top right of the cell (default color light `#f59e0b` / dark `#fbbf24`). Change the color with the token `--ssg-note-indicator`. Cells with a note get the public contract class `.ssg-body-cell--has-note` (the mark is `::before`; to change its shape, override `.ssg-body-cell.ssg-body-cell--has-note::before`).
 - **On a cell with an input error too**: the error's 6px red triangle (`::after`) sits on top of the note's triangle, so both show as a double triangle. The tooltip is "error message → line break → note". While `showValidationMarks={false}`, only the note shows.
 - **Tooltip**: shown with the grid's existing custom tooltip (`data-ssg-tooltip`; see "Tooltips"). It shows on hover (with the existing delay). The note also goes into the cell's `aria-description`, and assistive technology reads it as the active cell's description (1.0.1). On cells with a note, the note takes priority over the full-text tooltip for truncated text (`showCellOverflowTooltip`).
-- **Not included in output**: not output to CSV / TSV (copy) / `getExportData` (display-only information).
+- **Output**: not output to CSV / TSV (copy) (display-only information). Included in `notes` of `getExportData({ includeNotes: true })` (since 1.18.0; joined with notes written on screen (`cellNotes`) by a line break. Up to 1.17 it wasn't in `getExportData` either).
 - **When it is evaluated**: only for rendered cells, every time the row re-renders (the same cost class as the `cellClassName` function; keep it pure and light). Rows re-render when the row data, column definitions and the like change, so when the note content comes from state other than `rows` (a Map of import results and so on), put that state in the `useMemo` dependencies and re-create `columns`.
+
+### Editable notes (`cellNotes`)
+
+Users can write notes on cells on screen (since 1.18.0; like Excel's notes). You keep the notes as an array `cellNotes` keyed by row key × column key (controlled), and when a note is added, edited or deleted on screen, `onCellNotesChange` passes the new array. They work together with the column's `cellNote` (the section above; notes decided by the column definition).
+
+```tsx
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // right-click "メモを追加" (add note), "メモを編集" (edit note), "メモを削除" (delete note)
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>;
+```
+
+- **Opening**: the context menu's standard items (`enableContextMenu="standard"` or `'note'` in `params.defaultItems`), `Shift+F2` on the active cell, or the handle's `openCellNote(viewRowIndex?, colIndex?)`. The note editor opens to the right of the cell (to the left when it doesn't fit, shifted up when it doesn't fit below), and focus moves to the input.
+- **Writing**: `Enter` adds a line break, `Ctrl+Enter` (`⌘+Enter` on a Mac) or "保存" (Save) saves, and `Esc` closes without writing (ignored while the IME is composing). Clicking outside, scrolling the table or the page, or another popup opening saves and closes if the text changed (typed text isn't lost). Saving empty text deletes the note (so do the "削除" (Delete) button and the right-click "メモを削除"). With the text unchanged, nothing is called.
+- **`onCellNotesChange(next, change)`**: `next` is the array after the change (other notes stay the same objects), and `change` is `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }` (`note` is the note after the change and `previous` the note before; `null` when there is none). Use `change` to send changes to a server one at a time. Note changes don't go into the undo (`Ctrl+Z`) history.
+- **View only**: in tables without `onCellNotesChange` and for notes with `readOnly: true`, notes are view only (the editor's input is read-only, and the right-click item is "メモを見る" (view note)). Notes can be written even in `readOnly` tables (the `readOnly` prop), because `readOnly` protects cell values. For a table where users shouldn't write notes, don't pass `onCellNotesChange`.
+- **Display**: cells with a note get the same top-right mark, tooltip and `aria-description` as the column's `cellNote` (the column's `cellNote` → line break → the written note). The public contract class `.ssg-body-cell--has-note` too.
+- **Targets**: cells of data rows × your columns (not synthetic columns, group rows, label rows, the entry row, pinned rows or the total row). For merged cells (`spanRows` / `colSpan`), the top-left cell's note. `rowKeyGetter` is required (without it, notes do nothing and one development warning is shown). In serverSide, notes attach to loaded rows (they attach by row key, so they stay on the same row after a refetch).
+- **When rows are deleted**: notes stay in the array (when undo brings the row back, its notes come back too). Remove them yourself if you don't need them (`notes.filter((note) => rowKeys.has(note.rowKey))`).
+- **Export**: `notes` of `getExportData({ includeNotes: true })` (`{ row, col, text }[]`; positions within `rows` / `columns`, and the text joins the column's `cellNote` and the written note). Not in CSV / TSV or copies. For writing them as Excel notes, see "Recipe: write cell notes as Excel notes (ExcelJS)" in "Export".
+- **`/lite`**: `cellNotesFeature` (the right-click items also need `contextMenuFeature` and `standardContextMenuFeature`). The note editor loads the first time it opens (`preloadGridPopups()` loads it ahead).
 
 ### Conditional formatting (`conditionalFormat`)
 

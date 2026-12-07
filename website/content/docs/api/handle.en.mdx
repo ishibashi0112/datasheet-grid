@@ -24,7 +24,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
 `viewRowIndex` / `colIndex` are **view coordinates** (display indexes after filtering / sorting; `colIndex` is the visual order including pinned columns = left → center → right). `viewRowIndex` counts label rows and group rows as one row each, and `colIndex` counts the row drag handle column, the expand toggle column and the auto group column (columns the library adds) too. Look them up from row keys / column keys with `getViewRowIndex(rowKey)` / `getColIndex(columnKey)`. The active cell sticks to a display position (removing a row above makes it point at another row that came to the same position; the same as Excel). Out-of-range indexes are clamped / ignored internally. When the number of shown rows drops (rows replaced / filtering / collapsing groups and so on), an active cell / selection that sticks out is pulled back into range (the active cell moves to the last row, and ranges are trimmed of the part that sticks out; at 0 rows the cell / row selection and active cell are cleared). The same goes when columns drop (removed from `columns` / hidden): pulled to the last column and trimmed (at 0 columns the active cell and cell / column selection are cleared). When columns are changed inside the grid (header drag, the column menu's "列の固定" (pin column) and "列を隠す" (hide column), the tool panel's "列" (Columns) tab, resetting columns), the active cell follows its column (when that column is hidden, it stays at the same position), and the selection becomes the active cell alone (since 1.3.0; before that it was cleared. It is cleared when grouping is changed from the column menu). The selection after a paste covers the written range. With 0 rows, `selectCell` / `selectRange` / `setActiveCell` do nothing. So `getActiveCell()` / `getSelection()` never return rows or columns that don't exist.
 
-**The handle of a removed grid** (since 1.3.0): after the grid is removed (unmounted), a handle kept in a variable can still be called. Methods that change state (`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` and so on) do nothing (those that return a value return the value for doing nothing: `startEditing` / `focusNewRow` / `commitNewRow` return `false`, `replaceNext` returns `{ replaced: 0, skipped: 0 }`, and `replaceAll` a Promise resolving to that), with one console warning in development builds only. Methods that read (names starting with `get` / `is` / `can` / `export` / `download`) return the values at removal (for code that saves `getState()` right before removal). However, scroll positions are read from the table element, so `getScrollPosition()` returns `null` and `isAtBottom()` returns `false` (to keep the position, read it before removal or remember it from `onScroll`). When the same grid is rendered again, it works as before.
+**The handle of a removed grid** (since 1.3.0): after the grid is removed (unmounted), a handle kept in a variable can still be called. Methods that change state (`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` and so on) do nothing (those that return a value return the value for doing nothing: `startEditing` / `focusNewRow` / `commitNewRow` / `openCellNote` return `false`, `replaceNext` returns `{ replaced: 0, skipped: 0 }`, and `replaceAll` a Promise resolving to that), with one console warning in development builds only. Methods that read (names starting with `get` / `is` / `can` / `export` / `download`) return the values at removal (for code that saves `getState()` right before removal). However, scroll positions are read from the table element, so `getScrollPosition()` returns `null` and `isAtBottom()` returns `false` (to keep the position, read it before removal or remember it from `onScroll`). When the same grid is rendered again, it works as before.
 
 ### Scrolling
 
@@ -238,7 +238,7 @@ Note for serverSide (SSRM): `'view'` skips unloaded rows (= loaded view rows onl
 | --- | --- |
 | `getExportData(options?)` | Returns formatted data of column metadata + 2D cells, independent of any serialization (pure, no side effects). |
 
-`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0).
+`GridExportOptions`: `scope` (default `'view'`; shares the same rules as the **scope table** above), `includeLabelRows` (default `false`; includes label rows. When included, row kinds can be told apart with `rowKinds`), `includeTotalRow` (default `false`; includes the total row at the end. Only with scope `'view'`; told apart by `'total'` in `rowKinds`), `includePinnedRows` (default `false`; includes pinned rows. In the same positions as `exportCsv`; told apart by `'pinned'` in `rowKinds`), `includeGroupRows` (default `false`; subtotal lines while row grouping. The same as `exportCsv`; told apart by `'group'` in `rowKinds`), `includeColumnGroups` (default `false`; puts the column group levels in `columnGroups`. Since 1.6.0), `rows` (`{ start, count }`; outputs only `count` rows starting at the `start`-th (0-based) of the data rows the scope outputs. When given, only data rows: label rows, subtotal lines, the total row and pinned rows aren't counted or output. For reading only 50 rows from a table of a million rows and so on. Since 1.14.0), `includeRowKeys` (default `false`; puts each row's row key in `rowKeys`. Since 1.14.0), `includeCellSpans` (default `false`; puts the positions of merged cells (`spanRows` / `colSpan`) in `cellSpans`. Since 1.16.0), `includeNotes` (default `false`; puts cell notes (the column's `cellNote` and notes written on screen, `cellNotes`) in `notes`. Since 1.18.0).
 
 The return value `GridExportData`:
 
@@ -256,6 +256,8 @@ type GridExportData = {
   //   given, stops at the first unloaded row in the range (nothing after it is output)
   cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // only with includeCellSpans (since 1.16.0).
   //   The top-left position (within rows and columns) and size of each merge. Only merges between data rows; cut at the table's edge
+  notes?: { row: number; col: number; text: string }[]; // only with includeNotes (since 1.18.0). The position (within rows and columns)
+  //   and text (the column's cellNote → line break → the note written on screen) of each cell with a note. Data rows only
 };
 ```
 
@@ -327,6 +329,20 @@ for (const r of rows) ws.addRow(r.map((cell) => cell.value));
 for (const span of cellSpans ?? []) {
   // ExcelJS rows and columns start at 1. One header row, so data rows are + 2
   ws.mergeCells(span.row + 2, span.col + 1, span.row + span.rowSpan + 1, span.col + span.colSpan);
+}
+```
+
+#### Recipe: write cell notes as Excel notes (ExcelJS)
+
+Put `notes` from `includeNotes: true` into ExcelJS cells' `note`, and the column's `cellNote` and notes written on screen (`cellNotes`) become Excel notes.
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // + 2 for the one header row
 }
 ```
 

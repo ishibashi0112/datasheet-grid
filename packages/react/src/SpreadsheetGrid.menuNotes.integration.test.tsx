@@ -14,6 +14,7 @@ import type {
   GridContextMenuItem,
   GridContextMenuItemName,
   GridContextMenuParams,
+  ServerSideDataSource,
   SpreadsheetGridHandle,
   SpreadsheetGridProps,
 } from './model/gridTypes';
@@ -371,6 +372,44 @@ describe('画面で書けるメモ(cellNotes)', () => {
     const data = ref.current?.getExportData({ includeNotes: true });
     expect(data?.notes).toEqual([{ row: 1, col: 1, text: '入荷待ち' }]);
     expect(ref.current?.getExportData().notes).toBeUndefined();
+  });
+
+  it('serverSide でも読み込んだ行にメモが付き、標準の項目は行の挿入と削除を出さない', async () => {
+    const onCellNotesChange = vi.fn();
+    const dataSource: ServerSideDataSource<Row> = {
+      getRows: (params) =>
+        Promise.resolve({ rows: INITIAL.slice(params.startIndex, params.endIndex), totalRowCount: INITIAL.length }),
+      updateRows: () => Promise.resolve(),
+    };
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <SpreadsheetGrid<Row>
+        ref={ref}
+        columns={columns}
+        dataSource={dataSource}
+        rowKeyGetter={(row) => row.id}
+        enableContextMenu="standard"
+        cellNotes={[NOTE]}
+        onCellNotesChange={onCellNotesChange}
+      />,
+    );
+    await flush();
+    expect(cellOf(container, 1, 'qty').classList.contains('ssg-body-cell--has-note')).toBe(true);
+    openMenu(container, 0, 'name');
+    expect(menuLabels()).toEqual(expect.arrayContaining(['切り取り', 'コピー', '貼り付け', '内容を消す', 'メモを追加']));
+    expect(menuLabels().some((label) => label.includes('行を'))).toBe(false);
+    act(() => {
+      menuItem('メモを追加').click();
+    });
+    await flush();
+    const input = noteInput() as HTMLTextAreaElement;
+    input.value = '要確認';
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    });
+    await flush();
+    expect(onCellNotesChange).toHaveBeenCalledTimes(1);
+    expect(onCellNotesChange.mock.calls[0]?.[1]).toMatchObject({ type: 'add', rowKey: 1, columnKey: 'name' });
   });
 
   it('rowKeyGetter が無ければメモは出ず、開発時に 1 回だけ警告する', () => {

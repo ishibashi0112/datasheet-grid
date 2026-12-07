@@ -629,8 +629,35 @@ const columns: GridColumn<Part>[] = [
 - **印**: セルの右上に 10px の三角(既定色はライト `#f59e0b` / ダーク `#fbbf24`)。色はトークン `--ssg-note-indicator` で変えられる。メモのあるセルには公開契約のクラス `.ssg-body-cell--has-note` が付く(印は `::before`。形を変えたいときは `.ssg-body-cell.ssg-body-cell--has-note::before` を上書きする)。
 - **入力エラーと同じセル**: エラーの 6px の赤い三角(`::after`)がメモの三角の上に重なり、二重の三角で両方見える。ツールチップは「エラーのメッセージ → 改行 → メモ」の順。`showValidationMarks={false}` のあいだはメモだけを表示する。
 - **ツールチップ**: グリッドの既存のカスタムツールチップ(`data-ssg-tooltip`。「ツールチップ」節)で表示する。表示はマウスを乗せたとき(既存と同じ遅延)。メモはセルの `aria-description` にも入り、支援技術はアクティブセルの説明として読み上げる(1.0.1)。メモのあるセルでは、省略時の全文ツールチップ(`showCellOverflowTooltip`)よりメモを優先する。
-- **出力には含めない**: CSV / TSV(コピー)/ `getExportData` には出力されない(表示だけの情報)。
+- **出力**: CSV / TSV(コピー)には出力されない(表示だけの情報)。`getExportData({ includeNotes: true })` の `notes` には入る(1.18.0 から。画面で書いたメモ `cellNotes` と改行でつなぐ。1.17 までは `getExportData` にも出なかった)。
 - **評価のタイミング**: 描画中のセルだけ、行の再描画のたびに評価する(`cellClassName` 関数と同じコスト階級。純粋・軽量に保つこと)。行は行データ・列定義などが変わったときに再描画されるため、メモの内容を `rows` 以外の state(取込結果の Map など)から引く場合は、その state を `useMemo` の依存に入れて `columns` を作り直す。
+
+### 画面で書けるメモ(`cellNotes`)
+
+利用者が画面でセルにメモを書ける(1.18.0 から。Excel のメモと同じ)。メモは行のキー × 列のキーの配列 `cellNotes` で利用側が持ち(controlled)、画面で足す・直す・消すと `onCellNotesChange` が新しい配列を渡す。列の `cellNote`(上の節。列の定義から決めるメモ)と一緒に使える。
+
+```tsx
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // 右クリックの「メモを追加」「メモを編集」「メモを削除」
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>;
+```
+
+- **開き方**: 右クリックの標準の項目(`enableContextMenu="standard"` か `params.defaultItems` の `'note'`)、アクティブセルで `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)`。メモの画面はセルの右に開き(収まらなければ左、下に収まらなければ上へずらす)、入力欄にフォーカスが移る。
+- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表やページをスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
+- **`onCellNotesChange(next, change)`**: `next` は変えた後の配列(ほかのメモは同じオブジェクトのまま)、`change` は `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }`(`note` は変えた後・`previous` は変える前のメモで、無いときは `null`)。サーバーへ 1 つずつ送るときは `change` を使う。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入らない。
+- **見るだけ**: `onCellNotesChange` の無い表と `readOnly: true` のメモは見るだけ(画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。`readOnly` の表(`readOnly` prop)でもメモは書ける(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡さない。
+- **見え方**: メモのあるセルは列の `cellNote` と同じ右上の印・ツールチップ・`aria-description`(列の `cellNote` → 改行 → 書いたメモの順)。公開契約のクラス `.ssg-body-cell--has-note` も同じ。
+- **対象**: データの行 × 利用側の列のセル(合成列・グループ行・ラベル行・入力行・固定行・合計行には書けない)。結合したセル(`spanRows` / `colSpan`)は左上のセルのメモ。`rowKeyGetter` が要る(無ければ効かず、開発時に 1 回警告)。serverSide では読み込んだ行に付く(行のキーで付くので、取り直した後も同じ行)。
+- **行を消したとき**: メモは配列に残る(元に戻すで行が戻ればメモも戻る)。要らなければ利用側で消す(`notes.filter((note) => rowKeys.has(note.rowKey))`)。
+- **書き出し**: `getExportData({ includeNotes: true })` の `notes`(`{ row, col, text }[]`。`rows` / `columns` の中の位置で、文は列の `cellNote` と書いたメモをつないだもの)。CSV / TSV とコピーには入らない。Excel のメモにする例は「エクスポート」の「レシピ: セルのメモを Excel のメモにする(ExcelJS)」。
+- **`/lite`**: `cellNotesFeature`(右クリックの項目は `contextMenuFeature` と `standardContextMenuFeature` も要る)。メモの画面は初めて開くときに読み込む(`preloadGridPopups()` で先に読める)。
 
 ### 条件付き書式(`conditionalFormat`)
 

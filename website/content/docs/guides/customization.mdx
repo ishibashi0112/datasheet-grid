@@ -192,7 +192,7 @@ const columns = [
 
 ## コンテキストメニュー(右クリック)
 
-`enableContextMenu` + `getContextMenuItems` で、セル / 行番号ガターの右クリックメニューを定義できます。**ライブラリは既定項目を一切持たない**完全カスタム設計で、空配列を返すとブラウザ標準メニューにフォールスルーします。
+`enableContextMenu` + `getContextMenuItems` で、セル / 行番号ガターの右クリックメニューを定義できます。`enableContextMenu={true}` では返した項目だけを出し、空配列を返すとブラウザ標準メニューにフォールスルーします。切り取り・コピー・貼り付け・行の挿入と削除などの標準の項目は `enableContextMenu="standard"` で出せ、`params.defaultItems` で自分の項目と混ぜられます(1.18.0 から。[右クリックメニュー](/docs/guides/context-menu))。
 
 <ContextMenuDemo />
 
@@ -220,11 +220,11 @@ const columns = [
 | --- | --- |
 | 表示文字列の整形(3 桁区切りなど) | `valueFormatter` |
 | 条件付きの色・背景 | `cellClassName` + CSS |
-| セルに補足のメモ(右上の印 + ツールチップ) | `cellNote` |
+| セルに補足のメモ(右上の印 + ツールチップ) | `cellNote`(利用者が画面で書くメモは `cellNotes`。[セルのメモ](/docs/guides/cell-notes)) |
 | セルに独自 UI(バッジ / バー / ボタン) | `renderCell` |
 | 編集 UI そのものを差し替え | `editor: { type: 'custom' }` |
 | ヘッダーラベルの装飾 | `renderHeader` |
 | バーの部品の表示切替 | `showTopBar*` / `showBottomBar*` 系 props |
 | バーを丸ごと自作 | `renderTopBar` / `renderBottomBar` |
-| 右クリックメニュー | `getContextMenuItems` |
+| 右クリックメニュー | `enableContextMenu="standard"` / `getContextMenuItems` |
 | 色・寸法トークンの一括調整 | [テーマとスタイリング](/docs/guides/theming) |
