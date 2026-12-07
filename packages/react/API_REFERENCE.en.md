@@ -3269,8 +3269,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `columnGroups` | `columnGroupsFeature` | Column groups (multi-level column headers; `columnGroups` / `onColumnGroupOpenChange`. The handle's `setColumnGroupOpen()` is in the core. The grip on group headers also needs `columnReorder`, and the open / close item of the column menu needs `columnMenu`) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | The header filter row (`headerFilters` / `headerFilterHeight`, the column's `headerFilter`. Also needs `filtering`. The two conditions `filterConditions` are in `filtering`) | +6.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.7KB |
-| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +4.2KB |
+| `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +4.2KB |
+| `standardContextMenu` | `standardContextMenuFeature` | The context menu's standard items (`enableContextMenu="standard"`, `params.defaultItems`, names in `getContextMenuItems`; `contextMenu` is also needed) | +4.7KB |
 | `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +3.8KB |
 | `findReplace` | `findReplaceFeature` | Find and replace (`find={{ replace: true }}`, `Ctrl+H`, the handle's `replaceNext` / `replaceAll`. Needs `find` too) | +4.3KB |
 | `richCopy` | `richCopyFeature` | Formatted copy (the text/html table of `copyFormat="rich"`. The TSV of `copyHeaders` is in the core) | +2.9KB |
@@ -3295,7 +3295,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `treeData` | `treeDataFeature` | Tree data (`treeData` / `onTreeRowOpenChange`, the handle's `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`. `revealRow` is in the core and scrolls even in tables that aren't tree data) | +6.7KB |
 | `pagination` | `paginationFeature` | Pagination (`pagination` / `onPageChange`, the handle's `setPage` / `setPageSize` / `getPageInfo`. `loading` is in the core) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | Cell merging (the columns' `spanRows` / `colSpan`, `includeCellSpans` of `getExportData`) | +5.9KB |
-| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.2KB (+ 0.9KB lazy) |
+| `cellNotes` | `cellNotesFeature` | Editable notes (`cellNotes` / `onCellNotesChange`, `Shift+F2`, the handle's `openCellNote`; the note editor is lazy-loaded. The column's `cellNote` and `includeNotes` of `getExportData` are in the base) | +4.6KB (+ 0.9KB lazy) |
 | `conditionalFormat` | `conditionalFormatFeature` | Conditional formatting and chips (`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | Measuring row heights (`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3303,10 +3303,10 @@ Sizes (gzip of the initially loaded JS; minified with esbuild, React external, `
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| All-in-one (`SpreadsheetGrid`) | About 257KB |
-| `/lite` with no features | About 124KB |
-| `/lite` + `standardFeatures` | About 153KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 158KB |
+| All-in-one (`SpreadsheetGrid`) | About 266KB |
+| `/lite` with no features | About 126KB |
+| `/lite` + `standardFeatures` | About 155KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 160KB |
 
 - Each feature's estimate is the increase when added alone to "no features"; combined, the total is a little smaller because of shared parts. It varies by a few KB with the bundler (measured on the 0.61.0 all-in-one, Vite 8 (Rolldown) is about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same. In Next.js 16, webpack is about 4KB bigger than Turbopack).
 - That unused features drop out of the bundle has been checked with Vite 8, webpack 5, Next.js 16 (the default Turbopack) and esbuild (the bundler needs to honor `sideEffects` in `package.json` and `/* @__PURE__ */`).

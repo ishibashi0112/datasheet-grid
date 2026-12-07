@@ -3,11 +3,11 @@ title: Choose the features you bundle (/lite)
 description: Bundle only the features you use with createSpreadsheetGrid, cutting the initial JS about in half
 ---
 
-`SpreadsheetGrid` includes every feature, and its initial JS is about 257KB (gzip). With `createSpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lite`, you can build a grid with only the features you pass. Code for features you don't pass doesn't go into the bundle.
+`SpreadsheetGrid` includes every feature, and its initial JS is about 266KB (gzip). With `createSpreadsheetGrid` from `@ishibashi0112/spreadsheet-grid/lite`, you can build a grid with only the features you pass. Code for features you don't pass doesn't go into the bundle.
 
 `/lite` was added in 0.54.0.
 
-The Solid version has no `/lite` entry. Import `createSpreadsheetGrid` and the feature parts (`standardFeatures` / `findFeature` and so on, with the same names) from the main entry `@ishibashi0112/spreadsheet-grid-solid`, and the bundler drops unused parts and the full `SpreadsheetGrid` (about 128KB with no features, about 157KB with `standardFeatures`, about 257KB for the full build; solid-js not included). The code on this page shows the Solid version in the Solid tabs.
+The Solid version has no `/lite` entry. Import `createSpreadsheetGrid` and the feature parts (`standardFeatures` / `findFeature` and so on, with the same names) from the main entry `@ishibashi0112/spreadsheet-grid-solid`, and the bundler drops unused parts and the full `SpreadsheetGrid` (about 135KB with no features, about 168KB with `standardFeatures`, about 289KB for the full build; solid-js not included). The code on this page shows the Solid version in the Solid tabs.
 
 ```tsx tab="React"
 import { createSpreadsheetGrid, standardFeatures } from '@ishibashi0112/spreadsheet-grid/lite';
@@ -44,10 +44,10 @@ Choose features, and the grid switches to one built with that combination. Props
 
 | Setup | Initial JS (gzip) |
 | --- | --- |
-| Full build (`SpreadsheetGrid`) | About 257KB |
-| `/lite` with no features | About 124KB |
-| `/lite` + `standardFeatures` | About 153KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | About 158KB |
+| Full build (`SpreadsheetGrid`) | About 266KB |
+| `/lite` with no features | About 126KB |
+| `/lite` + `standardFeatures` | About 155KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | About 160KB |
 
 Measured with esbuild minification and React externalized (including `@tanstack/virtual-core`). It varies by a few KB per bundler (measuring the 0.61.0 full build, Vite 8 (Rolldown) was about 1.5KB smaller than esbuild and Vite 7 (Rollup) about the same; in Next.js 16, webpack was about 4KB larger than Turbopack). How much each feature adds is in the table in the [API reference](/en/docs/api/lite).
 
@@ -188,6 +188,6 @@ Some features behave differently when missing.
 - Call `createSpreadsheetGrid` at the top of the module. Calling it inside a component makes a different component on every render, and the grid's state (selection, scroll position, values being edited and so on) is lost. When that happens, a development `console.warn` tells you (creating it once with `useMemo` doesn't warn, but eslint-plugin-react-hooks' `static-components` flags it, so the top of the module is recommended).
 - In Next.js (App Router), add `'use client'` to the file that calls `createSpreadsheetGrid`. The created component and `standardFeatures` are functions, so they can't be passed as props from server components (import and use them inside client components).
 - The feature combination is fixed at creation. To add features later, switch to a component created with a different combination.
-- You can mix it with the full `SpreadsheetGrid` in the same app, but `/lite` is a separate build split into files per feature, so they don't share common parts. Using both on the same page includes the common parts twice (in esbuild measurements, about +33KB over the full build alone = about 153KB → about 186KB), and even on separate pages, pages using only `/lite` may get larger (measured with Next.js 16's Turbopack at 0.54.0, a `standardFeatures` page went from about 90KB to about 97KB). Stick to one of the entries.
+- You can mix it with the full `SpreadsheetGrid` in the same app, but `/lite` is a separate build split into files per feature, so they don't share common parts. Using both on the same page includes the common parts twice (in esbuild measurements, about +33KB over the full build alone = about 155KB → about 186KB), and even on separate pages, pages using only `/lite` may get larger (measured with Next.js 16's Turbopack at 0.54.0, a `standardFeatures` page went from about 90KB to about 97KB). Stick to one of the entries.
 - Unused features being dropped from the bundle has been checked with Vite 8, webpack 5, Next.js 16 (default Turbopack) and esbuild (the bundler needs to understand `sideEffects` in `package.json` and `/* @__PURE__ */`).
 - In tests, import `preloadGridPopups()` for opening column filters or the tool panel from `/lite` (each entry has separate parts, so the one from the full entry doesn't load the parts of `/lite` grids; [Testing](/en/docs/guides/testing#tests-that-open-popovers)). The Solid version has one entry, so the one from the main entry works for both grids.

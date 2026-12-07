@@ -52,7 +52,7 @@ A runnable example (an editable inventory table with 10,000 rows) is in [`exampl
 
 ## Picking features
 
-`SpreadsheetGrid` includes every feature (about 279KB gzip of initial JS; the column filter popover, the tool panel and the calendar, about 19KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 133KB with no features, about 166KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
+`SpreadsheetGrid` includes every feature (about 289KB gzip of initial JS; the column filter popover, the tool panel and the calendar, about 19KB, load later). `createSpreadsheetGrid` builds a grid with only the features you pass, and the rest is left out of your bundle (about 135KB with no features, about 168KB with the `standardFeatures` preset). Unlike the React version, the parts come from the main entry (there is no `/lite`).
 
 ```tsx
 import { createSpreadsheetGrid, standardFeatures, serverSideFeature } from '@ishibashi0112/spreadsheet-grid-solid'
@@ -129,7 +129,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### 機能を選んで組み込む
 
-`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 279KB gzip。列フィルターのポップオーバーとツールパネル・カレンダーの約 19KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 133KB、プリセット `standardFeatures` で約 166KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
+`SpreadsheetGrid` は全機能入りです(初期読み込みの JS が約 289KB gzip。列フィルターのポップオーバーとツールパネル・カレンダーの約 19KB は後から読みます)。`createSpreadsheetGrid` では渡した機能だけを入れたグリッドを作れ、渡さなかった機能はバンドルに入りません(機能なしで約 135KB、プリセット `standardFeatures` で約 168KB)。React 版と違い、機能の部品も同じ入口から import します(`/lite` はありません)。機能の名前と中身は同梱の `API_REFERENCE.md` の「機能を選んで組み込む」のとおりです(部品の名前も React 版と同じ)。グリッドはコンポーネントの中ではなく、モジュールの先頭で 1 回だけ作ってください。
 
 ### React 版との違い
 

@@ -47,8 +47,8 @@ export function ApiFrameworkNote() {
           から」は Solid 版でも同じ版から使えます(1.3.0 以前の版の機能は Solid 版 1.4.0 にすべて入っています)。
         </li>
         <li>
-          大きさ(KB)は React 版の値です。Solid 版は全部入りで約 279KB、機能なしで約 133KB、<code>standardFeatures</code>{' '}
-          で約 166KB です(solid-js は含めない)。
+          大きさ(KB)は React 版の値です。Solid 版は全部入りで約 289KB、機能なしで約 135KB、<code>standardFeatures</code>{' '}
+          で約 168KB です(solid-js は含めない)。
         </li>
         <li>
           Solid 版だけのこと(描く関数を呼び直す時機・書き込みの反映・テスト・SSR)は{' '}
@@ -98,8 +98,8 @@ function SolidNoteEn() {
           anything since 1.4.0 is available in the same Solid version (everything from 1.3.0 and earlier is in Solid 1.4.0).
         </li>
         <li>
-          Sizes (KB) are for the React version. The Solid version is about 279KB with everything, about 133KB with no features, and
-          about 166KB with <code>standardFeatures</code> (not counting solid-js).
+          Sizes (KB) are for the React version. The Solid version is about 289KB with everything, about 135KB with no features, and
+          about 168KB with <code>standardFeatures</code> (not counting solid-js).
         </li>
         <li>
           Things only the Solid version has (when render functions run again, how writes show up, tests, SSR) are in{' '}
