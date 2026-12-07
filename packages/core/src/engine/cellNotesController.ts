@@ -22,6 +22,7 @@ import {
   type NoteEditorTarget,
 } from '../controllers/noteEditorController';
 import type { ReadonlyElementRef } from '../controllers/popoverSupport';
+import { findBodyCellElement } from '../utils/bodyCellElement';
 
 export type CellNotesControllerArgs<T> = {
   // 効いているか(機能あり・rowKeyGetter がある)。効いていなければ表は空で、開かない。
@@ -48,8 +49,10 @@ export type CellNoteTarget = {
 
 export type CellNotesController<T> = {
   update: (args: CellNotesControllerArgs<T>) => void;
-  // 今の表(描くときにセルの印と文を読む)。効いていなければ空の表。
+  // 今の表(update で渡した値)。効いていなければ空の表。
   index: () => CellNoteIndex;
+  // 描くときの表(描く途中に今の props から求める。同じ入力なら同じ表)。
+  resolveIndex: (active: boolean, notes: readonly GridCellNote[] | undefined) => CellNoteIndex;
   // 書ける表か(onCellNotesChange がある)。
   isWritable: () => boolean;
   // そのセル(ページの中の番号)がメモを付けられるセルなら、そのキーとメモ。付けられないセルは null。
@@ -64,22 +67,8 @@ export type CellNotesController<T> = {
   dispose: () => void;
 };
 
-// メモの画面を置く基準の、描いたセルの要素(行は 3 ペインに分かれるので、行のキーと列のキーで探す。展開行のカードの中の
-//   入れ子のグリッドは見ない)。描かれていなければ null。
-export const findBodyCellElement = (root: HTMLElement, rowKey: GridRowKey, columnKey: string): HTMLElement | null => {
-  const key = String(rowKey);
-  for (const row of Array.from(root.querySelectorAll<HTMLElement>('.ssg-body-row[data-row-key]'))) {
-    if (row.getAttribute('data-row-key') !== key || row.closest('[data-ssg-detail]') !== null) {
-      continue;
-    }
-    for (const cell of Array.from(row.querySelectorAll<HTMLElement>('.ssg-body-cell[data-ssg-col-key]'))) {
-      if (cell.getAttribute('data-ssg-col-key') === columnKey) {
-        return cell;
-      }
-    }
-  }
-  return null;
-};
+// 変更(1.18.0): 描いたセルの要素を探す関数は utils/bodyCellElement へ(貼り付けの案内も使う)。ここからも読めるようにします。
+export { findBodyCellElement };
 
 export const createCellNotesController = <T,>(): CellNotesController<T> => {
   let args: CellNotesControllerArgs<T> | null = null;
@@ -107,16 +96,18 @@ export const createCellNotesController = <T,>(): CellNotesController<T> => {
     }
   };
 
-  const refreshIndex = () => {
-    const current = args;
-    const active = current?.active === true;
-    const notes = active ? current?.notes : undefined;
-    if (notes === lastNotes && active === lastActive) {
-      return;
+  // 表を入力から求めます(配列か効き目が変わったときだけ作り直す)。描く途中に呼べるよう、update の前の値ではなく渡した値で決めます。
+  const resolveIndex = (active: boolean, input: readonly GridCellNote[] | undefined): CellNoteIndex => {
+    const notes = active ? input : undefined;
+    if (notes !== lastNotes || active !== lastActive) {
+      lastNotes = notes;
+      lastActive = active;
+      currentIndex = active ? buildCellNoteIndex(notes, currentIndex) : EMPTY_CELL_NOTE_INDEX;
     }
-    lastNotes = notes;
-    lastActive = active;
-    currentIndex = active ? buildCellNoteIndex(notes, currentIndex) : EMPTY_CELL_NOTE_INDEX;
+    return currentIndex;
+  };
+  const refreshIndex = () => {
+    resolveIndex(args?.active === true, args?.notes);
   };
 
   const resolveTarget = (input: CellCoord): CellNoteTarget | null => {
@@ -213,6 +204,7 @@ export const createCellNotesController = <T,>(): CellNotesController<T> => {
       refreshIndex();
       return currentIndex;
     },
+    resolveIndex,
     isWritable,
     resolveTarget,
     canOpen,

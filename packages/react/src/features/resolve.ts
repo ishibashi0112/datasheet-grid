@@ -72,6 +72,7 @@ const inertContextMenuFeature: GridShellFeatures['contextMenu'] = {
   useCellContextMenu: () => INERT_CONTEXT_MENU,
   buildBodyContextMenuParams: () => null,
   buildCellContextMenuParams: () => null,
+  resolveItemsToOpen: () => null,
 };
 
 // 列メニューが無い構成では閉じたままで(available: false)、シェルは ⋮ ボタンもヘッダーの右クリックも出しません

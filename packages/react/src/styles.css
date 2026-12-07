@@ -3350,6 +3350,99 @@
     user-select: none;
   }
 
+  /* 追加(1.18.0 / 画面で書けるメモ): セルのメモの画面(.ssg-popover の外装の中)。見出し(「メモ」とセルの番地)・入力欄・
+     案内とボタンの段。幅は画面のコントローラが決めます(260px。狭い画面では縮める)。 */
+  .ssg-note-editor {
+    gap: 8px;
+    padding: 10px;
+  }
+  .ssg-note-editor:focus {
+    outline: none;
+  }
+  .ssg-note-editor-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .ssg-note-editor-cell {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ssg-panel-text-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ssg-note-editor-input {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 76px;
+    max-height: 40vh;
+    margin: 0;
+    padding: 6px 8px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 7px;
+    outline: none;
+    resize: vertical;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    font: inherit;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .ssg-note-editor-input:focus {
+    border-color: var(--ssg-panel-accent);
+    box-shadow: inset 0 0 0 1px var(--ssg-panel-accent);
+  }
+  .ssg-note-editor-input[readonly] {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  /* 案内(「Ctrl+Enter で保存 · Esc でやめる」)は 1 行に、ボタンはその下の右に並べます(260px の幅では横に並ばない)。 */
+  .ssg-note-editor-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 8px;
+  }
+  .ssg-note-editor-actions > button {
+    flex: 0 0 auto;
+  }
+  .ssg-note-editor-hint {
+    flex: 1 1 100%;
+    min-width: 0;
+    color: var(--ssg-panel-text-faint);
+    font-size: 11px;
+  }
+  @media (forced-colors: active) {
+    .ssg-note-editor-input:focus {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
+
+  /* 追加(1.18.0 / 右クリックの標準の項目): セルの近くに数秒だけ出す短い案内(メニューの「貼り付け」でクリップボードを
+     読めなかったとき。core controllers/gridNotice が器の末尾に足す。内部)。 */
+  .ssg-grid-notice {
+    position: absolute;
+    z-index: 40;
+    box-sizing: border-box;
+    max-width: min(320px, calc(100% - 8px));
+    padding: 6px 10px;
+    border: 1px solid var(--ssg-panel-border);
+    border-radius: 8px;
+    background-color: var(--ssg-panel-bg);
+    color: var(--ssg-panel-text);
+    box-shadow: var(--ssg-panel-shadow);
+    font-size: 12px;
+    line-height: 1.4;
+    pointer-events: none;
+  }
+  .ssg-grid-notice:empty {
+    display: none;
+  }
+
   .ssg-popover-close {
     display: flex;
     align-items: center;
@@ -4872,6 +4965,16 @@
     color: var(--ssg-panel-text-faint);
     font-size: 12px;
     line-height: 1;
+  }
+  /* 追加(1.18.0 / 右クリックの標準の項目): 項目の右に出すキーの表示(Ctrl+C・⌘C など。項目の shortcut)。 */
+  .ssg-menu-shortcut {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding-left: 16px;
+    color: var(--ssg-panel-text-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .ssg-menu-separator {

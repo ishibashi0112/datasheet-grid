@@ -956,7 +956,7 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
 | `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
 | `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
-| `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...params.defaultItems, 'separator', 自分の項目]`)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
+| `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
 
 **`GridContextMenuItem`**(判別共用体)
 

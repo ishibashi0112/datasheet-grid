@@ -7,6 +7,15 @@
 import type { RichCopyParts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/clipboardHtml';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import type { GridCoreFeatures } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/features';
+// 追加(1.18.0): 右クリックの標準の項目と画面で書けるメモの部品の型。
+import type {
+  createStandardContextMenu,
+  resolveStandardContextMenuAvailability,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
+import type { isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
+import type { CellNoteEditorHostProps } from '../view/CellNoteEditorHost';
+import type { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import type { splitTextByFindRanges } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/find';
 import type { resolveScrollHintOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/scrollHint';
 import type {
@@ -72,6 +81,7 @@ import type {
   GridContextMenuItem,
   GridContextMenuParams,
   GridContextMenuTarget,
+  GridContextMenuItemName,
   GridResolvedSlots,
   GridSelection,
   GridSelectionAggregates,
@@ -368,6 +378,8 @@ export type BodyContextMenuInput<T> = {
   resolveRevertItems?:
     | ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[])
     | undefined;
+  // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems。機能が無ければ省略 = 空)。
+  resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
 // 追加(1.1.0 / AP-33): キーボード(Shift+F10 / メニューキー)でアクティブセルのメニューを開くときの対象(セルの座標とメニューを出す位置)。
 export type CellContextMenuInput<T> = Omit<BodyContextMenuInput<T>, 'event'> & {
@@ -572,6 +584,21 @@ export type ReactGridFeatures = {
     useCellContextMenu: <T>(args: CellContextMenuFeatureArgs) => CellContextMenuFeatureResult<T>;
     buildBodyContextMenuParams: <T>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
     buildCellContextMenuParams: <T>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+    // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
+    resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
+  } | undefined;
+  // 右クリックの標準の項目(1.18.0 / enableContextMenu="standard"・params.defaultItems・getContextMenuItems の名前): 名前 → 項目と
+  //   押したときの動き(core)+ 表として使える項目の決め方 + キーの表示の Mac の判定。メニューの窓は contextMenu の機能。
+  standardContextMenu?: FeatureLocaleDefaults & {
+    createStandardContextMenu: typeof createStandardContextMenu;
+    resolveStandardContextMenuAvailability: typeof resolveStandardContextMenuAvailability;
+    isMacPlatform: typeof isMacPlatform;
+  } | undefined;
+  // 画面で書けるメモ(1.18.0 / cellNotes / onCellNotesChange): メモの表・開く口・書く口とメモの画面のコントローラ(core)+
+  //   メモの画面の部品を読んで描く部品(画面は後から読むかたまり)。
+  cellNotes?: FeatureLocaleDefaults & {
+    createCellNotesController: typeof createCellNotesController;
+    NoteEditorHost: (props: CellNoteEditorHostProps) => ReactNode;
   } | undefined;
   // スクロール位置インジケーター(scrollHint): オプションの解決 + 描画部品。
   scrollHint?: FeatureLocaleDefaults & {

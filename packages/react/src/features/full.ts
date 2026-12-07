@@ -14,6 +14,8 @@ import { columnMenuFeature } from './columnMenu';
 import { columnReorderFeature } from './columnReorder';
 import { conditionalFormatFeature } from './conditionalFormat';
 import { contextMenuFeature } from './contextMenu';
+import { standardContextMenuFeature } from './standardContextMenu';
+import { cellNotesFeature } from './cellNotes';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -65,6 +67,8 @@ export const fullGridFeatures = {
   pagination: paginationFeature,
   cellSpan: cellSpanFeature,
   contextMenu: contextMenuFeature,
+  standardContextMenu: standardContextMenuFeature,
+  cellNotes: cellNotesFeature,
   conditionalFormat: conditionalFormatFeature,
   selectionAggregates: selectionAggregatesFeature,
   motionExtras: motionExtrasFeature,

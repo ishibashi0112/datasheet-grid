@@ -3462,8 +3462,9 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    * つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow`
    * の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。
    * `getContextMenuItems`
-   * が返す配列に広げて使う(`[...params.defaultItems, 'separator', 自分の項目]`)。
-   * グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。
+   * が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は
+   * `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で
+   * `standardContextMenuFeature` が無い構成では `[]`)。
    */
   defaultItems?: GridContextMenuItemName[] | undefined;
 };

@@ -152,6 +152,8 @@ export function CellContextMenuPopover({
             {/* 左 14px アイコン枠。未指定でも空スペーサとして他項目とラベル左端を揃えます。 */}
             <span className="ssg-menu-icon">{item.icon}</span>
             <span className="ssg-menu-label">{item.label}</span>
+            {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ)。 */}
+            {item.shortcut !== undefined ? <span className="ssg-menu-shortcut">{item.shortcut}</span> : null}
           </button>
         );
       })}

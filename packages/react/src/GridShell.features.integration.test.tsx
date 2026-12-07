@@ -31,6 +31,8 @@ import { rangeDecorationsFeature } from './features/rangeDecorations';
 import { paginationFeature } from './features/pagination';
 import { cellSpanFeature } from './features/cellSpan';
 import { contextMenuFeature } from './features/contextMenu';
+import { standardContextMenuFeature } from './features/standardContextMenu';
+import { cellNotesFeature } from './features/cellNotes';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
 import { motionExtrasFeature } from './features/motionExtras';
@@ -44,7 +46,14 @@ import { installJsdomLayoutStubs } from './testing';
 import { resetUnregisteredFeatureWarnings } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/featureWarnings';
 import { ROW_DRAG_HANDLE_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowReorder';
 import { GRID_STATE_VERSION } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridState';
-import type { GridColumn, ServerSideDataSource, SpreadsheetGridHandle } from './model/gridTypes';
+import type {
+  GridColumn,
+  GridContextMenuItem,
+  GridContextMenuItemName,
+  GridContextMenuParams,
+  ServerSideDataSource,
+  SpreadsheetGridHandle,
+} from './model/gridTypes';
 
 type Row = { id: number; name: string };
 const rows: Row[] = [
@@ -94,6 +103,14 @@ const CellSpanOnlyGrid = createSpreadsheetGrid({ features: { cellSpan: cellSpanF
 const DateTimeEditorsOnlyGrid = createSpreadsheetGrid({ features: { dateTimeEditors: dateTimeEditorsFeature } });
 const MultiSelectOnlyGrid = createSpreadsheetGrid({ features: { multiSelect: multiSelectFeature } });
 const ContextMenuOnlyGrid = createSpreadsheetGrid({ features: { contextMenu: contextMenuFeature } });
+// 標準の項目は右クリックメニューの上に乗るので、右クリックメニューと組み合わせて確かめます。
+const StandardContextMenuGrid = createSpreadsheetGrid({
+  features: { contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature },
+});
+const CellNotesOnlyGrid = createSpreadsheetGrid({ features: { cellNotes: cellNotesFeature } });
+const CellNotesMenuGrid = createSpreadsheetGrid({
+  features: { contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature, cellNotes: cellNotesFeature },
+});
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
 const MotionExtrasOnlyGrid = createSpreadsheetGrid({ features: { motionExtras: motionExtrasFeature } });
@@ -1150,6 +1167,143 @@ describe('差し込み式: contextMenu', () => {
     expect(document.querySelector('[role="menu"]')?.textContent).toContain('コピーする');
     expect(onContextMenuOpen).toHaveBeenCalledTimes(1);
     expect(onContextMenuOpen.mock.calls[0]?.[0].target).toMatchObject({ type: 'cell', rowIndex: 0, colIndex: 0, value: 'alpha' });
+  });
+});
+
+describe('差し込み式: standardContextMenu / cellNotes', () => {
+  const bodyCell = (container: HTMLElement, rowIndex = 0) =>
+    container.querySelector(`[data-row-index="${rowIndex}"] [data-ssg-col-key="name"]`) as HTMLElement;
+  const menuLabels = () =>
+    Array.from(document.querySelectorAll('[role="menuitem"] .ssg-menu-label')).map((element) => element.textContent);
+  const nextFrames = async () => {
+    await act(async () => {
+      for (let i = 0; i < 3; i += 1) {
+        await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    });
+  };
+  const notes = [{ rowKey: 1, columnKey: 'name', text: 'メモ' }];
+
+  it('standardContextMenu が無ければ enableContextMenu="standard" でもブラウザ標準のメニューのまま、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <ContextMenuOnlyGrid rows={rows} columns={columns} rowKeyGetter={(r) => r.id} enableContextMenu="standard" />,
+    );
+    expect(fireEvent.contextMenu(bodyCell(container), { clientX: 10, clientY: 10 })).toBe(true);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    const warnings = warn.mock.calls.filter(([message]) => String(message).includes('standardContextMenu: standardContextMenuFeature'));
+    expect(warnings).toHaveLength(1);
+  });
+
+  it('standardContextMenu が無ければ params.defaultItems は空で、名前は項目にならない(自分の項目だけ出る)', () => {
+    const getContextMenuItems = vi.fn((params: GridContextMenuParams<Row>): (GridContextMenuItem | GridContextMenuItemName)[] => [
+      ...(params.defaultItems ?? []),
+      'copy',
+      { kind: 'action', id: 'mine', label: '自分の項目', onSelect: () => {} },
+    ]);
+    const { container } = render(
+      <ContextMenuOnlyGrid
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={(r) => r.id}
+        enableContextMenu
+        getContextMenuItems={getContextMenuItems}
+      />,
+    );
+    fireEvent.contextMenu(bodyCell(container), { clientX: 10, clientY: 10 });
+    expect(getContextMenuItems.mock.calls[0]?.[0].defaultItems).toEqual([]);
+    expect(menuLabels()).toEqual(['自分の項目']);
+  });
+
+  it('contextMenu と standardContextMenu を入れた構成では標準の項目が出て、押すと動く', () => {
+    const onRowsChange = vi.fn();
+    const { container } = render(
+      <StandardContextMenuGrid
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={(r) => r.id}
+        onRowsChange={onRowsChange}
+        enableContextMenu="standard"
+      />,
+    );
+    expect(fireEvent.contextMenu(bodyCell(container, 1), { clientX: 10, clientY: 10 })).toBe(false);
+    // createRow が無い表なので行の挿入は出ない。列フィルターと並べ替えの機能(filtering は無い構成)= 並べ替えだけ。
+    expect(menuLabels()).toEqual(['切り取り', 'コピー', '貼り付け', '行を削除', '内容を消す', '昇順で並び替え', '降順で並び替え']);
+    const deleteItem = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (element) => element.textContent === '行を削除',
+    );
+    act(() => {
+      deleteItem?.click();
+    });
+    expect(onRowsChange).toHaveBeenCalledWith([rows[0]]);
+  });
+
+  it('cellNotes が無ければメモの印も画面も出ず、cellNotes と onCellNotesChange は開発時に 1 回ずつ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={rows} columns={columns} rowKeyGetter={(r) => r.id} cellNotes={notes} onCellNotesChange={() => {}} />,
+    );
+    expect(container.querySelector('.ssg-body-cell--has-note')).toBeNull();
+    expect(ref.current?.openCellNote(0, 0)).toBe(false);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('cellNotes: cellNotesFeature'))).toHaveLength(2);
+  });
+
+  it('cellNotes だけを入れた構成でもメモの印と Shift+F2 のメモの画面が動き、書いたメモを知らせる', async () => {
+    const onCellNotesChange = vi.fn();
+    const ref = createRef<SpreadsheetGridHandle<Row>>();
+    const { container } = render(
+      <CellNotesOnlyGrid
+        ref={ref}
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={(r) => r.id}
+        cellNotes={notes}
+        onCellNotesChange={onCellNotesChange}
+      />,
+    );
+    expect(bodyCell(container, 0).classList.contains('ssg-body-cell--has-note')).toBe(true);
+    act(() => {
+      ref.current?.selectCell(1, 0);
+    });
+    act(() => {
+      fireEvent.keyDown(container.querySelector('.ssg-shell') as HTMLElement, { key: 'F2', shiftKey: true });
+    });
+    await nextFrames();
+    const input = document.querySelector<HTMLTextAreaElement>('.ssg-note-editor-input');
+    expect(input).not.toBeNull();
+    (input as HTMLTextAreaElement).value = '新しいメモ';
+    act(() => {
+      fireEvent.keyDown(input as HTMLTextAreaElement, { key: 'Enter', ctrlKey: true });
+    });
+    expect(onCellNotesChange).toHaveBeenCalledWith(
+      [...notes, { rowKey: 2, columnKey: 'name', text: '新しいメモ' }],
+      expect.objectContaining({ type: 'add', rowKey: 2, columnKey: 'name' }),
+    );
+  });
+
+  it('3 つを入れた構成では、右クリックにメモの項目が出てメモの画面が開く', async () => {
+    const { container } = render(
+      <CellNotesMenuGrid
+        rows={rows}
+        columns={columns}
+        rowKeyGetter={(r) => r.id}
+        cellNotes={notes}
+        onCellNotesChange={() => {}}
+        enableContextMenu="standard"
+      />,
+    );
+    fireEvent.contextMenu(bodyCell(container, 0), { clientX: 10, clientY: 10 });
+    expect(menuLabels()).toEqual(expect.arrayContaining(['メモを編集', 'メモを削除']));
+    const edit = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(
+      (element) => element.textContent?.startsWith('メモを編集') === true,
+    );
+    act(() => {
+      edit?.click();
+    });
+    await nextFrames();
+    expect(document.querySelector<HTMLTextAreaElement>('.ssg-note-editor-input')?.value).toBe('メモ');
   });
 });
 

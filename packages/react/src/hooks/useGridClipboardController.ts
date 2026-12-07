@@ -31,7 +31,14 @@ export const useGridClipboardController = <T extends object>(
       }),
     [controller],
   );
-  return { isWholeGridSelected, handleCopy: controller.handleCopy, handleCut: controller.handleCut, handlePaste };
+  // 追加(1.18.0): 右クリックの「貼り付け」(navigator.clipboard.readText で読んだ文字を範囲へ)。
+  return {
+    isWholeGridSelected,
+    handleCopy: controller.handleCopy,
+    handleCut: controller.handleCut,
+    handlePaste,
+    pasteText: controller.pasteText,
+  };
 };
 
 export default useGridClipboardController;

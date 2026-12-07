@@ -66,6 +66,8 @@ export type NoteEditorController = {
   // メモを消して閉じる(読むだけのときは何もしない)。
   remove: () => void;
   isOpen: () => boolean;
+  // 画面の部品が描かれた(後から読む部品の読み込みが開いた後に終わったときも)。位置を測り直し、入力欄へフォーカスを移します。
+  panelMounted: () => void;
   dispose: () => void;
 };
 
@@ -261,18 +263,28 @@ export const createNoteEditorController = (): NoteEditorController => {
     focusFrame = requestAnimationFrame(() => {
       focusFrame = null;
       updateLayout();
-      const input = inputRef.current;
-      if (input === null || !input.isConnected) {
-        return;
-      }
-      input.focus({ preventScroll: true });
-      const end = input.value.length;
-      try {
-        input.setSelectionRange(end, end);
-      } catch {
-        // 読み取り専用の入力欄でも選べないブラウザがある(何もしない)。
-      }
+      focusInput();
     });
+  };
+
+  // 入力欄へフォーカスを移し、文の最後に置きます(もう画面の中にフォーカスがあれば何もしない)。
+  const focusInput = () => {
+    const input = inputRef.current;
+    const panel = panelRef.current;
+    if (input === null || !input.isConnected) {
+      return;
+    }
+    const active = panel !== null ? getActiveElement(panel) : null;
+    if (active instanceof Node && panel?.contains(active) === true) {
+      return;
+    }
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    try {
+      input.setSelectionRange(end, end);
+    } catch {
+      // 読み取り専用の入力欄でも選べないブラウザがある(何もしない)。
+    }
   };
 
   return {
@@ -288,6 +300,16 @@ export const createNoteEditorController = (): NoteEditorController => {
     cancel,
     remove,
     isOpen: () => store.getSnapshot().target !== null,
+    panelMounted: () => {
+      if (store.getSnapshot().target === null) {
+        return;
+      }
+      updateLayout();
+      // 開いた直後のフレームの前に描かれたときは、そのフレームでフォーカスを移します(二重に動かさない)。
+      if (focusFrame === null) {
+        focusInput();
+      }
+    },
     dispose: () => {
       cancelFocusFrame();
       bindings.detach();

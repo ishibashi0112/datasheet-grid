@@ -46,6 +46,9 @@ import type { CellNoteTarget } from './cellNotesController';
 import type { ClipboardScope } from '../controllers/clipboardController';
 import type { CellSpanRect } from '../logic/cellSpans';
 import { getCellValue } from '../utils/permissions';
+import { findBodyCellElement } from '../utils/bodyCellElement';
+import { showGridNotice } from '../controllers/gridNotice';
+import type { ReadonlyElementRef } from '../controllers/popoverSupport';
 
 export type StandardContextMenuTexts = FeatureLocaleText<typeof DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT>;
 
@@ -84,8 +87,10 @@ export type StandardContextMenuArgs<T> = {
   pasteText?: ((text: string, scope: ClipboardScope) => boolean) | undefined;
   // クリップボードを読む(navigator.clipboard.readText。無い環境では undefined = 貼り付けを押せない)。
   readClipboardText?: (() => Promise<string>) | undefined;
-  // クリップボードを読めなかった(断られた・失敗した)ときの案内(セルの近くに数秒)。
+  // クリップボードを読めなかった(断られた・失敗した)とき。省くとセルの近くに数秒の案内を出します(gridRootRef の器へ)。
   onPasteFailed?: ((cell: CellCoord) => void) | undefined;
+  // グリッドの器(.ssg-shell。貼り付けの案内を置く)。
+  gridRootRef?: ReadonlyElementRef | undefined;
   // 内容を消す(cellCommands.clearSelectedCells。範囲を渡す)。
   clear?: ((scope: ClipboardScope) => void) | undefined;
   notes?: StandardContextMenuNotes | undefined;
@@ -435,7 +440,24 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
                   args?.pasteText?.(text, target.scope);
                 },
                 () => {
-                  args?.onPasteFailed?.(target.scope.activeCell);
+                  const failed = args;
+                  if (failed === null) {
+                    return;
+                  }
+                  const cell = target.scope.activeCell;
+                  if (failed.onPasteFailed) {
+                    failed.onPasteFailed(cell);
+                    return;
+                  }
+                  const root = failed.gridRootRef?.current ?? null;
+                  if (root === null) {
+                    return;
+                  }
+                  const rowKey = failed.rowModel.getRowKey(cell.row);
+                  const column = failed.orderedColumns[cell.col];
+                  const anchor =
+                    rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
+                  showGridNotice(root, anchor, formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
                 },
               );
             },

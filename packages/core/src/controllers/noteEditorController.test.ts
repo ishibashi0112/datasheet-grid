@@ -170,4 +170,18 @@ describe('noteEditorController', () => {
     close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true }));
     expect(document.activeElement).toBe(save);
   });
+
+  it('部品が後から描かれたとき(読み込みが開いた後に終わった)は panelMounted で入力欄へフォーカスを移す(フォーカスが中にあれば動かさない)', () => {
+    const { controller } = setup();
+    controller.open(target({ original: 'abc' }), anchorAt({ left: 10, top: 10, width: 100, height: 24 }));
+    // 開いた次のフレームでは部品がまだ無い(入力欄が無いので何もしない)。
+    flushFrames();
+    const { input, save } = mountPanel(controller, 'abc');
+    controller.panelMounted();
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(3);
+    save.focus();
+    controller.panelMounted();
+    expect(document.activeElement).toBe(save);
+  });
 });

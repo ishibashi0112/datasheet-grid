@@ -278,6 +278,12 @@ export type {
   GridContextMenuLabelItem,
   GridContextMenuSeparatorItem,
   GridContextMenuCustomItem,
+  // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems と getContextMenuItems の戻り値)。
+  GridContextMenuItemName,
+  // 追加(1.18.0 / 画面で書けるメモ): cellNotes の 1 つと onCellNotesChange の変更、getExportData の notes の 1 つ。
+  GridCellNote,
+  GridCellNoteChange,
+  GridExportNote,
   // 追加(scrollHint): スクロール位置インジケーター(props.scrollHint)の公開型群。
   ScrollHintOptions,
   ScrollHintTrigger,
