@@ -58,15 +58,16 @@ const [notes, setNotes] = createSignal<GridCellNote[]>([]);
 | 操作 | 動き |
 | --- | --- |
 | 右クリックの「メモを追加」「メモを編集」 | メモの画面を開く(`enableContextMenu="standard"` か、`getContextMenuItems` に `'note'`) |
-| `Shift+F2` | アクティブセルのメモの画面を開く |
-| ハンドルの `openCellNote(viewRowIndex?, colIndex?)` | 指定のセル(省くとアクティブセル)のメモの画面を開く。開いたら `true` |
+| `Shift+F2` | アクティブセルのメモの画面を開く(開くまでに打った文字もメモに入る) |
+| ハンドルの `openCellNote(viewRowIndex?, colIndex?)` | 指定のセル(省くとアクティブセル)のメモの画面を開き、アクティブセルもそのセルへ移す。開いたら `true`(メモを付けられないセル・見るだけの表のメモの無いセル・編集中・serverSide の読み込んでいない行は `false`) |
 | `Enter` | 改行 |
 | `Ctrl+Enter`(Mac は `⌘+Enter`)・「保存」 | 保存して閉じる |
 | `Esc` | 書かずに閉じる |
 | 画面の外を押す・表をスクロールする | 書き換えていれば保存して閉じる(打った文を失わない)。ページのスクロールでは閉じず、セルについていく |
+| 並べ替え・絞り込み・`applyState`・serverSide の取り直しでその行が動く・消える | 書き換えていれば保存して閉じる(別の行の位置に画面が残らないように) |
 | 文を空にして保存・「削除」・右クリックの「メモを削除」 | メモを消す |
 
-メモの画面はセルの右に開きます(収まらなければ左)。同じ文のまま閉じたときは `onCellNotesChange` を呼びません。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入りません。
+メモの画面はセルの右に開きます(収まらなければ左)。同じ文のまま閉じたときは `onCellNotesChange` を呼びません。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入りません。メモの画面を開いたまま表を外す(別の画面へ移る)と、書きかけの文は保存されません。
 
 ### 保存する
 
@@ -77,6 +78,21 @@ onCellNotesChange={(next, change) => {
   setNotes(next);
   // change = { type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }
   void saveNote(change);
+}}
+```
+
+保存に失敗したら、その変更だけを戻します(待つ間に書いたほかのメモは残す)。`change.previous` は変える前のメモ(足したときは `null`)です。
+
+```tsx
+onCellNotesChange={(next, change) => {
+  setNotes(next);
+  saveNote(change).catch(() => {
+    setNotes((current) => {
+      const rest = current.filter((note) => !(note.rowKey === change.rowKey && note.columnKey === change.columnKey));
+      return change.previous === null ? rest : [...rest, change.previous];
+    });
+    showError('メモを保存できませんでした');
+  });
 }}
 ```
 
@@ -108,6 +124,7 @@ const columns: GridColumn<Task>[] = [
   {
     key: 'due',
     title: '期限',
+    width: 110,
     cellNote: ({ row }) => (row.due < today && !row.done ? '期限を過ぎています' : undefined),
   },
 ];

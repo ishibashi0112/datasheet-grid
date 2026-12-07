@@ -1,0 +1,23 @@
+const { chromium } = require('playwright');
+const BASE = 'http://localhost:5784/';
+const cell = (page, rowKey, col) => page.evaluate(([r, c]) => { const el = document.querySelector(`[role="row"][data-row-key="${r}"] [data-ssg-col-key="${c}"]`); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, [String(rowKey), col]);
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 900, height: 700 } });
+  await context.addInitScript(() => { Object.defineProperty(Clipboard.prototype, 'readText', { value: undefined, configurable: true }); });
+  const page = await context.newPage();
+  await page.goto(BASE + 'mini.html');
+  await page.waitForSelector('[role="grid"]');
+  let c = await cell(page, 2, 'name');
+  await page.mouse.click(c.x, c.y);
+  const st = () => page.evaluate(() => { const els = [...document.querySelectorAll('[class*=active]')].map((e) => (e.closest('[role=row]')?.getAttribute('data-row-key') ?? '-') + ':' + e.className.split(' ').filter((x) => x.includes('active')).join(',')); const bar = document.querySelector('.ssg-root')?.textContent.match(/[A-Z]+[0-9]+/g)?.slice(-3); return JSON.stringify({ els: els.slice(0, 5), bar }); });
+  console.log('click row2:', await st());
+  c = await cell(page, 8, 'name');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(200);
+  console.log('right-click row8:', await st());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+  console.log('after Esc:', await st());
+  await browser.close();
+})();

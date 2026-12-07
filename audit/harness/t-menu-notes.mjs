@@ -237,6 +237,10 @@ const useStandardMenu = (page) =>
     return { text: (el.textContent ?? '').trim(), near: Math.abs(a.top - b.bottom) < 40 || Math.abs(a.bottom - b.top) < 40, role: el.getAttribute('role') };
   });
   check('貼り付け: 読めなかったらセルの近くに案内(Ctrl+V を案内)', notice !== null && notice.text.includes('Ctrl+V') && notice.near, notice);
+  // 追加(1.18.0 の点検 P1 = MN2-01 / MN4-01): 案内のとおりに Ctrl+V を押すと右クリックしたセルへ貼る(対象を選んでから案内)。
+  const pasteTarget = await activeCell(page);
+  const qtyColForPaste = await colIndex(page, 'qty');
+  check('貼り付け: 読めなかったら右クリックしたセルを選ぶ(案内の Ctrl+V がそこへ貼る)', pasteTarget?.row === 3 && pasteTarget?.col === qtyColForPaste, { pasteTarget, qtyColForPaste });
   await page.evaluate(() => {
     navigator.clipboard.readText = window.__realReadText;
   });
@@ -341,8 +345,15 @@ const useStandardMenu = (page) =>
   check('並び替え: 降順で並び替え = その列の降順', JSON.stringify(sort) === JSON.stringify([{ columnKey: 'price', direction: 'desc' }]), sort);
   await rightClick(page, 0, 'price');
   await pickItem(page, '降順で並び替え');
-  const unsorted = await page.evaluate(() => window.__grid.getState().sort);
-  check('並び替え: 同じ向きをもう一度で外す(列メニューと同じ)', Array.isArray(unsorted) && unsorted.length === 0, unsorted);
+  const stillSorted = await page.evaluate(() => window.__grid.getState().sort);
+  // 変更(1.18.0 の点検 MN1-04 / MN4-06): 同じ向きの並べ替えをもう一度押しても外さない(項目の名前どおり)。
+  check(
+    '並び替え: 同じ向きをもう一度押しても外さない(その列の降順のまま)',
+    JSON.stringify(stillSorted) === JSON.stringify([{ columnKey: 'price', direction: 'desc' }]),
+    stillSorted,
+  );
+  await page.evaluate(() => window.__grid.applyState({ sort: [] }));
+  await waitIdle(page, 300);
 
   // 行番号のメニュー: メモ・絞り込み・並び替えは出さない。
   await rightClickRowHeader(page, 3);
@@ -378,6 +389,43 @@ const useStandardMenu = (page) =>
   await closeMenu(page);
   await page.evaluate(() => window.__setProps({ loading: false }));
   await waitIdle(page, 150);
+
+  // 追加(1.18.0 の点検 MN4-04): メニューを開いている間に読み込みが始まったら閉じる(押せる形のまま押しても何もしなかった)。
+  await rightClick(page, 1, 'name');
+  const openBeforeLoading = (await menu(page)) !== null;
+  await page.evaluate(() => window.__setProps({ loading: true }));
+  await waitIdle(page, 200);
+  const openAfterLoading = (await menu(page)) !== null;
+  check('読み込み中: 開いている間に読み込みが始まったらメニューを閉じる', openBeforeLoading && !openAfterLoading, { openBeforeLoading, openAfterLoading });
+  await page.evaluate(() => window.__setProps({ loading: false }));
+  await waitIdle(page, 150);
+
+  // 追加(1.18.0 の点検 MN4-03): 書けないセル(canEditCell が false の列)だけが対象なら、切り取り・内容を消すは押せない形。
+  await page.evaluate(() => window.__setProps({ canEditCell: (_r, _c, _row, column) => column.key !== 'price' }));
+  await waitIdle(page, 150);
+  await rightClick(page, 1, 'price');
+  const mlock = await menu(page);
+  const lockDisabled = mlock?.entries.filter((e) => e.label && e.disabled).map((e) => e.label);
+  check(
+    '書けないセル: 切り取り・内容を消すは押せない形(コピーは押せる)',
+    lockDisabled?.includes('切り取り') && lockDisabled?.includes('内容を消す') && !lockDisabled?.includes('コピー'),
+    lockDisabled,
+  );
+  await closeMenu(page);
+  await page.evaluate(() => window.__setProps({ canEditCell: undefined }));
+  await waitIdle(page, 150);
+
+  // 追加(1.18.0 の点検 MN3-02 / MN6-07): キーの表示のあるメニューは 260px(長い名前が 1 文字ずつ折り返さない)。
+  await rightClick(page, 1, 'name');
+  const menuWidth = await page.evaluate(() => document.querySelector('.ssg-menu-panel[role="menu"]')?.getBoundingClientRect().width ?? null);
+  const labelLines = await page.evaluate(() => {
+    const label = [...document.querySelectorAll('.ssg-menu-panel .ssg-menu-label')].find((el) => (el.textContent ?? '').includes('で絞り込む'));
+    if (!label) return null;
+    const lineHeight = parseFloat(getComputedStyle(label).lineHeight) || 16;
+    return Math.round(label.getBoundingClientRect().height / lineHeight);
+  });
+  check('メニューの幅: キーの表示があれば 260px・絞り込みの名前は 1 行', menuWidth !== null && Math.abs(menuWidth - 260) <= 1 && labelLines === 1, { menuWidth, labelLines });
+  await closeMenu(page);
 
   // Shift+F10: アクティブセルで開き、先頭の項目にフォーカス。↓ と Enter で押せる。
   await leftClick(page, 5, 'name');
@@ -523,6 +571,21 @@ const useStandardMenu = (page) =>
   changes = await noteChanges(page);
   check('Shift+F2: 直して保存すると edit', changes.at(-1)?.type === 'edit' && changes.at(-1)?.text === '入荷待ち(12/10)', changes.at(-1));
 
+  // 追加(1.18.0 の点検 P2 = MN6-01 / MN2-02): Shift+F2 のすぐ後に打った文字はセルを書き換えず、メモの文へ入る。
+  const qtyBeforeQuick = await page.evaluate(() => window.__rows()[1].qty);
+  await page.keyboard.press('Shift+F2');
+  await page.keyboard.type('xy');
+  await waitIdle(page, 300);
+  ed = await editor(page);
+  const qtyAfterQuick = await page.evaluate(() => window.__rows()[1].qty);
+  check(
+    'Shift+F2: すぐ後に打った文字はメモの文へ入り、セルは書き換えない',
+    ed !== null && ed.value.endsWith('xy') && qtyAfterQuick === qtyBeforeQuick && (await page.evaluate(() => document.querySelector('.ssg-cell-editor') === null)),
+    { value: ed?.value, qtyBeforeQuick, qtyAfterQuick },
+  );
+  await page.keyboard.press('Escape');
+  await waitIdle(page, 200);
+
   // Esc はやめる(書かない)。
   await page.keyboard.press('Shift+F2');
   await waitIdle(page, 300);
@@ -597,6 +660,24 @@ const useStandardMenu = (page) =>
   const notesAfter = await page.evaluate(() => window.__notes.length);
   check('元に戻す: メモの変更は戻さない', notesBefore === notesAfter && (await noteChanges(page)).length === countBefore, { notesBefore, notesAfter });
 
+  // 追加(1.18.0 の点検 P3 = MN4-02 / MN5-06): 開いている間に並べ替えでその行が動いたら、書き換えた文を保存して閉じる。
+  await leftClick(page, 2, 'price');
+  await focusGrid(page);
+  await page.keyboard.press('Shift+F2');
+  await waitIdle(page, 300);
+  await typeInEditor(page, '動く行');
+  const changesBeforeMove = (await noteChanges(page)).length;
+  await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'id', direction: 'desc' }] }));
+  await waitIdle(page, 300);
+  const movedChanges = await noteChanges(page);
+  check(
+    '行が動いたら: メモの画面を保存して閉じる(行のキー 3 の price)',
+    (await editor(page)) === null && movedChanges.length === changesBeforeMove + 1 && movedChanges.at(-1)?.rowKey === 3 && movedChanges.at(-1)?.text === '動く行',
+    movedChanges.at(-1),
+  );
+  await page.evaluate(() => window.__grid.applyState({ sort: [] }));
+  await waitIdle(page, 300);
+
   // 並べ替えに付いていく(行のキーで持つ)。
   await page.evaluate(() => window.__grid.applyState({ sort: [{ columnKey: 'id', direction: 'desc' }] }));
   await waitIdle(page, 300);
@@ -614,6 +695,9 @@ const useStandardMenu = (page) =>
   ed = await editor(page);
   const farCell = await cellBox(page, 250, 'qty').catch(() => null);
   check('openCellNote: 遠くの行を見える所へ動かし、セルの横に開く(true)', opened === true && ed !== null && farCell !== null && Math.abs(ed.top - farCell.y) <= 2, { opened, ed, farCell });
+  // 追加(1.18.0 の点検 MN5-05 / MN4-08): アクティブセルもそのセルへ移る(閉じた後のキーがそこで効く)。
+  const farActive = await activeCell(page);
+  check('openCellNote: アクティブセルも渡したセルへ移る', farActive?.row === 250 && farActive?.col === qtyCol, farActive);
   await page.keyboard.press('Escape');
   await waitIdle(page, 200);
   await scrollTo(page, 0);

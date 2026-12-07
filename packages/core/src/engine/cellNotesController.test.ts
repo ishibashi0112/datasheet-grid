@@ -105,6 +105,70 @@ describe('cellNotesController', () => {
     );
   });
 
+  it('開くまでの間(セルを描くのを待つフレーム)にグリッドで打った文字はグリッドへ渡さず、メモの文へ(MN6-01)', () => {
+    const { controller, onCellNotesChange, root } = setup();
+    const gridKeys = vi.fn();
+    root.addEventListener('keydown', gridKeys);
+    expect(controller.open({ row: 1, col: 1 })).toBe(true);
+    for (const key of ['o', 'k']) {
+      root.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    }
+    expect(gridKeys).not.toHaveBeenCalled();
+    frames.shift()?.(0);
+    const input = document.createElement('textarea');
+    document.body.appendChild(input);
+    controller.editor.inputRef.current = input;
+    controller.editor.panelRef.current = document.createElement('div');
+    controller.editor.panelMounted();
+    frames.shift()?.(0);
+    expect(input.value).toBe('ok');
+    controller.editor.save();
+    expect(onCellNotesChange).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ type: 'add', rowKey: 2 }));
+    // 閉じた後はグリッドのキー。
+    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', bubbles: true, cancelable: true }));
+    expect(gridKeys).toHaveBeenCalledTimes(1);
+  });
+
+  it('開いている間にそのセルの位置の行が変わったら(外からの並べ替え・絞り込み)、書いた文を保存して閉じる(MN4-02)', async () => {
+    const { controller, onCellNotesChange, notes, scrollToCell, root } = setup();
+    expect(controller.open({ row: 1, col: 1 })).toBe(true);
+    frames.shift()?.(0);
+    const input = document.createElement('textarea');
+    input.value = '書きかけ';
+    controller.editor.inputRef.current = input;
+    // 同じ行のまま描き直しても閉じない。
+    controller.update({
+      active: true,
+      notes,
+      onCellNotesChange,
+      rowModel,
+      orderedColumns: columns,
+      gridRootRef: { current: root },
+      scrollToCell,
+      describeCell: (cell) => `A${cell.row + 1}`,
+    });
+    await Promise.resolve();
+    expect(controller.editor.isOpen()).toBe(true);
+    // 並べ替えで 2 行目に別の行。
+    const reversed: Row[] = [...rows].reverse();
+    controller.update({
+      active: true,
+      notes,
+      onCellNotesChange,
+      rowModel: { ...rowModel, getRow: (i) => reversed[i] as Row, getRowKey: (i) => reversed[i]?.id ?? i },
+      orderedColumns: columns,
+      gridRootRef: { current: root },
+      scrollToCell,
+      describeCell: (cell) => `A${cell.row + 1}`,
+    });
+    await Promise.resolve();
+    expect(controller.editor.isOpen()).toBe(false);
+    expect(onCellNotesChange).toHaveBeenCalledWith(
+      expect.any(Array),
+      expect.objectContaining({ type: 'add', rowKey: 2, columnKey: 'name' }),
+    );
+  });
+
   it('消すと delete。読み取り専用のメモは消さない', () => {
     const { controller, onCellNotesChange } = setup();
     controller.remove({ row: 0, col: 1 });

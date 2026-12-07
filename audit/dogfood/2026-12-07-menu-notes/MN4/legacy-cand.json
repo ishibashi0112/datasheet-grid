@@ -1,0 +1,94 @@
+{
+ "cellMenu": [
+  "顧客の詳細を開く",
+  "---",
+  "値をコピー",
+  "取引を停止 (赤)",
+  "選択範囲を CSV (押せない)"
+ ],
+ "cellMenuHtml": "<div role=\"menu\" aria-label=\"セルのメニュー\" tabindex=\"-1\" class=\"ssg-menu-panel\" ><div class=\"ssg-menu-section-label\" role=\"presentation\">操作</div><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">顧客の詳細を開く</span></button><div role=\"separator\" class=\"ssg-menu-separator\"></div><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">値をコピー</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item ssg-menu-item--danger\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">取引を停止</span></button><button type=\"button\" role=\"menuitem\" disabled=\"\" class=\"ssg-menu-item ssg-menu-item--disabled\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">選択範囲を CSV</span></button></div>",
+ "focusAfterRightClick": "DIV[menu] 操作顧客の詳細を開く値を",
+ "afterDown": "BUTTON[menuitem] 顧客の詳細を開く",
+ "focusAfterEsc": "DIV[group] #顧客番号⋮1C-000",
+ "disabledClicked": [],
+ "menuOpenAfterDisabled": true,
+ "copyValue": "スズキケンセツ",
+ "stateAfter": {
+  "a": null,
+  "s": null
+ },
+ "rowHeaderMenu": [
+  "顧客の詳細を開く",
+  "---",
+  "値をコピー",
+  "取引を停止 (赤)",
+  "選択範囲を CSV (押せない)"
+ ],
+ "shiftF10": [
+  "顧客の詳細を開く",
+  "---",
+  "値をコピー",
+  "取引を停止 (赤)",
+  "選択範囲を CSV"
+ ],
+ "shiftF10Focus": "BUTTON[menuitem] 顧客の詳細を開く",
+ "shiftF10Box": [
+  189,
+  329
+ ],
+ "keySeq": [
+  "BUTTON[menuitem] 値をコピー",
+  "BUTTON[menuitem] 取引を停止",
+  "BUTTON[menuitem] 選択範囲を CSV",
+  "BUTTON[menuitem] 顧客の詳細を開く",
+  "BUTTON[menuitem] 顧客の詳細を開く",
+  "BUTTON[menuitem] 選択範囲を CSV"
+ ],
+ "contextMenuKey": [
+  "顧客の詳細を開く",
+  "---",
+  "値をコピー",
+  "取引を停止 (赤)",
+  "選択範囲を CSV"
+ ],
+ "ctrlC": "伊藤商事\n山田商事",
+ "writes": [
+  [
+   [
+    5,
+    [
+     "name:伊藤商事→"
+    ]
+   ],
+   [
+    6,
+    [
+     "name:山田商事→"
+    ]
+   ],
+   [
+    12,
+    [
+     "name:鈴木食品→伊藤商事"
+    ]
+   ],
+   [
+    13,
+    [
+     "name:高橋商事→山田商事"
+    ]
+   ]
+  ],
+  [
+   [
+    15,
+    [
+     "kana:タカハシショクヒン→"
+    ]
+   ]
+  ]
+ ],
+ "logs": [
+  "[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold"
+ ]
+}

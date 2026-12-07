@@ -1,0 +1,36 @@
+const { chromium } = require('playwright');
+const BASE = 'http://localhost:5784/';
+const cell = (page, rowKey, col) => page.evaluate(([r, c]) => { const el = document.querySelector(`[role="row"][data-row-key="${r}"] [data-ssg-col-key="${c}"]`); const b = el.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }, [String(rowKey), col]);
+const firstKey = (page) => page.evaluate(() => document.querySelector('[role="row"][data-row-key][data-pane="center"]')?.getAttribute('data-row-key') ?? document.querySelector('[role="row"][data-row-key]')?.getAttribute('data-row-key'));
+const items = (page) => page.evaluate(() => [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((e) => `${e.textContent.trim()}|${e.getAttribute('role')}|${e.getAttribute('aria-checked')}`));
+const click = async (page, label) => { const b = await page.evaluate((l) => { const e = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].find((e) => e.textContent.trim().replace(/^[↑↓✓]/, '').startsWith(l)); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, label); if (b) await page.mouse.click(b.x, b.y); else console.log('  (項目なし)', label); };
+const sort = (page) => page.evaluate(() => JSON.stringify(window.__mini.ref.current.getState().sort));
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+  const logs = []; page.on('console', (m) => { if (m.type() === 'warning' || m.type() === 'error') logs.push(m.text()); });
+  await page.goto(BASE + 'mini.html');
+  await page.waitForSelector('[role="grid"]');
+  let k = await firstKey(page); let c = await cell(page, k, 'name');
+  await page.mouse.click(c.x, c.y, { button: 'right' }); await page.waitForTimeout(150);
+  await click(page, '昇順'); await page.waitForTimeout(200);
+  console.log('右クリック 昇順 1 回目:', await sort(page));
+  k = await firstKey(page); c = await cell(page, k, 'name');
+  await page.mouse.click(c.x, c.y, { button: 'right' }); await page.waitForTimeout(150);
+  console.log('  2 回目のメニュー:', JSON.stringify((await items(page)).filter((s) => s.includes('並び替え'))));
+  await click(page, '昇順'); await page.waitForTimeout(200);
+  console.log('右クリック 昇順 2 回目:', await sort(page));
+  // 列メニュー(Alt+↓)
+  k = await firstKey(page); c = await cell(page, k, 'name');
+  await page.mouse.click(c.x, c.y); await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(200);
+  console.log('列メニュー:', JSON.stringify((await items(page)).filter((s) => s.includes('昇順') || s.includes('降順') || s.includes('並'))));
+  await click(page, '昇順'); await page.waitForTimeout(200);
+  console.log('列メニュー 昇順 1 回目:', await sort(page));
+  k = await firstKey(page); c = await cell(page, k, 'name');
+  await page.mouse.click(c.x, c.y); await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(200);
+  console.log('列メニュー 2 回目:', JSON.stringify((await items(page)).filter((s) => s.includes('昇順') || s.includes('降順') || s.includes('並'))));
+  await click(page, '昇順'); await page.waitForTimeout(200);
+  console.log('列メニュー 昇順 2 回目:', await sort(page));
+  console.log('warn/error:', logs.length, logs.slice(0, 3));
+  await browser.close();
+})();

@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const { cellCenter, waitLoaded, menuItems, BASE } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
+  await context.grantPermissions(['clipboard-write'], { origin: BASE.replace(/\/$/, '') });
+  await context.addInitScript(() => { try { Object.defineProperty(Clipboard.prototype, 'readText', { value: undefined, configurable: true }); } catch (e) {} });
+  const page = await context.newPage();
+  await page.goto(BASE);
+  await page.waitForSelector('[role="grid"]');
+  await page.evaluate(() => { window.__app.serverControls.failRate = 0; });
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  const c = await cellCenter(page, 3, 'kana');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(300);
+  console.log('readText 無し:', JSON.stringify(await menuItems(page)));
+  await page.screenshot({ path: '/tmp/dogfood-mn/MN4/shots/15d-no-readtext.png', clip: { x: 330, y: 220, width: 420, height: 420 } });
+  await browser.close();
+})();

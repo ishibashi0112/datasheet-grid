@@ -152,7 +152,8 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
   // 追加(1.18.0 / 右クリックの標準の項目): 'standard' は標準の項目の機能も要る(getContextMenuItems が名前を返すときも要るが、
   //   関数の戻り値は描く前に分からないので、名前を返す表は開いたときに項目が出ないことで分かる = ガイドに書く。React 版と同じ)。
   standardContextMenu: [
-    { prop: 'enableContextMenu', isUsed: (props) => props.enableContextMenu === 'standard' },
+    // 変更(1.18.0 の点検 MN2-05): 名前を分けて、contextMenu の警告と一緒に出す(同じ prop の名前だと 1 回目しか出なかった)。
+    { prop: 'enableContextMenu="standard"', isUsed: (props) => props.enableContextMenu === 'standard' },
   ],
   // 追加(1.18.0 / 画面で書けるメモ)
   cellNotes: [

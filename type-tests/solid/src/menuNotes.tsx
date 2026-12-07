@@ -13,6 +13,7 @@ import type {
   GridCellNote,
   GridCellNoteChange,
   GridColumn,
+  GridContextMenuEntry,
   GridContextMenuItem,
   GridContextMenuItemName,
   GridContextMenuParams,
@@ -43,6 +44,10 @@ export const items = (params: GridContextMenuParams<Item>): (GridContextMenuItem
 };
 // @ts-expect-error shortcut は文字
 export const badShortcut: GridContextMenuItem = { label: '保存', shortcut: 1, onSelect: () => undefined };
+// readonly の配列と、項目か名前の 1 つの型 GridContextMenuEntry(1.18.0 の点検 MN6-05)。
+const FIXED_ITEMS: readonly GridContextMenuEntry[] = ['copy', 'separator', { label: '保存', onSelect: () => undefined }];
+export const fixedItems = (): readonly GridContextMenuEntry[] => FIXED_ITEMS;
+export const fixedGrid = () => <SpreadsheetGrid<Item> rows={[]} columns={columns} enableContextMenu getContextMenuItems={fixedItems} />;
 
 // @ts-expect-error text は要る
 export const badNote: GridCellNote = { rowKey: 1, columnKey: 'qty' };
@@ -60,6 +65,15 @@ export const grid = () => {
     assertType<Equal<typeof change.type, 'add' | 'edit' | 'delete'>>();
     assertType<Equal<typeof change.rowKey, GridRowKey>>();
     assertType<Equal<typeof change.note, GridCellNote | null>>();
+    if (change.type === 'edit') {
+      // type で分かれる(1.18.0 の点検 MN6-04)。
+      assertType<Equal<typeof change.note, GridCellNote>>();
+      assertType<Equal<typeof change.previous, GridCellNote>>();
+    } else if (change.type === 'add') {
+      assertType<Equal<typeof change.previous, null>>();
+    } else {
+      assertType<Equal<typeof change.note, null>>();
+    }
     setNotes(next);
   };
   return (

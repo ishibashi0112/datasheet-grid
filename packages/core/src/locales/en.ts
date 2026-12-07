@@ -125,7 +125,6 @@ const GRID_LOCALE_TEXT_EN = {
   contextMenuCut: 'Cut',
   contextMenuCopy: 'Copy',
   contextMenuPaste: 'Paste',
-  contextMenuPasteUnavailable: 'Press {key}',
   contextMenuPasteFailed: 'Couldn\'t read the clipboard. Press {key} to paste.',
   contextMenuInsertRowAbove: 'Insert row above',
   contextMenuInsertRowsAbove: 'Insert {count} rows above',

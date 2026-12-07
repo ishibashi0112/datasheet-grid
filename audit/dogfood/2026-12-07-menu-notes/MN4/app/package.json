@@ -1,0 +1,27 @@
+{
+  "name": "mn4-customer-ledger",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5784 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 5784 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "file:/tmp/dogfood-mn/pack/ishibashi0112-spreadsheet-grid-1.17.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/dogfood-mn/pack/ishibashi0112-spreadsheet-grid-core-1.17.0.tgz",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "~6.0.3",
+    "vite": "^7.3.7"
+  }
+}

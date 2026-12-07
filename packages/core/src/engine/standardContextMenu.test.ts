@@ -114,6 +114,34 @@ describe('standardContextMenu', () => {
     expect(args.copy).toHaveBeenLastCalledWith({ selection, activeCell: { row: 0, col: 0 } });
   });
 
+  it('書き換える項目のメニューを開いている間に読み込みが始まったら閉じる(1.18.0 の点検 MN4-04)', async () => {
+    const closeMenu = vi.fn();
+    let open: GridContextMenuParams<Row> | null = null;
+    const { menu, args } = setup({ getOpenMenuParams: () => open, closeMenu });
+    const state = { selection: null, activeCell: null };
+    // コピーだけのメニューは閉じない。
+    open = cellParams(0, 0);
+    menu.expand('copy', open, state);
+    menu.update({ ...args, busy: true });
+    await Promise.resolve();
+    expect(closeMenu).not.toHaveBeenCalled();
+    // 書き換える項目のあるメニュー。
+    menu.update({ ...args, busy: false });
+    open = cellParams(1, 0);
+    menu.expand('paste', open, state);
+    menu.update({ ...args, busy: true });
+    await Promise.resolve();
+    expect(closeMenu).toHaveBeenCalledTimes(1);
+    // 別のメニューへ開き直していれば閉じない。
+    menu.update({ ...args, busy: false });
+    const first = cellParams(2, 0);
+    menu.expand('cut', first, state);
+    open = cellParams(2, 1);
+    menu.update({ ...args, busy: true });
+    await Promise.resolve();
+    expect(closeMenu).toHaveBeenCalledTimes(1);
+  });
+
   it('読み込み中は書き換える項目を押せない(コピーは押せる)', () => {
     const { menu } = setup({ busy: true });
     const state = { selection: null, activeCell: null };
@@ -167,13 +195,32 @@ describe('standardContextMenu', () => {
     expect(args.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: 'selection/start' }));
   });
 
+  it('書けるセルが対象に無ければ切り取り・内容を消すを押せない形(読み取り専用の列・集計のセル)。並べ替えは同じ向きなら何もしない', () => {
+    const { menu } = setup({ isCellWritable: (cell) => cell.col !== 0, getSort: () => [{ columnKey: 'name', direction: 'asc' }] });
+    const state = { selection: null, activeCell: null };
+    expect(asAction(menu.expand('cut', cellParams(0, 0), state)).disabled).toBe(true);
+    expect(asAction(menu.expand('clearContents', cellParams(0, 0), state)).disabled).toBe(true);
+    expect(asAction(menu.expand('cut', cellParams(0, 1), state)).disabled).toBeUndefined();
+    // 範囲に書けるセルが 1 つでもあれば押せる。
+    const selection = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } } };
+    expect(
+      asAction(menu.expand('clearContents', cellParams(0, 0, true), { selection, activeCell: { row: 0, col: 0 } })).disabled,
+    ).toBeUndefined();
+
+    const sorting = setup({ getSort: () => [{ columnKey: 'name', direction: 'asc' }] });
+    asAction(sorting.menu.expand('sortAscending', cellParams(0, 0), state)).onSelect();
+    expect(sorting.args.sortColumn).not.toHaveBeenCalled();
+    asAction(sorting.menu.expand('sortDescending', cellParams(0, 0), state)).onSelect();
+    expect(sorting.args.sortColumn).toHaveBeenCalledWith('name', 'desc');
+  });
+
   it('ページ送りの表では params の通し番号をページの中の番号へ戻す', () => {
     const { menu, args } = setup({ rowModel: makeRowModel([0, 1, 2], 50) });
     asAction(menu.expand('copy', cellParams(51, 0), { selection: null, activeCell: null })).onSelect();
     expect(args.copy).toHaveBeenLastCalledWith(expect.objectContaining({ activeCell: { row: 1, col: 0 } }));
   });
 
-  it('貼り付け: 読んだ文字をそのセルへ。読めないときは案内、API が無ければ押せない + キーを押す案内', async () => {
+  it('貼り付け: 読んだ文字をそのセルへ。読めない(断られた・API が無い)ときは対象を選んでから案内', async () => {
     const { menu, args } = setup();
     asAction(menu.expand('paste', cellParams(0, 1), { selection: null, activeCell: null })).onSelect();
     await Promise.resolve();
@@ -185,12 +232,25 @@ describe('standardContextMenu', () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(failing.args.onPasteFailed).toHaveBeenCalledWith({ row: 0, col: 1 });
+    // 範囲の外で開いたので、続けて押す Ctrl+V がそこへ貼るように対象を選ぶ。
+    expect(failing.args.dispatch).toHaveBeenCalledWith({ type: 'selection/start', cell: { row: 0, col: 1 } });
 
     const none = setup({ readClipboardText: undefined });
-    expect(asAction(none.menu.expand('paste', cellParams(0, 1), { selection: null, activeCell: null }))).toMatchObject({
-      disabled: true,
-      shortcut: 'Ctrl+V を押してください',
-    });
+    const unavailable = asAction(none.menu.expand('paste', cellParams(1, 0), { selection: null, activeCell: null }));
+    expect(unavailable).toMatchObject({ shortcut: 'Ctrl+V' });
+    expect(unavailable.disabled).toBeUndefined();
+    unavailable.onSelect();
+    expect(none.args.onPasteFailed).toHaveBeenCalledWith({ row: 1, col: 0 });
+    expect(none.args.dispatch).toHaveBeenCalledWith({ type: 'selection/start', cell: { row: 1, col: 0 } });
+
+    // 範囲の中で開いたときは選択を変えない。
+    const inRange = setup({ readClipboardText: undefined });
+    const selection = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } } };
+    asAction(
+      inRange.menu.expand('paste', cellParams(1, 1, true), { selection, activeCell: { row: 0, col: 0 } }),
+    ).onSelect();
+    expect(inRange.args.onPasteFailed).toHaveBeenCalledWith({ row: 0, col: 0 });
+    expect(inRange.args.dispatch).not.toHaveBeenCalled();
   });
 
   it('この値で絞り込む: 列の種類の記述子・空は「空白で絞り込む」・フィルターの無い列は押せない', () => {

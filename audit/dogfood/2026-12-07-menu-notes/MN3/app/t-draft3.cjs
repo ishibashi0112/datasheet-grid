@@ -1,0 +1,26 @@
+process.env.BASE = 'http://localhost:5783/app/dist/index.html';
+const { open, cellBox, menuItems } = require('./lib.cjs');
+(async () => {
+  const rowsN = process.argv[2] || '2000';
+  const { browser, page, logs } = await open(`rows=${rowsN}&failRate=0&newRow=1` + (process.argv[3] ? '&' + process.argv[3] : ''));
+  const st = (l) => page.evaluate((l) => { const r = window.__mn3.rows(); return l + ' ' + JSON.stringify({ n: r.length, last: r[r.length - 1].id + ':' + r[r.length - 1].memo, entry: document.querySelector('.ssg-body-row--new[data-pane=center]')?.textContent ?? '(not rendered)', editor: document.querySelector('.ssg-cell-editor-input')?.value, rh: document.querySelector('.ssg-row-header-cell--new')?.textContent, active: window.__mn3.grid().getActiveCell() }); }, l);
+  await page.evaluate(() => window.__mn3.grid().focusNewRow());
+  await page.waitForTimeout(300);
+  console.log(await st('after focusNewRow'));
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.type('d');
+  await page.keyboard.type('下書きの摘要');
+  await page.waitForTimeout(300);
+  console.log(await st('typed'));
+  const lastKey = await page.evaluate(() => window.__mn3.rows()[window.__mn3.rows().length - 2].id);
+  const b = await cellBox(page, lastKey, 'memo', false);
+  console.log('target box', JSON.stringify(b));
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: 'right' });
+  await page.waitForTimeout(400);
+  console.log(await st('after right-click'), 'menu', !!(await menuItems(page)).items);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  console.log(await st('after Esc'));
+  console.log(logs.filter((l) => !/DevTools/.test(l)).join('\n'));
+  await browser.close();
+})();

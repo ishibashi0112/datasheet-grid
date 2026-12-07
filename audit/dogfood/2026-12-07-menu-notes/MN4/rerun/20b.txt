@@ -1,0 +1,4 @@
+同じセルに 2 つ: tooltip "二つ目"
+   画面の文: "二つ目"
+   保存後 next の 9/kana: [{"rowKey":9,"columnKey":"nmae","text":"列の打ち間違い"},{"rowKey":9,"columnKey":"kana","text":"一つ目"},{"rowKey":9,"columnKey":"kana","text":"二つ目!"}]  change: {"type":"edit","rowKey":9,"columnKey":"kana","note":{"rowKey":9,"columnKey":"kana","text":"二つ目!"},"previous":{"rowKey":9,"columnKey":"kana","text":"二つ目"}}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

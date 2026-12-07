@@ -1,0 +1,17 @@
+1 コピー(範囲の中) clipboard: "鈴木建設\tスズキケンセツ\n伊藤商事\tイトウショウジ\n山田商事\tヤマダショウジ"
+2 コピー(範囲の外 10,region) clipboard: "関東"
+   選択は変わらない? {"type":"cell","range":{"start":{"row":3,"col":1},"end":{"row":5,"col":2}}}
+3 コピー(行番号 8) clipboard: "C-000008\t渡辺電機\tワタナベデンキ\t近畿\tA\t渡辺 翔\t4830000\t2026-09-27\tinfo8@example.co.jp\t03-6235-7415\t"
+4 切り取り clipboard: "鈴木建設\tスズキケンセツ\n伊藤商事\tイトウショウジ\n山田商事\tヤマダショウジ"
+   貼る前のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「鈴木食品」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   貼った直後: 12-14 name/kana [ '鈴木建設', 'スズキケンセツ', '山田商事', 'ヤマダショウジ' ]  元 4: [ '', '' ]
+   保存の後: [ '鈴木建設✓', 'ヤマダショウジ✓' ]  元 4: [ '✓', '✓' ]
+   updateRows: [{"type":"updateRows","at":4875.5999999996275,"updates":[{"rowKey":4,"changes":[{"columnKey":"name","previousValue":"鈴木建設","newValue":""},{"columnKey":"kana","previousValue":"スズキケンセツ","newValue":""}]},{"rowKey":5,"changes":[{"columnKey":"name","previousValue":"伊藤商事","newValue":""},{"columnKey":"kana","previousValue":"イトウショウジ","newValue":""}]},{"rowKey":6,"changes":[{"columnKey":"name","previousValue":"山田商事","newValue":""},{"columnKey":"kana","previousValue":"ヤマダショウジ","newValue":""}]},{"rowKey":12,"changes":[{"columnKey":"name","previousValue":"鈴木食品","newValue":"鈴木建設"},{"columnKey":"kana","previousValue":"スズキショクヒン","newValue":"スズキケンセツ"}]},{"rowKey":13,"changes":[{"columnKey":"name","previousValue":"高橋商事","newValue":"伊藤商事"},{"columnKey":"kana","previousValue":"タカハシショウジ","newValue":"イトウショウジ"}]},{"rowKey":14,"changes":[{"columnKey":"name","previousValue":"吉田食品","newValue":"山田商事"},{"columnKey":"kana","previousValue":"ヨシダショクヒン","newValue":"ヤマダショウジ"}]}],"result":"ok"}]
+   サーバーの行 4 / 12: [{"name":"","kana":""},{"name":"鈴木建設","kana":"スズキケンセツ"}]
+   before: {"n4":"鈴木建設","k4":"スズキケンセツ","n20":"鈴木食品"}
+5 Ctrl+Z の後 12 name: 鈴木建設  updateRows 件数 1
+6 内容を消す 9 memo: "" → ""  last write: {"type":"updateRows","at":4875.5999999996275,"updates":[{"rowKey":4,"changes":[{"columnKey":"name","previousValue":"鈴木建設","newValue":""},{"columnKey":"kana","previousValue":"スズキケンセツ","newValue":""}]},{"rowKey":5,"changes":[{"columnKey":"name","previousValue":"伊藤商事","newValue":""},{"columnKey":"kana","previousValue":"イトウショウジ","newValue":""}]},{"rowKey":6,"changes":[{"columnKey":"name","previousValue":"山田商事","newValue":""},{"columnKey":"kana","previousValue":"ヤマダショウジ","newValue":""}]},{"rowKey":12,"changes":[{"columnKey":"name","previousValue":"鈴木食品","newValue":"鈴木建設"},{"columnKey":"kana","previousValue":"スズキショクヒン","newValue":"スズキケンセツ"}]},{"rowKey":13,"changes":[{"columnKey":"name","previousValue":"高橋商事","newValue":"伊藤商事"},{"columnKey":"kana","previousValue":"タカハシショウジ","newValue":"イトウショウジ"}]},{"rowKey":14,"changes":[{"columnKey":"name","previousValue":"吉田食品","newValue":"山田商事"},{"columnKey":"kana","previousValue":"ヨシダショクヒン","newValue":"ヤマダショウジ"}]}],"result":"ok"}
+7 読み取り専用の列 (7,code) のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「C-000007」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   貼り付けの後: C-000007  書き込み増えた? 0
+   切り取り(読み取り専用) clipboard: "C-000007"
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

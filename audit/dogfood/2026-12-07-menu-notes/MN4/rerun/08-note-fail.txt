@@ -1,0 +1,10 @@
+a) 直後 note: 失敗するメモ mark: true
+   失敗の後 note: null mark: false server: null toasts: [ 'メモの保存に失敗しました(擬似の失敗)。メモを元に戻しました' ]
+b) 最後 note: A の文 server: A の文 mark: true
+c) 保存中 value: ヤマダショウジ note: カナの確認待ち mark: true
+   失敗の後 value: ヤマダショウジ (元 ヤマダショウジ ) note: カナの確認待ち mark: true toasts: [ 'メモの保存に失敗しました(擬似の失敗)。メモを元に戻しました' ]
+d) value: スズキブッサン✕ note: 保存中に書いたメモ server note: 保存中に書いたメモ mark: true
+e) 保存中のセルのメニュー: null
+notes changes: [["add",4,"name","失敗するメモ",null],["add",5,"name","A の文",null],["edit",5,"name","B の文","A の文"],["add",6,"kana","カナの確認待ち",null],["add",7,"kana","保存中に書いたメモ",null]]
+server saves: [["add",4,"失敗するメモ","fail"],["edit",5,"B の文","fail"],["add",5,"A の文","ok"],["add",6,"カナの確認待ち","ok"],["add",7,"保存中に書いたメモ","ok"]]
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

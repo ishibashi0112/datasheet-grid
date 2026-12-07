@@ -1,0 +1,15 @@
+1 地域=関東: {"q":{"columnFilters":{"region":{"kind":"set","values":["関東"]}}},"total":12486,"n":2} {"filters":{"globalText":"","columnFilters":{"region":{"kind":"set","values":["関東"]}}},"sort":[],"counts":{"shown":12486,"total":12486,"loading":false}}
+   ランクのメニュー: 「B」で絞り込む
+2 + ランク: {"q":{"columnFilters":{"region":{"kind":"set","values":["関東"]},"rank":{"kind":"set","values":["B"]}}},"total":3134,"n":3} {"filters":{"globalText":"","columnFilters":{"region":{"kind":"set","values":["関東"]},"rank":{"kind":"set","values":["B"]}}},"sort":[],"counts":{"shown":3134,"total":3134,"loading":false}}
+3 + 与信: {"q":{"columnFilters":{"region":{"kind":"set","values":["関東"]},"rank":{"kind":"set","values":["B"]},"creditLimit":{"kind":"number","raw":"4170000 に等しい","parsed":{"mode":"comparison","operator":"=","value":4170000}}}},"total":6,"n":4} {"filters":{"globalText":"","columnFilters":{"region":{"kind":"set","values":["関東"]},"rank":{"kind":"set","values":["B"]},"creditLimit":{"kind":"number","raw":"4170000 に等しい","parsed":{"mode":"comparison","operator":"=","value":4170000}}}},"sort":[],"counts":{"shown":6,"total":6,"loading":false}}
+4 顧客名 昇順: [{"columnKey":"name","direction":"asc"}] [{"columnKey":"name","direction":"asc"}]
+   並べた後のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「伊藤工業」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+5 同じ向きをもう一度: undefined []
+6 与信 降順: [{"columnKey":"creditLimit","direction":"desc"}] rows: [ '4,170,000', '4,170,000', '4,170,000', '4,170,000' ]
+7 applyState で外す: {"q":{},"total":100000,"n":8} {"filters":{"globalText":"","columnFilters":{}},"sort":[],"counts":{"shown":100000,"total":100000,"loading":false}}
+8 最終取引日 空白: {"q":{"columnFilters":{"lastOrderAt":{"kind":"date","value":"","mode":"blank"}}},"total":3083,"n":9}
+   rows: [ '17', '39', '47', '81', '84' ] [ '', '', '' ]
+9 最終取引日 =2026-03-06: {"q":{"columnFilters":{"lastOrderAt":{"kind":"date","value":"2026-03-06","mode":"equals"}}},"total":330,"n":11}
+10 顧客番号: {"q":{"columnFilters":{"code":{"kind":"text","value":"C-000007","mode":"equals"}}},"total":1,"n":13}
+unknownFilters: []
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

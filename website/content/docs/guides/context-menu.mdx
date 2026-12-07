@@ -49,7 +49,7 @@ description: 表計算ソフトと同じ右クリックの項目(切り取り・
 
 | 項目 | 名前 | 出す表 / 押せないとき |
 | --- | --- | --- |
-| 切り取り・コピー・貼り付け | `cut` / `copy` / `paste` | コピーはいつも。切り取りと貼り付けは書ける表(`readOnly` でなく、`onRowsChange` か serverSide の `dataSource.updateRows` がある)だけ。貼り付けはクリップボードを `navigator.clipboard.readText()` で読み、読めない環境では押せない形で右に「Ctrl+V を押してください」、ブラウザに断られたらセルの近くに案内を出します |
+| 切り取り・コピー・貼り付け | `cut` / `copy` / `paste` | コピーはいつも。切り取りと貼り付けは書ける表(`readOnly` でなく、`onRowsChange` か serverSide の `dataSource.updateRows` がある)だけ。貼り付けはクリップボードを `navigator.clipboard.readText()` で読みます。読めないとき(クリップボードが無い環境・ブラウザに断られた)は、対象を選んでからセルの近くに「Ctrl+V で貼り付けてください」の案内を出します(続けて押す `Ctrl+V` がその対象へ貼ります) |
 | 上に行を挿入・下に行を挿入 | `insertRowAbove` / `insertRowBelow` | clientSide で `onRowsChange` と `createRow` があり、`readOnly`・[ツリーデータ](/docs/guides/tree-data)・[行グルーピング](/docs/guides/grouping)でない表。対象の行の数だけ `createRow()` を呼んで足し、足した最初の行のセルへ移ります(1 回に 1,000 行まで) |
 | 行を削除 | `deleteRows` | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表。確かめずに消します(`Ctrl+Z` で戻せます) |
 | 内容を消す | `clearContents` | 書ける表。`Delete` と同じ |

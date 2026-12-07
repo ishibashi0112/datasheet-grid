@@ -328,6 +328,8 @@ export type {
   GridContextMenuCustomItem,
   // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems と getContextMenuItems の戻り値)。
   GridContextMenuItemName,
+  // 追加(1.18.0 の点検 MN6-05): getContextMenuItems が返す配列の 1 つ(項目か名前)。
+  GridContextMenuEntry,
   // 追加(1.18.0 / 画面で書けるメモ): cellNotes の 1 つと onCellNotesChange の変更、getExportData の notes の 1 つ。
   GridCellNote,
   GridCellNoteChange,

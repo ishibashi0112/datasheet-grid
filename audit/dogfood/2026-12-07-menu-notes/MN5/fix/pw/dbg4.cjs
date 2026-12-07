@@ -1,0 +1,20 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.setup(process.argv[2] || '');
+  const info = () => page.evaluate(() => { const a = document.activeElement; const s = getSelection(); return { tag: a.tagName, cls: a.className, id: a.id, tabindex: a.getAttribute('tabindex'), anchor: s.anchorNode && (s.anchorNode.nodeName + ' in ' + (s.anchorNode.parentElement?.className)), selType: s.type }; });
+  console.log('before', JSON.stringify(await info()));
+  await L.clickCell(page, 'H-000020', 'staff');
+  await page.waitForTimeout(200);
+  console.log('after click', JSON.stringify(await info()));
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(200);
+  console.log('after down', JSON.stringify(await info()), JSON.stringify(await page.evaluate(() => window.__mn5.grid.getActiveCell())));
+  await page.keyboard.type('テスト');
+  await page.waitForTimeout(300);
+  console.log('after type', JSON.stringify(await info()));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  console.log('H21', (await L.rowsInfo(page, ['H-000021'])).pick['H-000021'].row.staff, 'rowsChange', (await L.logOf(page, 'rowsChange')).length);
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

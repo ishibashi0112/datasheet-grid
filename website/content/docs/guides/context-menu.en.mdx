@@ -49,7 +49,7 @@ Items the table can't use at all aren't shown, and items the target or the curre
 
 | Item | Name | Tables it appears in / when it's disabled |
 | --- | --- | --- |
-| Cut, copy, paste | `cut` / `copy` / `paste` | Copy always. Cut and paste only in tables that can be written (not `readOnly`, with `onRowsChange` or serverSide's `dataSource.updateRows`). Paste reads the clipboard with `navigator.clipboard.readText()`; where it can't be read, the item is disabled with "Ctrl+V を押してください" (press Ctrl+V) on the right, and when the browser refuses, a notice appears near the cell |
+| Cut, copy, paste | `cut` / `copy` / `paste` | Copy always. Cut and paste only in tables that can be written (not `readOnly`, with `onRowsChange` or serverSide's `dataSource.updateRows`). Paste reads the clipboard with `navigator.clipboard.readText()`. When it can't be read (no clipboard in this environment, or the browser refused), the grid selects the target and shows a notice near the cell ("Ctrl+V で貼り付けてください", press Ctrl+V to paste; the `Ctrl+V` you press next pastes into that target) |
 | Insert row above, insert row below | `insertRowAbove` / `insertRowBelow` | clientSide tables with `onRowsChange` and `createRow` that aren't `readOnly`, [tree data](/en/docs/guides/tree-data) or [row grouping](/en/docs/guides/grouping). Calls `createRow()` once per target row, adds the rows, and moves to a cell of the first added row (up to 1,000 rows at a time) |
 | Delete row | `deleteRows` | clientSide tables with `onRowsChange` that aren't `readOnly` or tree data. Deletes without asking (`Ctrl+Z` brings the rows back) |
 | Clear contents | `clearContents` | Tables that can be written. The same as `Delete` |

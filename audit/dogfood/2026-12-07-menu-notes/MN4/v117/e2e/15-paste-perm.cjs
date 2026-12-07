@@ -1,0 +1,30 @@
+const { chromium } = require('playwright');
+const { cellCenter, waitLoaded, menuItems, clickMenu, BASE } = require('./lib.cjs');
+(async () => {
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 } });
+  // 書き込みだけ許す(読み取りは聞かれる → headless では断られる)
+  await context.grantPermissions(['clipboard-write'], { origin: BASE.replace(/\/$/, '') });
+  const page = await context.newPage();
+  const logs = [];
+  page.on('console', (m) => { if (m.type() !== 'debug') logs.push(`[${m.type()}] ${m.text()}`); });
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`));
+  await page.goto(BASE);
+  await page.waitForSelector('[role="grid"]');
+  await page.evaluate(() => { window.__app.serverControls.failRate = 0; });
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  const c = await cellCenter(page, 3, 'kana');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(200);
+  console.log('menu:', JSON.stringify(await menuItems(page)));
+  await clickMenu(page, '貼り付け');
+  await page.waitForTimeout(500);
+  const hint = await page.evaluate(() => [...document.querySelectorAll('[role="status"], [role="alert"], .ssg-tooltip, [class*="paste"], [class*="hint"], [class*="toast"]')].map((e) => `${e.className}: ${e.textContent.trim().slice(0, 80)}`).filter((t) => t.trim().length > 3));
+  console.log('断られた後の案内:', JSON.stringify(hint));
+  await page.screenshot({ path: '/tmp/dogfood-mn/MN4/shots/15-paste-denied.png' });
+  await page.waitForTimeout(4000);
+  console.log('4 秒後:', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('[role="status"], [role="alert"]')].map((e) => e.textContent.trim()).filter(Boolean))));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

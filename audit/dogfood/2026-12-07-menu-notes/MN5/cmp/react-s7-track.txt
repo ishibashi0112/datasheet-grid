@@ -1,0 +1,21 @@
+1 menu on changed cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「abc」で絞り込む","昇順で並び替え","降順で並び替え","---","このセルの変更を取り消す","この行の変更を取り消す"]
+1 after revert cell "山本 美咲"
+1 menu on other changed cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「xyz」で絞り込む","昇順で並び替え","降順で並び替え","---","このセルの変更を取り消す"]
+1 after undo revert "abc"
+2 toasts ["1 行を保存しました(追加 0 / 削除 0)"]
+2 menu after save ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「abc」で絞り込む","昇順で並び替え","降順で並び替え"]
+3 menu while loading ["切り取り [Ctrl+X] (disabled)","コピー [Ctrl+C]","貼り付け [Ctrl+V] (disabled)","---","上に行を挿入 (disabled)","下に行を挿入 (disabled)","行を削除 (disabled) (danger)","内容を消す [Delete] (disabled)","---","メモを追加 [Shift+F2]","---","「田中 悠真」で絞り込む","昇順で並び替え","降順で並び替え"]
+3 note while loading {"label":"メモ(C5)","text":"メモ\nC5\nCtrl+Enter で保存 · Esc でやめる\n保存","rect":{"x":413,"y":272,"w":260,"h":191},"value":"","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+3 menu after loading ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「田中 悠真」で絞り込む","昇順で並び替え","降順で並び替え"]
+LOGS [info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+4 custom menu ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「田中 美咲」で絞り込む","昇順で並び替え","降順で並び替え","---","この行を複製 [Ctrl+Shift+D]","担当に連絡"]
+4 custom item a11y [{"name":"この行を複製Ctrl+Shift+D","keys":"Control+Shift+D"},{"name":"担当に連絡","keys":null}]
+4 rows after duplicate ["H-000002","H-000003","H-000004","N-mxdequb5-1","H-000005"]
+4 undo after app-side duplicate ["H-000002","H-000003","H-000004","N-mxdequb5-1","H-000005"]
+4 custom rowheader ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","この行を複製 [Ctrl+Shift+D]","担当に連絡"]
+LOGS [info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold
+5 names menu ["コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","メモを追加 [Shift+F2]","---","「田中 美咲」で絞り込む","昇順で並び替え","降順で並び替え"]
+5 names rowheader ["コピー [Ctrl+C]","貼り付け [Ctrl+V]"]
+5 native? (no panel) false
+5 names note cell ["コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","メモを編集 [Shift+F2]","メモを削除","---","「伊藤 さくら」で絞り込む","昇順で並び替え","降順で並び替え"]
+LOGS [info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

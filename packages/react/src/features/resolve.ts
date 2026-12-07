@@ -65,6 +65,8 @@ const inertColumnAutosizeFeature: GridShellFeatures['columnAutosize'] = {
 const INERT_CONTEXT_MENU = {
   isContextMenuOpen: false,
   openContextMenu: () => {},
+  contextMenuParams: null,
+  closeContextMenu: () => {},
   renderContextMenuPopover: () => null,
 };
 

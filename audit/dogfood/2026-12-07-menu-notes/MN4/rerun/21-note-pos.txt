@@ -1,0 +1,8 @@
+1 固定列 cell {"r":189,"t":293} dialog {"x":193,"y":293,"r":453,"b":484,"text":""}
+2 下の行 cell {"r":349,"t":725,"b":761} dialog {"x":353,"y":701,"r":613,"b":892,"text":""} viewport h 900
+3 書き換えて表を流す: dialog null  note 17: ホイールで保存
+4 書き換えずに流す: dialog null
+5 横に流す: dialog {"x":523,"y":221,"r":783,"b":412,"text":"横"}  note 3/kana null
+6 幅 600: dialog {"x":85,"y":311,"r":345,"b":502,"text":""}
+   メニュー box {"x":372,"y":329,"r":592,"b":689}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

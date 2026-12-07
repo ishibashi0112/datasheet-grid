@@ -2172,8 +2172,10 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * 空文字(空白だけを含む)なら何も出さない。`ctx` は `cellClassName` の関数版と同じ。
    * 入力エラー(`validate` の mark)と同じセルでは、エラーの 6px
    * の赤い三角がメモの三角の上に重なって両方見え、ツールチップは「エラー → 改行 → メモ」の順。
-   * 描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV / クリップボード /
-   * `getExportData` には含めない。詳細は「セルのメモ(`cellNote`)」節。
+   * 描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV /
+   * クリップボードには含めない。`getExportData` は `includeNotes: true` のときだけ `notes`
+   * に入れる(1.18.0 から。画面で書いたメモ `cellNotes` と改行でつなぐ)。
+   * 詳細は「セルのメモ(`cellNote`)」節。
    */
   cellNote?: ((ctx: CellStyleContext<T, F>) => string | null | undefined) | undefined;
   // 追加(F-3): 条件付き書式ヘルパー。JSDoc は API_REFERENCE の表から生成。
@@ -3115,9 +3117,7 @@ export type GridLocaleText = {
   contextMenuCopy: string;
   /** 同上の「貼り付け」。既定 `貼り付け`、英語 `Paste`。 */
   contextMenuPaste: string;
-  /** 同上で、ブラウザがメニューからの貼り付けを許さないときのキーの表示(`{key}` = `Ctrl+V` / `⌘V`)。既定 `{key} を押してください`、英語 `Press {key}`。 */
-  contextMenuPasteUnavailable: GridLocaleTextTemplate<{ key: string }>;
-  /** 同上で、クリップボードを読めなかったときの案内。既定 `クリップボードを読めませんでした。{key} で貼り付けてください`、英語 `Couldn't read the clipboard. Press {key} to paste.`。 */
+  /** 同上で、クリップボードを読めなかった(クリップボードが無い・ブラウザに断られた)ときに、対象を選んでからその近くに出す案内(`{key}` = `Ctrl+V` / `⌘V`)。既定 `クリップボードを読めませんでした。{key} で貼り付けてください`、英語 `Couldn't read the clipboard. Press {key} to paste.`。 */
   contextMenuPasteFailed: GridLocaleTextTemplate<{ key: string }>;
   /** 同上の「上に行を挿入」(1 行)。既定 `上に行を挿入`、英語 `Insert row above`。 */
   contextMenuInsertRowAbove: string;
@@ -3541,6 +3541,10 @@ export type GridContextMenuItemName =
   | 'revertChanges'
   | 'separator';
 
+// 追加(1.18.0 の点検 MN6-05): getContextMenuItems が返す配列の 1 つ(項目か標準の項目の名前)。
+/** `getContextMenuItems` が返す配列の 1 つ(項目 `GridContextMenuItem` か標準の項目の名前 `GridContextMenuItemName`。1.18.0 から)。 */
+export type GridContextMenuEntry<F extends GridFrameworkTypes = GridFrameworkTypes> = GridContextMenuItem<F> | GridContextMenuItemName;
+
 // 追加(1.18.0 / 画面で書けるメモ): 利用者が画面で書いたセルのメモです(行のキー × 列のキー。利用側が持つ)。
 /** 画面で書けるセルのメモ(1.18.0 から。`cellNotes` / `onCellNotesChange`)。 */
 export type GridCellNote = {
@@ -3554,17 +3558,37 @@ export type GridCellNote = {
   readOnly?: boolean | undefined;
 };
 
-/** `onCellNotesChange` の 2 つ目の引数(1 つの変更)。 */
-export type GridCellNoteChange = {
-  /** 足した(`add`)・直した(`edit`)・消した(`delete`)。 */
-  type: 'add' | 'edit' | 'delete';
-  rowKey: GridRowKey;
-  columnKey: string;
-  /** 変えた後のメモ(`delete` は `null`)。 */
-  note: GridCellNote | null;
-  /** 変える前のメモ(`add` は `null`)。 */
-  previous: GridCellNote | null;
-};
+// 変更(1.18.0 の点検 MN6-04): type で分かれる共用体にしました(`type === 'edit'` で note / previous が null でないと分かる)。
+/** `onCellNotesChange` の 2 つ目の引数(1 つの変更。`type` で分かれる)。 */
+export type GridCellNoteChange =
+  | {
+      /** 足した。 */
+      type: 'add';
+      rowKey: GridRowKey;
+      columnKey: string;
+      /** 足したメモ。 */
+      note: GridCellNote;
+      previous: null;
+    }
+  | {
+      /** 直した。 */
+      type: 'edit';
+      rowKey: GridRowKey;
+      columnKey: string;
+      /** 直した後のメモ。 */
+      note: GridCellNote;
+      /** 直す前のメモ。 */
+      previous: GridCellNote;
+    }
+  | {
+      /** 消した。 */
+      type: 'delete';
+      rowKey: GridRowKey;
+      columnKey: string;
+      note: null;
+      /** 消したメモ。 */
+      previous: GridCellNote;
+    };
 
 // ── 追加(G-1): セル操作の通知(onCellClick / onCellDoubleClick / onActiveCellChange)の公開型群 ──
 //   対象はデータ行 × 利用側の列のセルだけです(列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 /
@@ -6476,7 +6500,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    */
   getContextMenuItems?: ((
     params: GridContextMenuParams<T, F>,
-  ) => (GridContextMenuItem<F> | GridContextMenuItemName)[]) | undefined;
+  ) => readonly GridContextMenuEntry<F>[]) | undefined;
   // 追加(バッチ②): コンテキストメニューが実際に開いた直後の通知です(項目が 1 件以上あり表示された場合のみ)。
   /**  */
   onContextMenuOpen?: ((params: GridContextMenuParams<T, F>) => void) | undefined;
@@ -6494,9 +6518,10 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   cellNotes?: readonly GridCellNote[] | undefined;
   /**
    * メモの画面で足した・直した・消したときに、新しい配列と 1
-   * つの変更(`{ type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }`)を渡す(1.18.0
-   * から)。`next` を `cellNotes` に戻す。無い表ではメモは見るだけ。`readOnly`
-   * の表でもメモは書ける(セルの値ではないため)。メモの変更は元に戻すの履歴に入らない。
+   * つの変更(`{ type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }`。`type`
+   * で分かれる型で、`'add'` は `previous` が `null`、`'delete'` は `note` が `null`、`'edit'`
+   * はどちらもメモ)を渡す(1.18.0 から)。`next` を `cellNotes` に戻す。無い表ではメモは見るだけ。
+   * `readOnly` の表でもメモは書ける(セルの値ではないため)。メモの変更は元に戻すの履歴に入らない。
    */
   onCellNotesChange?: ((next: GridCellNote[], change: GridCellNoteChange) => void) | undefined;
   // ── 追加(scrollHint): スクロール位置インジケーター ──

@@ -359,6 +359,10 @@ export type CellContextMenuFeatureArgs = {
 };
 export type CellContextMenuFeatureResult<T> = {
   isContextMenuOpen: boolean;
+  // 追加(1.18.0 の点検 MN4-04): 開いているメニューの params(閉じていれば null)と閉じる口(読み込みが始まったら標準の
+  //   書き換える項目のメニューを閉じる)。
+  contextMenuParams: GridContextMenuParams<T> | null;
+  closeContextMenu: () => void;
   // 変更(1.1.0 / AP-33): options.focus = 開いた後のフォーカス('panel' = 右クリック / 'firstItem' = キーボード)。
   openContextMenu: (
     params: GridContextMenuParams<T>,

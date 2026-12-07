@@ -1,0 +1,24 @@
+const { open, click, rclick } = require('./lib.cjs');
+(async () => {
+  const { browser, page } = await open('rows=2000&failRate=0');
+  await rclick(page, 'T000005', 'memo');
+  await page.getByRole('menuitem', { name: '上に行を挿入' }).click();
+  await page.waitForTimeout(300);
+  const newKey = await page.evaluate(() => window.__mn3.rows()[4].id);
+  const act = await page.evaluate(() => window.__mn3.grid().getActiveCell());
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(300);
+  await page.keyboard.type('新しい行のメモ');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  const ch = await page.evaluate(() => window.__mn3.noteChanges.slice(-1)[0].change);
+  console.log('inserted', newKey, 'active', JSON.stringify(act), 'note to', ch.rowKey, ch.columnKey);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  console.log('after undo: row exists?', await page.evaluate((k) => window.__mn3.rows().some((r) => r.id === k), newKey), 'note in array?', await page.evaluate((k) => window.__mn3.notes().some((n) => n.rowKey === k), newKey));
+  await page.keyboard.press('Control+y');
+  await page.waitForTimeout(300);
+  const has = await page.evaluate((k) => { const c = document.querySelector(`[role=row][data-row-key="${k}"] [data-ssg-col-key="memo"]`); return c && c.classList.contains('ssg-body-cell--has-note'); }, newKey);
+  console.log('after redo: row exists?', await page.evaluate((k) => window.__mn3.rows().some((r) => r.id === k), newKey), 'mark?', has);
+  await browser.close();
+})();

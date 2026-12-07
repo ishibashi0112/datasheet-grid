@@ -1,0 +1,27 @@
+const { open, click, cellBox, menuItems, closeMenu } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('rows=2000&failRate=0');
+  await click(page, 'T000005', 'memo');
+  const b = await cellBox(page, 'T000010', 'memo');
+  await page.mouse.move(b.x, b.y);
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(500);
+  console.log('visible', JSON.stringify(await page.evaluate(() => window.__mn3.grid().getVisibleRowRange())), 'active', JSON.stringify(await page.evaluate(() => window.__mn3.grid().getActiveCell())));
+  await page.keyboard.press('Shift+F10');
+  await page.waitForTimeout(400);
+  const m = await menuItems(page);
+  const box = await page.evaluate(() => document.querySelector('[role=menu]')?.getBoundingClientRect().toJSON());
+  console.log('offscreen Shift+F10:', m.items ? m.items.length : JSON.stringify(m), 'box', JSON.stringify(box), 'visible after', JSON.stringify(await page.evaluate(() => window.__mn3.grid().getVisibleRowRange())));
+  await page.screenshot({ path: 'shots/offscreen-menu.png' });
+  await closeMenu(page);
+  console.log('visible after close', JSON.stringify(await page.evaluate(() => window.__mn3.grid().getVisibleRowRange())));
+  await page.mouse.wheel(0, 3000);
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(500);
+  const d = await page.evaluate(() => { const d = document.querySelector('[role=dialog]'); return d && { n: d.getAttribute('aria-label'), r: d.getBoundingClientRect().toJSON() }; });
+  console.log('offscreen Shift+F2:', JSON.stringify(d), 'visible', JSON.stringify(await page.evaluate(() => window.__mn3.grid().getVisibleRowRange())));
+  await page.screenshot({ path: 'shots/offscreen-note.png' });
+  console.log(logs.filter((l) => !/vite|DevTools/.test(l)).join('\n'));
+  await browser.close();
+})();

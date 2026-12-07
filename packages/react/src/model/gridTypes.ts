@@ -76,6 +76,8 @@ export type GridContextMenuActionItem = Core.GridContextMenuActionItem<ReactGrid
 export type GridContextMenuLabelItem = Core.GridContextMenuLabelItem<ReactGridTypes>;
 export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<ReactGridTypes>;
 export type GridContextMenuItem = Core.GridContextMenuItem<ReactGridTypes>;
+/** `getContextMenuItems` が返す配列の 1 つ(項目か標準の項目の名前。1.18.0 から)。 */
+export type GridContextMenuEntry = Core.GridContextMenuEntry<ReactGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<ReactGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<ReactGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<ReactGridTypes>;

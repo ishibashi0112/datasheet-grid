@@ -74,8 +74,13 @@ describe('buildFilterByValueDescriptor', () => {
 });
 
 describe('truncateFilterByValueLabel', () => {
-  it('20 文字で切って … を足す・改行は空白', () => {
-    expect(truncateFilterByValueLabel('一二三四五六七八九十一二三四五六七八九十あ')).toBe('一二三四五六七八九十一二三四五六七八九十…');
+  it('幅で 20 を超えたら切って … を足す(全角は 10 文字、半角は 20 文字)・改行は空白', () => {
+    expect(truncateFilterByValueLabel('一二三四五六七八九十')).toBe('一二三四五六七八九十');
+    expect(truncateFilterByValueLabel('一二三四五六七八九十あ')).toBe('一二三四五六七八九十…');
+    expect(truncateFilterByValueLabel('item-000003')).toBe('item-000003');
+    expect(truncateFilterByValueLabel('abcdefghij0123456789x')).toBe('abcdefghij0123456789…');
+    expect(truncateFilterByValueLabel('品番 item-0001')).toBe('品番 item-0001');
+    expect(truncateFilterByValueLabel('品番品番 item-0001234')).toBe('品番品番 item-000123…');
     expect(truncateFilterByValueLabel('a\nb')).toBe('a b');
   });
 });

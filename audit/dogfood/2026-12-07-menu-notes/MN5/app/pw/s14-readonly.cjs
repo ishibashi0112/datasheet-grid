@@ -1,0 +1,22 @@
+const L = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await L.setup('?readonly=1');
+  const out = (k, v) => console.log(k, JSON.stringify(v));
+  await L.rightClickCell(page, 'H-000004', 'staff');
+  out('ro menu', await L.menuItems(page));
+  await L.chooseMenu(page, 'メモを追加');
+  await page.keyboard.type('読み取り専用の表のメモ');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(200);
+  out('ro change', (await L.logOf(page, 'notesChange')).map((e) => [e.detail.change.type, e.detail.change.rowKey]));
+  await L.rightClickRowHeader(page, 'H-000004');
+  out('ro rowheader menu', await L.menuItems(page));
+  out('native menu? (null = no grid menu)', await L.menuItems(page));
+  await page.keyboard.press('Escape');
+  await L.clickCell(page, 'H-000005', 'staff');
+  await page.keyboard.press('Shift+F10');
+  await page.waitForTimeout(200);
+  out('ro shift+f10', await L.menuItems(page));
+  console.log('LOGS', logs.filter((l) => /^\[(warning|error)\]|pageerror/.test(l)).map((l) => l.slice(0, 160)).join('\n'));
+  await browser.close();
+})();

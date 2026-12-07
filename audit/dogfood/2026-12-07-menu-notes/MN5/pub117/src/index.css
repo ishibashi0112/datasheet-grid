@@ -1,0 +1,78 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: #1f2937;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+  gap: 8px;
+}
+.app.dark {
+  background: #1a1b1e;
+  color: #e5e7eb;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.toolbar h1 {
+  font-size: 18px;
+  margin: 0 8px 0 0;
+}
+.badge {
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #e0e7ff;
+  color: #3730a3;
+}
+.status-text {
+  font-size: 12px;
+  color: #6b7280;
+}
+.grid-area {
+  flex: 1;
+  min-height: 0;
+}
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 10000;
+}
+.toast {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  font-size: 13px;
+}
+.toast--error {
+  background: #b91c1c;
+}
+.app--page {
+  height: auto;
+}
+.app--page .grid-area {
+  flex: none;
+  height: 520px;
+}
+.page-spacer {
+  height: 1600px;
+  padding: 16px;
+  background: linear-gradient(#f9fafb, #e5e7eb);
+}

@@ -159,6 +159,15 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
     expect(screen.getByRole('menuitem', { name: '上に行を挿入' }).hasAttribute('aria-keyshortcuts')).toBe(false);
   });
 
+  it('メニューを開いている間に読み込みが始まったら閉じる(1.18.0 の点検 MN4-04)', async () => {
+    const { container, rerender, ref } = setup({ extra: { cellNotes: undefined, onCellNotesChange: undefined } });
+    openMenu(container, 0, 'name');
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    rerender(<Harness gridRef={ref} extra={{ cellNotes: undefined, onCellNotesChange: undefined, loading: true }} />);
+    await flush();
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it('読み取り専用の表は書き換える項目を出さない(コピー・絞り込み・並び替えは出る)', () => {
     const { container } = setup({ extra: { readOnly: true, cellNotes: undefined, onCellNotesChange: undefined } });
     openMenu(container, 0, 'name');
@@ -249,9 +258,12 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
     expect(currentRows[0]?.qty).toBe(42);
   });
 
-  it('クリップボードを読めなかったときはセルの近くに案内を出す', async () => {
+  it('クリップボードを読めなかったときは右クリックしたセルを選んでから近くに案内を出す', async () => {
     readText.mockImplementation(() => Promise.reject(new Error('denied')));
-    const { container } = setup();
+    const { container, ref } = setup();
+    act(() => {
+      ref.current?.selectCell(2, 1);
+    });
     openMenu(container, 0, 'name');
     await act(async () => {
       menuItem('貼り付け').click();
@@ -263,6 +275,8 @@ describe('右クリックの標準の項目(enableContextMenu="standard")', () =
     expect(notice?.getAttribute('role')).toBe('status');
     expect(notice?.textContent).toBe('クリップボードを読めませんでした。Ctrl+V で貼り付けてください');
     expect(currentRows[0]?.name).toBe('alpha');
+    // 案内のとおりに押す Ctrl+V は右クリックしたセルへ(前のアクティブセル 3 行目ではなく)。
+    expect(ref.current?.getActiveCell()).toEqual({ row: 0, col: 0 });
   });
 
   it('getContextMenuItems は params.defaultItems を広げて自分の項目と混ぜられる', () => {

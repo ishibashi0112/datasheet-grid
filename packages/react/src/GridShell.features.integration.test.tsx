@@ -1194,6 +1194,17 @@ describe('差し込み式: standardContextMenu / cellNotes', () => {
     expect(document.querySelector('[role="menu"]')).toBeNull();
     const warnings = warn.mock.calls.filter(([message]) => String(message).includes('standardContextMenu: standardContextMenuFeature'));
     expect(warnings).toHaveLength(1);
+    // 1.18.0 の点検 MN2-05: 「何もしません」だけだと自分の項目まで出ないと読めるので、出るものを添える。
+    expect(String(warnings[0]?.[0])).toContain('prop `enableContextMenu="standard"`');
+    expect(String(warnings[0]?.[0])).toContain('標準の項目は出ません');
+  });
+
+  it('contextMenu も無ければ enableContextMenu="standard" で 2 つの機能をそれぞれ名指しする(1.18.0 の点検 MN2-05)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<MinimalGrid rows={rows} columns={columns} rowKeyGetter={(r) => r.id} enableContextMenu="standard" />);
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages.filter((message) => message.includes('contextMenu: contextMenuFeature'))).toHaveLength(1);
+    expect(messages.filter((message) => message.includes('standardContextMenu: standardContextMenuFeature'))).toHaveLength(1);
   });
 
   it('standardContextMenu が無ければ params.defaultItems は空で、名前は項目にならない(自分の項目だけ出る)', () => {

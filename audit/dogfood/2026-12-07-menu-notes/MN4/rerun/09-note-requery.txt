@@ -1,0 +1,6 @@
+keep sort open: {"label":"メモ(B7)","text":"row7 note","top":364,"left":353}
+  条件が変わった直後: {"label":"メモ(B7)","text":"row7 note","top":365,"left":353} counts {"shown":100000,"total":100000,"loading":true} focus TEXTAREA
+  行が届いた後: {"label":"メモ(B7)","text":"row7 note","top":365,"left":353}  view row 6 is now key 822
+  last change: {"type":"add","rowKey":7,"columnKey":"name","note":{"rowKey":7,"columnKey":"name","text":"row7 note more"},"previous":null}
+  note on 7: row7 note more  note on 822 : null
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

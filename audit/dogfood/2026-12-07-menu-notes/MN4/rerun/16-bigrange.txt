@@ -1,0 +1,7 @@
+1 Ctrl+A のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「田中電機」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   コピーの行数: 100  loaded counts: {"shown":100000,"total":100000,"loading":false}
+2 0..5000 の範囲のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","空白で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   updateRows: [{"n":46,"first":3,"last":95,"result":"ok"}]
+3 1 セルを 300 行の範囲に貼る updateRows: {"n":1,"first":1,"last":1,"result":"ok"}
+4 キーで同じこと updateRows: {"n":1,"first":1,"last":1,"result":"ok"}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

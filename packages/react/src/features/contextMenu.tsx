@@ -43,6 +43,8 @@ const useCellContextMenuFeature = <T,>({
   return {
     isContextMenuOpen,
     openContextMenu,
+    contextMenuParams: contextMenuState?.params ?? null,
+    closeContextMenu,
     // コンテキストメニュー popover の描画です(portal で body 直下へ出します)。
     //   closed 時はコンポーネント側が null を返すため、常時この 1 要素を tail に置きます。
     renderContextMenuPopover: (slots, themeClassName) => (

@@ -85,22 +85,32 @@ export type StandardContextMenuArgs<T> = {
   copy: (scope: ClipboardScope) => void;
   cut?: ((scope: ClipboardScope) => void) | undefined;
   pasteText?: ((text: string, scope: ClipboardScope) => boolean) | undefined;
-  // クリップボードを読む(navigator.clipboard.readText。無い環境では undefined = 貼り付けを押せない)。
+  // クリップボードを読む(navigator.clipboard.readText。無い環境では undefined = 押すと読めなかったときと同じ案内)。
   readClipboardText?: (() => Promise<string>) | undefined;
-  // クリップボードを読めなかった(断られた・失敗した)とき。省くとセルの近くに数秒の案内を出します(gridRootRef の器へ)。
+  // クリップボードを読めなかった(無い・断られた・失敗した)とき。省くとセルの近くに数秒の案内を出します(gridRootRef の器へ)。
+  //   どちらでも、先に対象(範囲の外ならそのセル)を選びます(案内の「Ctrl+V で貼り付けて」がそこへ貼るように)。
   onPasteFailed?: ((cell: CellCoord) => void) | undefined;
   // グリッドの器(.ssg-shell。貼り付けの案内を置く)。
   gridRootRef?: ReadonlyElementRef | undefined;
   // 内容を消す(cellCommands.clearSelectedCells。範囲を渡す)。
   clear?: ((scope: ClipboardScope) => void) | undefined;
+  // そのセルを書き換えられるか(cellCommands.canWriteCell)。対象に書けるセルが 1 つも無ければ、切り取り・内容を消すを押せない形に
+  //   (1.18.0 の点検 MN4-03。読み取り専用の列・ツリーデータの集計のセル)。省けば押せる形のまま。
+  isCellWritable?: ((cell: CellCoord) => boolean) | undefined;
+  // 今の並べ替え(同じ向きの並べ替えをもう一度押しても外さないため。1.18.0 の点検 MN1-04)。
+  getSort?: (() => readonly { columnKey: string; direction: SortDirection }[]) | undefined;
   notes?: StandardContextMenuNotes | undefined;
   // この値で絞り込む: 列の種類('auto' は決めた種類。列フィルターが使えない列は null)と、適用(その列の記述子を置き換える)。
   resolveFilterType?: ((column: GridColumn<T>) => ColumnFilterUiType | null) | undefined;
   applyColumnFilter?: ((columnKey: string, descriptor: ColumnFilterValue) => void) | undefined;
-  // 並べ替え(列メニューの「昇順 / 降順で並び替え」と同じ。同じ向きをもう一度で外す)。
+  // 並べ替え(列メニューの「昇順 / 降順で並び替え」と同じ。ただし同じ向きで並んでいれば何もしない = getSort)。
   sortColumn?: ((columnKey: string, direction: SortDirection) => void) | undefined;
   // 区切り(複数選択の値の文字をつなぐ)。
   multiSelectSeparator?: string | undefined;
+  // 開いているメニューの params(閉じていれば null)と、メニューを閉じる口。書き換える項目のあるメニューを開いている間に
+  //   読み込み(busy)が始まったら閉じます(押せる形のまま押しても何もしなかった。1.18.0 の点検 MN4-04)。
+  getOpenMenuParams?: (() => GridContextMenuParams<T> | null) | undefined;
+  closeMenu?: (() => void) | undefined;
 };
 
 export type StandardContextMenu<T> = {
@@ -135,10 +145,27 @@ type ResolvedTarget = {
   scope: ClipboardScope;
   // 行の挿入と削除の範囲(グリッドの中の番号)。
   rows: [number, number];
+  // 選んだ範囲の中で開いた(範囲に効く)。外なら scope は対象だけで、選択は今のまま。
+  inSelection: boolean;
 };
+
+// 切り取り・内容を消すを押せる形にするか決めるときに、書けるセルを探すセルの数の上限(超える範囲は押せる形)。
+const WRITABLE_SCAN_LIMIT = 2000;
+
+// 読み込み中に押せない項目(書き換える項目)。
+const BUSY_SENSITIVE_ITEMS: ReadonlySet<GridContextMenuItemName> = /* @__PURE__ */ new Set<GridContextMenuItemName>([
+  'cut',
+  'paste',
+  'clearContents',
+  'insertRowAbove',
+  'insertRowBelow',
+  'deleteRows',
+]);
 
 export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
   let args: StandardContextMenuArgs<T> | null = null;
+  // 書き換える項目を広げたメニューの params(読み込みが始まったときに、そのメニューが開いていれば閉じる)。
+  let busySensitiveParams: GridContextMenuParams<T> | null = null;
 
   const resolveTarget = (
     current: StandardContextMenuArgs<T>,
@@ -158,6 +185,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         rowHeader: true,
         scope: { selection: { type: 'row', startRow, endRow }, activeCell: { row: startRow, col } },
         rows: [startRow, endRow],
+        inSelection: selected !== null,
       };
     }
     const raw = { row, col: target.colIndex };
@@ -170,6 +198,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         rowHeader: false,
         scope: { selection: state.selection, activeCell: state.activeCell ?? cell },
         rows: rows ?? (span === null ? [cell.row, cell.row] : [span.top, span.bottom]),
+        inSelection: true,
       };
     }
     // 範囲の外: そのセル(結合なら結合の全体)だけ。
@@ -182,6 +211,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
       rowHeader: false,
       scope: { selection: { type: 'cell', range }, activeCell: cell },
       rows: span === null ? [cell.row, cell.row] : [span.top, span.bottom],
+      inSelection: false,
     };
   };
 
@@ -206,9 +236,65 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
     return out;
   };
 
+  // 対象に書けるセルがあるか(大きな範囲は見積もらずに「ある」とする。数えるのは WRITABLE_SCAN_LIMIT セルまで)。
+  const hasWritableCell = (current: StandardContextMenuArgs<T>, scope: ClipboardScope): boolean => {
+    const isWritable = current.isCellWritable;
+    if (!isWritable) {
+      return true;
+    }
+    const { selection, activeCell } = scope;
+    const colCount = current.orderedColumns.length;
+    const rowCount = current.rowModel.getRowCount();
+    const [top, bottom, left, right] =
+      selection === null
+        ? [activeCell.row, activeCell.row, activeCell.col, activeCell.col]
+        : selection.type === 'row'
+          ? [Math.min(selection.startRow, selection.endRow), Math.max(selection.startRow, selection.endRow), 0, colCount - 1]
+          : selection.type === 'col'
+            ? [0, rowCount - 1, Math.min(selection.startCol, selection.endCol), Math.max(selection.startCol, selection.endCol)]
+            : [
+                Math.min(selection.range.start.row, selection.range.end.row),
+                Math.max(selection.range.start.row, selection.range.end.row),
+                Math.min(selection.range.start.col, selection.range.end.col),
+                Math.max(selection.range.start.col, selection.range.end.col),
+              ];
+    if ((bottom - top + 1) * (right - left + 1) > WRITABLE_SCAN_LIMIT) {
+      return true;
+    }
+    for (let row = top; row <= bottom; row += 1) {
+      for (let col = left; col <= right; col += 1) {
+        if (isWritable({ row, col })) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
   const selectSingleCell = (current: StandardContextMenuArgs<T>, cell: CellCoord) => {
     current.dispatch(gridActions.startSelection(cell));
     current.dispatch(gridActions.endSelection());
+  };
+
+  // 対象を選ぶ(範囲の外で開いたときだけ。中なら選択はもう対象)。貼り付けを読めなかったときに、案内のキーがそこへ貼るように。
+  const selectTarget = (current: StandardContextMenuArgs<T>, target: ResolvedTarget) => {
+    if (target.inSelection) {
+      return;
+    }
+    const { selection, activeCell } = target.scope;
+    if (selection !== null && selection.type === 'row') {
+      current.dispatch(gridActions.startRowSelection(selection.startRow, activeCell.col));
+      current.dispatch(gridActions.updateRowSelection(selection.endRow));
+      current.dispatch(gridActions.endSelection());
+      return;
+    }
+    if (selection !== null && selection.type === 'cell') {
+      current.dispatch(gridActions.startSelection(selection.range.start));
+      current.dispatch(gridActions.updateSelection(selection.range.end));
+      current.dispatch(gridActions.endSelection());
+      return;
+    }
+    selectSingleCell(current, activeCell);
   };
 
   const expandInsert = (
@@ -331,8 +417,12 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
     const { texts, rowModel, orderedColumns } = current;
     const column = orderedColumns[target.cell.col];
     const row = rowModel.getRow(target.cell.row);
-    const filterType = column && !isSyntheticColumnKey(column.key) ? (current.resolveFilterType?.(column) ?? null) : null;
-    const value = column && row != null ? getCellValue(row, column) : undefined;
+    // ツリーデータの集計のセルは、画面の値(集計)が行の値ではないので押せない形(名前は画面の値。1.18.0 の点検 MN3-01)。
+    const aggregates = column ? current.rowModel.getTreeRow?.(target.cell.row)?.aggregates : undefined;
+    const isAggregate = aggregates !== undefined && column !== undefined && column.key in aggregates;
+    const filterType =
+      column && !isSyntheticColumnKey(column.key) && !isAggregate ? (current.resolveFilterType?.(column) ?? null) : null;
+    const value = isAggregate ? aggregates[column.key] : column && row != null ? getCellValue(row, column) : undefined;
     const built = filterType === null ? null : buildFilterByValueDescriptor(filterType, value, texts);
     const blank = built?.blank ?? (value == null || value === '' || (Array.isArray(value) && value.length === 0));
     const display =
@@ -371,9 +461,16 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         label: direction === 'asc' ? current.texts.contextMenuSortAscending : current.texts.contextMenuSortDescending,
         disabled: !sortable,
         onSelect: () => {
-          if (column) {
-            args?.sortColumn?.(column.key, direction);
+          const latest = args;
+          if (!column || latest === null) {
+            return;
           }
+          // 同じ向きで並んでいれば何もしない(列メニューと違って今の向きの印が無いので、外すと意図と逆になる)。
+          const sort = latest.getSort?.() ?? [];
+          if (sort.length === 1 && sort[0]?.columnKey === column.key && sort[0].direction === direction) {
+            return;
+          }
+          latest.sortColumn?.(column.key, direction);
         },
       }),
     ];
@@ -386,6 +483,9 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
     }
     const { texts, availability, isMac } = current;
     const target = resolveTarget(current, params, state);
+    if (BUSY_SENSITIVE_ITEMS.has(name)) {
+      busySensitiveParams = params;
+    }
     switch (name) {
       case 'separator':
         return [{ kind: 'separator' }];
@@ -409,7 +509,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
             id: 'ssg-cut',
             label: texts.contextMenuCut,
             shortcut: formatContextMenuShortcut('cut', isMac),
-            disabled: current.busy || !current.cut,
+            disabled: current.busy || !current.cut || !hasWritableCell(current, target.scope),
             onSelect: () => {
               if (args !== null && !args.busy) {
                 args.cut?.(target.scope);
@@ -421,44 +521,50 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         if (!availability.write) {
           return [];
         }
-        const readable = current.readClipboardText !== undefined && current.pasteText !== undefined;
         const key = formatContextMenuShortcut('paste', isMac);
+        // 読めなかった(クリップボードが無い・ブラウザに断られた)とき: 対象を選んでから案内(キーの貼り付けはアクティブセルへ入るため)。
+        const failPaste = () => {
+          const failed = args;
+          if (failed === null || failed.busy) {
+            return;
+          }
+          selectTarget(failed, target);
+          const cell = target.scope.activeCell;
+          if (failed.onPasteFailed) {
+            failed.onPasteFailed(cell);
+            return;
+          }
+          const root = failed.gridRootRef?.current ?? null;
+          if (root === null) {
+            return;
+          }
+          const rowKey = failed.rowModel.getRowKey(cell.row);
+          const column = failed.orderedColumns[cell.col];
+          const anchor =
+            rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
+          showGridNotice(root, anchor, formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
+        };
         return [
           action({
             id: 'ssg-paste',
             label: texts.contextMenuPaste,
-            shortcut: readable ? key : formatLocaleText(texts.contextMenuPasteUnavailable, { key }),
-            disabled: current.busy || !readable,
+            shortcut: key,
+            disabled: current.busy || current.pasteText === undefined,
             onSelect: () => {
               const latest = args;
-              const read = latest?.readClipboardText;
-              if (latest === null || latest.busy || !read) {
+              if (latest === null || latest.busy) {
+                return;
+              }
+              const read = latest.readClipboardText;
+              if (!read) {
+                failPaste();
                 return;
               }
               read().then(
                 (text) => {
                   args?.pasteText?.(text, target.scope);
                 },
-                () => {
-                  const failed = args;
-                  if (failed === null) {
-                    return;
-                  }
-                  const cell = target.scope.activeCell;
-                  if (failed.onPasteFailed) {
-                    failed.onPasteFailed(cell);
-                    return;
-                  }
-                  const root = failed.gridRootRef?.current ?? null;
-                  if (root === null) {
-                    return;
-                  }
-                  const rowKey = failed.rowModel.getRowKey(cell.row);
-                  const column = failed.orderedColumns[cell.col];
-                  const anchor =
-                    rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
-                  showGridNotice(root, anchor, formatLocaleText(failed.texts.contextMenuPasteFailed, { key }));
-                },
+                failPaste,
               );
             },
           }),
@@ -473,7 +579,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
             id: 'ssg-clear-contents',
             label: texts.contextMenuClearContents,
             shortcut: formatContextMenuShortcut('clear', isMac),
-            disabled: current.busy || !current.clear,
+            disabled: current.busy || !current.clear || !hasWritableCell(current, target.scope),
             onSelect: () => {
               if (args !== null && !args.busy) {
                 args.clear?.(target.scope);
@@ -502,7 +608,21 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
 
   return {
     update: (next) => {
+      const wasBusy = args?.busy ?? false;
       args = next;
+      if (wasBusy || !next.busy || busySensitiveParams === null) {
+        return;
+      }
+      const opened = busySensitiveParams;
+      busySensitiveParams = null;
+      if (next.getOpenMenuParams?.() === opened) {
+        // 描く途中(Solid 版)や effect の中で閉じないよう、次のマイクロタスクで。
+        queueMicrotask(() => {
+          if (args?.getOpenMenuParams?.() === opened) {
+            args.closeMenu?.();
+          }
+        });
+      }
     },
     resolveDefaultItems: (targetType) =>
       args === null ? [] : resolveDefaultContextMenuItems(targetType, args.availability),

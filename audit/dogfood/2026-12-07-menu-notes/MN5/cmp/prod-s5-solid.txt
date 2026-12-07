@@ -1,0 +1,28 @@
+1 dialog {"x":1093,"y":236,"w":260,"h":191}
+1 after hscroll (no edit) dialog null
+1 notes changes 0
+1b after hscroll (edit) dialog null
+1b notes [["add","H-000004","checker","横に流して保存"]]
+2 menu ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを編集 [Shift+F2]","メモを削除","---","空白で絞り込む","昇順で並び替え","降順で並び替え"]
+2 remarks cell {"x":1117,"y":452.1875,"width":160,"height":36}
+2 dialog {"label":"メモ(S10)","text":"メモ\nS10\nCtrl+Enter で保存 · Esc でやめる\n削除\n保存","rect":{"x":853,"y":452,"w":260,"h":191},"value":"右端の列のメモ","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+2b visible range {"startIndex":0,"endIndex":40}
+2c bottom row {"k":"H-000017","b":740.1875}
+2c bottom dialog {"label":"メモ(F17)","text":"メモ\nF17\nCtrl+Enter で保存 · Esc でやめる\n保存","rect":{"x":883,"y":601,"w":260,"h":191},"value":"","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+2c bottom cell {"x":599,"y":704.1875,"width":280,"height":36}
+3 openCellNote active true
+3 openCellNote far {"viewRow":14999,"col":5,"opened":true}
+3 far visible range {"startIndex":14962,"endIndex":15022}
+3 far change [["add","H-015000","content"]]
+3 focus {"tag":"DIV","cls":"ssg-shell","role":"group","text":"#日付⋮149632026-09-07149642026-09-07149652"}
+3 active {"row":5,"col":6}
+4 hidden: old handle openCellNote false
+4 same handle object? false
+4 marks after show {"checked":800,"bad":[]}
+4 menu after show ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「池袋店」で絞り込む","昇順で並び替え","降順で並び替え"]
+4 change after show [["add","H-000002","store",7]]
+4 shift+f2 after show {"label":"メモ(B2)","text":"メモ\nB2\nCtrl+Enter で保存 · Esc でやめる\n削除\n保存","rect":{"x":293,"y":164,"w":260,"h":191},"value":"出し直した後のメモ","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+4b dialog after hide null
+4b changes [["add","H-000002","出し直した後のメモ"]]
+LOGS
+

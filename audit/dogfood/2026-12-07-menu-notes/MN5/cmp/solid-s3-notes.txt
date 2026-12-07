@@ -1,0 +1,40 @@
+1 dialog {"label":"メモ(C5)","text":"メモ\nC5\nCtrl+Enter で保存 · Esc でやめる\n保存","rect":{"x":413,"y":272,"w":260,"h":191},"value":"","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+1 cell box {"x":289,"y":272.1875,"width":120,"height":36}
+1 after Esc while composing {"label":"メモ(C5)","text":"メモ\nC5\nCtrl+Enter で保存 · Esc でやめる\n保存","rect":{"x":413,"y":272,"w":260,"h":191},"value":"田中さんに連絡すみ","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+1 value before save "田中さんに連絡済み\n2 行目: 長い文 あいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこ"
+1 dialog after save null
+1 changes [{"change":{"type":"add","rowKey":"H-000005","columnKey":"staff","note":{"rowKey":"H-000005","columnKey":"staff","text":"田中さんに連絡済み\n2 行目: 長い文 あいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこ"},"previous":null},"nextLen":5}]
+1 hasNote true
+1 focus {"tag":"DIV","cls":"ssg-shell","role":"group","text":"#日付⋮12026-01-0122026-01-0132026-01-01420"}
+1 active cell null
+1 tooltip "田中さんに連絡済み\n2 行目: 長い文 あいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこ"
+2 shift+f2 dialog {"label":"メモ(C5)","text":"メモ\nC5\nCtrl+Enter で保存 · Esc でやめる\n削除\n保存","rect":{"x":413,"y":272,"w":260,"h":191},"value":"田中さんに連絡済み\n2 行目: 長い文 あいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこ","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+2 after Esc dialog null
+2 changes []
+2 focus {"tag":"DIV","cls":"ssg-shell","role":"group","text":"#日付⋮12026-01-0122026-01-0132026-01-01420"}
+3 dialog after outside click null
+3 changes [{"change":{"type":"edit","rowKey":"H-000005","columnKey":"staff","note":{"rowKey":"H-000005","columnKey":"staff","text":"外を押して保存"},"previous":{"rowKey":"H-000005","columnKey":"staff","text":"田中さんに連絡済み\n2 行目: 長い文 あいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこあいうえおかきくけこ"}},"nextLen":5}]
+3 active cell {"row":9,"col":7}
+4 dialog after scroll null
+4 changes [{"change":{"type":"add","rowKey":"H-000006","columnKey":"content","note":{"rowKey":"H-000006","columnKey":"content","text":"スクロールで保存"},"previous":null},"nextLen":6}]
+4b dialog null
+4b changes []
+5 menu ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを編集 [Shift+F2]","メモを削除","---","「牛乳を 2 ケース追加発注」で絞り込む","昇順で並び替え","降順で並び替え"]
+5 changes [{"change":{"type":"delete","rowKey":"H-000006","columnKey":"content","note":null,"previous":{"rowKey":"H-000006","columnKey":"content","text":"スクロールで保存"}},"nextLen":5}]
+5 hasNote false
+5b changes [{"change":{"type":"delete","rowKey":"H-000005","columnKey":"staff","note":null,"previous":{"rowKey":"H-000005","columnKey":"staff","text":"外を押して保存"}},"nextLen":4}]
+5c dialog {"label":"メモ(C2)","text":"メモ\nC2\nCtrl+Enter で保存 · Esc でやめる\n削除\n保存","rect":{"x":413,"y":164,"w":260,"h":191},"value":"佐藤さんは今週お休み","readOnly":false,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+5c delete button count 1
+5c changes [{"change":{"type":"delete","rowKey":"H-000002","columnKey":"staff","note":null,"previous":{"rowKey":"H-000002","columnKey":"staff","text":"佐藤さんは今週お休み","readOnly":false}},"nextLen":3}]
+6 readonly dialog {"label":"メモ(T3)","text":"メモ\nT3\nEsc で閉じる\n閉じる","rect":{"x":1014,"y":200,"w":260,"h":191},"value":"システムが付けたメモ(見るだけ)","readOnly":true,"focusInTextarea":true,"active":"TEXTAREA.ssg-note-editor-input"}
+6 after typing null
+6 changes []
+7 changes [{"change":{"type":"add","rowKey":"H-000013","columnKey":"count","note":{"rowKey":"H-000013","columnKey":"count","text":"記入漏れではない"},"previous":null},"nextLen":4}]
+7 tooltip "件数が 0 件です(記入漏れ?)\n記入漏れではない"
+7 aria-description "件数が 0 件です(記入漏れ?)\n記入漏れではない"
+7 menu ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを編集 [Shift+F2]","メモを削除","---","「0」で絞り込む","昇順で並び替え","降順で並び替え"]
+8 value "記入漏れではない"
+8 changes []
+notes final [{"rowKey":"H-000001","columnKey":"content","text":"本部の田中さんに確認済み\n返事は来週"},{"rowKey":"H-000003","columnKey":"status","text":"システムが付けたメモ(見るだけ)","readOnly":true},{"rowKey":"H-000010","columnKey":"remarks","text":"右端の列のメモ"},{"rowKey":"H-000013","columnKey":"count","text":"記入漏れではない"}]
+LOGS
+

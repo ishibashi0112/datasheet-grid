@@ -1,0 +1,21 @@
+mode keep root class: ssg-root ssg-root--fill-height
+a) refetching? {
+  cls: 'ssg-root ssg-root--refetching ssg-root--fill-height',
+  busy: 'true',
+  counts: { shown: 100000, total: 100000, loading: true }
+}
+   cell 5 found? true skeleton rows: 0
+   取り直しの間のメニュー: ["切り取りCtrl+X [Control+X] (押せない)","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V] (押せない)","---","内容を消すDelete [Delete] (押せない)","---","メモを追加Shift+F2 [Shift+F2]","---","「伊藤商事」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   押せない「内容を消す」を押した後 menu open? true writes + 0
+b) 開いた時のメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「ヤマダショウジ」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   取り直しが始まった後: menu open? true ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「ヤマダショウジ」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   押した後 writes + 0  6 kana ヤマダショウジ → ヤマダショウジ
+   取り直しの後 6 kana ヤマダショウジ server: ヤマダショウジ
+c) 未ロード: { shown: 100000, total: 100000, loading: true }
+   未ロードの行の右クリック: menu? null
+   active: {"row":60003,"col":1}
+   未ロードで Shift+F10: menu? null
+   未ロードで Shift+F2: dialog? false
+   openCellNote(60005, 2): false
+   ロードの後に dialog? false
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

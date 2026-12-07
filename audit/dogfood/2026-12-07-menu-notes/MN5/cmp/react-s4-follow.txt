@@ -1,0 +1,30 @@
+1 right after "失敗するメモ"
+1 after failure null
+1 toasts ["メモを保存できませんでした(サーバーの応答がありません): H-000004 の「content」"]
+1 marks {"checked":800,"bad":[]}
+2 before failure "v2(後から書いた)"
+2 after failure "v2(後から書いた)"
+2 log [["notesChange","add","v1(失敗する)",null],["notesChange","edit","v2(後から書いた)","v1(失敗する)"],["noteSaveFailed","add","v1(失敗する)",null]]
+3 sort state [{"columnKey":"content","direction":"asc"}]
+3 H-000009 view row 4895
+3 marks after sort {"checked":1200,"bad":[]}
+4 filter item "「立川店」で絞り込む"
+4 filters {"globalText":"","columnFilters":{"store":{"kind":"set","values":["立川店"]}}}
+4 counts {"shown":2499,"total":20000,"loading":false}
+4 chips ["行 2499 / 20000","列 20 / 20","絞り込み: 1 列","並び替え: 内容(昇順)","行 2499 / 20000","列 20 / 20","セル F4","範囲 F4","1 セル / 1 行","1 列"]
+4 marks {"checked":760,"bad":[]}
+4 column menu ["フィルター…","↑昇順で並び替え","↓降順で並び替え","並び替えを管理…","フィルターを管理…","列の固定›","この列の幅を自動調整","すべての列の幅を自動調整","列の表示","列のリセット","閉じる"]
+4 counts after clear {"shown":20000,"total":20000,"loading":false}
+4 sort after second asc []
+5 grip {"x":868,"y":97.6875,"width":12,"height":20}
+5 columns [["date","content","store","staff","category"]]
+5 marks {"checked":800,"bad":[]}
+5 notes for H-000003 [{"rowKey":"H-000003","columnKey":"status","text":"システムが付けたメモ(見るだけ)","readOnly":true},{"rowKey":"H-000003","columnKey":"content","text":"入れ替えた後の内容のメモ"}]
+5 dialog label check (last) ["content"]
+6 deleted? null
+6 notes keep 2
+6 marks {"checked":800,"bad":[]}
+6 back 8
+6 marks after undo {"checked":800,"bad":[]}
+LOGS
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

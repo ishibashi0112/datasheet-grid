@@ -6,6 +6,9 @@
 //   - 開く: 書ける表(onCellNotesChange がある)か、そのセルにメモがあるときだけ。セルを見える所へ動かし、描いた後(次の
 //     フレーム)に、セルの右へメモの画面を出します(controllers/noteEditorController)。
 //   - 書く: 画面で書いた文から次の配列と変更を作り(logic/cellNotes)、onCellNotesChange へ。元に戻す(Ctrl+Z)には入れない。
+//   - 変更(1.18.0 の点検 MN4-02): 開いている間に、そのセルの位置の行や列が変わった(外からの並べ替え・絞り込み・applyState・
+//     serverSide の取り直し・rows の差し替え・列の入れ替え)ら、書いた文を保存して閉じます(画面が前の位置と前の番地のまま
+//     別の行の横に残り、その行のメモだと思って書いていた)。表のスクロールで閉じるのと同じ。
 import type {
   CellCoord,
   GridCellNote,
@@ -76,14 +79,36 @@ export const createCellNotesController = <T,>(): CellNotesController<T> => {
   let lastActive = false;
   let currentIndex: CellNoteIndex = EMPTY_CELL_NOTE_INDEX;
   let openFrame: number | null = null;
+  const editor = createNoteEditorController();
+  // 開いている画面のセルの位置に、まだ同じ行と列があるか(update の後のマイクロタスクで確かめる。描く途中に書かないため)。
+  let followQueued = false;
+  const followTarget = () => {
+    followQueued = false;
+    const target = editor.getSnapshot().target;
+    const current = args;
+    if (target === null || current === null) {
+      return;
+    }
+    const rowKey = current.active ? current.rowModel.getRowKey(target.cell.row) : undefined;
+    if (rowKey === target.rowKey && current.orderedColumns[target.cell.col]?.key === target.columnKey) {
+      return;
+    }
+    editor.save();
+  };
+  const queueFollow = () => {
+    if (followQueued || !editor.isOpen()) {
+      return;
+    }
+    followQueued = true;
+    queueMicrotask(followTarget);
+  };
   const cancelOpenFrame = () => {
     if (openFrame !== null) {
       cancelAnimationFrame(openFrame);
       openFrame = null;
+      editor.cancelHold();
     }
   };
-
-  const editor = createNoteEditorController();
 
   const commit = (target: NoteEditorTarget, text: string) => {
     const current = args;
@@ -163,12 +188,15 @@ export const createCellNotesController = <T,>(): CellNotesController<T> => {
     };
     current.scrollToCell(target.cell);
     cancelOpenFrame();
+    // 開くまでの間にグリッドで打った文字はセルの編集を始めず、メモの文へ(MN6-01)。
+    editor.holdKeys();
     // 見える所へ動かした後のセルの位置で置きます(描いた後 = 次のフレーム)。描かれていなければ表の左上。
     openFrame = requestAnimationFrame(() => {
       openFrame = null;
       const latest = args;
       const root = latest?.gridRootRef.current ?? null;
       if (latest === null || root === null) {
+        editor.cancelHold();
         return;
       }
       editor.open(noteTarget, findBodyCellElement(root, noteTarget.rowKey, noteTarget.columnKey));
@@ -199,6 +227,7 @@ export const createCellNotesController = <T,>(): CellNotesController<T> => {
       args = next;
       editor.update({ gridRootRef: next.gridRootRef, commit });
       refreshIndex();
+      queueFollow();
     },
     index: () => {
       refreshIndex();

@@ -728,6 +728,21 @@ describe('メモと足した行(1.18.0)', () => {
     expect(api.handle.openCellNote()).toBe(false);
   });
 
+  it('openCellNote: 渡したセルで開いたらアクティブセルをそのセルへ移す。アクティブセルのまま・開けないときは選択を変えない(1.18.0 の点検 MN5-05)', () => {
+    const api = createGridApi<Row>(withExport);
+    const ui = { ...createInitialGridUiState(), activeCell: { row: 1, col: 1 } };
+    const opened = makeArgs({ openCellNote: () => true, uiState: ui });
+    api.update(opened.args);
+    expect(api.handle.openCellNote(1, 1)).toBe(true);
+    expect(opened.actions.some((action) => action.type === 'selection/start')).toBe(false);
+    expect(api.handle.openCellNote(2, 0)).toBe(true);
+    expect(opened.actions).toContainEqual(expect.objectContaining({ type: 'selection/start', cell: { row: 2, col: 0 } }));
+    const refused = makeArgs({ openCellNote: () => false, uiState: ui });
+    api.update(refused.args);
+    expect(api.handle.openCellNote(2, 0)).toBe(false);
+    expect(refused.actions.some((action) => action.type === 'selection/start')).toBe(false);
+  });
+
   it('revealAfterRowsChange: 今の行モデルでは探さず、行が変わった次の描画でそのセルを選ぶ', () => {
     const api = createGridApi<Row>(withExport);
     const first = makeArgs();

@@ -89,10 +89,19 @@ export const buildFilterByValueDescriptor = (
   }
 };
 
-// 項目の文言に入れるセルの文字(20 文字を超えたら切って … を足す)。改行は空白にします。
+// 項目の文言に入れるセルの文字(メニューの 1 行に収まるように、幅で 20 を超えたら切って … を足す。全角などの広い文字は 2、
+//   ほかは 1 と数える = 全角なら 10 文字、`item-000003` のような半角は 20 文字まで)。改行は空白にします。
 export const FILTER_BY_VALUE_LABEL_MAX = 20;
+const charWidth = (char: string): number => ((char.codePointAt(0) ?? 0) > 0xff ? 2 : 1);
 export const truncateFilterByValueLabel = (text: string, max = FILTER_BY_VALUE_LABEL_MAX): string => {
   const flat = text.replace(/\s+/g, ' ').trim();
   const chars = Array.from(flat);
-  return chars.length > max ? `${chars.slice(0, max).join('')}…` : flat;
+  let width = 0;
+  for (let index = 0; index < chars.length; index += 1) {
+    width += charWidth(chars[index] ?? '');
+    if (width > max) {
+      return `${chars.slice(0, index).join('')}…`;
+    }
+  }
+  return flat;
 };

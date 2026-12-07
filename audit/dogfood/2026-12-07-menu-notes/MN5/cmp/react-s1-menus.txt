@@ -1,0 +1,25 @@
+1 no-selection cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「田中 悠真」で絞り込む","昇順で並び替え","降順で並び替え"]
+1 after Esc menu null
+1 after Esc focus {"tag":"DIV","cls":"ssg-shell","role":"group","text":"#日付⋮12026-01-0122026-01-0132026-01-01420"}
+2 selection null
+2 sel via handle {"type":"cell","range":{"start":{"row":4,"col":2},"end":{"row":6,"col":3}}}
+2 inside range (store col) ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「渋谷店」で絞り込む","昇順で並び替え","降順で並び替え"]
+2 inside range ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に 3 行を挿入","下に 3 行を挿入","3 行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「発注」で絞り込む","昇順で並び替え","降順で並び替え"]
+3 outside range ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「牛乳を 2 ケース追加発注」で絞り込む","昇順で並び替え","降順で並び替え"]
+4 rowheader inside ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に 3 行を挿入","下に 3 行を挿入","3 行を削除 (danger)","内容を消す [Delete]"]
+4 rowheader outside ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]"]
+5 note cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを編集 [Shift+F2]","メモを削除","---","「伊藤 さくら」で絞り込む","昇順で並び替え","降順で並び替え"]
+5 readonly note cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを見る [Shift+F2]","---","「未対応」で絞り込む","昇順で並び替え","降順で並び替え"]
+5 column cellNote cell ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「0」で絞り込む","昇順で並び替え","降順で並び替え"]
+6 shift+f10 items ["切り取り [Ctrl+X]","コピー [Ctrl+C]","貼り付け [Ctrl+V]","---","上に行を挿入","下に行を挿入","行を削除 (danger)","内容を消す [Delete]","---","メモを追加 [Shift+F2]","---","「中村 美咲」で絞り込む","昇順で並び替え","降順で並び替え"]
+6 focus {"tag":"BUTTON","cls":"ssg-menu-item","role":"menuitem","text":"切り取りCtrl+X"}
+6 menu pos {"x":969,"y":19.1875}
+/tmp/dogfood-mn/MN5/app/pw/lib.cjs:36
+    if (!ok) throw new Error(`cell ${rowKey}/${colKey} is not hit-testable at its center (hidden or covered)`);
+                   ^
+
+Error: cell H-000008/checker is not hit-testable at its center (hidden or covered)
+    at Object.cellBox (/tmp/dogfood-mn/MN5/app/pw/lib.cjs:36:20)
+    at async /tmp/dogfood-mn/MN5/app/pw/s1-menus.cjs:55:21
+
+Node.js v22.23.5

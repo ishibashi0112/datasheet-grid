@@ -8,6 +8,9 @@
 //     変更(1.18.0 の見直し): ページなどグリッドの外のスクロールでは閉じず、セルについていきます(長い文を打つ間にページを
 //     動かしたとき・スマートフォンでキーボードが出てページが動いたときに閉じない。フィルター画面と同じ)。
 //   - Tab はパネルの中を回ります(入力欄 → 保存 → 削除 → 閉じる)。
+//   - 変更(1.18.0 の点検 MN6-01): 開いてから入力欄へフォーカスが移るまで(次のフレーム・後から読む部品の読み込み)の間に
+//     グリッドで押したキーは、グリッドへ渡しません(`Shift+F2` の直後に打った文字でセルの編集が始まり、値を書き換えていた)。
+//     打った文字(と Enter の改行・Backspace)は控えておき、入力欄へフォーカスを移したときに文の終わりへ足します。
 //   - 閉じたらグリッドへフォーカスを戻します(グリッドの外を押して閉じたときは押した所に残す。右クリックメニューと同じ)。
 //   - 書き込み(onCellNotesChange)はシェルの commit が行います(空の文はメモの削除)。
 import type { CellCoord, GridRowKey } from '../model/gridTypes.unbound';
@@ -68,6 +71,9 @@ export type NoteEditorController = {
   // メモを消して閉じる(読むだけのときは何もしない)。
   remove: () => void;
   isOpen: () => boolean;
+  // 開く前(セルを見える所へ動かして描くのを待つ間)から、グリッドで押したキーを控えます(open で引き継ぎ、cancelHold でやめる)。
+  holdKeys: () => void;
+  cancelHold: () => void;
   // 画面の部品が描かれた(後から読む部品の読み込みが開いた後に終わったときも)。位置を測り直し、入力欄へフォーカスを移します。
   panelMounted: () => void;
   dispose: () => void;
@@ -93,6 +99,16 @@ export const createNoteEditorController = (): NoteEditorController => {
   // 置く基準のセルの要素(描かれていなければ null = グリッドの左上)。スクロールと大きさの変化で測り直します。
   let anchorElement: HTMLElement | null = null;
   let focusFrame: number | null = null;
+  // 入力欄へフォーカスが移る前にグリッドで打った文字(移したときに足す)。
+  let pendingText = '';
+  // 開く前にキーを控える間の window の keydown(capture)。
+  let holdListener: ((event: KeyboardEvent) => void) | null = null;
+  const releaseHold = () => {
+    if (holdListener !== null) {
+      window.removeEventListener('keydown', holdListener, true);
+      holdListener = null;
+    }
+  };
   const cancelFocusFrame = () => {
     if (focusFrame !== null) {
       cancelAnimationFrame(focusFrame);
@@ -157,8 +173,10 @@ export const createNoteEditorController = (): NoteEditorController => {
     const text = readText();
     cancelFocusFrame();
     bindings.detach();
+    releaseHold();
     anchorRect = null;
     anchorElement = null;
+    pendingText = '';
     store.setSnapshot({ target: null, layout: null });
     if (!target.readOnly && args !== null) {
       if (reason === 'delete') {
@@ -225,12 +243,13 @@ export const createNoteEditorController = (): NoteEditorController => {
     onGridHidden: () => closeWith('outside', false),
     onOtherGridPopupOpen: () => closeWith('outside', false),
     onKeyDown: (event) => {
-      const panel = panelRef.current;
-      if (panel === null || isComposing(event)) {
+      if (isComposing(event)) {
         return;
       }
+      // 部品がまだ描かれていない(後から読む部品の読み込み中)ときも、Esc と、グリッドで押したキーは扱います。
+      const panel = panelRef.current;
       const eventTarget = event.target;
-      const inside = eventTarget instanceof Node && panel.contains(eventTarget);
+      const inside = panel !== null && eventTarget instanceof Node && panel.contains(eventTarget);
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
@@ -238,6 +257,7 @@ export const createNoteEditorController = (): NoteEditorController => {
         return;
       }
       if (!inside) {
+        holdGridKey(event);
         return;
       }
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
@@ -246,11 +266,35 @@ export const createNoteEditorController = (): NoteEditorController => {
         save();
         return;
       }
-      if (event.key === 'Tab') {
+      if (event.key === 'Tab' && panel !== null) {
         trapTab(event, panel);
       }
     },
   });
+
+  // 入力欄へフォーカスが移る前にグリッドで押したキー: グリッドへ渡さず、打った文字は控えます(移したときに足す)。
+  //   修飾キーだけのキーはそのまま(Shift を押したままの文字のため)。グリッドの外で押したキーは見ません。
+  const holdGridKey = (event: KeyboardEvent) => {
+    const target = event.target;
+    if (args === null || !(target instanceof Node) || !isInsideGridRoot(args.gridRootRef, target)) {
+      return;
+    }
+    if (event.key === 'Shift' || event.key === 'Control' || event.key === 'Alt' || event.key === 'Meta') {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (event.key.length === 1) {
+      pendingText += event.key;
+    } else if (event.key === 'Enter') {
+      pendingText += '\n';
+    } else if (event.key === 'Backspace') {
+      pendingText = pendingText.slice(0, -1);
+    }
+  };
 
   // 基準の位置を測ります(セルの要素が外れていれば・描かれていなければグリッドの左上)。
   const measureAnchor = () => {
@@ -281,6 +325,8 @@ export const createNoteEditorController = (): NoteEditorController => {
     measureAnchor();
     store.setSnapshot({ target, layout: null });
     updateLayout();
+    // 開く前に控えたキーは引き継ぎます(ここからは bindings の onKeyDown が控える)。
+    releaseHold();
     bindings.attach();
     cancelFocusFrame();
     focusFrame = requestAnimationFrame(() => {
@@ -302,6 +348,11 @@ export const createNoteEditorController = (): NoteEditorController => {
       return;
     }
     input.focus({ preventScroll: true });
+    const held = pendingText;
+    pendingText = '';
+    if (held !== '' && !input.readOnly) {
+      input.value += held;
+    }
     const end = input.value.length;
     try {
       input.setSelectionRange(end, end);
@@ -323,6 +374,25 @@ export const createNoteEditorController = (): NoteEditorController => {
     cancel,
     remove,
     isOpen: () => store.getSnapshot().target !== null,
+    holdKeys: () => {
+      releaseHold();
+      if (store.getSnapshot().target === null) {
+        pendingText = '';
+      }
+      const listener = (event: KeyboardEvent) => {
+        if (!isComposing(event)) {
+          holdGridKey(event);
+        }
+      };
+      holdListener = listener;
+      window.addEventListener('keydown', listener, true);
+    },
+    cancelHold: () => {
+      releaseHold();
+      if (store.getSnapshot().target === null) {
+        pendingText = '';
+      }
+    },
     panelMounted: () => {
       if (store.getSnapshot().target === null) {
         return;
@@ -336,8 +406,10 @@ export const createNoteEditorController = (): NoteEditorController => {
     dispose: () => {
       cancelFocusFrame();
       bindings.detach();
+      releaseHold();
       anchorRect = null;
       anchorElement = null;
+      pendingText = '';
     },
   };
 };

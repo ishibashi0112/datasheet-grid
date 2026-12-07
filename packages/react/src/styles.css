@@ -3370,7 +3370,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: var(--ssg-panel-text-faint);
+    /* 変更(1.18.0 の点検 MN3-03): faint は白の上で 2.56:1 だったので muted(4.5:1 以上)。 */
+    color: var(--ssg-panel-text-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
@@ -3412,8 +3413,14 @@
   .ssg-note-editor-hint {
     flex: 1 1 100%;
     min-width: 0;
-    color: var(--ssg-panel-text-faint);
+    color: var(--ssg-panel-text-muted);
     font-size: 11px;
+  }
+  /* 追加(1.18.0 の点検 MN2-06): タッチが主の端末では押せないキーの案内を出しません(読み上げの aria-describedby は残る)。 */
+  @media (pointer: coarse) {
+    .ssg-note-editor-hint {
+      display: none;
+    }
   }
   @media (forced-colors: active) {
     .ssg-note-editor-input:focus {
@@ -4971,10 +4978,17 @@
     flex: 0 0 auto;
     margin-left: auto;
     padding-left: 16px;
-    color: var(--ssg-panel-text-faint);
+    /* 変更(1.18.0 の点検 MN3-03): faint は白の上で 2.56:1 だったので muted(4.5:1 以上)。 */
+    color: var(--ssg-panel-text-muted);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* 追加(1.18.0 の点検 MN2-06): タッチが主の端末では押せないキーの表示を出しません(aria-keyshortcuts は残る)。 */
+  @media (pointer: coarse) {
+    .ssg-menu-shortcut {
+      display: none;
+    }
   }
 
   .ssg-menu-separator {

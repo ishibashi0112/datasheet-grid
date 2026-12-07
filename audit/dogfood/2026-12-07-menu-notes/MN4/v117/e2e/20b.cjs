@@ -1,0 +1,22 @@
+const { open, cellCenter, waitLoaded } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open();
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.__app.setNotes((list) => [...list, { rowKey: 9, columnKey: 'nmae', text: '列の打ち間違い' }, { rowKey: 9, columnKey: 'kana', text: '一つ目' }, { rowKey: 9, columnKey: 'kana', text: '二つ目' }]));
+  await page.waitForTimeout(500);
+  const c = await cellCenter(page, 9, 'kana');
+  await page.mouse.move(c.x, c.y);
+  await page.waitForTimeout(1200);
+  console.log('同じセルに 2 つ: tooltip', JSON.stringify(await page.evaluate(() => document.querySelector('.ssg-tooltip')?.textContent)));
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(300);
+  console.log('   画面の文:', JSON.stringify(await page.evaluate(() => document.querySelector('[role="dialog"] textarea')?.value)));
+  await page.keyboard.type('!');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(300);
+  console.log('   保存後 next の 9/kana:', JSON.stringify(await page.evaluate(() => window.__app.getNotes().filter((n) => n.rowKey === 9))), ' change:', JSON.stringify(await page.evaluate(() => window.__app.noteChangeLog.at(-1)?.change)));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

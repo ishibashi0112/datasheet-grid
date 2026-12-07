@@ -1,0 +1,4 @@
+menu: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「タナカデンキ」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+断られた後の案内: ["hint: メモ 1502 件","ssg-grid-notice: クリップボードを読めませんでした。Ctrl+V で貼り付けてください","toasts: "]
+4 秒後: []
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

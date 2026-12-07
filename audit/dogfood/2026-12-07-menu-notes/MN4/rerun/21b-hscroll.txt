@@ -1,0 +1,4 @@
+A ホイール横 scroll {"top":0,"left":0} → {"top":0,"left":192}  dialog null  note 横
+B Shift+ホイール scroll → {"top":0,"left":192}  dialog null  note 横横2
+C setScrollPosition left 400 dialog null  note 横横2横3
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

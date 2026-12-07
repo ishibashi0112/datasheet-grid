@@ -1353,7 +1353,7 @@ export function useGridShell<T extends object>({
   //             対象解決・項目供給は下の handleBodyContextMenu(委譲)で行い、確定 params + items を
   //             openContextMenu へ渡します。相互排他は他 popover と同じく outside-pointerdown が担います。
   // 変更(差し込み式 段階 2): controller の接続と popover は機能(features/contextMenu)へ移しました。
-  const { isContextMenuOpen, openContextMenu, renderContextMenuPopover } =
+  const { isContextMenuOpen, openContextMenu, renderContextMenuPopover, contextMenuParams, closeContextMenu } =
     features.contextMenu.useCellContextMenu<T>({ gridRootRef, localeTexts });
   const buildBodyContextMenuParams = features.contextMenu.buildBodyContextMenuParams;
   const buildCellContextMenuParams = features.contextMenu.buildCellContextMenuParams;
@@ -4919,6 +4919,8 @@ export function useGridShell<T extends object>({
         : undefined,
     gridRootRef,
     clear: clearSelectedCells,
+    isCellWritable: cellCommands.canWriteCell,
+    getSort: () => gridStore.getState().sort,
     notes:
       cellNotesActive && cellNotesController !== null
         ? {
@@ -4940,6 +4942,8 @@ export function useGridShell<T extends object>({
       dispatch(gridActions.setColumnFilter(columnKey, descriptor)),
     sortColumn: handleColumnMenuSortChange,
     multiSelectSeparator: localeTexts.multiSelectSeparator,
+    getOpenMenuParams: () => contextMenuParams,
+    closeMenu: closeContextMenu,
   });
 
   // ── column chooser actions(13-B2-1) ──────────────────
@@ -6119,6 +6123,8 @@ export function useGridShell<T extends object>({
       }
       return false;
     },
+    // 追加(1.18.0 の点検 MN1-01): 状態が変わったら、前もって付ける印を見直す。
+    subscribe: gridStore.subscribe,
   });
   const handleShellKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {

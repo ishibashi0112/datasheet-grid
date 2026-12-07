@@ -3642,6 +3642,8 @@ function GridShellBody<T extends object>(
       }
       return false;
     },
+    // 追加(1.18.0 の点検 MN1-01): 状態が変わったら、前もって付ける印を見直す(React 版と同じ)。
+    subscribe: store.subscribe,
   }), 'render', 'escapeClaim');
   const handleShellKeyDown = (event: KeyboardEvent) => {
     // ポップアップを出している間はグリッドのキー操作を止めます(React 版と同じ)。
@@ -3755,6 +3757,8 @@ function GridShellBody<T extends object>(
           : undefined,
       gridRootRef,
       clear: clearSelectedCells,
+      isCellWritable: cells.canWriteCell,
+      getSort: () => store.getState().sort,
       notes:
         cellNotesActive() && cellNotesController !== null
           ? {
@@ -3776,6 +3780,9 @@ function GridShellBody<T extends object>(
         dispatch(gridActions.setColumnFilter(columnKey, descriptor)),
       sortColumn: columnCommands.handleColumnMenuSortChange,
       multiSelectSeparator: localeTexts().multiSelectSeparator,
+      // 追加(1.18.0 の点検 MN4-04): 読み込みが始まったら書き換える項目のメニューを閉じる(React 版と同じ)。
+      getOpenMenuParams: () => contextMenu?.snapshot().state?.params ?? null,
+      closeMenu: () => contextMenu?.close(),
     }), 'render', 'standardContextMenu');
   }
 

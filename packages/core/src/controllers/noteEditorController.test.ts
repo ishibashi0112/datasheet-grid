@@ -200,4 +200,39 @@ describe('noteEditorController', () => {
     controller.panelMounted();
     expect(document.activeElement).toBe(save);
   });
+
+  it('入力欄へフォーカスが移る前にグリッドで打ったキーはグリッドへ渡さず、移したときに文の終わりへ足す(MN6-01)', () => {
+    const { root, controller, commit } = setup();
+    const gridKeys = vi.fn();
+    root.addEventListener('keydown', gridKeys);
+    root.focus();
+    controller.open(target({ original: 'memo' }), anchorAt({ left: 100, top: 50, width: 80, height: 24 }));
+    const press = (key: string, init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+      root.dispatchEvent(event);
+      return event;
+    };
+    expect(press('c').defaultPrevented).toBe(true);
+    press('x');
+    press('Backspace');
+    press('h');
+    press('Shift');
+    press('K', { shiftKey: true });
+    press('Delete');
+    press('v', { ctrlKey: true });
+    expect(gridKeys).toHaveBeenCalledTimes(1); // 修飾キーだけの Shift
+    // 部品が後から描かれた(読み込み)→ そのときに足す。
+    flushFrames();
+    const { input } = mountPanel(controller, 'memo');
+    controller.panelMounted();
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('memochK');
+    expect(input.selectionStart).toBe(7);
+    // フォーカスが移った後のキーは入力欄のもの(控えない)。
+    const after = new KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true });
+    input.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+    controller.save();
+    expect(commit).toHaveBeenCalledWith(expect.objectContaining({ rowKey: 1 }), 'memochK');
+  });
 });

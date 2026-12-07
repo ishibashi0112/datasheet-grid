@@ -1,0 +1,18 @@
+1 get_view: {"ok":true,"today":"2026-12-07 (Mon)","columns":["- code \"顧客番号\": text. ops: contains, clear","- name \"顧客名\": text. ops: contains, clear","- kana \"フリガナ\": text. ops: contains, clear","- region \"地域\": choice. values: \"北海道\", \"東北\", \"関東\", \"中部\", \"近畿\", \"中国\", \"四国\", \"九州\". ops: in, notIn, clear","- rank \"ランク\": choice. values: \"S\", \"A\", \"B\", \"C\". ops: in, notIn, clear","- owner \"担当者\": choice. values: \"佐藤 花子\", \"鈴木 一郎\", \"高橋 美咲\", \"田中 健太\", \"伊藤 由美\", \"渡辺 翔\". ops: in, notIn, clear","- creditLimit \"与信限度額\": number. ops: =, !=, >, >=, <, <=, between, blank, notBlank, clear","- lastOrderAt \"最終取引日\": date written as text. ops: contains, clear","- email \"メール\": text. ops: contains, clear","- phone \"電話\": text. ops: contains, clear","- memo \"備考\": text. ops: contains, clear"],"allowed":["Filters: allowed (by each column's ops).","Sort: allowed (any column above)
+2 read_rows: {"ok":true,"rowCounts":{"shown":100000,"total":100000,"loading":false},"start":0,"columns":["code","name","creditLimit"],"rows":[{"key":1,"cells":["C-000001","鈴木建設","1960000"]},{"key":2,"cells":["C-000002","鈴木流通","1970000"]},{"key":3,"cells":["C-000003","田中電機","4140000"]}],"more":true}
+   before (2,name): {"text":"鈴木流通","note":true,"desc":"代表者が 4 月に交代。\n新しい代表: 山田 太郎"}
+3 set_cells: {"ok":true,"written":2,"marked":[],"skipped":[{"rowKey":1,"column":"code","reason":"readOnly"},{"rowKey":50000,"column":"name","reason":"notShown","message":"This row is not in the current view (filtered out, or the key is wrong: keys come from read_rows or read_selection)."}],"rowCounts":{"shown":100000,"total":100000,"loading":false},"undoable":false,"saved":true}
+   after (2,name): {"text":"鈴木流通(株)✓","note":true,"desc":"代表者が 4 月に交代。\n新しい代表: 山田 太郎"}  (3,credit): {"text":"5,000,000✓","note":true,"desc":"【システム】与信の審査中です"}  note 2: 代表者が 4 月に交代。
+新しい代表: 山田 太郎  note 3: 【システム】与信の審査中です
+4 set_cells 失敗: {"ok":false,"error":"The server could not save these changes, so the table went back to the old values. Nothing was saved."}
+   (5,memo): {"text":"✕","note":true,"desc":"電話は午前中のみ"}  note 5 memo: 電話は午前中のみ
+5 メモを開いたまま AI が書く: {"ok":true,"written":1,"marked":[],"skipped":[],"rowCounts":{"shown":100000,"total":100000,"loading":false},"undoable":false,"saved":true}  dialog? 人が書いているメモ  focus TEXTAREA
+   保存後 (10,name): {"text":"AI 吉田物産✓","note":true,"desc":"人が書いているメモ"}  note: 人が書いているメモ
+6 go_to_row 89999: {"ok":true,"rowKey":90000,"column":"name"}  active: {"row":89999,"col":1}
+   (90000,name): {"text":"高橋物産","note":true,"desc":"遠くの行のメモ(90,000)"}
+   Shift+F2: メモ(B90000) 遠くの行のメモ(90,000) focus TEXTAREA
+7 set_cells 90000: {"ok":true,"written":1,"marked":[],"skipped":[],"rowCounts":{"shown":100000,"total":100000,"loading":false},"undoable":false,"saved":true} {"text":"AI 遠くの顧客✓","note":true,"desc":"遠くの行のメモ(90,000)"}  note: 遠くの行のメモ(90,000)
+8 read_selection: {"ok":true,"activeCell":{"rowKey":90000,"column":"name"},"selection":{"rows":1,"firstRowKey":90000,"lastRowKey":90000,"columns":["name"]},"columns":["name"],"rows":[{"key":90000,"cells":["AI 遠くの顧客"]}],"truncated":false}
+9 set_view: {"ok":true,"changed":true,"dropped":[],"rowCounts":{"shown":802,"total":802,"loading":false}}
+   印: [ '93676:name', '94119:creditLimit' ]  期待(メモの配列から): [ '93676:name', '94119:creditLimit' ]
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

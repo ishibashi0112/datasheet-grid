@@ -189,7 +189,6 @@ export const DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuCut: '切り取り',
   contextMenuCopy: 'コピー',
   contextMenuPaste: '貼り付け',
-  contextMenuPasteUnavailable: '{key} を押してください',
   contextMenuPasteFailed: 'クリップボードを読めませんでした。{key} で貼り付けてください',
   contextMenuInsertRowAbove: '上に行を挿入',
   contextMenuInsertRowsAbove: '上に {count} 行を挿入',

@@ -1,0 +1,22 @@
+const { open, rclick, click } = require('./lib.cjs');
+const rowsOf = (page, keys) => page.evaluate((keys) => { const m = new Map(window.__mn3.rows().map((r) => [r.id, r])); return keys.map((k) => m.get(k).memo); }, keys);
+(async () => {
+  const { browser, page } = await open('rows=2000');
+  const keys = ['T000010', 'T000011', 'T000020', 'T000021'];
+  const before = await rowsOf(page, keys);
+  await click(page, 'T000010', 'memo');
+  await page.keyboard.press('Shift+ArrowDown');
+  await rclick(page, 'T000010', 'memo');
+  await page.getByRole('menuitem', { name: '切り取り' }).click();
+  await page.waitForTimeout(300);
+  await click(page, 'T000020', 'memo');
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(400);
+  const mid = await rowsOf(page, keys);
+  const n = await page.evaluate(() => window.__mn3.rowsChanges.length);
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(400);
+  const after = await rowsOf(page, keys);
+  console.log(JSON.stringify({ before, mid, after, rowsChanges: n, undoneOk: JSON.stringify(before) === JSON.stringify(after) }));
+  await browser.close();
+})();
