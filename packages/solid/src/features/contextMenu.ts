@@ -8,6 +8,7 @@ import {
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
+import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { createCellContextMenu } from '../primitives/contextMenu';
 import { CellContextMenuPopover } from '../view/CellContextMenuPopover';
@@ -20,4 +21,6 @@ export const contextMenuFeature = {
   CellContextMenuPopover,
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
+  // 追加(1.18.0): 開くときの項目(標準の項目の名前は項目へ広げる。機能なしの構成の初期 JS に入れない。React 版と同じ)。
+  resolveItemsToOpen: resolveContextMenuItemsToOpen,
 } satisfies GridFeatureParts<'contextMenu'> as unknown as GridFeature<'contextMenu'>;

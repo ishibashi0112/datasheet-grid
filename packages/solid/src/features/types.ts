@@ -96,6 +96,13 @@ import type {
   CellContextMenuInput,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
 import type { GridContextMenuParams } from '../model/gridTypes';
+import type { resolveContextMenuItemsToOpen, isMacPlatform } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type {
+  createStandardContextMenu,
+  resolveStandardContextMenuAvailability,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
+import type { createCellNotesController } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellNotesController';
+import type { CellNoteEditorHost } from '../view/CellNoteEditorHost';
 import type { createFilterOrder } from '../primitives/filterOrder';
 import type { createFilterPopover } from '../primitives/filterPopover';
 import type { ColumnFilterPopoverHost } from '../view/ColumnFilterPopoverHost';
@@ -287,6 +294,25 @@ export type SolidGridFeatures = {
         CellContextMenuPopover: typeof CellContextMenuPopover;
         buildBodyContextMenuParams: <T>(input: BodyContextMenuInput<T>) => GridContextMenuParams<T> | null;
         buildCellContextMenuParams: <T>(input: CellContextMenuInput<T>) => GridContextMenuParams<T> | null;
+        // 追加(1.18.0): 開くときの項目(getContextMenuItems の戻り値か標準の項目。名前は項目へ広げる。開かないときは null)。
+        resolveItemsToOpen: typeof resolveContextMenuItemsToOpen;
+      })
+    | undefined;
+  // 右クリックの標準の項目(1.18.0 / enableContextMenu="standard"・params.defaultItems・getContextMenuItems の名前): 名前 → 項目と
+  //   押したときの動き(core)+ 表として使える項目の決め方 + キーの表示の Mac の判定。メニューの窓は contextMenu の機能。
+  standardContextMenu?:
+    | (FeatureLocaleDefaults & {
+        createStandardContextMenu: typeof createStandardContextMenu;
+        resolveStandardContextMenuAvailability: typeof resolveStandardContextMenuAvailability;
+        isMacPlatform: typeof isMacPlatform;
+      })
+    | undefined;
+  // 画面で書けるメモ(1.18.0 / cellNotes / onCellNotesChange): メモの表・開く口・書く口とメモの画面のコントローラ(core)+
+  //   メモの画面の部品を読んで描く部品(画面は後から読むかたまり)。
+  cellNotes?:
+    | (FeatureLocaleDefaults & {
+        createCellNotesController: typeof createCellNotesController;
+        NoteEditorHost: typeof CellNoteEditorHost;
       })
     | undefined;
   // フィルター: 行パイプラインの列フィルターの段 + 相対日付プリセットの日付の変わり目の見張り(いずれも core。エンジンが作る)+

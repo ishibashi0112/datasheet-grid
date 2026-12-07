@@ -24,6 +24,7 @@ import type {
   EditorCommitDirection,
   GridChangesSummary,
   GridContextMenuItem,
+  GridContextMenuItemName,
   GridContextMenuTarget,
   GridLabelRow,
   GridRangeDecoration,
@@ -57,6 +58,10 @@ import {
   type ChangeTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/changeNavigation';
 import { isCopiedRangeCurrent } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
+// 追加(1.18.0 / 右クリックの標準の項目・画面で書けるメモ)
+import type { StandardContextMenu } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/standardContextMenu';
+import type { StandardContextMenuAvailability } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
+import type { NoteEditorSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/noteEditorController';
 import type { GridCutSource } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import {
   resolveExcelShortcuts,
@@ -105,6 +110,7 @@ import {
   buildGridDerivedSummary,
   createDataColumnNamer,
   createDataRowNumberer,
+  formatGridCellLabel,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
 import { isCheckboxChecked } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/checkboxEditor';
 import {
@@ -122,8 +128,6 @@ import {
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
-// 追加(1.18.0 / 右クリックの標準の項目): メニューを開くときの項目(標準の項目の名前を広げる)。
-import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
 import {
   createSelectedRowsInOrderCounter,
@@ -197,6 +201,7 @@ import type {
   GridClassNames,
   GridColumn,
   GridColumnEditor,
+  GridContextMenuParams,
   SolidGridTypes,
   SpreadsheetGridProps,
   SpreadsheetGridSlotContext,
@@ -262,6 +267,18 @@ const NO_TREE_DATA_WARNINGS: readonly { id: string; message: string }[] = [];
 const NO_COLUMNS: never[] = [];
 const NO_COLUMN_FILTERS: Record<string, never> = {};
 const EMPTY_HEADER_FILTER_COLUMNS: HeaderFilterColumnInfo[] = [];
+// 追加(1.18.0 / 画面で書けるメモ): メモの機能が無いときの画面の状態(閉じたまま)。
+const CLOSED_NOTE_EDITOR_SNAPSHOT: NoteEditorSnapshot = { target: null, layout: null };
+// 追加(1.18.0 / 右クリックの標準の項目): 機能が無い構成の代わりの値(部品が無いので使われない)。
+const NO_STANDARD_MENU_AVAILABILITY: StandardContextMenuAvailability = {
+  write: false,
+  insertRows: false,
+  deleteRows: false,
+  note: false,
+  filterByValue: false,
+  sort: false,
+  revert: false,
+};
 // 欄のある列の表が同じか(打っている間に列フィルターや行が変わって作り直しても、同じなら欄の段を描き直さない)。
 const sameHeaderFilterColumns = (a: HeaderFilterColumnInfo[], b: HeaderFilterColumnInfo[]): boolean =>
   a === b ||
@@ -849,6 +866,22 @@ function GridShellBody<T extends object>(
       (props.onRowsChange != null || diffRequested()),
   );
   const diffActive = createMemo(() => changeTrackingActive() && diffRequested());
+  // ── 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)──
+  //   機能セットに cellNotes があり、cellNotes か onCellNotesChange を渡し、rowKeyGetter があるときだけ効きます(メモは行のキー ×
+  //   列のキーで持つため。React 版と同じ)。機能セットは作った後に変わらないので、無い構成では作りません。表(行のキー × 列のキー)は
+  //   今の props から求めます(配列が変わったときだけ作り直す)。
+  const cellNotesParts = features.cellNotes;
+  const cellNotesController = cellNotesParts?.createCellNotesController<T>() ?? null;
+  const cellNotesWanted = () => props.cellNotes !== undefined || props.onCellNotesChange !== undefined;
+  const cellNotesActive = createMemo(
+    () => cellNotesController !== null && cellNotesWanted() && props.rowKeyGetter !== undefined,
+  );
+  const cellNoteIndex = createMemo(() => cellNotesController?.resolveIndex(cellNotesActive(), props.cellNotes));
+  // メモの画面の状態(開いているセルと位置。機能が無ければ閉じたまま)。
+  const noteEditor = cellNotesController?.editor;
+  const noteEditorSnapshot = noteEditor
+    ? createExternalStoreSignal(noteEditor, 'noteEditorStore')
+    : () => CLOSED_NOTE_EDITOR_SNAPSHOT;
   // 追加(1.10.0): trackChanges={{ rows: true }} で行の追加と削除も追う(React 版と同じ)。
   //   変更(1.13.0): baseline と比べるときは行の追加と削除もいつも追います(キーの比較で決まる)。
   const trackRowChanges = createMemo(
@@ -1330,6 +1363,8 @@ function GridShellBody<T extends object>(
     rangeDecorationWarnCount: rangeDecorationResolver?.warnCount ?? Number.POSITIVE_INFINITY,
     rangeDecorationWithoutRowKeysWarning: rangeDecorationResolver?.withoutRowKeysWarning,
     hasRowKeyGetter: () => props.rowKeyGetter !== undefined,
+    // 追加(1.18.0 / 画面で書けるメモ)
+    cellNotesWithoutRowKeyGetter: () => cellNotesParts !== undefined && cellNotesWanted() && props.rowKeyGetter === undefined,
     // 追加(1.16.0 / セルの結合): serverSide では結ばない(React 版と同じ)。
     cellSpanWarnings: () =>
       engine.cellSpan.warnings({
@@ -3245,6 +3280,19 @@ function GridShellBody<T extends object>(
   //   移します。どれも React 版の GridShell.tsx と同じ処理です。機能セットに無ければ enableContextMenu は false(標準のメニュー)。
   const contextMenuFeature = features.contextMenu;
   const contextMenu = contextMenuFeature?.createCellContextMenu<T>({ gridRootRef });
+  // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems)と、名前を項目へ広げて押したときの動きをつなぐ部品
+  //   (機能 standardContextMenu。無い構成では作らず、defaultItems は [] = 名前は項目にならない。React 版と同じ)。動きの接続(update)は
+  //   クリップボードや列のコマンドがそろう下流で行います。
+  const standardContextMenuParts = features.standardContextMenu;
+  const standardContextMenu = standardContextMenuParts?.createStandardContextMenu<T>() ?? null;
+  // 名前を項目へ広げます(押したときの対象は開いた時点の選択とアクティブセルで決める)。
+  const expandStandardMenuItem = (params: GridContextMenuParams<T>) =>
+    standardContextMenu === null
+      ? undefined
+      : (name: GridContextMenuItemName) => {
+          const live = store.getState();
+          return standardContextMenu.expand(name, params, { selection: live.selection, activeCell: live.activeCell });
+        };
   // 変更(1.18.0 / 右クリックの標準の項目): `enableContextMenu="standard"` は getContextMenuItems が無くても標準の項目で開きます。
   const contextMenuActive = () =>
     contextMenu !== undefined &&
@@ -3255,7 +3303,9 @@ function GridShellBody<T extends object>(
     (filterPopover?.isOpen() ?? false) ||
     (columnMenu?.isOpen() ?? false) ||
     (toolPanel ? toolPanel.activeTab() !== null : false) ||
-    (contextMenu?.isOpen() ?? false);
+    (contextMenu?.isOpen() ?? false) ||
+    // 追加(1.18.0 / 画面で書けるメモ): メモの画面を開いている間も。
+    noteEditorSnapshot().target !== null;
   // キーボードで開こうとした時刻(ms)と開いたか。続けてブラウザが送る contextmenu(Shift+F10 / メニューキーの既定の動作)で、
   //   開いたときは標準のメニューを止め、開かなかった(項目が無い)ときは標準のメニューのままにします(項目をもう一度聞かない)。
   let keyboardContextMenu: { at: number; opened: boolean } | null = null;
@@ -3281,13 +3331,16 @@ function GridShellBody<T extends object>(
       selection: state.selection,
       activeCell: state.activeCell,
       resolveRevertItems: resolveRevertItems(),
+      resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
     });
     if (!params) {
       return false;
     }
-    const items = resolveContextMenuItemsToOpen(params, {
+    // 変更(1.18.0): 標準の項目の名前は項目へ広げます(core logic/contextMenuItems。React 版と同じ)。
+    const items = contextMenuFeature.resolveItemsToOpen<T>(params, {
       getContextMenuItems: props.getContextMenuItems,
       standard: props.enableContextMenu === 'standard',
+      expand: expandStandardMenuItem(params),
     });
     if (!items) {
       return false;
@@ -3354,14 +3407,16 @@ function GridShellBody<T extends object>(
       selection: state.selection,
       activeCell: state.activeCell,
       resolveRevertItems: resolveRevertItems(),
+      resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
     });
     if (!params) {
       return;
     }
     // 空(または未定義・押せる項目が無い)なら標準のメニューへ(空のパネルは出さない)。
-    const items = resolveContextMenuItemsToOpen(params, {
+    const items = contextMenuFeature.resolveItemsToOpen<T>(params, {
       getContextMenuItems: props.getContextMenuItems,
       standard: props.enableContextMenu === 'standard',
+      expand: expandStandardMenuItem(params),
     });
     if (!items) {
       return;
@@ -3428,6 +3483,8 @@ function GridShellBody<T extends object>(
     resolvePageRow,
     openColumnMenu: columnMenuEnabled() ? openColumnMenuForCell : undefined,
     openContextMenu: contextMenuActive() ? openContextMenuFromKeyboard : undefined,
+    // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 でアクティブセルのメモの画面(書ける表か、メモがあるセルだけ。React 版と同じ)。
+    onOpenCellNote: cellNotesActive() && cellNotesController !== null ? cellNotesController.open : undefined,
     // 最終列の Tab: その行のカードが開いていればカードの最初の要素へ、無ければ表の直後の目印から既定の Tab(段階 2 C-N2 / F-10)。
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
@@ -3631,6 +3688,96 @@ function GridShellBody<T extends object>(
     // 列メニューで固定を外した列を同じグループの中央の列の隣へ置く(1.6.0 の実アプリの点検 G3-04。React 版と同じ)。
     placeUnpinnedColumn: placeUnpinnedColumn(),
   }), 'render', 'columnCommands');
+
+  // ── 追加(1.18.0): 画面で書けるメモと右クリックの標準の項目の接続(React 版の GridShell.tsx と同じ)──
+  //   メモ(機能 cellNotes): 表・開く口(Shift+F2 / 右クリック / ハンドルの openCellNote)・書く口(onCellNotesChange)。セルの番地は
+  //   バーと同じ数え方(通し番号・ラベル行と合成列を数えない)。
+  const getCellSpanAt = (row: number, col: number) => engine.cellSpan.current().getSpan(row, col);
+  if (cellNotesController) {
+    connectController(cellNotesController, () => ({
+      active: cellNotesActive(),
+      notes: props.cellNotes,
+      onCellNotesChange: inOwnTick(props.onCellNotesChange),
+      rowModel: rowModel(),
+      orderedColumns: orderedColumns(),
+      gridRootRef,
+      toSpanAnchor: (cell: CellCoord) => {
+        const span = getCellSpanAt(cell.row, cell.col);
+        return span === null || (span.top === cell.row && span.left === cell.col) ? cell : { row: span.top, col: span.left };
+      },
+      scrollToCell: (cell: CellCoord) => engine.gridApi.scrollToCellInternal(cell.row, cell.col, 'auto'),
+      describeCell: (cell: CellCoord) =>
+        formatGridCellLabel(
+          { row: cell.row + untrack(pageStart), col: cell.col },
+          untrack(columnNamer),
+          untrack(rowNumberer),
+          untrack(localeTexts),
+        ),
+    }), 'render', 'cellNotes');
+  }
+  // 右クリックの標準の項目(機能 standardContextMenu): 押したときの動きは今あるキーの処理(クリップボード・Delete・列メニューの
+  //   並べ替え・列フィルター)と、行の挿入と削除(履歴の包み = 元に戻す 1 回)。
+  if (standardContextMenu) {
+    connectController(standardContextMenu, () => ({
+      availability: standardContextMenuParts
+        ? standardContextMenuParts.resolveStandardContextMenuAvailability({
+            readOnly: readOnly(),
+            isServerSide: isServerSide(),
+            canWriteCells: isServerSide() ? props.dataSource?.updateRows !== undefined : props.onRowsChange != null,
+            hasRowsChange: props.onRowsChange != null,
+            hasCreateRow: props.createRow !== undefined,
+            grouping: rowGroupingActive(),
+            treeData: treeDataActive(),
+            notes: cellNotesActive(),
+            columnFilter: columnFilterEnabled(),
+            sorting: enableSorting(),
+            changeTracking: changeTrackingActive(),
+          })
+        : NO_STANDARD_MENU_AVAILABILITY,
+      busy: loading() || refetchingRows(),
+      texts: localeTexts() as unknown as Parameters<StandardContextMenu<T>['update']>[0]['texts'],
+      isMac: standardContextMenuParts?.isMacPlatform() ?? false,
+      rowModel: rowModel(),
+      orderedColumns: orderedColumns(),
+      rows: rows(),
+      createRow: props.createRow,
+      onRowsChange: handleRowsChange(),
+      getRowKey: resolvedRowKeyGetter(),
+      revealAfterRowsChange: engine.gridApi.revealAfterRowsChange,
+      dispatch,
+      getSpan: getCellSpanAt,
+      copy: clipboard.handleCopy,
+      cut: clipboard.handleCut,
+      pasteText: clipboard.pasteText,
+      readClipboardText:
+        typeof navigator !== 'undefined' && navigator.clipboard?.readText !== undefined
+          ? () => navigator.clipboard.readText()
+          : undefined,
+      gridRootRef,
+      clear: clearSelectedCells,
+      notes:
+        cellNotesActive() && cellNotesController !== null
+          ? {
+              resolveTarget: cellNotesController.resolveTarget,
+              isWritable: cellNotesController.isWritable,
+              open: cellNotesController.open,
+              remove: cellNotesController.remove,
+            }
+          : undefined,
+      // 列フィルターの無い列(filterType を書いていない)と custom の列では「この値で絞り込む」を押せない形に。
+      resolveFilterType: (column: UnboundGridColumn<T>) => {
+        if (column.filterType === undefined || column.filterType === 'custom' || !filterPopover) {
+          return null;
+        }
+        const type = filterPopover.resolveColumnFilterType(column as unknown as GridColumn<T>);
+        return type === 'custom' ? null : type;
+      },
+      applyColumnFilter: (columnKey: string, descriptor: ColumnFilterValue) =>
+        dispatch(gridActions.setColumnFilter(columnKey, descriptor)),
+      sortColumn: columnCommands.handleColumnMenuSortChange,
+      multiSelectSeparator: localeTexts().multiSelectSeparator,
+    }), 'render', 'standardContextMenu');
+  }
 
   // ── 適用中のフィルターの一覧と、列へ移ってフィルターを開く処理(機能 features/filtering。ツールパネルのフィルターのタブと
   //   チップのバーが使う) ──
@@ -3962,6 +4109,9 @@ function GridShellBody<T extends object>(
     dispatch,
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
+    // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。
+    cellNotes: cellNotesActive() ? cellNoteIndex() : undefined,
+    openCellNote: cellNotesActive() && cellNotesController !== null ? cellNotesController.open : undefined,
     // 追加(1.10.0 / 入力行): focusNewRow() が移る最初の編集できる列を決める。
     readOnly: editLocked(),
     rowModel: rowModel(),
@@ -5309,6 +5459,7 @@ function GridShellBody<T extends object>(
             isTextCellColumn={isTextCellColumn}
             treeColumnKey={treeStage() ? treeColumnKey() : undefined}
             cellSpans={cellSpanLayout()}
+            cellNotes={cellNotesActive() ? cellNoteIndex() : undefined}
             spanStickyTop={spanStickyTop()}
             cellText={cellText}
             onRowHeaderPointerDown={pointer.handleRowHeaderPointerDown}
@@ -5898,6 +6049,17 @@ function GridShellBody<T extends object>(
               />
             )}
           </Show>
+        ) : null}
+        {/* 追加(1.18.0 / 画面で書けるメモ): メモの画面(機能 cellNotes。開いている間だけ部品を読んで描く。グリッドの外のポップアップ)。 */}
+        {cellNotesParts && noteEditor ? (
+          <cellNotesParts.NoteEditorHost
+            controller={noteEditor}
+            snapshot={noteEditorSnapshot()}
+            texts={localeTexts() as unknown as Parameters<typeof cellNotesParts.NoteEditorHost>[0]['texts']}
+            prefetch={cellNotesActive()}
+            themeClassName={portalClassName()}
+            slots={slots()}
+          />
         ) : null}
         {/* フィルハンドルの埋めたあとのメニュー / ドラッグ中の値のツールチップ(グリッドの外のポップアップ)。 */}
         {fill && fillHandleFeature ? (

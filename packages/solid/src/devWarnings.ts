@@ -142,7 +142,23 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
       isUsed: (props) => props.autoSizeColumns !== undefined && props.autoSizeColumns !== false,
     },
   ],
-  contextMenu: [{ prop: 'enableContextMenu', isUsed: (props) => props.enableContextMenu === true }],
+  // 変更(1.18.0): 'standard' も右クリックメニューの窓を使う。
+  contextMenu: [
+    {
+      prop: 'enableContextMenu',
+      isUsed: (props) => props.enableContextMenu === true || props.enableContextMenu === 'standard',
+    },
+  ],
+  // 追加(1.18.0 / 右クリックの標準の項目): 'standard' は標準の項目の機能も要る(getContextMenuItems が名前を返すときも要るが、
+  //   関数の戻り値は描く前に分からないので、名前を返す表は開いたときに項目が出ないことで分かる = ガイドに書く。React 版と同じ)。
+  standardContextMenu: [
+    { prop: 'enableContextMenu', isUsed: (props) => props.enableContextMenu === 'standard' },
+  ],
+  // 追加(1.18.0 / 画面で書けるメモ)
+  cellNotes: [
+    { prop: 'cellNotes', isUsed: (props) => props.cellNotes !== undefined },
+    { prop: 'onCellNotesChange', isUsed: (props) => props.onCellNotesChange !== undefined },
+  ],
   // 列メニューは既定で有効なので、明示した true だけ警告する。ツールパネルがあれば enableColumnMenu はその「列」タブの
   //   有無に効くので警告しない。
   columnMenu: [
@@ -335,6 +351,8 @@ export type ShellDevWarningArgs = {
   newRowUnavailable: () => 'serverSide' | 'rowGroup' | { missing: string } | null;
   // 追加(1.12.0 / 検索と置換): find={{ replace: true }} を serverSide で使った(機能があるときだけ)。
   findReplaceOnServerSide: () => boolean;
+  // 追加(1.18.0 / 画面で書けるメモ): cellNotes / onCellNotesChange を渡したのに rowKeyGetter が無い(機能があるときだけ)。
+  cellNotesWithoutRowKeyGetter: () => boolean;
   // 追加(1.9.0 / ツリーデータ): ツリーデータの警告(一緒に使えないもの・効かない理由・木の形の問題)。id ごとに 1 回。
   treeDataWarnings: () => readonly { id: string; message: string }[];
   // 追加(1.16.0 / セルの結合): 結合の警告(serverSide では結ばない)。id ごとに 1 回。
@@ -468,6 +486,18 @@ function createShellDevWarningsInDev(args: ShellDevWarningArgs): void {
         'findReplaceServerSide',
         '[SpreadsheetGrid] find の replace は serverSide(dataSource)では使えません(検索だけを出します)。\n' +
           '[SpreadsheetGrid] find.replace does not work with serverSide (dataSource). Only find is shown.',
+      );
+    }
+  });
+  // 追加(1.18.0): メモに rowKeyGetter が無いとき(React 版の GridShell.tsx と同じ id・文言で、グリッド 1 つにつき 1 回)。
+  const cellNotesWarned = new Set<string>();
+  createChangeEffect(args.cellNotesWithoutRowKeyGetter, (missing) => {
+    if (missing) {
+      warnOncePerGrid(
+        cellNotesWarned,
+        'cellNotesRowKeyGetter',
+        '[SpreadsheetGrid] cellNotes には rowKeyGetter が要ります(メモを行のキーで持つため。指定するまでメモは出ません)。\n' +
+          '[SpreadsheetGrid] cellNotes needs rowKeyGetter (notes are kept by row key). No notes are shown until you set it.',
       );
     }
   });

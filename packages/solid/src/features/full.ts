@@ -7,6 +7,8 @@ import { columnMenuFeature } from './columnMenu';
 import { columnReorderFeature } from './columnReorder';
 import { conditionalFormatFeature } from './conditionalFormat';
 import { contextMenuFeature } from './contextMenu';
+import { standardContextMenuFeature } from './standardContextMenu';
+import { cellNotesFeature } from './cellNotes';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -68,6 +70,8 @@ export const fullGridFeatures = {
   rowDrag: rowDragFeature,
   fillHandle: fillHandleFeature,
   contextMenu: contextMenuFeature,
+  standardContextMenu: standardContextMenuFeature,
+  cellNotes: cellNotesFeature,
   filtering: filteringFeature,
   columnMenu: columnMenuFeature,
   toolPanel: toolPanelFeature,

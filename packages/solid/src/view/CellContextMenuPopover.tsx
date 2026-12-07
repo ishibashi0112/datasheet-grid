@@ -142,6 +142,8 @@ function ActionItem(props: ActionItemProps) {
       {/* 左 14px のアイコンの枠(未指定でも空の枠で、ほかの項目と名前の左端をそろえる)。 */}
       <span class="ssg-menu-icon">{props.item.icon}</span>
       <span class="ssg-menu-label">{props.item.label}</span>
+      {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ。React 版と同じ)。 */}
+      {props.item.shortcut !== undefined ? <span class="ssg-menu-shortcut">{props.item.shortcut}</span> : null}
     </button>
   );
 }

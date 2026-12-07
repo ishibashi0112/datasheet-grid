@@ -34,7 +34,12 @@ import { isSyntheticColumnKey } from '@ishibashi0112/spreadsheet-grid-core/inter
 import type { GridNewRowDraft } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridStore';
 import { shouldMarkCellOverflowTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellOverflowTooltip';
 import { getInvalidMessage, hasCellValidation } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/validation';
-import { normalizeCellNote, resolveCellTooltipText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNote';
+import {
+  joinCellNoteTexts,
+  normalizeCellNote,
+  resolveCellTooltipText,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNote';
+import type { CellNoteIndex } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNotes';
 import { resolveSlotProps } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/slotProps';
 import { formatLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 import type { ConditionalFormatStatsMap } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/conditionalFormat';
@@ -285,6 +290,9 @@ type GridBodyLayerProps<T> = {
   //   重ねます(React 版と同じ)。
   cellSpans?: CellSpanLayout<T> | undefined;
   spanStickyTop?: number | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): 書いたメモ(cellNotes)の表(機能 cellNotes が効いているときだけ)。列のメモの後ろに改行でつなぎ、
+  //   印は同じ右上の三角(React 版と同じ)。メモのある列のセルは飾りのあるセルで作ります(下の cellShapeOf)。
+  cellNotes?: CellNoteIndex | undefined;
   // 読み込み中の行の部品(サーバーサイドのときだけ。機能 features/serverSide)。
   skeletonRow: NonNullable<SolidGridFeatures['serverSide']>['BodySkeletonRow'] | undefined;
   // 追加(1.15.0 / 読み込み中): 読み込み中で行が無い間の骨組みの行(行モデルは未ロードの行だけ)。押しても何もしない。
@@ -333,6 +341,11 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   //   isTextCellColumn はシェルが機能セットから決めるので、層のあいだ変わらない。
   const cellShapes = new WeakMap<object, { shape: CellShape; renderCell: unknown }>();
   const cellShapeOf = (column: PaneColumnEntry<T>['column']): CellShape => {
+    // 追加(1.18.0 / 画面で書けるメモ): 書いたメモが 1 つでもある列は飾りのあるセル(メモの印とツールチップを持つ)。覚えた形は
+    //   使わない(メモのある列が変わったらセルを作り直す = 下の switchedCells)。
+    if (untrack(() => props.cellNotes)?.columnKeys.has(column.key) === true) {
+      return 'decorated';
+    }
     // 追加(1.9.0 / ツリーデータ): ツリーデータの間は、木の列(字下げと開閉の印)と集計のある列(子を持つ行は集計)のセルの中身が
     //   既定の文字だけにならないので、文字だけのセルにしません(覚えた形は使わない = ツリーデータを切り替えるとセルを作り直す)。
     if (props.treeColumnKey !== undefined && (column.key === props.treeColumnKey || column.aggFunc != null)) {
@@ -408,6 +421,12 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
   );
   // 追加(1.16.0 / セルの結合): 結合を描くか。切り替わったら行のセルを作り直します(セルの部品の形が変わる。行は作り直さない)。
   const spanOn = createMemo(() => props.cellSpans !== undefined);
+  // 追加(1.18.0 / 画面で書けるメモ): 書いたメモのある列(並べた文字。中身が同じなら知らせない)。変わったら行のセルを作り直します
+  //   (セルの形 = cellShapeOf が変わる。行は作り直さない)。
+  const noteColumns = createMemo(() => {
+    const keys = props.cellNotes?.columnKeys;
+    return keys === undefined || keys.size === 0 ? '' : [...keys].sort().join('\u0000');
+  });
   // 追加(1.8.0 / 変更の追跡): 未保存の印を描くか。切り替わったら行のセルを作り直します(行は作り直さない = 行のフェードインを
   //   出さない)。印を描かないときは、セルに印の挿し込みを作らない(遠くへ飛ぶたびに見えているセルを作り直す手間を増やさない)。
   const trackingOn = createMemo(() => props.unsavedTracking !== undefined);
@@ -1072,7 +1091,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         () => (treeAggregates() !== undefined ? null : getInvalidMessage(unbound(), currentRow(), value(), texts())),
                         null,
                       );
-                      const cellNote = plain ? NO_VALUE : createMemoWhen(
+                      const columnNote = plain ? NO_VALUE : createMemoWhen(
                         () => !decorOff() && !!column().cellNote,
                         () => {
                           const note = column().cellNote;
@@ -1081,6 +1100,17 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                         },
                         null,
                       );
+                      // 追加(1.18.0 / 画面で書けるメモ): 書いたメモ(cellNotes)も列のメモの後ろに改行でつなぎます(印は同じ三角)。入力行の
+                      //   空の行・合成列・削除の行には付けません(メモを付けられない所。React 版と同じ)。
+                      const userNote = plain ? NO_VALUE : createMemoWhen(
+                        () => !decorOff() && props.cellNotes?.active === true,
+                        () => {
+                          const text = props.cellNotes?.getRow(rowKey())?.get(untrack(unbound).key)?.text;
+                          return text === undefined ? null : normalizeCellNote(text);
+                        },
+                        null,
+                      );
+                      const cellNote = plain ? NO_VALUE : () => joinCellNoteTexts(columnNote(), userNote());
                       const unsavedText = unsavedTextOf(untrack(unbound).key);
                       const unsavedMark = unsavedMarkOf(unsavedText);
                       const originalText = originalTextOf(untrack(unbound).key);
@@ -1275,12 +1305,13 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   );
                 };
                 // 未保存の印の有無(trackingOn)かツリーデータ(treeKey)を切り替えたら行のセルを作り直す(For の keyed の
-                //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。
+                //   cellKey = セルの形と、セルの印の挿し込みは作ったときにだけ決まる)。書いたメモのある列(noteColumns)が変わったときも。
                 const switchedCells = createMemo(() => {
                   trackingOn();
                   originalOn();
                   treeKey();
                   spanOn();
+                  noteColumns();
                   return untrack(cells);
                 });
                 return (

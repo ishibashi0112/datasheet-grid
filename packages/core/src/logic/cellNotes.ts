@@ -15,12 +15,17 @@ export type CellNoteIndex = {
   getRow: (rowKey: GridRowKey) => CellNotesOfRow | undefined;
   // 1 つのセルのメモ。
   get: (rowKey: GridRowKey, columnKey: string) => GridCellNote | undefined;
+  // メモが 1 つ以上ある列のキー(Solid 版の本体はメモの無い列のセルを部品の少ない形で作るので、メモのある列を知る)。
+  readonly columnKeys: ReadonlySet<string>;
 };
+
+const EMPTY_COLUMN_KEYS: ReadonlySet<string> = new Set();
 
 const EMPTY_INDEX: CellNoteIndex = {
   active: false,
   getRow: () => undefined,
   get: () => undefined,
+  columnKeys: EMPTY_COLUMN_KEYS,
 };
 
 export const EMPTY_CELL_NOTE_INDEX = EMPTY_INDEX;
@@ -53,10 +58,12 @@ export const buildCellNoteIndex = (
     return EMPTY_INDEX;
   }
   const rows = new Map<GridRowKey, Map<string, GridCellNote>>();
+  const columnKeys = new Set<string>();
   for (const note of notes) {
     if (!isUsableNote(note)) {
       continue;
     }
+    columnKeys.add(note.columnKey);
     let row = rows.get(note.rowKey);
     if (row === undefined) {
       row = new Map();
@@ -78,6 +85,7 @@ export const buildCellNoteIndex = (
     active: true,
     getRow: (rowKey) => stable.get(rowKey),
     get: (rowKey, columnKey) => stable.get(rowKey)?.get(columnKey),
+    columnKeys,
   };
 };
 

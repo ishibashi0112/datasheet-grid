@@ -22,6 +22,12 @@ describe('buildCellNoteIndex', () => {
     expect(buildCellNoteIndex(undefined).active).toBe(false);
   });
 
+  it('メモのある列のキーを持つ(空白だけのメモの列は入れない)', () => {
+    expect([...buildCellNoteIndex(notes).columnKeys].sort()).toEqual(['name', 'qty']);
+    expect([...buildCellNoteIndex([{ rowKey: 1, columnKey: 'qty', text: ' ' }]).columnKeys]).toEqual([]);
+    expect(EMPTY_CELL_NOTE_INDEX.columnKeys.size).toBe(0);
+  });
+
   it('同じセルに 2 つあれば後のもの', () => {
     const index = buildCellNoteIndex([...notes, { rowKey: 1, columnKey: 'name', text: '済み' }]);
     expect(index.get(1, 'name')?.text).toBe('済み');
