@@ -7,6 +7,11 @@
 export const normalizeCellNote = (note: unknown): string | null =>
   typeof note === 'string' && note.trim() !== '' ? note : null;
 
+// 追加(1.18.0 / 画面で書けるメモ): 列のメモ(cellNote)と書いたメモ(cellNotes)をつなぎます(列のメモ → 改行 → 書いたメモ)。
+//   セルのツールチップと getExportData の notes が同じ文を使います。どちらも無ければ null。
+export const joinCellNoteTexts = (columnNote: string | null, userNote: string | null): string | null =>
+  columnNote === null ? userNote : userNote === null ? columnNote : `${columnNote}\n${userNote}`;
+
 // セルのツールチップ文言(data-ssg-tooltip の値)です。どれも無ければ null(属性を付けない)。
 // 変更(1.8.0 / 変更の追跡): 未保存のセルの説明(「未保存(変更前: 120)」)を最後につなぎます(エラー → メモ → 未保存)。
 export const resolveCellTooltipText = (

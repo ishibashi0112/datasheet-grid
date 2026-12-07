@@ -141,7 +141,8 @@ export const restoreHeaderFilterFocus = (gridRootRef: ReadonlyElementRef, column
 //   メニュー(右クリックメニュー / 列メニュー)を閉じるときは、そのフォーカスをグリッドへ戻しません。Solid 版は利用者の
 //   onSelect を自分のフレームで呼ぶ(0.1.1 の S4-21)ので、メニューを閉じる前にツールパネルが描かれてタブへフォーカスが
 //   移っていて、閉じたときの restoreGridFocus がそれを奪っていた(React 版は開いた後の effect で移すので、閉じた後になる)。
-const OPENED_FROM_MENU_SELECTOR = '.ssg-toolpanel, .ssg-filter-popover';
+// 変更(1.18.0): 右クリックメニューの「メモを追加」で開いたメモの画面も。
+const OPENED_FROM_MENU_SELECTOR = '.ssg-toolpanel, .ssg-filter-popover, .ssg-note-editor';
 export const isFocusInPopupOpenedFromMenu = (gridRootRef: ReadonlyElementRef): boolean => {
   const root = gridRootRef.current;
   const active = root === null ? null : getActiveElement(root);

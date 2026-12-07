@@ -101,7 +101,8 @@ export type CellCommands<T extends object> = {
   canStartEdit: (cell: CellCoord, rowModel: RowModel<T>) => boolean;
   toggleCheckbox: (cell: CellCoord) => void;
   writeCellValue: (viewIndex: number, row: T, column: GridColumn<T>, nextValue: unknown) => void;
-  clearSelectedCells: () => void;
+  // 変更(1.18.0 / 右クリックの標準の項目): scope を渡すと今の選択の代わりにその範囲を消します(選択そのものは変えない)。
+  clearSelectedCells: (scope?: { selection: GridUiState['selection']; activeCell: CellCoord }) => void;
   selectEntireGrid: () => void;
 };
 
@@ -191,13 +192,13 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
 
   // 書き込みは貼り付けと同じく view → 元の行の解決 + 書き換えてよいかの判定で、1 セルも変わらなければ書きません
   //   (元に戻すの履歴に何もしない変更を積まない)。消した値は「空の文字を貼り付けた」のと同じ規則です。
-  const clearSelectedCells = () => {
+  const clearSelectedCells: CellCommands<T>['clearSelectedCells'] = (scope) => {
     if (args === null) {
       return;
     }
     const current = args;
     const { rows, rowModel, orderedColumns, handleRowsChange, applyServerSideCellEdits } = current;
-    const { selection, activeCell } = readLiveUiState(current);
+    const { selection, activeCell } = scope ?? readLiveUiState(current);
     const viewRowCount = rowModel.getRowCount();
     // 追加(1.10.0 / 入力行): 入力行(アクティブセルだけが入る)では下書きのセルを消します(空の文字を貼ったのと同じ値)。
     if (activeCell !== null && isNewRowAt(rowModel, activeCell.row) && selection?.type !== 'col') {

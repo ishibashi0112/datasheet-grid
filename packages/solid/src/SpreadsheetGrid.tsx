@@ -122,6 +122,8 @@ import {
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+// 追加(1.18.0 / 右クリックの標準の項目): メニューを開くときの項目(標準の項目の名前を広げる)。
+import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
 import {
   createSelectedRowsInOrderCounter,
@@ -3243,8 +3245,11 @@ function GridShellBody<T extends object>(
   //   移します。どれも React 版の GridShell.tsx と同じ処理です。機能セットに無ければ enableContextMenu は false(標準のメニュー)。
   const contextMenuFeature = features.contextMenu;
   const contextMenu = contextMenuFeature?.createCellContextMenu<T>({ gridRootRef });
+  // 変更(1.18.0 / 右クリックの標準の項目): `enableContextMenu="standard"` は getContextMenuItems が無くても標準の項目で開きます。
   const contextMenuActive = () =>
-    contextMenu !== undefined && (props.enableContextMenu ?? false) && props.getContextMenuItems !== undefined;
+    contextMenu !== undefined &&
+    (props.enableContextMenu === 'standard' ||
+      (props.enableContextMenu === true && props.getContextMenuItems !== undefined));
   // グリッドのポップアップを出しているか(シェルの Tab の順・キー操作・貼り付けを止める。React 版の isAnyGridPopupOpen)。
   const isAnyGridPopupOpen = () =>
     (filterPopover?.isOpen() ?? false) ||
@@ -3258,8 +3263,7 @@ function GridShellBody<T extends object>(
     const root = gridRootRef.current;
     const columnsNow = untrack(orderedColumns);
     const column = columnsNow[cell.col];
-    const getItems = props.getContextMenuItems;
-    if (!contextMenuActive() || !contextMenuFeature || !contextMenu || !getItems || !root || !column) {
+    if (!contextMenuActive() || !contextMenuFeature || !contextMenu || !root || !column) {
       return false;
     }
     // 展開行のカードの中の入れ子のグリッドのセルは数えません。セルが描かれていない(画面の外)ときは表の左上に出します。
@@ -3281,8 +3285,11 @@ function GridShellBody<T extends object>(
     if (!params) {
       return false;
     }
-    const items = getItems(params);
-    if (!items || items.length === 0) {
+    const items = resolveContextMenuItemsToOpen(params, {
+      getContextMenuItems: props.getContextMenuItems,
+      standard: props.enableContextMenu === 'standard',
+    });
+    if (!items) {
       return false;
     }
     if (props.onContextMenuOpen) {
@@ -3317,8 +3324,7 @@ function GridShellBody<T extends object>(
     return opened;
   };
   const handleBodyContextMenu = (event: MouseEvent & { currentTarget: HTMLDivElement }) => {
-    const getItems = props.getContextMenuItems;
-    if (!contextMenuActive() || !contextMenuFeature || !contextMenu || !getItems) {
+    if (!contextMenuActive() || !contextMenuFeature || !contextMenu) {
       return;
     }
     // キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。Chrome は button が -1)。
@@ -3352,9 +3358,12 @@ function GridShellBody<T extends object>(
     if (!params) {
       return;
     }
-    const items = getItems(params);
-    // 空(または未定義)なら標準のメニューへ(空のパネルは出さない)。
-    if (!items || items.length === 0) {
+    // 空(または未定義・押せる項目が無い)なら標準のメニューへ(空のパネルは出さない)。
+    const items = resolveContextMenuItemsToOpen(params, {
+      getContextMenuItems: props.getContextMenuItems,
+      standard: props.enableContextMenu === 'standard',
+    });
+    if (!items) {
       return;
     }
     // ここで初めて標準のメニューを止め、グリッドのメニューを開きます。

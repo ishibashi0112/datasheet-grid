@@ -9,6 +9,7 @@ import type {
   GridGroupRow,
   GridExportData,
   GridExportCellSpan,
+  GridExportNote,
   GridExportOptions,
   GridRowKey,
   GridTreeRow,
@@ -25,6 +26,8 @@ import { buildTotalRowExportLine } from '../logic/totalRow';
 import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
 import type { GridApiArgs } from './gridApi';
 import type { GroupingFeature } from './features';
+import { joinCellNoteTexts, normalizeCellNote } from '../logic/cellNote';
+import { getCellValue } from '../utils/permissions';
 
 // 型だけの宣言です(ブラウザに process は無く、利用側のバンドラが process.env.NODE_ENV を文字列へ置き換える)。
 declare const process: { env: { NODE_ENV?: string } };
@@ -496,13 +499,16 @@ export const createExportCommands = <T,>(
     const pinned = rowSlice ? undefined : resolvePinned(scope, options?.includePinnedRows);
     const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
     // 追加(1.16.0 / セルの結合): データの行の getRow の番号と rows の中の位置(includeCellSpans のとき)。
-    const spanRows: number[] | null = options?.includeCellSpans === true ? [] : null;
-    const spanOutputs: number[] = [];
+    // 変更(1.18.0 / 画面で書けるメモ): includeNotes のときも(メモの行と列の番号は結合と同じ数え方)。
+    const wantSpans = options?.includeCellSpans === true;
+    const wantNotes = options?.includeNotes === true;
+    const dataRows: number[] | null = wantSpans || wantNotes ? [] : null;
+    const dataOutputs: number[] = [];
     const data = buildGridExportData({
-      onDataRow: spanRows
+      onDataRow: dataRows
         ? (rowIndex, outputIndex) => {
-            spanRows.push(rowIndex);
-            spanOutputs.push(outputIndex);
+            dataRows.push(rowIndex);
+            dataOutputs.push(outputIndex);
           }
         : undefined,
       getRow: resolved.getRow,
@@ -523,7 +529,76 @@ export const createExportCommands = <T,>(
       isRowUnloaded: resolveUnloaded(scope),
     });
     const withGroups = groupRows ? { ...data, columnGroups: groupRows } : data;
-    return spanRows ? { ...withGroups, cellSpans: resolveExportCellSpans(resolved, exportColumns, spanRows, spanOutputs) } : withGroups;
+    const withSpans =
+      dataRows && wantSpans
+        ? { ...withGroups, cellSpans: resolveExportCellSpans(resolved, exportColumns, dataRows, dataOutputs) }
+        : withGroups;
+    return dataRows && wantNotes
+      ? { ...withSpans, notes: resolveExportNotes(resolved, exportColumns, dataRows, dataOutputs) }
+      : withSpans;
+  };
+
+  // 追加(1.18.0 / 画面で書けるメモ): 出した表の中のセルのメモ(rows と columns の中の位置)。文はセルに出すのと同じ(列のメモ
+  //   cellNote → 改行 → 書いたメモ cellNotes)。データの行だけ(ラベル行・小計の行・合計行・固定行には付けない)。
+  const resolveExportNotes = (
+    resolved: ExportResolution<T>,
+    exportColumns: GridColumn<T>[],
+    dataRows: readonly number[],
+    outputs: readonly number[],
+  ): GridExportNote[] => {
+    const s = getArgs();
+    if (!s || dataRows.length === 0) {
+      return [];
+    }
+    const userNotes = s.cellNotes?.active === true ? s.cellNotes : undefined;
+    const noteColumns = exportColumns.some((column) => column.cellNote !== undefined);
+    if (!userNotes && !noteColumns) {
+      return [];
+    }
+    // 列のメモの ctx の sourceRowIndex(元の rows の位置)。列のメモがあるときだけ引きます。
+    let sourceIndexes: Map<T, number> | null = null;
+    const sourceIndexOf = (row: T, fallback: number): number => {
+      if (sourceIndexes === null) {
+        sourceIndexes = new Map(s.rows.map((item, index) => [item, index]));
+      }
+      return sourceIndexes.get(row) ?? fallback;
+    };
+    const out: GridExportNote[] = [];
+    dataRows.forEach((rowIndex, position) => {
+      const outputRow = outputs[position];
+      const row = resolved.getRow(rowIndex);
+      if (outputRow === undefined || row == null) {
+        return;
+      }
+      const rowKey = resolved.getRowKey(rowIndex);
+      const userRow = userNotes && rowKey !== null ? userNotes.getRow(rowKey) : undefined;
+      exportColumns.forEach((column, col) => {
+        let columnNote: string | null = null;
+        if (column.cellNote) {
+          const sourceRowIndex = sourceIndexOf(row, rowIndex);
+          columnNote = normalizeCellNote(
+            column.cellNote({
+              row,
+              rowIndex,
+              sourceRowIndex,
+              rowKey: rowKey ?? sourceRowIndex,
+              colIndex: s.orderedColumns.indexOf(column),
+              value: getCellValue(row, column),
+              column,
+              isActive: false,
+              isSelected: false,
+              isEditing: false,
+              readOnly: false,
+            }),
+          );
+        }
+        const text = joinCellNoteTexts(columnNote, userRow?.get(column.key)?.text ?? null);
+        if (text !== null) {
+          out.push({ row: outputRow, col, text });
+        }
+      });
+    });
+    return out;
   };
 
   // 追加(1.16.0 / セルの結合): 出した表の中の結合(rows と columns の中の位置)。結合は画面と同じ決まり(serverSide・機能が無い構成は空)。

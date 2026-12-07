@@ -80,6 +80,7 @@ import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
+import type { CellNoteIndex } from '../logic/cellNotes';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
@@ -146,6 +147,10 @@ const warnDiffInactive = (warned: Set<string>, method: string): void => {
 export type GridApiArgs<T> = {
   // 追加(1.16.0 / セルの結合): エンジンの結合のコントローラ(エクスポートの cellSpans。機能が無ければ代役)。
   cellSpans?: CellSpanController<T> | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): 書いたメモの表(エクスポートの notes。機能が無い・効いていなければ undefined)と、メモの画面を
+  //   開く口(openCellNote。セルはページの中の番号。開いたら true)。
+  cellNotes?: CellNoteIndex | undefined;
+  openCellNote?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(英語対応): グリッドの文言(getInvalidCells のメッセージ・エクスポートの小計。未指定は日本語の既定)。
   localeTexts?: ResolvedGridLocaleText;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
@@ -348,6 +353,10 @@ export type GridApi<T> = {
   // 変更(1.9.0 の実アプリの点検 T3-02 / T6-09): transient = 打っている途中の検索の移動。前の transient の移動で開いた親を、その後に
   //   開閉が変わっていなければ閉じ直します(新しい行の親は除く)。打ち終わりの結果の親だけが開いて残る。
   revealCell: (rowKey: GridRowKey, colIndex: number, transient?: boolean | undefined) => void;
+  // 追加(1.18.0 / 右クリックの「上に / 下に行を挿入」): 足した行のセルを、行が変わった次の描画で選んで見える所へ(ページ送りなら
+  //   そのページへ替える)。今の行モデルでは探しません(行のキーが行の番号の表では、足す前の別の行と同じキーになるため)。次の行モデルに
+  //   無い(絞り込みで見えない・親が採らなかった)ときや 1 秒たったときは何もしません。
+  revealAfterRowsChange: (rowKey: GridRowKey, colIndex: number) => void;
   // 追加(1.9.0): 木の列のセルのキー(Alt+Shift+↓ / ↑)の開閉。木の列のセルなら true(子が無い行でもキーを使う)。
   toggleTreeCell: (cell: { row: number; col: number }, open: boolean) => boolean;
   // 追加(1.3.0 / S4-22): グリッドを外したとき(アンマウント。React は useControllerLifecycle、Solid は connectController が
@@ -996,6 +1005,47 @@ export const createGridApi = <T,>(
     // ── フォーカス / 編集の開始(dogfood DU-02)──
     focus: () => {
       args?.focusGrid?.();
+    },
+    // 追加(1.18.0 / 画面で書けるメモ): アクティブセル(か渡したセル)のメモの画面を開きます(Shift+F2 と同じ)。開いたら true。
+    //   メモを書ける表か、そのセルにメモがあるときだけ。編集中は開きません。ほかのページのセルはページを替えて描いてから開きます
+    //   (そのときは true)。
+    openCellNote: (viewRowIndex?: number, colIndex?: number) => {
+      const s = args;
+      if (!s || !s.openCellNote) {
+        return false;
+      }
+      if ((viewRowIndex === undefined) !== (colIndex === undefined)) {
+        return false;
+      }
+      const ui = currentUi(s);
+      if (ui.editingCell !== null) {
+        return false;
+      }
+      const target =
+        viewRowIndex === undefined || colIndex === undefined
+          ? ui.activeCell && { row: absoluteRow(s, ui.activeCell.row), col: ui.activeCell.col }
+          : { row: viewRowIndex, col: colIndex };
+      if (
+        !target ||
+        !Number.isInteger(target.row) ||
+        !Number.isInteger(target.col) ||
+        target.row < 0 ||
+        target.row >= fullRowCount(s) ||
+        target.col < 0 ||
+        target.col >= s.orderedColumns.length
+      ) {
+        return false;
+      }
+      const located = localRow(s, target.row);
+      const local = { row: located.row, col: target.col };
+      if (located.switched) {
+        runAfterPage(s, () => {
+          const latest = args;
+          latest?.openCellNote?.(toSpanAnchor(latest, local));
+        });
+        return true;
+      }
+      return s.openCellNote(toSpanAnchor(s, local));
     },
     startEditing: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
@@ -2057,7 +2107,8 @@ export const createGridApi = <T,>(
         name === 'focusNewRow' ||
         name === 'commitNewRow' ||
         name === 'goToNextChange' ||
-        name === 'goToPrevChange'
+        name === 'goToPrevChange' ||
+        name === 'openCellNote'
       ) {
         return false;
       }
@@ -2111,6 +2162,9 @@ export const createGridApi = <T,>(
     scrollToCellInternal,
     settleBottomPin,
     flushPendingReveal,
+    revealAfterRowsChange: (rowKey, colIndex) => {
+      deferUnknownReveal(rowKey, colIndex);
+    },
     revealCell: (rowKey, colIndex, transient) => {
       const s = args;
       const previous = transientOpened;

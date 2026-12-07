@@ -697,4 +697,28 @@ describe('clipboardController: copyHeaders と copyFormat="rich"', () => {
     expect(writeRich).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenCalledTimes(1);
   });
+
+  // 追加(1.18.0 / 右クリックの標準の項目): メニューは範囲(scope)を渡してコピー / 貼り付けする(今の選択は使わない)。
+  it('範囲を渡したコピーと貼り付けは、今の選択の代わりにその範囲(1.18.0)', async () => {
+    const onCopied = vi.fn();
+    const selection = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } } };
+    const t = makeArgs({ uiState: { ...createInitialGridUiState(), selection, activeCell: { row: 0, col: 0 } }, onCopied });
+    const c = createClipboardController<Row>();
+    c.update(t.args);
+    const one = { type: 'cell' as const, range: { start: { row: 1, col: 1 }, end: { row: 1, col: 1 } } };
+    await c.handleCopy({ selection: one, activeCell: { row: 1, col: 1 } });
+    expect(writeText).toHaveBeenCalledWith('b');
+    expect(onCopied).toHaveBeenCalledWith(one);
+
+    expect(c.pasteText('z', { selection: one, activeCell: { row: 1, col: 1 } })).toBe(true);
+    const written = (t.args.onRowsChange as ReturnType<typeof vi.fn>).mock.calls[0][0] as Row[];
+    expect(written).toEqual([
+      { id: 1, name: 'a' },
+      { id: 2, name: 'z' },
+    ]);
+    // 空の文字は貼らない。編集中も貼らない。
+    expect(c.pasteText('', { selection: one, activeCell: { row: 1, col: 1 } })).toBe(false);
+    c.update({ ...t.args, uiState: { ...t.args.uiState, editingCell: { row: 0, col: 0 } } });
+    expect(c.pasteText('q', { selection: one, activeCell: { row: 1, col: 1 } })).toBe(false);
+  });
 });

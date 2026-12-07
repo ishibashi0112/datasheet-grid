@@ -184,6 +184,42 @@ export const DEFAULT_CONTEXT_MENU_LOCALE_TEXT = {
   contextMenuRow: '行のメニュー',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.18.0): 右クリックの標準の項目(standardContextMenu の機能。enableContextMenu="standard" / params.defaultItems)
+export const DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT = {
+  contextMenuCut: '切り取り',
+  contextMenuCopy: 'コピー',
+  contextMenuPaste: '貼り付け',
+  contextMenuPasteUnavailable: '{key} を押してください',
+  contextMenuPasteFailed: 'クリップボードを読めませんでした。{key} で貼り付けてください',
+  contextMenuInsertRowAbove: '上に行を挿入',
+  contextMenuInsertRowsAbove: '上に {count} 行を挿入',
+  contextMenuInsertRowBelow: '下に行を挿入',
+  contextMenuInsertRowsBelow: '下に {count} 行を挿入',
+  contextMenuDeleteRow: '行を削除',
+  contextMenuDeleteRows: '{count} 行を削除',
+  contextMenuClearContents: '内容を消す',
+  contextMenuAddNote: 'メモを追加',
+  contextMenuEditNote: 'メモを編集',
+  contextMenuDeleteNote: 'メモを削除',
+  contextMenuViewNote: 'メモを見る',
+  contextMenuFilterByValue: '“{value}” で絞り込む',
+  contextMenuFilterByBlank: '空白で絞り込む',
+  contextMenuSortAscending: '昇順で並び替え',
+  contextMenuSortDescending: '降順で並び替え',
+} satisfies Partial<GridLocaleText>;
+
+// 追加(1.18.0): 画面で書けるメモ(cellNotes の機能。cellNotes / onCellNotesChange)の画面
+export const DEFAULT_CELL_NOTES_LOCALE_TEXT = {
+  noteEditorTitle: 'メモ',
+  noteEditorLabel: 'メモ({cell})',
+  noteEditorInput: 'メモの文',
+  noteEditorHint: '{key} で保存 · Esc でやめる',
+  noteEditorReadOnlyHint: 'Esc で閉じる',
+  noteEditorSave: '保存',
+  noteEditorDelete: '削除',
+  noteEditorClose: '閉じる',
+} satisfies Partial<GridLocaleText>;
+
 // スクロールの吹き出しとものさし(scrollHint の機能)
 export const DEFAULT_SCROLL_HINT_LOCALE_TEXT = {
   scrollHintRow: '行 {row}',

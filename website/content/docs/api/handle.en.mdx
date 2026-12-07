@@ -374,6 +374,12 @@ To split one grid by a category column into N sheets, group the result of `getEx
 | `findNext()` | To the next match (wraps). The active cell and scroll follow the current match. |
 | `findPrev()` | To the previous match (wraps). |
 
+### Cell notes
+
+| Method | Description |
+| --- | --- |
+| `openCellNote(viewRowIndex?, colIndex?)` | Opens the note window of a cell (tables with `cellNotes` / `onCellNotesChange`; since 1.18.0). Without arguments, the active cell (same as `Shift+F2`). For merged cells, the note of the top-left cell. Returns `true` when it opened and `false` when it can't (not a data row, a synthetic column, no note and the table can't write notes, while editing, out of range). Rows on another page open after switching the page. |
+
 ### Tooltips
 
 Hints for controls and full text of truncated text, inside the grid and inside portals, are shown with a **custom tooltip** (`.ssg-tooltip`, a singleton outside the table; `popupContainer`), not the `title` attribute. Targets are the `data-ssg-tooltip="text"` attribute, picked up by delegated window pointerover / focusin, so **when you put the same attribute on your own elements (custom cells / renderHeader and so on), you get a tooltip with the same look**. Colors can be adjusted with the `--ssg-tooltip-bg / --ssg-tooltip-text / --ssg-tooltip-shadow` tokens.

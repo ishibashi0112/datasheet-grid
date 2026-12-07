@@ -14,7 +14,9 @@ import { getEventTarget } from '../utils/shadowDom';
 type ReadonlyRef<T> = { readonly current: T };
 
 // グリッドのポップアップ(body 直下に描くパネル)。この中の Escape は、パネルを閉じるのに使う。
-export const GRID_POPUP_SELECTOR = '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover';
+// 変更(1.18.0): メモの画面(.ssg-note-editor)も。
+export const GRID_POPUP_SELECTOR =
+  '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover, .ssg-note-editor';
 
 // Escape で外す選択があるか(1 セルだけの選択はアクティブセルと同じで、外しても見た目が変わらない)。
 export const isClearableSelection = (selection: GridSelection): boolean => {

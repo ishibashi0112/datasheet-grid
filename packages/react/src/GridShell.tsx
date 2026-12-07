@@ -198,6 +198,8 @@ import {
   isSyntheticColumnKey,
   resolveFirstDataColIndex,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/detailRow';
+// 追加(1.18.0 / 右クリックの標準の項目): メニューを開くときの項目(標準の項目の名前を広げる)。
+import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
 // 変更(差し込み式 段階 5): ラベル行(見出し / 区切り行)の SSRM ラッパ / 縦スクロール固定の解決 / 部品は機能セット
 //   (features.labelRow)から受け取ります。
@@ -2047,11 +2049,14 @@ export function useGridShell<T extends object>({
         : undefined,
     [changeTrackingActive, readOnly, buildRevertMenuItems, uiState.selection, rowModel, orderedColumns, changeTracker, localeTexts, engine],
   );
+  // 変更(1.18.0): enableContextMenu="standard" は getContextMenuItems が無くても開く(標準の項目)。
+  const contextMenuEnabled =
+    enableContextMenu === 'standard' || (enableContextMenu === true && getContextMenuItems !== undefined);
   const openContextMenuForCell = useCallback(
     (cell: CellCoord): boolean => {
       const root = gridRootRef.current;
       const column = orderedColumns[cell.col];
-      if (!enableContextMenu || !getContextMenuItems || !root || !column) {
+      if (!contextMenuEnabled || !root || !column) {
         return false;
       }
       // 修正(1.1.0 の見直し): 展開行のカードの中の入れ子のグリッドのセルは数えません。
@@ -2072,8 +2077,12 @@ export function useGridShell<T extends object>({
       if (!params) {
         return false;
       }
-      const items = getContextMenuItems(params);
-      if (!items || items.length === 0) {
+      // 変更(1.18.0): 標準の項目の名前は項目へ広げます(core logic/contextMenuItems)。
+      const items = resolveContextMenuItemsToOpen(params, {
+        getContextMenuItems,
+        standard: enableContextMenu === 'standard',
+      });
+      if (!items) {
         return false;
       }
       onContextMenuOpen?.(params);
@@ -2081,6 +2090,7 @@ export function useGridShell<T extends object>({
       return true;
     },
     [
+      contextMenuEnabled,
       enableContextMenu,
       getContextMenuItems,
       onContextMenuOpen,
@@ -2131,7 +2141,7 @@ export function useGridShell<T extends object>({
     (event: ReactMouseEvent<HTMLDivElement>) => {
       // opt-in 判定: マスタースイッチ OFF(既定)/ getContextMenuItems 未指定なら何もしません
       //   (= ブラウザ標準メニュー)。両方そろって初めて独自メニューの検討に入ります。
-      if (!enableContextMenu || !getContextMenuItems) {
+      if (!contextMenuEnabled) {
         return;
       }
       // 追加(1.1.0 / AP-33): キーボードから来た contextmenu(フォーカスを持つシェルか入力受けが対象で、右ボタンではない。
@@ -2166,9 +2176,12 @@ export function useGridShell<T extends object>({
         return;
       }
 
-      const items = getContextMenuItems(params);
-      // 空(または未定義)なら標準メニューへフォールスルー(空パネルは出さない)。
-      if (!items || items.length === 0) {
+      // 変更(1.18.0): 標準の項目の名前は項目へ広げます。空(または未定義)なら標準メニューへフォールスルー(空パネルは出さない)。
+      const items = resolveContextMenuItemsToOpen(params, {
+        getContextMenuItems,
+        standard: enableContextMenu === 'standard',
+      });
+      if (!items) {
         return;
       }
 
@@ -2178,6 +2191,7 @@ export function useGridShell<T extends object>({
       openContextMenu(params, items);
     },
     [
+      contextMenuEnabled,
       enableContextMenu,
       getContextMenuItems,
       onContextMenuOpen,
@@ -4114,7 +4128,7 @@ export function useGridShell<T extends object>({
     resolvePageRow,
     openColumnMenu: columnMenuEnabled ? openColumnMenuForCell : undefined,
     // 追加(1.1.0 / AP-33): Shift+F10 / メニューキーで右クリックメニュー。
-    openContextMenu: enableContextMenu && getContextMenuItems ? openContextMenuFromKeyboard : undefined,
+    openContextMenu: contextMenuEnabled ? openContextMenuFromKeyboard : undefined,
     // 追加(段階 2 C-N2): 最終列の Tab をその行の展開行のカードへ。
     onTabPastLastColumn: detailRows.handleTabPastLastColumn,
     // 追加(1.9.0 / ツリーデータ): 木の列のセルの Alt+Shift+↓ / ↑ で開く / 閉じる。
