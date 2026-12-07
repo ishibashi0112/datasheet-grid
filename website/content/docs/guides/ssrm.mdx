@@ -98,6 +98,7 @@ const dataSource: ServerSideDataSource<Row> = {
 
 - set / select フィルターの**候補はクライアントが供給**します(全行を持たないため自動収集できません)。低カーディナリティ列は `filterOptions` を静的指定、サーバから取りたい列はグリッド prop `getFilterOptions`(popover を開くたびに非同期で候補を返す。[ソートとフィルター](/docs/guides/filter-sort) を参照)、高カーディナリティ列は `text` / `number` フィルターを使います。候補に `''` が無いと「(空白)」の項目が出ず、選んだ値だけを送る形(`filterOptions` のある列で値を外したときなど)では空白の行も消えるので、空白の行がある列は候補に `{ value: '', label: '(空白)' }` を入れます。
 - ソート / フィルターを塞ぎたい場合は `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` を `false` にします。
+- [見出しのフィルター欄](/docs/guides/header-filters)(`headerFilters`)で入れた条件も、同じ記述子で届きます。1 つの列に 2 つの条件(`filterConditions={2}`)を許す表では、記述子に 2 つ目の条件 `second: { join, condition }` と、text / date の条件の種類 `mode`(省くと「含む」)が付くことがあるので、サーバーでも読みます(1.17.0 から。デモのソースの `matchConditions`)。
 
 ### 相対の日付とタイムゾーン
 

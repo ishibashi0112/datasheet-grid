@@ -11,6 +11,22 @@
 
 詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
 
+## 未リリース
+
+### 追加
+
+- 見出しのフィルター欄。prop `headerFilters` で列見出しの下に 1 段足し、列ごとにフィルターの欄を置きます。欄は列フィルターの状態をそのまま読み書きします(フィルター画面・チップ・`applyState`・`onFiltersChange`・serverSide の `query` とそろいます)。
+  - 文字の列は打った文字を含む行、数の列は `>1000`・`10..20`・`!=0` などの式、`dateSet` の列は `>=2026-12-01`・`12/1..12/31` などの式で、打ち終えて 300ms 後か `Enter` で絞ります。読めない式は適用せず、赤い枠と書き方の例を出します。select / set の列は選んだ値を出すボタンで、押すとフィルター画面を開きます。複合(`numberSet` / `textSet` / `dateSet`)の列は条件だけを書き、選んだ値は残します。
+  - 欄で表せない条件(2 つ目の条件・日付のプリセットなど)は読み取り専用の要約にし、押すとフィルター画面、× で条件を外します。`headerFilters={{ operators: true }}`(列ごとには列の `headerFilter`)で欄の左に条件のボタン(以上・含む・で始まる など)を出します。
+  - 欄はタブの順に入らず(グリッドの `Tab` の止まりは 1 つのまま)、表の 1 行目の `↑` で入ります。欄の中は `Enter`(すぐ絞る)/ `Esc`(表へ)/ `↓`(表の 1 行目へ)/ `Tab` / `Shift+Tab`(隣の欄へ)/ `Alt+↓`(フィルター画面)。段は `role="row"` で、表の行の `aria-rowindex` は 1 つ後ろへずれます。`filterType: 'auto'` の列は、欄を初めて描くときに種類を決めます(フィルター画面と同じ結果を使います)。
+  - prop `headerFilterHeight`、列の `headerFilter`(`false` で欄を出さない / `{ operators }`)、型 `GridHeaderFiltersOptions`、文言(`headerFilterLabel` ほか 13 キー)、公開の CSS `.ssg-header-filter-row` / `.ssg-header-filter-cell` / `.ssg-header-filter-input` / `.ssg-header-filter-summary` / `.ssg-header-filter-operator` / `.ssg-header-filter-clear` と属性 `data-ssg-header-filter-key` / `data-ssg-filter-active`、`/lite` の `headerFiltersFeature`(`filteringFeature` も要ります。`standardFeatures` には入れません)。`enableColumnFilter={false}` の表には段を出しません(開発時に 1 回警告)。
+- 1 つの列に 2 つの条件。prop `filterConditions={2}`(列ごとには列の `filterConditions`)で、フィルター画面の条件の下に「＋ 条件を追加」を出し、2 つ目の条件を「かつ」「または」でつなげます(number / numberSet / textSet / dateSet / text / date の列。select / set / custom の列では効かず、開発時に 1 回警告)。
+  - 判定は「(1 つ目 かつ / または 2 つ目) かつ 選んだ値」で、つなぎの既定は「かつ」、空の 2 つ目は保存しません。チップとツールパネルは「1000 未満 または 50000 以上」とつなぎます(文言 `conditionAnd` / `conditionOr`。選んだ値もある列の「または」だけ括弧)。
+  - text / date の列は、フィルター画面で条件の種類(含む / 等しい / で始まる / で終わる / 空白 / 空白でない)も選べます。
+  - 文言 `filterAddCondition` / `filterSecondCondition` / `filterJoin` / `filterJoinAnd` / `filterJoinOr` / `filterRemoveCondition` / `conditionAnd` / `conditionOr` / `conditionGrouped`。
+  - 列フィルターの記述子に `second?: { join, condition }`(型 `ColumnFilterJoin` / `ColumnFilterSecond`)と、text / date の `mode?` が加わります。1 つ目だけの「含む」の条件は今までと同じ形です(serverSide のサーバーで 2 つ目と `mode` を読むときは API リファレンスの wire format)。
+  - ことばで絞り込み(`/ai`)は、2 つ目の条件のある列と「含む」以外の text / date の条件の列を変えません(今の条件は AI に渡さず残します。文言 `conditionsFixed`)。
+
 ## 1.16.0 — 2026-12-06
 
 ### 追加

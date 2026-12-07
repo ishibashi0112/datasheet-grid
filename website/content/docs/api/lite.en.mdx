@@ -23,7 +23,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | --- | --- |
 | `createSpreadsheetGrid({ features }): <T extends object, L extends T = T>(props: SpreadsheetGridProps<T, L>) => JSX.Element` (with `displayName`) | Creates a grid component with the feature set plugged in. `features` is `{ key: feature part }` (table below). The combination of features is fixed when created. Call it once at the top of the module (calling it inside a component recreates it on every render and the grid's state is lost; if that happens, it tells you with `console.warn` in development. Even when called at the top of the module, it can appear once right after editing that file (HMR)). |
 | `standardFeatures` | A common combination (preset): `filtering` / `columnMenu` / `toolPanel` / `columnAutosize` / `export`. Add other features by spreading, like `{ ...standardFeatures, find: findFeature }`. |
-| `xxxFeature` (30 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
+| `xxxFeature` (36 of them) | Feature parts. The name is "key + `Feature`" (table below). The contents are internal parts, so pass them to `features` as they are (don't build or change them yourself). |
 | Types `GridFeatures` / `GridFeature<K>` / `GridFeatureName` / `CreateSpreadsheetGridOptions` | `GridFeatures` is the type of `features` (`{ [K in GridFeatureName]?: GridFeature<K> }`). `GridFeature<K>` is the type of a feature part, whose contents aren't visible from the type (`K` is the key the part goes in; putting it in another key is a type error). `GridFeatureName` is the keys of the feature set (`'find'` / `'filtering'` and so on). `CreateSpreadsheetGridOptions` is the type of `createSpreadsheetGrid`'s argument. When you export a combination of features as a variable, you may or may not annotate it with `GridFeatures` (since 0.65.0; the `declaration: true` d.ts can be written without the annotation). |
 | `numberFormatter` / `numberParser` / `preloadGridPopups` / `restoreColumnsFromState` and all public types | The same names and usage as the all-in-one entry. `preloadGridPopups` loads the parts of grids from the same entry, so for `/lite` grids use the one imported from `/lite`. |
 
@@ -37,13 +37,14 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | Key | Part | What it includes (related props) | Approx. (gzip) |
 | --- | --- | --- | --- |
-| `filtering` | `filteringFeature` | Global / column filters, the filter popover (lazy loaded), the chip bar, async options (`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` and more) | +14.2KB (+ 8.2KB lazy) |
+| `filtering` | `filteringFeature` | Global / column filters, the filter popover (lazy loaded), the chip bar, async options (`enableGlobalFilter` / `enableColumnFilter` / `columns[].filterType` / `getFilterOptions` / `showFilterChipBar` / `onFiltersChange` / `manualFiltering` / two conditions `filterConditions` and more) | +16.8KB (+ 9.2KB lazy) |
 | `fillHandle` | `fillHandleFeature` | The fill handle (`fillHandle`) | +9.8KB |
 | `columnReorder` | `columnReorderFeature` | Dragging column headers to reorder (when `onColumnsChange` is given / `columnDragMotion`) | +6.5KB |
 | `rowDrag` | `rowDragFeature` | Dragging rows to reorder (`enableRowDrag` / `isRowDraggable` / `onRowMove` / `canDropRow` / `rowDragMotion`. The handle's `moveRow()` is in the core, so it works without this) | +5.3KB |
 | `serverSide` | `serverSideFeature` | Reading and writing back with the server-side row model (SSRM), save status display (`dataSource` / `serverSideRefreshToken` / `showSaveStatus` and more) | +5.2KB |
 | `columnMenu` | `columnMenuFeature` | The column menu (sort, pin. Auto-fit width comes with `columnAutosize`, the filter entry with `filtering`, the panel entry with `toolPanel`. `enableColumnMenu`) | +4.2KB |
 | `columnGroups` | `columnGroupsFeature` | Column groups (multi-level column headers; `columnGroups` / `onColumnGroupOpenChange`. The handle's `setColumnGroupOpen()` is in the core. The grip on group headers also needs `columnReorder`, and the open / close item of the column menu needs `columnMenu`) | +4.7KB |
+| `headerFilters` | `headerFiltersFeature` | The header filter row (`headerFilters` / `headerFilterHeight`, the column's `headerFilter`. Also needs `filtering`. The two conditions `filterConditions` are in `filtering`) | +5.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData` (the handle's `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
 | `contextMenu` | `contextMenuFeature` | Right-click menus for cells / rows (`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
 | `find` | `findFeature` | Find in cells (`find` / `onFindChange`) | +3.8KB |

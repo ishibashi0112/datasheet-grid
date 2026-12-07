@@ -5,6 +5,7 @@
 //   - number の raw は今までどおり 1 つ目の文です(2 つ目を含む文はチップと要約が作る)。
 import type {
   ColumnFilterJoin,
+  ColumnFilterSecond,
   ColumnFilterUiType,
   ColumnFilterValue,
   ParsedDateFilter,
@@ -106,19 +107,30 @@ export const textLikeValueToConditionDraft = (value: ColumnFilterValue | undefin
     : DEFAULT_TEXT_FILTER_DRAFT;
 
 // 2 つの下書きの条件(2 つ目は無い・空なら null)。
-export const composeNumberConditions = (first: NumberFilterConditionDraft | null, second: FilterSecondConditionDraft | null) =>
+//   戻り値の型は書いておく(推論のままだと d.ts が import("..") の形になり、nodenext の利用側で読めない)。
+export type ComposedFilterConditions<C> = { condition: C | null; second: ColumnFilterSecond<C> | undefined };
+export const composeNumberConditions = (
+  first: NumberFilterConditionDraft | null,
+  second: FilterSecondConditionDraft | null,
+): ComposedFilterConditions<ParsedNumberFilter> =>
   composeConditionPair<ParsedNumberFilter>(
     first === null ? null : buildParsedNumberFilterFromDraft(first),
     second?.number ? buildParsedNumberFilterFromDraft(second.number) : null,
     second?.join ?? 'and',
   );
-export const composeTextConditions = (first: TextFilterConditionDraft | null, second: FilterSecondConditionDraft | null) =>
+export const composeTextConditions = (
+  first: TextFilterConditionDraft | null,
+  second: FilterSecondConditionDraft | null,
+): ComposedFilterConditions<ParsedTextFilter> =>
   composeConditionPair<ParsedTextFilter>(
     first === null ? null : buildParsedTextFilterFromDraft(first),
     second?.text ? buildParsedTextFilterFromDraft(second.text) : null,
     second?.join ?? 'and',
   );
-export const composeDateConditions = (first: DateFilterConditionDraft | null, second: FilterSecondConditionDraft | null) =>
+export const composeDateConditions = (
+  first: DateFilterConditionDraft | null,
+  second: FilterSecondConditionDraft | null,
+): ComposedFilterConditions<ParsedDateFilter> =>
   composeConditionPair<ParsedDateFilter>(
     first === null ? null : buildParsedDateFilterFromDraft(first),
     second?.date ? buildParsedDateFilterFromDraft(second.date) : null,

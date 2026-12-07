@@ -98,6 +98,7 @@ const dataSource: ServerSideDataSource<Row> = {
 
 - **The client supplies the options** for set / select filters (it doesn't hold every row, so it can't collect them automatically). For low-cardinality columns, give `filterOptions` statically; for columns whose options come from the server, use the grid prop `getFilterOptions` (returns options asynchronously every time the popover opens; see [Sorting and filtering](/en/docs/guides/filter-sort)); for high-cardinality columns, use `text` / `number` filters. Without `''` in the options, no "(Blank)" item appears, and with forms that send only the chosen values (unchecking values in columns with `filterOptions` and so on), blank rows disappear too, so for columns with blank rows, include `{ value: '', label: '(Blank)' }` in the options.
 - To block sorting / filtering, set `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` to `false`.
+- Conditions put in from the [header filter row](/en/docs/guides/header-filters) (`headerFilters`) arrive as the same descriptors. In tables that allow two conditions per column (`filterConditions={2}`), descriptors can carry a second condition `second: { join, condition }` and, for text / date, the kind of condition `mode` (omitted = contains), so read them on the server too (since 1.17.0; see `matchConditions` in the demo's source).
 
 ### Relative dates and time zones
 
