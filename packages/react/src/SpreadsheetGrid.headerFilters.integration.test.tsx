@@ -516,3 +516,123 @@ describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () 
     expect(warn.mock.calls.filter(([message]) => String(message).includes('filterConditions: 2'))).toHaveLength(1);
   });
 });
+
+// 追加(1.17.0 の実アプリの点検 HF1〜HF6): 段のセルの役割・行の無い表の ↑・押したときのフィルター画面・条件のボタンと打った式・
+//   読めない式の読み上げ・選ぶ型のボタンの Delete・選んだ値だけの欄。
+describe('見出しのフィルター欄: 実アプリの点検の修正', () => {
+  it('段のセルは gridcell(列見出しの名前を欄の中の文字にしない・欄の無い列と角を文字の無い列見出しにしない)', () => {
+    const { container } = renderGrid();
+    // 段は 3 つのペインに 1 つずつ。
+    expect(container.querySelectorAll('.ssg-header-filter-row [role="columnheader"]')).toHaveLength(0);
+    expect(container.querySelectorAll('.ssg-header-filter-row [role="gridcell"]').length).toBeGreaterThanOrEqual(columns.length);
+    // 列見出しの行は今までどおり columnheader。
+    expect(container.querySelectorAll('[role="columnheader"]').length).toBeGreaterThan(0);
+  });
+
+  it('絞り込みで行が 0 件になっても、表の ↑ で最後にいた欄へ戻れる(M2)', async () => {
+    const { container, ref } = renderGrid();
+    const input = filterInput(container, 'name')!;
+    typeInto(input, 'zzz');
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(shownRows(ref)).toBe(0);
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Escape' });
+    });
+    const root = container.querySelector<HTMLElement>('.ssg-shell')!;
+    expect(document.activeElement).toBe(root);
+    act(() => {
+      fireEvent.keyDown(root, { key: 'ArrowUp' });
+    });
+    await wait(20);
+    expect(document.activeElement).toBe(filterInput(container, 'name'));
+  });
+
+  it('ほかの欄を押すと開いているフィルター画面を閉じ、同じボタンをもう一度押しても閉じる(M5)', async () => {
+    const { container } = renderGrid();
+    const button = filterCell(container, 'kind')!.querySelector<HTMLButtonElement>('.ssg-header-filter-summary')!;
+    act(() => {
+      fireEvent.click(button);
+    });
+    await wait(0);
+    expect(document.querySelector('.ssg-filter-popover')).not.toBeNull();
+    act(() => {
+      fireEvent.pointerDown(filterInput(container, 'name')!);
+    });
+    expect(document.querySelector('.ssg-filter-popover')).toBeNull();
+    act(() => {
+      fireEvent.click(button);
+    });
+    await wait(0);
+    expect(document.querySelector('.ssg-filter-popover')).not.toBeNull();
+    act(() => {
+      fireEvent.pointerDown(button);
+      fireEvent.click(button);
+    });
+    expect(document.querySelector('.ssg-filter-popover')).toBeNull();
+  });
+
+  it('打った式の条件で条件のボタンをそろえる(M1)', () => {
+    const { container, ref } = renderGrid({ headerFilters: { operators: true } });
+    const cell = filterCell(container, 'qty')!;
+    const input = filterInput(container, 'qty')!;
+    typeInto(input, '>20');
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(shownRows(ref)).toBe(2);
+    expect(cell.querySelector<HTMLSelectElement>('select')!.value).toBe('gt');
+    expect(cell.querySelector('.ssg-header-filter-operator-face')?.textContent).toBe('>');
+    // ボタンを替えると、打った式の記号を外して値だけを使う。
+    act(() => {
+      fireEvent.change(cell.querySelector<HTMLSelectElement>('select')!, { target: { value: 'lt' } });
+    });
+    expect(shownRows(ref)).toBe(2);
+    expect(ref.current?.getState().filters.columnFilters.qty).toMatchObject({ parsed: { mode: 'comparison', operator: '<', value: 20 } });
+  });
+
+  it('読めない式の書き方の例を aria-describedby でも読ませる', () => {
+    const { container } = renderGrid();
+    const input = filterInput(container, 'qty')!;
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    typeInto(input, 'abc');
+    act(() => {
+      fireEvent.keyDown(input, { key: 'Enter' });
+    });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    const id = input.getAttribute('aria-describedby');
+    expect(id).not.toBeNull();
+    const message = document.getElementById(id!);
+    expect(message?.textContent).toBe(input.getAttribute('data-ssg-tooltip'));
+    expect(message?.classList.contains('ssg-visually-hidden')).toBe(true);
+  });
+
+  it('選ぶ型のボタンの Delete は条件を外す', () => {
+    const { container, ref } = renderGrid();
+    act(() => {
+      ref.current?.applyState({ filters: { globalText: '', columnFilters: { kind: { kind: 'select', value: 'b' } } } });
+    });
+    const button = filterCell(container, 'kind')!.querySelector<HTMLButtonElement>('.ssg-header-filter-summary')!;
+    act(() => {
+      button.focus();
+      fireEvent.keyDown(button, { key: 'Delete' });
+    });
+    expect(ref.current?.getState().filters.columnFilters).toEqual({});
+    expect(shownRows(ref)).toBe(4);
+  });
+
+  it('複合の列で選んだ値だけがあるときは、欄に選んだ値の要約を薄く出す', () => {
+    const { container, ref } = renderGrid();
+    const placeholder = filterInput(container, 'day')!.placeholder;
+    act(() => {
+      ref.current?.applyState({
+        filters: { globalText: '', columnFilters: { day: { kind: 'dateSet', condition: null, set: { values: ['2026-12-01'] } } } },
+      });
+    });
+    const input = filterInput(container, 'day')!;
+    expect(input.value).toBe('');
+    expect(input.placeholder).not.toBe(placeholder);
+    expect(input.placeholder).not.toBe('');
+  });
+});

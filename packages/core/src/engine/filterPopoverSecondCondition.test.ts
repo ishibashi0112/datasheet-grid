@@ -100,7 +100,9 @@ describe('下書きから記述子', () => {
       second: { join: 'and', condition: { mode: 'blank' } },
     };
     expect(readSecondConditionDraft('numberSet', numberValue)).toBeNull();
-    expect(readSecondConditionDraft('number', { ...numberValue, raw: '' })).toBeNull();
+    expect(readSecondConditionDraft('number', { ...numberValue, raw: '', parsed: null })).toBeNull();
+    // raw が空でも parsed があれば 1 つ目はある(1.17.0 の実アプリの点検 HF1-03 / HF3-01。applyState で raw を省いた形)。
+    expect(readSecondConditionDraft('number', { ...numberValue, raw: '' })).toMatchObject({ join: 'and' });
     expect(readSecondConditionDraft('text', { kind: 'text', value: 'a' })).toBeNull();
     expect(textLikeValueToConditionDraft({ kind: 'text', value: '', mode: 'notBlank' })).toEqual({ operator: 'notBlank', value: '' });
     expect(textLikeValueToConditionDraft(undefined)).toEqual({ operator: 'contains', value: '' });

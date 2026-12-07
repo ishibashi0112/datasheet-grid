@@ -7,6 +7,7 @@ import {
   createHeaderFilterController,
   type HeaderFilterColumnInfo,
   type HeaderFilterControllerArgs,
+  type HeaderFilterFieldPart,
   type HeaderFilterGridTarget,
   type HeaderFilterKeyEventLike,
   withFocusedHeaderFilterEntry,
@@ -23,7 +24,7 @@ const setup = (initial: Record<string, ColumnFilterValue> = {}, overrides: Parti
   let filters: Record<string, ColumnFilterValue> = { ...initial };
   const calls: string[] = [];
   const focusGrid = vi.fn<(target: HeaderFilterGridTarget) => void>();
-  const focusField = vi.fn<(columnKey: string) => void>();
+  const focusField = vi.fn<(columnKey: string, part?: HeaderFilterFieldPart) => void>();
   const openPopover = vi.fn<(columnKey: string) => void>();
   const controller = createHeaderFilterController({ now: () => new Date(2026, 11, 7, 12) });
   const sync = () => controller.update(argsOf());
@@ -185,13 +186,30 @@ describe('離れたとき', () => {
 });
 
 describe('ほかの所の変更', () => {
-  it('打っていなければ書き直し、打っている途中なら書き直さない', () => {
+  it('打っていなければ書き直し、打っている途中でもその列が変わったら打ちかけを捨てる(変換中は残す)', () => {
     const t = setup();
     t.controller.focus('price');
     t.setFilters({ price: { kind: 'number', raw: '', parsed: { mode: 'range', min: 1, max: 2 } } });
     expect(t.view('price')).toMatchObject({ type: 'input', text: '1..2' });
+    // 変更(1.17.0 の実アプリの点検): 待っている打ちかけは、同じ列がほかの所(applyState・フィルター画面・チップ)で変わったら
+    //   捨てます(300ms 後に打ちかけで書き戻していた)。
     t.controller.input('price', '3');
     t.setFilters({ price: { kind: 'number', raw: '', parsed: { mode: 'comparison', operator: '<', value: 9 } } });
+    expect(t.view('price')).toMatchObject({ type: 'input', text: '<9' });
+    vi.advanceTimersByTime(HEADER_FILTER_DEBOUNCE_MS);
+    expect(t.filters().price).toMatchObject({ parsed: { mode: 'comparison', operator: '<', value: 9 } });
+    // IME の変換中は打ちかけを残します(変換中の文字を消さない)。
+    t.controller.compositionStart('price');
+    t.controller.input('price', '５');
+    t.setFilters({ price: { kind: 'number', raw: '', parsed: { mode: 'comparison', operator: '>', value: 1 } } });
+    expect(t.view('price')).toMatchObject({ type: 'input', text: '５' });
+  });
+
+  it('ほかの列が変わっても、打っている列の打ちかけは残す', () => {
+    const t = setup();
+    t.controller.focus('price');
+    t.controller.input('price', '3');
+    t.setFilters({ name: { kind: 'text', value: 'a' } });
     expect(t.view('price')).toMatchObject({ type: 'input', text: '3' });
     vi.advanceTimersByTime(HEADER_FILTER_DEBOUNCE_MS);
     expect(t.filters().price).toMatchObject({ parsed: { mode: 'comparison', operator: '=', value: 3 } });
@@ -296,13 +314,13 @@ describe('キー', () => {
   it('Tab / Shift+Tab は次・前の欄、端では表へ', () => {
     const t = setup();
     t.controller.keyDown('name', key('Tab'));
-    expect(t.focusField).toHaveBeenLastCalledWith('price');
+    expect(t.focusField).toHaveBeenLastCalledWith('price', 'field');
     t.controller.keyDown('price', key('Tab'));
-    expect(t.focusField).toHaveBeenLastCalledWith('status');
+    expect(t.focusField).toHaveBeenLastCalledWith('status', 'field');
     t.controller.keyDown('qty', key('Tab'));
     expect(t.focusGrid).toHaveBeenLastCalledWith({ kind: 'firstColumn' });
     t.controller.keyDown('price', key('Tab', { shiftKey: true }));
-    expect(t.focusField).toHaveBeenLastCalledWith('name');
+    expect(t.focusField).toHaveBeenLastCalledWith('name', 'field');
     t.controller.keyDown('name', key('Tab', { shiftKey: true }));
     expect(t.focusGrid).toHaveBeenLastCalledWith({ kind: 'keep' });
   });
@@ -364,5 +382,89 @@ describe('見出しのフィルター欄: レビューの修正', () => {
     expect(keys(withFocusedHeaderFilterEntry(pane.slice(1, 4), pane, 'c'))).toEqual(['b', 'c', 'd']);
     expect(withFocusedHeaderFilterEntry(pane.slice(1, 3), pane, null)).toEqual(pane.slice(1, 3));
     expect(keys(withFocusedHeaderFilterEntry(pane.slice(1, 3), pane, 'zz'))).toEqual(['b', 'c']);
+  });
+});
+
+// 追加(1.17.0 の実アプリの点検 HF1〜HF6): 条件のボタンと打った式・キーの道・押したときのフィルター画面・行の無い表。
+describe('見出しのフィルター欄: 実アプリの点検の修正', () => {
+  it('打った式の条件で条件のボタンをそろえ、ボタンを替えたら式の記号を外して値だけを使う(M1)', () => {
+    const t = setup();
+    t.controller.focus('qty');
+    t.controller.input('qty', '>1000');
+    t.controller.keyDown('qty', key('Enter'));
+    expect(t.filters().qty).toMatchObject({ condition: { mode: 'comparison', operator: '>', value: 1000 } });
+    expect(t.view('qty')).toMatchObject({ type: 'input', operator: 'gt' });
+    t.controller.setOperator('qty', 'gte');
+    expect(t.filters().qty).toMatchObject({ condition: { mode: 'comparison', operator: '>=', value: 1000 } });
+    expect(t.view('qty')).toMatchObject({ operator: 'gte' });
+    // 範囲は「の間」へ替えたときだけ残し、ほかの条件では始まりの値を使う。
+    t.controller.input('qty', '10..20');
+    t.controller.keyDown('qty', key('Enter'));
+    expect(t.view('qty')).toMatchObject({ operator: 'between' });
+    t.controller.setOperator('qty', 'lt');
+    expect(t.filters().qty).toMatchObject({ condition: { mode: 'comparison', operator: '<', value: 10 } });
+    // 離れたら記述子の書き方(条件のボタン + 値)。
+    t.controller.blur('qty');
+    expect(t.view('qty')).toMatchObject({ text: '10', operator: 'lt' });
+  });
+
+  it('条件のボタンも Tab の止まり(次の欄の条件のボタン → 値の欄、Shift+Tab で戻る)', () => {
+    const t = setup();
+    t.controller.keyDown('status', key('Tab'));
+    expect(t.focusField).toHaveBeenLastCalledWith('qty', 'operator');
+    expect(t.controller.keyDown('qty', key('Tab'), 'operator')).toBe(true);
+    expect(t.focusField).toHaveBeenLastCalledWith('qty', 'field');
+    t.controller.keyDown('qty', key('Tab', { shiftKey: true }), 'field');
+    expect(t.focusField).toHaveBeenLastCalledWith('qty', 'operator');
+    t.controller.keyDown('qty', key('Tab', { shiftKey: true }), 'operator');
+    expect(t.focusField).toHaveBeenLastCalledWith('status', 'field');
+    // 条件のボタンの Enter は値の欄へ。
+    t.controller.keyDown('qty', key('Enter'), 'operator');
+    expect(t.focusField).toHaveBeenLastCalledWith('qty', 'field');
+  });
+
+  it('要約と選ぶ型のボタンの Delete / Backspace は条件を外す(欄の中は文字を消すので割り当てない)', () => {
+    const t = setup({ status: { kind: 'select', value: 'a' }, name: { kind: 'text', value: 'x' } });
+    const event = key('Delete');
+    expect(t.controller.keyDown('status', event)).toBe(true);
+    expect(event.prevented).toBe(true);
+    expect(t.filters().status).toBeUndefined();
+    expect(t.controller.keyDown('name', key('Backspace'))).toBe(false);
+    expect(t.filters().name).toEqual({ kind: 'text', value: 'x' });
+    // 条件の無い選ぶ型の列でも true(何も書かない)。
+    t.calls.length = 0;
+    expect(t.controller.keyDown('status', key('Backspace'))).toBe(true);
+    expect(t.calls).toEqual([]);
+    expect(t.controller.keyDown('status', key('Delete', { ctrlKey: true }))).toBe(false);
+  });
+
+  it('欄を押したら開いているフィルター画面を閉じ、同じ列の要約・ボタンはもう一度押すと閉じる(M5)', () => {
+    const closePopover = vi.fn<(restoreFocus: 'opener' | 'none') => void>();
+    const t = setup({}, { popoverColumnKey: 'status', closePopover });
+    t.controller.pointerDown('status', 'summary');
+    expect(closePopover).not.toHaveBeenCalled();
+    t.controller.pointerDown('status', 'field');
+    expect(closePopover).toHaveBeenLastCalledWith('none');
+    t.controller.pointerDown('name', 'field');
+    expect(closePopover).toHaveBeenCalledTimes(2);
+    t.controller.activate('status');
+    expect(closePopover).toHaveBeenLastCalledWith('opener');
+    expect(t.openPopover).not.toHaveBeenCalled();
+    t.controller.activate('qty');
+    expect(t.openPopover).toHaveBeenCalledWith('qty');
+    // 何も開いていなければ閉じない。
+    const u = setup({}, { popoverColumnKey: null, closePopover });
+    u.controller.pointerDown('name', 'field');
+    expect(closePopover).toHaveBeenCalledTimes(3);
+  });
+
+  it('行の無い表の ↑ は最後にいた欄、無ければ最初の欄へ(M2)', () => {
+    const t = setup();
+    expect(t.controller.enterFromGrid(null)).toBe(true);
+    expect(t.focusField).toHaveBeenLastCalledWith('name');
+    t.controller.focus('qty');
+    t.controller.blur('qty');
+    expect(t.controller.enterFromGrid(null)).toBe(true);
+    expect(t.focusField).toHaveBeenLastCalledWith('qty');
   });
 });

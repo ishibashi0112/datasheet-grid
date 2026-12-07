@@ -180,6 +180,9 @@ const FEATURE_PROPS: { [K in GridFeatureName]-?: readonly FeaturePropCheck[] } =
       prop: 'filterConditions',
       isUsed: (props) => props.filterConditions === 2 || props.columns.some((column) => column.filterConditions === 2),
     },
+    // 見出しのフィルター欄も列フィルターの機能が要る(無いと欄の段を描かない。1.17.0 の実アプリの点検 HF2-10 = 警告が
+    //   headerFilters に触れず、何を足せばよいか分からなかった)。
+    { prop: 'headerFilters', isUsed: (props) => props.headerFilters !== undefined && props.headerFilters !== false },
     { prop: 'manualFiltering', isUsed: (props) => props.manualFiltering === true },
     { prop: 'getFilterOptions', isUsed: (props) => props.getFilterOptions !== undefined },
     { prop: 'showFilterChipBar', isUsed: (props) => props.showFilterChipBar === true },

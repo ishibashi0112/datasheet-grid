@@ -122,6 +122,8 @@ export type GridAskLocaleText = Pick<GridLocaleText, FilterLocaleTextKey> & {
   oneSelection: string;
   /** 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。既定 `この列の条件はフィルター画面で変えてください`、英語 `Change this column's conditions in its filter`。1.17.0 から。 */
   conditionsFixed: string;
+  // 追加(1.17.0 の実アプリの点検 HF4-03): replace でも残した、AI が変えない条件の列。
+  conditionsKept: string;
   /** 読めない条件。既定 `読めない条件({count} 件)は使えません`、英語 `Unreadable conditions ({count}) can't be used`。 */
   unreadableFilters: GridLocaleTextTemplate<{ count: number }>;
   /** 数の範囲の両端が無い。既定 `範囲の両端の数がありません`、英語 `The range needs two numbers`。 */
@@ -227,6 +229,7 @@ export const DEFAULT_GRID_ASK_LOCALE_TEXT: GridAskLocaleText = {
   oneCondition: '条件は 1 列に 1 つまでです',
   oneSelection: '値の選択は 1 列に 1 つまでです',
   conditionsFixed: 'この列の条件はフィルター画面で変えてください',
+  conditionsKept: 'この列の条件は残しました(フィルター画面で変えられます)',
   unreadableFilters: '読めない条件({count} 件)は使えません',
   noNumberRange: '範囲の両端の数がありません',
   notNumber: '{value}は数として読めません',

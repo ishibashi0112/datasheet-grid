@@ -24,8 +24,8 @@ clientSide の操作状態(グローバルフィルター・列フィルター�
   - **2 つ目の条件(`second`。1.17.0 から)**: `filterConditions: 2` の列では、`number` / `numberSet` / `textSet` / `dateSet` / `text` / `date` の記述子に `second?: { join: 'and' | 'or'; condition }` が付くことがある。`condition` は 1 つ目と同じ形(`number` / `numberSet` は上記 `parsed` の形、`textSet` / `text` / `date` は textSet の `condition` の形、`dateSet` は dateSet の `condition` の形)。判定は **(1 つ目 `join` 2 つ目) AND set**(例: `(qty < 1000 OR qty >= 50000) AND qty NOT IN (12)`)。1 つ目が無い(`condition` / `parsed` が `null`)記述子の `second` は読まない。`number` の `raw` は 1 つ目の条件の文のまま。2 つ目の無い記述子は 1.16 までと同じ形。
   - `{ kind: 'select'; value }` — セルの値の文字列と `value` の完全一致。
   - `{ kind: 'custom'; value }` — `column.filterFn` 利用列の自由形値(サーバ解釈は利用側責務)。
-  - アクティブなフィルターのみ送出される。キーは安定 queryKey のため昇順整列される。
-- **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。
+  - アクティブなフィルターのみ送出される。`columnFilters` のキーの順は決めていない(列を絞った順のまま。取り直すかどうかは内部でキーを並べてから比べるので、順だけが違っても取り直さない。1.17.0 の実アプリの点検で記述を直した)。
+- **debounce**: query(filter/sort)の変更は約 300ms 静止後に一度だけ送出する(キーストロークごとの再フェッチを合体)。入力欄の表示自体は即時反映される。見出しのフィルター欄(`headerFilters`)は打ち終えて 300ms 後に条件を入れるので、問い合わせは最後の文字から約 600ms 後になり、1 文字ずつ 600ms 以上空けて打つと文字ごとに問い合わせる(前の問い合わせは `getRows` の `signal` で止まる。1.17.0 から)。
 - **scroll-reset**: query が変わると結果セットが総入れ替えされるため、スクロールは先頭に戻る。
 - **enable\* フラグ**: serverSide でも `enableSorting` / `enableColumnFilter` / `enableGlobalFilter`(いずれも既定 true)が有効。サーバ非対応の操作を塞ぎたい場合に false にする。
 

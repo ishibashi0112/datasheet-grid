@@ -390,7 +390,7 @@ describe('見出しのフィルター欄へ(1.17.0)', () => {
   };
   it('最初の行の ↑ だけ欄へ移す(Shift / 2 行目 / 欄の無い列は今までどおり)', async () => {
     const c = createKeyboardController<Row>();
-    const onArrowUpFromFirstRow = vi.fn((cell: { row: number; col: number }) => cell.col === 0);
+    const onArrowUpFromFirstRow = vi.fn((cell: { row: number; col: number } | null) => cell?.col === 0);
     const t = makeArgs(rowModel);
     c.update({ ...t.args, onArrowUpFromFirstRow });
     await c.handleKeyDown(ev('ArrowUp'));
@@ -404,5 +404,21 @@ describe('見出しのフィルター欄へ(1.17.0)', () => {
     await c.handleKeyDown(ev('ArrowUp'));
     expect(onArrowUpFromFirstRow).toHaveBeenCalledTimes(1);
     expect(t.dispatch).toHaveBeenCalledWith(gridActions.activateCell({ row: 0, col: 0 }));
+  });
+  it('行が 0 件のときはアクティブセルが無くても ↑ で欄へ(1.17.0 の実アプリの点検 HF1-02 / HF3-03)', async () => {
+    const empty: RowModel<Row> = { getRow: (i) => rows[i]!, getRowCount: () => 0, getSourceIndex: (i) => i, getRowKey: (i) => i };
+    const c = createKeyboardController<Row>();
+    const onArrowUpFromFirstRow = vi.fn(() => true);
+    const t = makeArgs(empty);
+    c.update({ ...t.args, uiState: { ...t.args.uiState, activeCell: null }, onArrowUpFromFirstRow });
+    await c.handleKeyDown(ev('ArrowUp'));
+    expect(onArrowUpFromFirstRow).toHaveBeenCalledWith(null);
+    // 行があるのにアクティブセルが無いときは呼ばない。
+    const c2 = createKeyboardController<Row>();
+    const t2 = makeArgs(rowModel);
+    const other = vi.fn(() => true);
+    c2.update({ ...t2.args, uiState: { ...t2.args.uiState, activeCell: null }, onArrowUpFromFirstRow: other });
+    await c2.handleKeyDown(ev('ArrowUp'));
+    expect(other).not.toHaveBeenCalled();
   });
 });

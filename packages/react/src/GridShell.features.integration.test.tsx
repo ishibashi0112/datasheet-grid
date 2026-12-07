@@ -903,6 +903,10 @@ describe('差し込み式: headerFilters', () => {
     expect(messages.some((message) => message.includes('enableColumnFilter={false}'))).toBe(false);
     // 列の filterType がフィルターの機能を勧める。
     expect(messages.some((message) => message.includes('filtering: filteringFeature'))).toBe(true);
+    // headerFilters の警告もフィルターの機能を勧める(1.17.0 の実アプリの点検 HF2-10)。
+    expect(
+      messages.some((message) => message.includes('`headerFilters`') && message.includes('filtering: filteringFeature')),
+    ).toBe(true);
   });
 
   it('headerFilters とフィルターの機能を入れた構成では欄が出て、打った文字で絞り込む', async () => {

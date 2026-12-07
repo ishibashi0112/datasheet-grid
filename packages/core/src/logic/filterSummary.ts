@@ -196,7 +196,9 @@ export const describeColumnFilterValue = (
         const first = !value.parsed
           ? value.raw
           : // 変更(1.0.2 / D-03): raw はグリッドの文言で作るので、今の文言の書き方どおりのときも作り直します。
+            // 変更(1.17.0 の実アプリの点検 HF1-03): raw が空の記述子も作り直します(空の文を出さない)。
             formatNumber ||
+              value.raw.trim() === '' ||
               value.raw === formatParsedNumberFilter(value.parsed) ||
               value.raw === formatParsedNumberFilter(value.parsed, String, texts)
             ? formatParsedNumberFilter(value.parsed, formatNumber, texts)

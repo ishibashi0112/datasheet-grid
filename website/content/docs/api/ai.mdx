@@ -115,7 +115,7 @@ export async function POST(req: Request) {
 - 行のグループ分け・列の順番と固定・列幅は変えない。セルの値や行は変えない。
 - **置き換えと足し算**: AI は「今の条件を空にしてから入れる(replace)」か「今の条件に足す・直す(refine。「さらに」「〜だけ」など)」を選ぶ。今の条件は毎回 AI に渡すので、「さらに 1 万円以上」のような続けての頼みができる(前の文は覚えていない)。replace でも、AI が変えられない条件(AI に見せていない列の条件と並び、絞り込めない列のフィルター)と隠した列はそのまま(AI に見せていない列の並びは、AI の並びが今と同じなら元の位置のまま、変わったら AI の並びの後ろ)。refine で「条件 + 値の選択」の列(`numberSet` / `textSet` / `dateSet`)の片方だけを変えたときは、もう片方は残す。
 - **値の選択**: AI は値の選択を毎回まるごと書く(refine で 1 つ足すときも今の値を書き直す)。`""` は空白のセル(フィルター画面の「(空白)」)。今の選択にある値は書かれたまま使う(言い直しで `'100.00'` を `'100'` のように書き換えない)。今の選択が 500 件を超えるときは先頭の 500 件だけを AI に渡し、残りは refine で同じ条件(含める / 除く)のまま書き直したとき(replace では渡した 500 件をすべて書き直したとき)も残す。選択を入れ替えるときは、AI が同じ答えの中で先にその列を外す(`clear`)。AI が選んだ値が 1 つも無いときは、残りだけの選択にせず今の選択のまま。値の並びだけが違う書き直しでは変えない。
-- **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)を出す)。AI が入れる条件は 1 つの列に 1 つ。
+- **2 つの条件の列**(1.17.0 から): 2 つ目の条件(`filterConditions: 2`)のある列と、text / date の「含む」以外の条件の列は AI が変えない(その列の今の条件は AI に渡さず、replace でも残す。AI がその列を変えようとしたら、バーに「この列の条件はフィルター画面で変えてください」(`conditionsFixed`)、replace で触れずに残したら「この列の条件は残しました(フィルター画面で変えられます)」(`conditionsKept`)を出す)。AI が入れる条件は 1 つの列に 1 つ。
 
 ### 送るものと検査
 
@@ -197,6 +197,7 @@ core の関数(`createGridAskRequest` / `readGridAskAnswer` / `describeGridAskVi
 | `oneCondition` | `条件は 1 列に 1 つまでです` | `Only one condition per column` | 1 列に条件が 2 つ。 |
 | `oneSelection` | `値の選択は 1 列に 1 つまでです` | `Only one value choice per column` | 1 列に値の選択が 2 つ。 |
 | `conditionsFixed` | `この列の条件はフィルター画面で変えてください` | `Change this column's conditions in its filter` | 2 つの条件か「含む」以外の文字の条件の列(AI では変えない)。1.17.0 から。 |
+| `conditionsKept` | `この列の条件は残しました(フィルター画面で変えられます)` | `Kept this column's conditions (change them in its filter)` | replace で残した、AI が変えない条件の列。1.17.0 から。 |
 | `unreadableFilters` | `読めない条件({count} 件)は使えません` | `Unreadable conditions ({count}) can't be used` | 読めない条件。 |
 | `noNumberRange` | `範囲の両端の数がありません` | `The range needs two numbers` | 数の範囲の両端が無い。 |
 | `notNumber` | `{value}は数として読めません` | `{value} is not a number` | 数として読めない。 |

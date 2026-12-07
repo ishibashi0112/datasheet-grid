@@ -989,5 +989,37 @@ describe('2 つの条件と文字の条件の種類(1.17.0)', () => {
     // 1 つの条件・「含む」の列は今までどおり変えられる。
     const plain = read(answer({ filters: [] }), stateOf({ code: { kind: 'text', value: 'A' } }));
     expect(plain.state.filters.columnFilters).toEqual({});
+    expect(plain.dropped).toEqual([]);
+  });
+
+  // 追加(1.17.0 の実アプリの点検 HF4-03): replace で黙って残さない。
+  it('replace で触れなかった AI が変えない列も「残しました」と知らせる(refine では知らせない)', () => {
+    const result = read(answer({ filters: [f('price', '<', { value: '10' }), f('stock', '>', { value: '1' })] }), stateOf(fixedFilters));
+    expect(result.state.filters.columnFilters).toEqual({
+      price: fixedFilters.price,
+      code: fixedFilters.code,
+      stock: { kind: 'numberSet', condition: { mode: 'comparison', operator: '>', value: 1 }, set: null },
+    });
+    expect(result.dropped).toEqual([
+      '単価: この列の条件はフィルター画面で変えてください',
+      '品番: この列の条件は残しました(フィルター画面で変えられます)',
+    ]);
+    // 「全部見せて」(空の答え)でも残したことを知らせる。
+    const all = read(answer({ filters: [] }), stateOf(fixedFilters));
+    expect(all.state.filters.columnFilters).toEqual({ price: fixedFilters.price, code: fixedFilters.code });
+    expect(all.dropped).toEqual([
+      '単価: この列の条件は残しました(フィルター画面で変えられます)',
+      '品番: この列の条件は残しました(フィルター画面で変えられます)',
+    ]);
+    // 使える指示が無かった答え(今のまま)では「残しました」を足さない。
+    const none = read(answer({ filters: [f('price', '<', { value: '10' })] }), stateOf(fixedFilters));
+    expect(none.changed).toBe(false);
+    expect(none.dropped).toEqual(['単価: この列の条件はフィルター画面で変えてください']);
+    // refine では知らせない。
+    const refined = read(answer({ mode: 'refine', filters: [f('stock', '>', { value: '1' })] }), stateOf(fixedFilters));
+    expect(refined.dropped).toEqual([]);
+    // 同じ列へ 2 回指示しても 1 回だけ。
+    const twice = read(answer({ filters: [f('code', 'clear'), f('code', 'contains', { value: 'B' })] }), stateOf({ code: fixedFilters.code! }));
+    expect(twice.dropped).toEqual(['品番: この列の条件はフィルター画面で変えてください']);
   });
 });

@@ -8,6 +8,11 @@
 //     「1000」に)。
 //   - キー: Enter = すぐ適用して欄に留まる / Escape = 打ちかけを戻して表へ / ↓ = 表の 1 行目の同じ列へ / Tab・Shift+Tab = 次・前の欄
 //     (欄の無い列は飛ばす。最後の欄の Tab は表の 1 行目の最初の列、最初の欄の Shift+Tab は表へ)/ Alt+↓ = その列のフィルター画面。
+//     条件のボタンのある欄では、ボタンも Tab の止まりです(並びどおり ボタン → 欄。1.17.0 の実アプリの点検で 5 本が「キーで届かない」)。
+//     要約と選ぶ型のボタンの Delete / Backspace はその列の条件を外します(× と同じ)。
+//   - ほかの所(applyState・フィルター画面・チップ)でフォーカスのある欄の列の条件が変わったら、適用していない打ちかけは捨てて
+//     新しい条件を出します(残すと待ちの後に打ちかけが新しい条件を上書きしていた。1.17.0 の実アプリの点検で 5 本)。IME の変換中だけは
+//     残します(変換を壊さない)。
 import type {
   ColumnFilterTypeOption,
   ColumnFilterUiType,
@@ -18,9 +23,11 @@ import { isSyntheticColumnKey } from '../logic/detailRow';
 import {
   defaultHeaderFilterOperator,
   describeHeaderFilterView,
+  headerFilterTextForOperator,
   resolveHeaderFilterField,
   isValuelessHeaderFilterOperator,
   readHeaderFilterInput,
+  typedHeaderFilterOperator,
   type HeaderFilterField,
   type HeaderFilterOperator,
 } from '../logic/headerFilter';
@@ -47,13 +54,22 @@ export type HeaderFilterControllerArgs = {
   texts?: FilterLocaleText | undefined;
   setColumnFilter: (columnKey: string, value: ColumnFilterValue) => void;
   clearColumnFilter: (columnKey: string) => void;
-  // 欄へフォーカスを移す(列が横の仮想化で描かれていなければ、見える所へ動かしてから)。
-  focusField: (columnKey: string) => void;
+  // 欄へフォーカスを移す(列が横の仮想化で描かれていなければ、見える所へ動かしてから)。part 'operator' は条件のボタン
+  //   (ボタンの無い欄は欄そのもの)。
+  focusField: (columnKey: string, part?: HeaderFilterFieldPart | undefined) => void;
   // 表へ戻る(column = 表の 1 行目のその列 / firstColumn = 表の 1 行目の最初の列 / keep = アクティブセルを変えない)。
   focusGrid: (target: HeaderFilterGridTarget) => void;
   // その列のフィルター画面を開く。
   openPopover: (columnKey: string) => void;
+  // 開いているフィルター画面の列(無ければ null)と、それを閉じる('opener' = 開いた欄へフォーカスを戻す / 'none' = 戻さない)。
+  //   欄を押したら開いているフィルター画面を閉じます(1.17.0 の実アプリの点検 HF2-01。欄の pointerdown はシェルへ伝えないので、
+  //   フィルター画面の「外を押したら閉じる」が届かなかった)。
+  popoverColumnKey?: string | null | undefined;
+  closePopover?: ((restoreFocus: 'opener' | 'none') => void) | undefined;
 };
+
+// 欄の中の部品('field' = 入力欄・要約・選ぶ型のボタン / 'operator' = 条件のボタン)。
+export type HeaderFilterFieldPart = 'field' | 'operator';
 
 export type HeaderFilterGridTarget = { kind: 'column'; columnKey: string } | { kind: 'firstColumn' } | { kind: 'keep' };
 
@@ -169,10 +185,14 @@ export type HeaderFilterController = {
   setOperator: (columnKey: string, operator: HeaderFilterOperator) => void;
   // 欄の × / 要約の ×(要約は列のフィルターを外す。欄は空にする = 複合の列は条件だけ)。
   clear: (columnKey: string) => void;
-  // 割り当てたキーなら true(preventDefault 済み)。
-  keyDown: (columnKey: string, event: HeaderFilterKeyEventLike) => boolean;
-  // 表の 1 行目で ↑ を押した(その列に欄があれば欄へ移って true)。
-  enterFromGrid: (columnKey: string) => boolean;
+  // 割り当てたキーなら true(preventDefault 済み)。part は押した部品(省略 = 'field')。
+  keyDown: (columnKey: string, event: HeaderFilterKeyEventLike, part?: HeaderFilterFieldPart | undefined) => boolean;
+  // 欄の段の中で押した(開いているフィルター画面を閉じる。summary = 要約・選ぶ型のボタン = その列の画面は開閉の切り替えに任せる)。
+  pointerDown: (columnKey: string, target: 'summary' | 'field') => void;
+  // 要約・選ぶ型のボタンを押した / Enter・Space(その列のフィルター画面が開いていれば閉じ、無ければ開く)。
+  activate: (columnKey: string) => void;
+  // 表の 1 行目で ↑ を押した(その列に欄があれば欄へ移って true)。null = 行が無い表(最後にいた欄、無ければ最初の欄へ)。
+  enterFromGrid: (columnKey: string | null) => boolean;
   dispose: () => void;
 };
 
@@ -195,6 +215,8 @@ export const createHeaderFilterController = (options?: {
   };
   const store = createValueStore<HeaderFilterSnapshot>({ focusedColumnKey: null, draft: null });
   let timer: ReturnType<typeof setTimeout> | null = null;
+  // 最後にフォーカスのあった欄の列(行の無い表の ↑ で戻る先)。
+  let lastFocusedKey: string | null = null;
 
   const clearTimer = () => {
     if (timer !== null) {
@@ -203,6 +225,17 @@ export const createHeaderFilterController = (options?: {
     }
   };
   const columnOf = (columnKey: string) => args.columns.find((column) => column.key === columnKey);
+  // 打てる欄か(要約・選ぶ型のボタンではない)。
+  const isInputView = (column: HeaderFilterColumnInfo): boolean => {
+    if (column.field === 'choice') {
+      return false;
+    }
+    const draft = store.getSnapshot().draft;
+    if (draft !== null && draft.columnKey === column.key) {
+      return true;
+    }
+    return describeHeaderFilterView(args.columnFilters[column.key], column.field, column.withOperators).type === 'input';
+  };
   const setDraft = (draft: HeaderFilterDraft | null) => {
     const snapshot = store.getSnapshot();
     store.setSnapshot({ ...snapshot, draft });
@@ -240,22 +273,18 @@ export const createHeaderFilterController = (options?: {
       setDraft({ ...draft, pending: true, invalid: true });
       return;
     }
-    let next: ColumnFilterValue | undefined;
+    const next: ColumnFilterValue | undefined = result.type === 'clear' ? undefined : result.value;
+    // 適用した後も、フォーカスのある間は打った文字のまま(「10..」を「>=10」に書き換えない)。条件のボタンは打った式に合わせます
+    //   (記号や範囲を書いた式のときだけ。値だけなら今のボタンの条件で読んでいる)。
+    //   打ちかけは記述子を書く前に「適用済み」にします(書いた変更が同じ呼び出しの中で update に届いても、ほかの所の変更と見ない)。
+    const typed = column.withOperators && result.type === 'set' ? typedHeaderFilterOperator(column.field, draft.text, now()) : null;
+    setDraft({ ...draft, operator: typed ?? draft.operator, pending: false, invalid: false, known: next });
     if (result.type === 'clear') {
-      next = undefined;
       if (current !== undefined) {
         args.clearColumnFilter(columnKey);
       }
-    } else {
-      next = result.value;
-      if (current === undefined || !isSameColumnFilterValue(current, result.value)) {
-        args.setColumnFilter(columnKey, result.value);
-      }
-    }
-    // 適用した後も、フォーカスのある間は打った文字のまま(「10..」を「>=10」に書き換えない)。
-    const latest = store.getSnapshot().draft;
-    if (latest !== null && latest.columnKey === columnKey) {
-      setDraft({ ...latest, pending: false, invalid: false, known: next });
+    } else if (current === undefined || !isSameColumnFilterValue(current, result.value)) {
+      args.setColumnFilter(columnKey, result.value);
     }
   };
 
@@ -302,7 +331,8 @@ export const createHeaderFilterController = (options?: {
     const index = args.columns.findIndex((column) => column.key === columnKey);
     const next = index < 0 ? undefined : args.columns[index + delta];
     if (next !== undefined) {
-      args.focusField(next.key);
+      // 前へ(Shift+Tab)は欄そのもの、次へ(Tab)は条件のボタンから(並びどおり)。
+      args.focusField(next.key, delta === 1 && next.withOperators ? 'operator' : 'field');
       return;
     }
     // 最後の欄の Tab は表の 1 行目の最初の列へ、最初の欄の Shift+Tab は表へ(アクティブセルはそのまま)。
@@ -335,14 +365,23 @@ export const createHeaderFilterController = (options?: {
       if (!changed) {
         return;
       }
-      if (draft.pending || draft.composing) {
-        // 打っている途中は書き直さない(打った文字の適用で上書きする)。
+      if (draft.composing) {
+        // IME の変換中は書き直さない(変換を壊さない。確定した文字の適用で上書きする)。
         setDraft({ ...draft, known: current });
         return;
       }
+      // 変更(1.17.0 の実アプリの点検 HF1-04 ほか): 適用していない打ちかけがあっても、ほかの所の変更を出します(打ちかけと待ちは
+      //   捨てる)。残すと 300ms 後に打ちかけが applyState などの条件を上書きしていた。
+      if (draft.pending) {
+        clearTimer();
+      }
       // ほかの所で変わった: 記述子の書き方へ書き直す(欄で表せなくなったら打ちかけを捨てて要約に)。
       const base = baseOf(column, current);
-      setDraft(base === null ? null : { ...draft, text: base.text, operator: base.operator, invalid: false, known: current });
+      setDraft(
+        base === null
+          ? null
+          : { ...draft, text: base.text, operator: base.operator, pending: false, invalid: false, known: current },
+      );
     },
     getSnapshot: store.getSnapshot,
     subscribe: store.subscribe,
@@ -361,6 +400,7 @@ export const createHeaderFilterController = (options?: {
         : { type: 'summary', active: true };
     },
     focus: (columnKey) => {
+      lastFocusedKey = columnKey;
       const snapshot = store.getSnapshot();
       if (snapshot.focusedColumnKey === columnKey && snapshot.draft?.columnKey === columnKey) {
         return;
@@ -423,8 +463,15 @@ export const createHeaderFilterController = (options?: {
       }
       // 空白 / 空白でない は値を読まない(欄を空にする)。どの条件もすぐ適用します(値が空なら条件を外す)。条件の一覧から戻った
       //   欄へ描く側がフォーカスを戻すので、この欄をフォーカスのある欄にしておきます(選んだ条件を打ちかけに残す)。
+      // 変更(1.17.0 の実アプリの点検 HF1-01): 記号や範囲を書いた式(`>1000`)なら値だけを残します(式が選んだ条件に勝って、ボタンと
+      //   条件が食い違っていた)。
+      const column = columnOf(columnKey);
       const text =
-        isValuelessHeaderFilterOperator(operator) || (draft.operator !== null && isValuelessHeaderFilterOperator(draft.operator)) ? '' : draft.text;
+        isValuelessHeaderFilterOperator(operator) || (draft.operator !== null && isValuelessHeaderFilterOperator(draft.operator))
+          ? ''
+          : column !== undefined && column.field !== 'choice'
+            ? headerFilterTextForOperator(column.field, draft.text, operator)
+            : draft.text;
       store.setSnapshot({ focusedColumnKey: columnKey, draft: { ...draft, operator, text, pending: true, invalid: false, composing: false } });
       apply(columnKey);
     },
@@ -456,7 +503,7 @@ export const createHeaderFilterController = (options?: {
       store.setSnapshot({ focusedColumnKey: columnKey, draft: { ...draft, text: '', operator, pending: true, invalid: false, composing: false } });
       apply(columnKey);
     },
-    keyDown: (columnKey, event) => {
+    keyDown: (columnKey, event, part = 'field') => {
       if (event.isComposing) {
         return false;
       }
@@ -470,6 +517,11 @@ export const createHeaderFilterController = (options?: {
           const column = columnOf(columnKey);
           if (column?.field === 'choice') {
             args.openPopover(columnKey);
+            return true;
+          }
+          if (part === 'operator') {
+            // 条件のボタンの Enter は値の欄へ。
+            args.focusField(columnKey, 'field');
             return true;
           }
           const draft = store.getSnapshot().draft;
@@ -502,18 +554,69 @@ export const createHeaderFilterController = (options?: {
             return false;
           }
           event.preventDefault();
+          const column = columnOf(columnKey);
+          const hasOperator = column !== undefined && column.withOperators && isInputView(column);
+          if (part === 'operator' && !event.shiftKey) {
+            // 条件のボタン → 同じ列の値の欄。
+            args.focusField(columnKey, 'field');
+            return true;
+          }
+          if (part === 'field' && event.shiftKey && hasOperator) {
+            // 値の欄 → 同じ列の条件のボタン。
+            args.focusField(columnKey, 'operator');
+            return true;
+          }
           moveBy(columnKey, event.shiftKey ? -1 : 1);
+          return true;
+        }
+        case 'Delete':
+        case 'Backspace': {
+          // 要約と選ぶ型のボタンは条件を外す(欄の中の Delete / Backspace は文字を消す)。
+          const column = columnOf(columnKey);
+          if (modifier || event.altKey || part !== 'field' || column === undefined || isInputView(column)) {
+            return false;
+          }
+          event.preventDefault();
+          if (args.columnFilters[columnKey] !== undefined) {
+            const draft = store.getSnapshot().draft;
+            if (draft !== null && draft.columnKey === columnKey) {
+              dropDraft();
+            }
+            args.clearColumnFilter(columnKey);
+          }
           return true;
         }
         default:
           return false;
       }
     },
+    pointerDown: (columnKey, target) => {
+      const opened = args.popoverColumnKey ?? null;
+      if (opened === null || (target === 'summary' && opened === columnKey)) {
+        return;
+      }
+      args.closePopover?.('none');
+    },
+    activate: (columnKey) => {
+      if ((args.popoverColumnKey ?? null) === columnKey && args.closePopover !== undefined) {
+        args.closePopover('opener');
+        return;
+      }
+      args.openPopover(columnKey);
+    },
     enterFromGrid: (columnKey) => {
-      if (columnOf(columnKey) === undefined) {
+      // 行の無い表(絞り込みで 0 行): 最後にいた欄、無ければ最初の欄へ(1.17.0 の実アプリの点検 HF1-02 / HF3-03。表から欄へ
+      //   戻る道が無かった)。
+      const target =
+        columnKey !== null
+          ? columnKey
+          : lastFocusedKey !== null && columnOf(lastFocusedKey) !== undefined
+            ? lastFocusedKey
+            : (args.columns[0]?.key ?? null);
+      if (target === null || columnOf(target) === undefined) {
         return false;
       }
-      args.focusField(columnKey);
+      args.focusField(target);
       return true;
     },
     dispose: () => {

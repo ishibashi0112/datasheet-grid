@@ -74,8 +74,10 @@ export const isTextLikeFirstConditionActive = (
 // 1 つ目の条件があるか(2 つ目を読む前提)。number は raw がある時点で条件(読めない式は「含む」)。
 export const hasFirstColumnFilterCondition = (value: ColumnFilterValue): boolean => {
   switch (value.kind) {
+    // 変更(1.17.0 の実アプリの点検 HF1-03 / HF3-01): 判定は parsed が正です(raw は表示の文)。parsed の無い記述子だけ raw の
+    //   部分一致なので、raw が空なら条件なし(コードで raw: '' と組んだ記述子の 2 つ目を読まずに 1 つ目だけで絞っていた)。
     case 'number':
-      return value.raw.trim().length > 0;
+      return value.parsed !== null || value.raw.trim().length > 0;
     case 'numberSet':
     case 'textSet':
     case 'dateSet':

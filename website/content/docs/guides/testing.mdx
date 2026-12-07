@@ -163,6 +163,7 @@ fireEvent.scroll(scroller);
 | ポップオーバーを開いた後のフォーカス | 列フィルターのポップオーバーの入力欄へフォーカスが移るのは、開いてから 2 フレーム後(位置が決まってから)です。`await waitFor(() => expect(input).toHaveFocus())` で待ちます。`Escape` などで閉じたときは、すぐにグリッドへ戻ります(1.0.2。パネルの中のボタンからはその場で、入力欄からはパネルが外れた直後 = `fireEvent` の後の `await act(async () => {})` か user-event の後。blur で確定する入力欄を `Escape` で確定しないため)。 |
 | 列メニュー / 右クリックメニューの項目を取る | 項目は `role="menuitem"` です(列メニューの並び替えの昇順 / 降順と「列の固定」の小メニューの項目は `menuitemradio` + `aria-checked`)。`getByRole('menuitem', { name: 'フィルター…' })` で取ります。列メニューの項目は 1.0 では `button` だったので、`getByRole('button', …)` で書いたテストは 1.1.0 から見つかりません。 |
 | 実ブラウザ(Playwright など)で列見出しの ⋮ を押す | マウスのある環境では、見出しの操作(⋮ と並べ替えのつまみ)は見出しへポインタを乗せたときだけ現れ、それまではポインタを受けません。`locator.click()` の前に見出しへ `hover()` します(幅 120px 以上の見出しでは、⋮ は乗せたときに文字の後ろへ並ぶ)。 |
+| 見出しのフィルター欄(`headerFilters`) | 欄は `getByRole('textbox', { name: '品名 のフィルター' })`、選ぶ型の列のボタンは `getByRole('button', { name: /^種類 のフィルター/ })`(名前の後ろに「: すべて」などの今の条件)、条件のボタンは `getByRole('combobox', { name: '単価 の条件の種類' })` で取ります。打った文字は打ち終えて 300ms 後に絞るので、`await user.type(input, '>1000{Enter}')` のように `Enter` で確かめるか、`await waitFor(...)` で待ちます(偽のタイマーなら下の節)。段のセルは `role="gridcell"` です(1.17.0 から)。 |
 
 ## Jest で使うとき
 
@@ -206,3 +207,5 @@ beforeAll(async () => {
 ## 偽のタイマーを使うとき
 
 `dateSet` の相対プリセット(今日 / 今月 / 過去 30 日 / カスタム)を列フィルターに掛けている間、グリッドは日付の変わり目を見張るタイマー(最大 1 時間ごとに張り直す)を持ちます。`vi.useFakeTimers()` の下で `vi.runAllTimers()` を呼ぶとこのタイマーが尽きないため、上限回数で打ち切られます。時刻を進めたいときは `vi.advanceTimersByTime()` / `vi.runOnlyPendingTimers()` を使ってください(相対プリセットが掛かっていなければタイマーはありません)。
+
+見出しのフィルター欄(`headerFilters`)は、打ち終えてから 300ms 待って絞ります(1.17.0 から)。偽のタイマーのもとで打った後に確かめるときは、`vi.advanceTimersByTime(300)` を `act` の中で進めてから確かめます(user-event を偽のタイマーと使うときは `userEvent.setup({ advanceTimers: vi.advanceTimersByTime })`)。`Enter` を押せば待たずに絞ります。

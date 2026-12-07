@@ -1193,6 +1193,8 @@
     gap: 3px;
     padding: 3px 4px;
     font-weight: 400;
+    /* 狭い列では条件のボタンと × を詰めます(下の @container。1.17.0 の実アプリの点検 HF1-07)。 */
+    container-type: inline-size;
   }
   /* 欄・要約・選ぶ型のボタンの共通の箱(セルの高さいっぱい)。 */
   .ssg-header-filter-input,
@@ -1332,6 +1334,26 @@
     background-color: var(--ssg-icon-hover-bg);
     color: var(--ssg-glyph-hover);
   }
+  /* 狭い列(100px 以下)では、条件のボタンを細くし、× のぶんを空けずに × は欄に乗せたとき / フォーカスのある間だけ出します
+     (条件のボタンと × で値の文字が隠れていた。1.17.0 の実アプリの点検 HF1-07)。 */
+  @container (max-width: 100px) {
+    .ssg-header-filter-operator {
+      min-width: 18px;
+      max-width: 40%;
+      padding: 0 2px;
+    }
+    .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-input,
+    .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-summary {
+      padding-right: 4px;
+    }
+    .ssg-header-filter-clear {
+      right: 6px;
+      background-color: var(--ssg-cell-bg);
+    }
+    .ssg-header-filter-cell:not(:hover):not(:focus-within) > .ssg-header-filter-clear {
+      display: none;
+    }
+  }
   /* ハイコントラスト(forced-colors)では影と色が消えるので、フォーカス・読めない式・条件が掛かっている欄を線の太さと形で
      見分けます(1.17.0 のレビュー B-4。検索バーと同じ形。ふつうの表示は変えない)。 */
   @media (forced-colors: active) {
@@ -1351,11 +1373,12 @@
       outline: 2px dashed CanvasText;
       outline-offset: -2px;
     }
+    /* フォーカスは条件が掛かっている枠(2px)より太く(1.17.0 の実アプリの点検 HF3-07。同じ太さで見分けにくかった)。 */
     .ssg-header-filter-input:focus,
     .ssg-header-filter-summary:focus-visible,
     .ssg-header-filter-operator:focus-within {
-      outline: 2px solid Highlight;
-      outline-offset: -2px;
+      outline: 3px solid Highlight;
+      outline-offset: -3px;
     }
     .ssg-header-filter-input--invalid:focus {
       outline-style: dashed;

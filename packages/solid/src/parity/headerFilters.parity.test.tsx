@@ -316,6 +316,121 @@ describe('見出しのフィルター欄: キー', () => {
   });
 });
 
+// 追加(1.17.0 の実アプリの点検 HF1〜HF6): 段のセルの役割・行の無い表の ↑・押したときのフィルター画面・条件のボタンと打った式・
+//   条件のボタンの Tab・読めない式の読み上げ・選ぶ型のボタンの Delete・選んだ値だけの欄・要約の × の後のフォーカス。
+describe('見出しのフィルター欄: 実アプリの点検の修正', () => {
+  it('行が 0 件の ↑・ほかの欄を押すと閉じる・同じボタンで閉じる・Delete・選んだ値だけの欄・読めない式', async () => {
+    await expectParity({
+      features: ['filtering', 'headerFilters'],
+      watch: ['onFiltersChange'],
+      props: baseProps,
+      steps: async (ctx) => {
+        ctx.log('段の役割', Array.from(ctx.container.querySelectorAll('.ssg-header-filter-row > [role]')).map((el) => el.getAttribute('role')));
+        // 0 件にして表へ戻り、↑ で最後にいた欄へ。
+        await ctx.act(() => {
+          filterInput(ctx, 'name').focus();
+          typeText(filterInput(ctx, 'name'), 'zzz');
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(filterInput(ctx, 'name'), { key: 'Enter' });
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(filterInput(ctx, 'name'), { key: 'Escape' });
+        });
+        ctx.log('0 件', { shown: shown(ctx), active: describeActive(ctx) });
+        await ctx.act(() => {
+          fireEvent.keyDown(ctx.shell(), { key: 'ArrowUp' });
+        }, 20);
+        ctx.log('0 件の ↑', describeActive(ctx));
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '', columnFilters: {} } });
+        });
+        // 選ぶ型のボタンで開き、ほかの欄を押すと閉じる。
+        const kindButton = () => inside<HTMLButtonElement>(ctx, filterCell(ctx, 'kind'), '.ssg-header-filter-summary');
+        await ctx.act(() => {
+          fireEvent.click(kindButton(), { detail: 1 });
+        }, 60);
+        ctx.log('開いた', document.querySelector('.ssg-filter-popover') !== null);
+        await ctx.act(() => {
+          fireEvent.pointerDown(filterInput(ctx, 'name'), pointer);
+        });
+        ctx.log('ほかの欄を押した', document.querySelector('.ssg-filter-popover') !== null);
+        await ctx.act(() => {
+          fireEvent.click(kindButton(), { detail: 1 });
+        }, 60);
+        await ctx.act(() => {
+          fireEvent.pointerDown(kindButton(), pointer);
+          fireEvent.click(kindButton(), { detail: 1 });
+        });
+        ctx.log('同じボタンをもう一度', document.querySelector('.ssg-filter-popover') !== null);
+        // 選ぶ型のボタンの Delete で外す。
+        await ctx.act(() => {
+          call(ctx, 'applyState', { filters: { globalText: '', columnFilters: { kind: { kind: 'select', value: 'b' } } } });
+        });
+        await ctx.act(() => {
+          kindButton().focus();
+          fireEvent.keyDown(kindButton(), { key: 'Delete' });
+        });
+        ctx.log('Delete の後', { shown: shown(ctx), filters: filters(ctx) });
+        // 複合の列で選んだ値だけ。
+        await ctx.act(() => {
+          call(ctx, 'applyState', {
+            filters: { globalText: '', columnFilters: { day: { kind: 'dateSet', condition: null, set: { values: ['2026-12-01'] } } } },
+          });
+        });
+        ctx.log('選んだ値だけの欄', { value: filterInput(ctx, 'day').value, placeholder: filterInput(ctx, 'day').placeholder });
+        // 読めない式の読み上げ。
+        await ctx.act(() => {
+          filterInput(ctx, 'qty').focus();
+          typeText(filterInput(ctx, 'qty'), 'abc');
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(filterInput(ctx, 'qty'), { key: 'Enter' });
+        });
+        ctx.snapshot('読めない式');
+      },
+    });
+  });
+
+  it('条件のボタン: 打った式でそろえる・ボタンを替えると値だけ・Tab の止まり', async () => {
+    await expectParity({
+      features: ['filtering', 'headerFilters'],
+      watch: ['onFiltersChange'],
+      props: () => ({ ...baseProps(), headerFilters: { operators: true } }),
+      steps: async (ctx) => {
+        await ctx.act(() => {
+          filterInput(ctx, 'qty').focus();
+          typeText(filterInput(ctx, 'qty'), '>20');
+        });
+        await ctx.act(() => {
+          fireEvent.keyDown(filterInput(ctx, 'qty'), { key: 'Enter' });
+        });
+        ctx.log('>20', { shown: shown(ctx), operator: inside<HTMLSelectElement>(ctx, filterCell(ctx, 'qty'), 'select').value });
+        ctx.snapshot('打った式でそろえた');
+        await ctx.act(() => {
+          fireEvent.change(inside(ctx, filterCell(ctx, 'qty'), 'select'), { target: { value: 'lt' } });
+        });
+        ctx.log('< に替えた', { shown: shown(ctx), filters: filters(ctx) });
+        // Tab: 名前の値の欄 → 数量の条件のボタン → 数量の値の欄、Shift+Tab で戻る。
+        await ctx.act(() => {
+          filterInput(ctx, 'name').focus();
+        });
+        for (const [label, shiftKey] of [
+          ['Tab', false],
+          ['Tab', false],
+          ['Shift+Tab', true],
+          ['Shift+Tab', true],
+        ] as const) {
+          await ctx.act(() => {
+            fireEvent.keyDown(document.activeElement as Element, { key: 'Tab', shiftKey });
+          });
+          ctx.log(label, describeActive(ctx));
+        }
+      },
+    });
+  });
+});
+
 describe('列フィルターの画面: 2 つ目の条件(filterConditions)', () => {
   it('「＋ 条件を追加」から 2 つ目を足し、または でつなぐ・文字の列は条件の選択', async () => {
     await expectParity({

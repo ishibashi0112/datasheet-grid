@@ -5,22 +5,41 @@
 //     読めない印・ほかの所で変わったときの書き直し・キー)。この部品は欄を描いてイベントを渡すだけです。
 //   - 欄で表せない条件は読み取り専用の要約(押すとフィルター画面)、select / set の列は「すべて」/ 選んだ名前のボタン。
 //   - 欄は Tab の順番に入れません(tabIndex=-1。表は 1 つのタブの止まりのまま)。表の 1 行目の ↑ で入り、欄の中の Tab / ↓ / Esc で
-//     動きます(コントローラ)。
+//     動きます(コントローラ。条件のボタンも Tab の止まり、要約と選ぶ型のボタンの Delete で条件を外す)。
+//   - 段のセルは gridcell です(1.17.0 の実アプリの点検 HF3-06 / HF6-05 で columnheader から変更。列見出しの名前が欄の中の文字
+//     「を含む」などになり、欄の無い列と行番号の角が文字の無い列見出しになっていた)。
+//   - 欄を押したら、開いているフィルター画面を閉じます(欄の pointerdown はシェルへ伝えないので、画面の「外を押したら閉じる」が
+//     届かない)。読めない式の書き方の例はフォーカスのある間すぐ出し、aria-describedby でも読ませます。
 //   - 欄の中のキー・貼り付け・ポインタはシェルへ伝えません(シェルのキー操作・貼り付け・見出しの列の選択が反応するため)。
 //   - 中央のペインでは、フォーカスのある欄の列を横の仮想化で外しません(外すと打ちかけと IME が消える)。
 //   - 条件のボタン(B)は見た目の記号の上に透明な <select> を重ねます(押すとブラウザの一覧。キーでも選べる)。
 // 配置(各ペインの relative ボックスの中): 列見出しの行の直後(通常フロー)の sticky の行。top = グループの段 + 列見出しの高さ。
-import { memo, useMemo, useSyncExternalStore, type CSSProperties, type FocusEvent, type KeyboardEvent, type SyntheticEvent } from 'react';
+import {
+  memo,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type SyntheticEvent,
+} from 'react';
 import { cx } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cx';
 import type { PaneColumnEntry } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import {
   HEADER_FILTER_OPERATOR_LABEL_KEYS,
   HEADER_FILTER_OPERATOR_SYMBOLS,
+  describeHeaderFilterSelection,
   describeHeaderFilterText,
   headerFilterOperatorsFor,
+  isHeaderFilterOperatorKeyNavigation,
   isValuelessHeaderFilterOperator,
   type HeaderFilterOperator,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/headerFilter';
+import { revealTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/tooltipController';
 import type {
   HeaderFilterColumnInfo,
   HeaderFilterController,
@@ -112,19 +131,41 @@ type HeaderFilterCellProps<T> = {
   texts: HeaderFilterTexts;
 };
 
+// 押したセルの欄の主な要素(入力欄 / 要約のボタン)へフォーカスを置きます(次のフレーム。描き替わった後の要素)。
+const focusPrimaryOf = (from: Element, selector = '[data-ssg-header-filter-primary]') => {
+  const cell = from.closest<HTMLElement>('[data-ssg-header-filter-key]');
+  requestAnimationFrame(() => cell?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
+};
+
 function HeaderFilterField<T>({ column, info, view, value, controller, title, popoverOpen, texts }: HeaderFilterCellProps<T>) {
   const key = column.key;
-  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  // 条件のボタンをキー(↑ ↓ など)で替えている間は、値の欄へフォーカスを移さない(Windows の閉じた select は ↑ ↓ で値が替わる)。
+  const operatorKeyNavigation = useRef(false);
+  const errorId = useId();
+  const invalid = view.type === 'input' && view.invalid;
+  // 読めない式の書き方の例は、フォーカスのある間すぐ出します(マウスを乗せ直さなくても読める)。
+  useEffect(() => {
+    const input = inputRef.current;
+    if (invalid && input !== null && input.ownerDocument.activeElement === input) {
+      revealTooltip(input);
+    }
+  }, [invalid]);
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>, part: 'field' | 'operator' = 'field'): boolean => {
     event.stopPropagation();
-    controller.keyDown(key, {
-      key: event.key,
-      shiftKey: event.shiftKey,
-      altKey: event.altKey,
-      ctrlKey: event.ctrlKey,
-      metaKey: event.metaKey,
-      isComposing: event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229,
-      preventDefault: () => event.preventDefault(),
-    });
+    return controller.keyDown(
+      key,
+      {
+        key: event.key,
+        shiftKey: event.shiftKey,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        isComposing: event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229,
+        preventDefault: () => event.preventDefault(),
+      },
+      part,
+    );
   };
   const clearButton = (show: boolean) =>
     show ? (
@@ -134,17 +175,17 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
         className="ssg-header-filter-clear"
         aria-label={formatLocaleText(texts.headerFilterClear, { column: title })}
         data-ssg-tooltip={formatLocaleText(texts.headerFilterClear, { column: title })}
-        // 押してもフォーカスを動かしません(欄に打っていれば欄に残る)。
+        // 押してもフォーカスを動かしません(欄に打っていれば欄に残る)。開いているフィルター画面は閉じます。
         onPointerDown={(event) => {
           event.stopPropagation();
+          controller.pointerDown(key, 'field');
           if (event.pointerType === 'mouse') event.preventDefault();
         }}
         onClick={(event) => {
           event.stopPropagation();
           controller.clear(key);
           // 欄の × は空にした欄へフォーカスを置きます(要約の × は要約が欄に変わるので同じ所)。
-          const cell = event.currentTarget.closest<HTMLElement>('[data-ssg-header-filter-key]');
-          requestAnimationFrame(() => cell?.querySelector<HTMLElement>('[data-ssg-header-filter-primary]')?.focus({ preventScroll: true }));
+          focusPrimaryOf(event.currentTarget);
         }}
       >
         {ClearIcon}
@@ -168,14 +209,18 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
             if ((event.key === 'Enter' || event.key === ' ') && !event.altKey && !event.ctrlKey && !event.metaKey) {
               event.stopPropagation();
               event.preventDefault();
-              controller.keyDown(key, { key: 'ArrowDown', altKey: true, shiftKey: false, preventDefault: () => {} });
+              controller.activate(key);
               return;
             }
-            handleKeyDown(event);
+            const target = event.currentTarget;
+            if (handleKeyDown(event) && (event.key === 'Delete' || event.key === 'Backspace')) {
+              // 要約は条件を外すと欄に変わるので、描き替わった欄へフォーカスを置きます。
+              focusPrimaryOf(target);
+            }
           }}
           onClick={(event) => {
             event.stopPropagation();
-            controller.keyDown(key, { key: 'ArrowDown', altKey: true, shiftKey: false, preventDefault: () => {} });
+            controller.activate(key);
           }}
         >
           <span className="ssg-header-filter-summary-text">{text}</span>
@@ -188,6 +233,8 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
 
   const operator = view.operator;
   const valueless = operator !== null && isValuelessHeaderFilterOperator(operator);
+  // 複合の列で選んだ値だけがあるときは、欄の例の代わりに選んだ値の要約を薄く出します(1.17.0 の実アプリの点検 HF2-04)。
+  const selectionText = describeHeaderFilterSelection(column, value, texts);
   const invalidMessage =
     view.invalid && info.field !== 'text'
       ? info.field === 'number'
@@ -207,21 +254,24 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
             className="ssg-header-filter-operator-select"
             value={operator}
             aria-label={formatLocaleText(texts.headerFilterOperator, { column: title })}
+            onPointerDown={() => {
+              operatorKeyNavigation.current = false;
+            }}
             onKeyDown={(event) => {
-              // ↑ ↓ はブラウザが条件を替えるのに使うので、Tab / Esc / Enter だけをコントローラへ渡します。
-              if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+              // ↑ ↓ などはブラウザが条件を替えるのに使うので、Tab / Esc / Enter だけをコントローラへ渡します。
+              if (isHeaderFilterOperatorKeyNavigation(event.key)) {
                 event.stopPropagation();
+                operatorKeyNavigation.current = true;
                 return;
               }
-              handleKeyDown(event);
+              handleKeyDown(event, 'operator');
             }}
             onChange={(event) => {
               const next = event.target.value as HeaderFilterOperator;
               controller.setOperator(key, next);
-              // 値を打つ条件なら欄へ戻します(空白 / 空白でない は条件の選択に残る)。
-              if (!isValuelessHeaderFilterOperator(next)) {
-                const cell = event.currentTarget.closest<HTMLElement>('[data-ssg-header-filter-key]');
-                requestAnimationFrame(() => cell?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }));
+              // マウスで選んだ値を打つ条件なら欄へ戻します(空白 / 空白でない は条件の選択に残る。キーで替えている間は残る)。
+              if (!isValuelessHeaderFilterOperator(next) && !operatorKeyNavigation.current) {
+                focusPrimaryOf(event.currentTarget, 'input');
               }
             }}
           >
@@ -234,18 +284,20 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
         </span>
       ) : null}
       <input
+        ref={inputRef}
         type="text"
         tabIndex={-1}
         data-ssg-header-filter-primary=""
         className={cx('ssg-header-filter-input', view.invalid && 'ssg-header-filter-input--invalid')}
         value={view.text}
         readOnly={valueless}
-        placeholder={valueless ? operatorLabel(operator) : placeholderOf(info, operator, texts)}
+        placeholder={valueless ? operatorLabel(operator) : (selectionText ?? placeholderOf(info, operator, texts))}
         inputMode={info.field === 'number' && operator !== null ? 'decimal' : undefined}
         autoComplete="off"
         spellCheck={false}
         aria-label={formatLocaleText(texts.headerFilterLabel, { column: title })}
         aria-invalid={view.invalid || undefined}
+        aria-describedby={invalidMessage !== undefined ? errorId : undefined}
         data-ssg-tooltip={invalidMessage}
         onKeyDown={handleKeyDown}
         onChange={(event) => {
@@ -255,6 +307,11 @@ function HeaderFilterField<T>({ column, info, view, value, controller, title, po
         onCompositionStart={() => controller.compositionStart(key)}
         onCompositionEnd={(event) => controller.compositionEnd(key, event.currentTarget.value)}
       />
+      {invalidMessage !== undefined ? (
+        <span id={errorId} className="ssg-visually-hidden">
+          {invalidMessage}
+        </span>
+      ) : null}
       {clearButton(view.text !== '' || valueless)}
     </>
   );
@@ -291,6 +348,16 @@ function GridHeaderFilterRowInner<T>({
     const key = event.currentTarget.dataset.ssgHeaderFilterKey;
     if (key !== undefined) controller.focus(key);
   };
+  // 欄を押したら、開いているフィルター画面を閉じます(要約・選ぶ型のボタンのその列の画面は、押したボタンの開閉に任せる)。
+  //   シェルへは伝えません(見出しの列の選択が反応するため)。
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    const key = event.currentTarget.dataset.ssgHeaderFilterKey;
+    if (key !== undefined) {
+      const onSummary = event.target instanceof Element && event.target.closest('.ssg-header-filter-summary') !== null;
+      controller.pointerDown(key, onSummary ? 'summary' : 'field');
+    }
+  };
   const handleBlur = (event: FocusEvent<HTMLDivElement>) => {
     // 同じ欄の中(入力欄 ↔ 条件の選択 ↔ ×)で移ったときは離れたことにしません。
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) {
@@ -310,7 +377,7 @@ function GridHeaderFilterRowInner<T>({
     >
       {ownsRowHeader && (
         <div
-          role="columnheader"
+          role="gridcell"
           aria-colindex={1}
           className={cx('ssg-header-cell', 'ssg-corner-cell', 'ssg-header-filter-corner', slots?.rowHeaderCell?.className)}
           style={{ ...slots?.rowHeaderCell?.style, ...rowHeaderCellStyle, height }}
@@ -330,7 +397,7 @@ function GridHeaderFilterRowInner<T>({
           return (
             <div
               key={column.key}
-              role="columnheader"
+              role="gridcell"
               aria-colindex={entry.logicalIndex + 2}
               data-ssg-header-filter-key={column.key}
               className="ssg-header-cell ssg-header-filter-cell ssg-header-filter-cell--empty"
@@ -344,7 +411,7 @@ function GridHeaderFilterRowInner<T>({
         return (
           <div
             key={column.key}
-            role="columnheader"
+            role="gridcell"
             aria-colindex={entry.logicalIndex + 2}
             data-ssg-header-filter-key={column.key}
             data-ssg-filter-active={view.active ? '' : undefined}
@@ -357,7 +424,7 @@ function GridHeaderFilterRowInner<T>({
             style={style}
             onFocus={handleFocus}
             onBlur={handleBlur}
-            onPointerDown={stopPropagation}
+            onPointerDown={handlePointerDown}
             onKeyDown={stopPropagation}
             onPaste={stopPropagation}
             onCopy={stopPropagation}

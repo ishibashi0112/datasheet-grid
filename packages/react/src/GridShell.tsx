@@ -44,8 +44,13 @@ import { useControllerLifecycle, useIsomorphicLayoutEffect, type ControllerLike 
 import type {
   HeaderFilterColumnInfo,
   HeaderFilterControllerArgs,
+  HeaderFilterFieldPart,
   HeaderFilterGridTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
+import {
+  findHeaderFilterFocusTarget,
+  releaseHeaderFilterCaret,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/utils/headerFilterFocus';
 import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellCommands';
 import { GRID_DENSITY_DIMENSIONS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import {
@@ -4119,7 +4124,11 @@ export function useGridShell<T extends object>({
     // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
     onArrowUpFromFirstRow:
       headerFiltersActive && headerFilterController !== null
-        ? (cell: CellCoord) => {
+        ? (cell: CellCoord | null) => {
+            // 行の無い表(null)は最後にいた欄へ(1.17.0 の実アプリの点検 HF1-02)。
+            if (cell === null) {
+              return headerFilterController.enterFromGrid(null);
+            }
             const column = orderedColumns[cell.col];
             return column !== undefined && headerFilterController.enterFromGrid(column.key);
           }
@@ -4310,17 +4319,6 @@ export function useGridShell<T extends object>({
     (column: GridColumn<T>) => columnTitles?.get(column.key) ?? (column.title || column.key),
     [columnTitles],
   );
-  // 欄の要素(入れ子の表の欄は除く)。
-  const findHeaderFilterField = (columnKey: string): HTMLElement | null => {
-    const root = gridRootRef.current;
-    if (!root) {
-      return null;
-    }
-    const cell = Array.from(root.querySelectorAll<HTMLElement>('[data-ssg-header-filter-key]')).find(
-      (element) => element.dataset.ssgHeaderFilterKey === columnKey && !isInsideDetailCardOf(root, element),
-    );
-    return cell?.querySelector<HTMLElement>('[data-ssg-header-filter-primary]') ?? null;
-  };
   useControllerLifecycle(headerFilterController ?? NOOP_HEADER_FILTER_CONTROLLER, {
     columns: headerFilterColumns,
     columnFilters: uiState.filters.columnFilters,
@@ -4328,7 +4326,7 @@ export function useGridShell<T extends object>({
     setColumnFilter: (columnKey: string, value: ColumnFilterValue) => dispatch(gridActions.setColumnFilter(columnKey, value)),
     clearColumnFilter: (columnKey: string) => dispatch(gridActions.clearColumnFilter(columnKey)),
     // 欄へ(中央の列が横の仮想化で描かれていなければ、見える所へ動かして描かれるのを待つ)。
-    focusField: (columnKey: string) => {
+    focusField: (columnKey: string, part?: HeaderFilterFieldPart) => {
       const colIndex = orderedColumns.findIndex((column) => column.key === columnKey);
       if (colIndex < 0) {
         return;
@@ -4339,7 +4337,7 @@ export function useGridShell<T extends object>({
       }
       let tries = 0;
       const attempt = () => {
-        const field = findHeaderFilterField(columnKey);
+        const field = findHeaderFilterFocusTarget(gridRootRef.current, columnKey, part);
         if (field) {
           field.focus({ preventScroll: true });
           return;
@@ -4363,6 +4361,7 @@ export function useGridShell<T extends object>({
           gridApi.scrollToCellInternal(first.row, col, 'auto');
         }
       }
+      releaseHeaderFilterCaret(gridRootRef.current);
       focusGridRoot();
     },
     openPopover: (columnKey: string) => {
@@ -4371,6 +4370,8 @@ export function useGridShell<T extends object>({
         openColumnFilterPopover(column);
       }
     },
+    popoverColumnKey: openedFilterColumn?.key ?? null,
+    closePopover: closeColumnFilterPopover,
   });
   // enableColumnFilter={false} の表で headerFilters を書いたら開発時に 1 回だけ知らせます(欄は出さない)。
   const headerFiltersGiven = headerFilters !== undefined && headerFilters !== false;

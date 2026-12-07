@@ -103,7 +103,9 @@ export type FilterPopoverController<T> = {
   textInputRef: { current: HTMLInputElement | null };
   selectRef: { current: HTMLSelectElement | null };
   open: (column: GridColumn<T>) => void;
-  close: () => void;
+  // 変更(1.17.0 の実アプリの点検 HF2-01): restoreFocus 'none' はフォーカスを戻さない(見出しのフィルター欄を押して閉じたとき)。
+  //   省略や文字列以外(イベントの引数)は今までどおり開いた所へ戻す。
+  close: (restoreFocus?: 'opener' | 'grid' | 'none') => void;
   updateDraft: (value: string) => void;
   updateNumberDraft: (draft: NumberFilterConditionDraft) => void;
   updateTextDraft: (draft: TextFilterConditionDraft) => void;
@@ -158,6 +160,11 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
   let focusFrame2: number | null = null;
   // フォーカス予約の条件キー(旧 effect deps: openedFilterColumn / layout の top・left・width)。
   let lastFocusKey: string | null = null;
+  // 追加(1.17.0 の実アプリの点検 HF3-02): 入れたい欄がまだ無い(大きな列の候補を集めている間など)のでパネルにフォーカスを
+  //   置いた。欄が描かれたら、フォーカスがパネルのままなら欄へ移します。
+  let focusFallbackPending = false;
+  // 欄が描かれるのをパネルの DOM の変化で待ちます(Solid 版は候補が届いても update が呼ばれないため)。
+  let fallbackObserver: MutationObserver | null = null;
   let lastVisibleColumns: GridColumn<T>[] | null = null;
 
   const setLayout = (next: FilterPopoverLayout | null) => {
@@ -253,6 +260,12 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     }
   };
 
+  const stopFallbackWatch = () => {
+    focusFallbackPending = false;
+    fallbackObserver?.disconnect();
+    fallbackObserver = null;
+  };
+
   const disconnectObserver = () => {
     resizeObserver?.disconnect();
     resizeObserver = null;
@@ -272,6 +285,7 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     disconnectObserver();
     cancelFocusFrames();
     lastFocusKey = null;
+    stopFallbackWatch();
     if (args === null || restoreFocus === 'none') {
       return;
     }
@@ -281,7 +295,8 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     }
     restoreGridFocus(args.gridRootRef);
   };
-  const close = () => closeWith('opener');
+  const close = (restoreFocus?: unknown) =>
+    closeWith(restoreFocus === 'none' || restoreFocus === 'grid' ? restoreFocus : 'opener');
 
   const bindings = createPopoverWindowBindings({
     onResize: updateLayout,
@@ -426,13 +441,34 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     lastFocusKey = key;
     lastVisibleColumns = args?.visibleColumns ?? null;
     cancelFocusFrames();
-    const filterType = column.filterType ?? 'text';
+    stopFallbackWatch();
+    // 変更(1.17.0 の実アプリの点検 HF3-02): 'auto' の列は推定した後の種類で見ます(select と推定した列で select へ入れなかった)。
+    const filterType = state.filterType;
+    // 入れたい欄が無いときはパネルそのもの(tabIndex -1)へ置きます(10 万行を超える列の候補を集めている間・値の無い条件など。
+    //   これまではどこにもフォーカスが無く(body)、Escape でも閉じなかった)。
+    const focusPanelUntilReady = () => {
+      const panel = panelRef.current;
+      if (panel === null) {
+        return;
+      }
+      panel.focus({ preventScroll: true });
+      focusFallbackPending = true;
+      if (typeof MutationObserver !== 'undefined') {
+        fallbackObserver = new MutationObserver(() => settleFallbackFocus());
+        fallbackObserver.observe(panel, { childList: true, subtree: true });
+      }
+    };
     focusFrame1 = requestAnimationFrame(() => {
       focusFrame1 = null;
       focusFrame2 = requestAnimationFrame(() => {
         focusFrame2 = null;
         if (filterType === 'select') {
-          selectRef.current?.focus();
+          const select = selectRef.current;
+          if (select) {
+            select.focus();
+          } else {
+            focusPanelUntilReady();
+          }
           return;
         }
         // 追加(1.0.2 / 2026-11-09 実アプリの総点検 L-10): タッチが主の端末(pointer: coarse)では入力欄へフォーカスしません
@@ -444,6 +480,7 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
         }
         const inputElement = textInputRef.current;
         if (!inputElement) {
+          focusPanelUntilReady();
           return;
         }
         inputElement.focus();
@@ -455,11 +492,36 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
     });
   };
 
+  // パネルに置いたフォーカスを、描かれた欄へ移します(フォーカスがほかへ動いていたら何もしない)。
+  const settleFallbackFocus = () => {
+    if (!focusFallbackPending) {
+      return;
+    }
+    const panel = panelRef.current;
+    const state = store.getSnapshot().state;
+    if (panel === null || state === null) {
+      stopFallbackWatch();
+      return;
+    }
+    const root = panel.getRootNode() as Document | ShadowRoot;
+    if (root.activeElement !== panel) {
+      stopFallbackWatch();
+      return;
+    }
+    const target = state.filterType === 'select' ? selectRef.current : textInputRef.current;
+    if (target === null || !target.isConnected) {
+      return;
+    }
+    stopFallbackWatch();
+    target.focus({ preventScroll: true });
+  };
+
   return {
     update: (next) => {
       args = next;
       syncObserver();
       syncFocus();
+      settleFallbackFocus();
     },
     subscribe: store.subscribe,
     getSnapshot: store.getSnapshot,
@@ -478,6 +540,7 @@ export const createFilterPopoverController = <T,>(): FilterPopoverController<T> 
       bindings.detach();
       disconnectObserver();
       cancelFocusFrames();
+      stopFallbackWatch();
     },
   };
 };

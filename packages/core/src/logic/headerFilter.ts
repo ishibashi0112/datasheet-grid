@@ -66,6 +66,11 @@ export const defaultHeaderFilterOperator = (field: HeaderFilterField): HeaderFil
 export const isValuelessHeaderFilterOperator = (operator: HeaderFilterOperator): boolean =>
   operator === 'blank' || operator === 'notBlank';
 
+// 条件のボタン(<select>)でブラウザが条件を替える / 一覧を開くキーか(欄のキー操作へ渡さない)。
+//   追加(1.17.0 の実アプリの点検): Home / End / PageUp / PageDown も条件を替えるキーとして扱う。
+export const isHeaderFilterOperatorKeyNavigation = (key: string): boolean =>
+  key === 'ArrowUp' || key === 'ArrowDown' || key === 'Home' || key === 'End' || key === 'PageUp' || key === 'PageDown';
+
 // 条件のボタンに出す記号です(言語によらない。文字の条件と範囲は文言の表の短い名前を使う)。
 export const HEADER_FILTER_OPERATOR_SYMBOLS: Readonly<Partial<Record<HeaderFilterOperator, string>>> = {
   eq: '=',
@@ -159,16 +164,24 @@ const splitExpression = (raw: string): ExpressionParts | null => {
   return { kind: 'comparison', operator: '=', explicit: false, text };
 };
 
+// 数の値を読みます(全角・3 桁区切りは parseNumberText)。
+// 追加(1.17.0 の実アプリの点検 HF2-09): 通貨の記号(前の $ ¥ ￥ € £・後ろの「円」)は読み飛ばします(valueFormatter で
+//   「$1,000.00」と見せる列で、見えているとおりに打つと読めなかった)。
+const CURRENCY_PREFIX = /^([+-]?)\s*[$¥￥€£]\s*/;
+const CURRENCY_SUFFIX = /\s*円$/;
+const readHeaderNumber = (text: string): number | null =>
+  parseNumberText(text.replace(CURRENCY_PREFIX, '$1').replace(CURRENCY_SUFFIX, ''));
+
 // 数の式を読みます。空は null、読めなければ 'invalid'。
-//   1000(等しい)・>1000・>=・<・<=・!= / <>・10..20(片側だけなら 以上 / 以下)。全角と 3 桁区切りも読む。
+//   1000(等しい)・>1000・>=・<・<=・!= / <>・10..20(片側だけなら 以上 / 以下)。全角と 3 桁区切りと通貨の記号も読む。
 export const parseHeaderNumberExpression = (raw: string): ParsedNumberFilter | null | 'invalid' => {
   const parts = splitExpression(raw);
   if (parts === null) {
     return null;
   }
   if (parts.kind === 'range') {
-    const from = parts.from === '' ? null : parseNumberText(parts.from);
-    const to = parts.to === '' ? null : parseNumberText(parts.to);
+    const from = parts.from === '' ? null : readHeaderNumber(parts.from);
+    const to = parts.to === '' ? null : readHeaderNumber(parts.to);
     if ((parts.from !== '' && from === null) || (parts.to !== '' && to === null) || (from === null && to === null)) {
       return 'invalid';
     }
@@ -177,11 +190,37 @@ export const parseHeaderNumberExpression = (raw: string): ParsedNumberFilter | n
     }
     return from !== null ? { mode: 'comparison', operator: '>=', value: from } : { mode: 'comparison', operator: '<=', value: to! };
   }
-  const value = parseNumberText(parts.text);
+  const value = readHeaderNumber(parts.text);
   if (value === null) {
     return 'invalid';
   }
   return { mode: 'comparison', operator: parts.operator, value };
+};
+
+// 欄で読む日付の書き方です(文字全体がこの形のときだけ読む)。
+// 追加(1.17.0 の実アプリの点検 HF2-02): 日付のエディタの読み方は後ろに続く文字を読み捨てるので(「12/1-12/31」が
+//   2012-12-01、「2026/12/1-2026/12/31」が 12/1 だけ、「Dec 2026」が 12/1)、欄では文字全体が 1 つの日付の形のときだけ
+//   読み、ほかは読めない式にします(範囲は「..」か「〜」)。
+const HEADER_DATE_SHAPES: readonly RegExp[] = [
+  // 12/5・2026/12/5・2026-12-05・12.5・12/5/2026・11/2/26
+  /^\d{1,4}[-/.]\d{1,2}(?:[-/.]\d{1,4})?$/,
+  // 20261205・1205
+  /^\d{3,4}$|^\d{8}$/,
+  // 2026年12月5日・12月5日
+  /^(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日?$/,
+  // Dec 5, 2026・December 5 2026・5 Dec 2026
+  /^[a-z]{3,}\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}$/i,
+  /^\d{1,2}(?:st|nd|rd|th)?\s+[a-z]{3,}\.?,?\s+\d{4}$/i,
+];
+const isHeaderDateShape = (text: string): boolean => HEADER_DATE_SHAPES.some((shape) => shape.test(text));
+
+// 欄の 1 つの日付を 'YYYY-MM-DD' へ(読めなければ null)。
+const readHeaderDate = (text: string, today: Date): string | null => {
+  if (!isHeaderDateShape(toHalfWidth(text))) {
+    return null;
+  }
+  const value = readTypedDate(text, today);
+  return value === null || value === '' ? null : value;
 };
 
 // 日付の式を読みます。空は null、読めなければ 'invalid'。
@@ -192,10 +231,7 @@ export const parseHeaderDateExpression = (raw: string, today: Date): ParsedDateF
   if (parts === null) {
     return null;
   }
-  const readDate = (text: string): string | null => {
-    const value = readTypedDate(text, today);
-    return value === null || value === '' ? null : value;
-  };
+  const readDate = (text: string): string | null => readHeaderDate(text, today);
   if (parts.kind === 'range') {
     const from = parts.from === '' ? null : readDate(parts.from);
     const to = parts.to === '' ? null : readDate(parts.to);
@@ -386,7 +422,7 @@ const readNumberCondition = (operator: HeaderFilterOperator | null, text: string
     // 範囲の条件に 1 つだけ打った: 読めない(10..20 の形を案内する)。
     return 'invalid';
   }
-  const value = parseNumberText(parts.text);
+  const value = readHeaderNumber(parts.text);
   if (value === null) {
     return 'invalid';
   }
@@ -407,8 +443,8 @@ const readDateCondition = (operator: HeaderFilterOperator | null, text: string, 
   if (operator === 'range') {
     return 'invalid';
   }
-  const value = readTypedDate(parts.text, today);
-  if (value === null || value === '') {
+  const value = readHeaderDate(parts.text, today);
+  if (value === null) {
     return 'invalid';
   }
   const mode = operator === 'notEquals' || operator === 'onOrAfter' || operator === 'onOrBefore' ? operator : 'equals';
@@ -486,6 +522,56 @@ export const readHeaderFilterInput = ({
   return { type: 'set', value: toTextLikeColumnFilterValue(filterType === 'date' ? 'date' : 'text', parsed) };
 };
 
+// ── 条件のボタンと打った式 ───────────────────
+// 追加(1.17.0 の実アプリの点検 HF1-01 ほか 4 本): 条件のボタンのある欄に記号や範囲を書いた式(`>1000`・`10..20`)を打ったら、
+//   適用したときにボタンもその条件に合わせます(これまでは欄を離れるまで前の条件のまま)。値だけを打ったときは null(ボタンのまま)。
+export const typedHeaderFilterOperator = (
+  field: HeaderFilterField,
+  text: string,
+  today: Date,
+): HeaderFilterOperator | null => {
+  if (field === 'text') {
+    return null;
+  }
+  const parts = splitExpression(text);
+  if (parts === null || (parts.kind === 'comparison' && !parts.explicit)) {
+    return null;
+  }
+  if (field === 'number') {
+    const parsed = parseHeaderNumberExpression(text);
+    if (parsed === null || parsed === 'invalid') {
+      return null;
+    }
+    const view = numberToView(parsed, true);
+    return view.type === 'input' ? view.operator : null;
+  }
+  const parsed = parseHeaderDateExpression(text, today);
+  if (parsed === null || parsed === 'invalid') {
+    return null;
+  }
+  const view = dateToView(parsed, true);
+  return view.type === 'input' ? view.operator : null;
+};
+
+// 条件のボタンで条件を選び直したときの欄の文字です(記号や範囲を書いた式なら値だけを残す。選んだ条件が打った式に負けないように)。
+//   範囲の式から範囲の条件へは式のまま、範囲の式からほかの条件へは最初の値を残します。
+export const headerFilterTextForOperator = (field: HeaderFilterField, text: string, operator: HeaderFilterOperator): string => {
+  if (field === 'text') {
+    return text;
+  }
+  const parts = splitExpression(text);
+  if (parts === null) {
+    return text;
+  }
+  if (parts.kind === 'range') {
+    if (operator === 'between' || operator === 'range') {
+      return text;
+    }
+    return parts.from !== '' ? parts.from : parts.to;
+  }
+  return parts.explicit ? parts.text : text;
+};
+
 // ── 選ぶ型の列(select / set)の要約 ──────────────
 
 export type HeaderFilterChoiceTexts = {
@@ -506,9 +592,31 @@ export const describeHeaderFilterChoice = (value: ColumnFilterValue | undefined,
     return texts.labelOf(value.value) ?? value.value;
   }
   if (value.kind === 'set' && (value.mode ?? 'include') === 'include') {
+    // 変更(1.17.0 の実アプリの点検 HF3-08 / HF4-02): 1 つだけ選んだら名前(select と同じ。「1 件」では何を選んだか分からない)。
+    if (value.values.length === 1) {
+      const only = value.values[0]!;
+      return texts.labelOf(only) ?? (only === '' ? texts.describe(value) : only);
+    }
     return texts.formatSelected(value.values.length);
   }
   return texts.describe(value);
+};
+
+// 複合の列(numberSet / dateSet / textSet)で、欄の条件が無く選んだ値だけがあるときの文(欄の placeholder に薄く出す)。
+//   追加(1.17.0 の実アプリの点検 HF2-04): 欄が空のまま絞り込みが掛かり、何で絞っているかが見えなかった。
+//   それ以外は null(欄の書き方の例を出す)。
+export const describeHeaderFilterSelection = <T,>(
+  column: GridColumn<T>,
+  value: ColumnFilterValue | undefined,
+  texts: FilterLocaleText,
+): string | null => {
+  if (value === undefined || (value.kind !== 'numberSet' && value.kind !== 'dateSet' && value.kind !== 'textSet')) {
+    return null;
+  }
+  if (value.condition !== null || value.set === null) {
+    return null;
+  }
+  return describeColumnFilterValue(value, createColumnFilterDescribeOptions(column, texts));
 };
 
 // 要約の欄と選ぶ型のボタンの文(描く側が使う。React 版と Solid 版で共有)。要約はチップと同じ文、選ぶ型は「すべて」/ 選んだ名前 /

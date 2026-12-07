@@ -213,6 +213,7 @@ The conditions AI can enter are **the same as those you can enter by hand on tha
 - Besides that, it changes sorting (including multiple columns) and the global search text. Hiding and showing columns happens only with `allowColumnVisibility` (the grid needs `onColumnsChange`).
 - When the grid has `enableColumnFilter` / `enableSorting` / `enableGlobalFilter` set to `false`, pass `allowFilter` / `allowSort` / `allowSearch` as `false` to the bar too (so AI doesn't enter conditions that can't be removed from the table).
 - Follow-up requests like "only ¥10,000 and up from those" work (the current conditions are sent to AI every time). Earlier sentences aren't remembered.
+- Columns with a second condition (`filterConditions` in [Header filter fields and two conditions](/en/docs/guides/header-filters)) and columns whose text / date condition is other than "contains" (starts with, equals and so on) are not changed by the AI. Their current condition isn't sent to the AI and stays even when an answer replaces the conditions. If the AI tries to change such a column, the bar shows "この列の条件はフィルター画面で変えてください" (change this column's conditions in its filter); if it leaves the column untouched, it shows "この列の条件は残しました" (kept this column's conditions) (since 1.17.0; locale keys `conditionsFixed` / `conditionsKept`).
 - Answering by looking at row data ("best sellers", "odd values" and so on), grouping rows, and column order and pinning aren't covered.
 
 ## Column hints and hidden columns

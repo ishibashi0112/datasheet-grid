@@ -213,6 +213,7 @@ AI が入れられる条件は、**その列のフィルター画面で手で入
 - ほかに、並び(複数の列も)とグローバル検索の文字を変えます。列を隠す・見せるのは `allowColumnVisibility` を付けたときだけです(グリッドに `onColumnsChange` が要ります)。
 - グリッドで `enableColumnFilter` / `enableSorting` / `enableGlobalFilter` を `false` にしているときは、バーにも `allowFilter` / `allowSort` / `allowSearch` を `false` で渡してください(表から外せない条件を AI が入れないように)。
 - 「さらに 1 万円以上だけ」のような続けての頼みもできます(今の条件を毎回 AI に渡すため)。前の文は覚えていません。
+- 2 つ目の条件のある列([見出しのフィルター欄と 2 つの条件](/docs/guides/header-filters)の `filterConditions`)と、text / date の「含む」以外の条件(で始まる・等しい など)の列は、AI が変えません。その列の今の条件は AI に渡さず、入れ替える答えでも残します。AI がその列を変えようとしたら「この列の条件はフィルター画面で変えてください」、触れずに残したら「この列の条件は残しました」をバーに出します(1.17.0 から。文言 `conditionsFixed` / `conditionsKept`)。
 - 行のデータを見て答えること(「売れ筋」「おかしな値」など)、行のグループ分け、列の順番と固定は対象外です。
 
 ## 列の補足と見せない列

@@ -219,6 +219,78 @@ describe('createFilterPopoverController', () => {
   });
 });
 
+// 追加(1.17.0 の実アプリの点検 HF3-02 / HF2-01): 入れたい欄がまだ無いときのフォーカスと、フォーカスを戻さずに閉じる。
+describe('フォーカスの行き先(1.17.0 の実アプリの点検)', () => {
+  const selectColumns: GridColumn<unknown>[] = [{ key: 'status', title: '状態', width: 120, filterType: 'select' }];
+  const setup = () => {
+    const c = createFilterPopoverController<unknown>();
+    const root = document.createElement('div');
+    root.tabIndex = -1;
+    const cell = document.createElement('div');
+    cell.dataset.ssgColKey = 'status';
+    root.appendChild(cell);
+    document.body.appendChild(root);
+    const args = { visibleColumns: selectColumns, columnFilterValues: {}, enableColumnFilter: true, gridRootRef: { current: root } };
+    c.update(args);
+    c.open(selectColumns[0]!);
+    const panel = document.createElement('div');
+    panel.tabIndex = -1;
+    document.body.appendChild(panel);
+    c.panelRef.current = panel;
+    c.update(args);
+    return { c, args, panel, root };
+  };
+
+  it('select がまだ描かれていない(候補を集めている)間はパネルへ置き、描かれたら select へ移す', () => {
+    const { c, args, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const select = document.createElement('select');
+    panel.appendChild(select);
+    c.selectRef.current = select;
+    c.update(args);
+    expect(document.activeElement).toBe(select);
+    c.dispose();
+  });
+
+  it('update が呼ばれなくても、パネルの中に select が描かれたら移す(Solid 版は候補が届いても update を呼ばない)', async () => {
+    const { c, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const select = document.createElement('select');
+    c.selectRef.current = select;
+    panel.appendChild(select);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(select);
+    c.dispose();
+  });
+
+  it('パネルからフォーカスが動いていたら、描かれた select へ移さない', () => {
+    const { c, args, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    const select = document.createElement('select');
+    panel.appendChild(select);
+    c.selectRef.current = select;
+    c.update(args);
+    expect(document.activeElement).toBe(other);
+    c.dispose();
+  });
+
+  it("close('none') はフォーカスを戻さない(見出しのフィルター欄を押して閉じたとき)", () => {
+    const { c, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    c.close('none');
+    expect(c.getSnapshot().state).toBeNull();
+    expect(document.activeElement).toBe(panel);
+    c.dispose();
+  });
+});
+
 describe('2 つの条件(1.17.0)', () => {
   it('開いたとき、2 つ目の下書きと text の条件の選択を記述子と条件の数から作る', () => {
     const c = createFilterPopoverController<unknown>();

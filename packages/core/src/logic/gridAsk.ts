@@ -1071,6 +1071,8 @@ export const readGridAskAnswer = <T,>(
       .filter(([, value]) => isAiFixedColumnFilter(value))
       .map(([key]) => key),
   );
+  // AI が変えようとして「フィルター画面で変えてください」と知らせた列(下の「残しました」を重ねて出さない)。
+  const reportedFixed = new Set<string>();
   const isAskable = (key: string): boolean => byKey.has(key);
   let sort: GridSortEntry[] =
     refine || !allowSort ? state.sort.map((entry) => ({ ...entry })) : withKeptSort([], state.sort, isAskable);
@@ -1104,7 +1106,10 @@ export const readGridAskAnswer = <T,>(
         continue;
       }
       if (fixedKeys.has(column.key)) {
-        dropped.push(columnReason(column.title, t.conditionsFixed, t));
+        if (!reportedFixed.has(column.key)) {
+          dropped.push(columnReason(column.title, t.conditionsFixed, t));
+          reportedFixed.add(column.key);
+        }
         continue;
       }
       if (opText === '') {
@@ -1307,6 +1312,16 @@ export const readGridAskAnswer = <T,>(
       dropped: limitDropped(dropped, t),
       unsupported,
     };
+  }
+  // 追加(1.17.0 の実アプリの点検 HF4-03): replace で今の条件を入れ替えるときに、AI が変えない条件の列(2 つの条件など)を
+  //   残したら知らせます(「全部見せて」でもその列の絞り込みが黙って残り、なぜ件数が減っているか分からなかった)。
+  if (!refine && allowFilter) {
+    for (const key of fixedKeys) {
+      const column = byKey.get(key);
+      if (column !== undefined && !reportedFixed.has(key)) {
+        dropped.push(columnReason(column.title, t.conditionsKept, t));
+      }
+    }
   }
   const nextState: GridState = {
     version: state.version,

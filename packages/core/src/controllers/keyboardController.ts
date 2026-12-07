@@ -108,7 +108,8 @@ export type KeyboardControllerArgs<T> = {
   cellSpans?: KeyboardCellSpans | undefined;
   // 追加(1.17.0 / 見出しのフィルター欄): 表の最初の行(結合ならその上の端が最初の行)で修飾キーの無い ↑。その列の見出しの
   //   フィルター欄へ移ったら true(欄の無い構成・欄の無い列は false で、今までどおり動かない)。
-  onArrowUpFromFirstRow?: ((cell: CellCoord) => boolean) | undefined;
+  //   変更(1.17.0 の実アプリの点検 HF1-02 / HF3-03): 行の無い表(絞り込みで 0 行)の ↑ は null で呼びます(最後にいた欄へ)。
+  onArrowUpFromFirstRow?: ((cell: CellCoord | null) => boolean) | undefined;
 };
 
 // 追加(dogfood DU-01): Home / Ctrl+Home / Ctrl+← で止まる先頭の列は、操作用の合成列(行ドラッグのハンドル列・展開トグル列)を
@@ -587,10 +588,11 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         !event.shiftKey &&
         !event.altKey &&
         !ctrlOrMeta &&
-        uiState.activeCell &&
         args.onArrowUpFromFirstRow !== undefined &&
-        spanExitOrigin(uiState.activeCell, -1, 0).row <= firstRowIndex(args.rowModel) &&
-        args.onArrowUpFromFirstRow(uiState.activeCell)
+        (uiState.activeCell
+          ? spanExitOrigin(uiState.activeCell, -1, 0).row <= firstRowIndex(args.rowModel) &&
+            args.onArrowUpFromFirstRow(uiState.activeCell)
+          : args.rowModel.getRowCount() === 0 && args.onArrowUpFromFirstRow(null))
       ) {
         return;
       }

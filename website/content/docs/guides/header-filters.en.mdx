@@ -44,13 +44,13 @@ Only columns with a `filterType` get a field. Columns without a `filterType`, an
 | Column filter | What to type |
 | --- | --- |
 | `text` / `textSet` / `date` / `custom` | The text to look for. Filters to rows containing it (case-insensitive). `custom` writes `{ kind: 'custom', value: typed text }`, so read it in the column's `filterFn` |
-| `number` / `numberSet` | Expressions. `1000` (equals), `>1000` / `>=` / `<` / `<=`, `!=1000` (also `<>`), `10..20` (a range including both ends; also `〜` / `~`; `10..` means 10 or more) |
-| `dateSet` | Expressions. `2026-12-01` (equals), `>=` / `<=`, `!=`, `2026-12-01..2026-12-31`. Dates are also read the way the date editor reads them, like `12/5` / `20261205` (without a year, this year) |
-| `select` / `set` | Not a field but a button showing the selection ("すべて" (All) / the selected name / "3 件" (3 selected)). Pressing it opens that column's filter popover |
+| `number` / `numberSet` | Expressions. `1000` (equals), `>1000` / `>=` / `<` / `<=`, `!=1000` (also `<>`), `10..20` (a range including both ends; also `〜` / `~`; `10..` means 10 or more). A currency symbol is read too, as in `$1,000` / `¥1000` / `1000円` |
+| `dateSet` | Expressions. `2026-12-01` (equals), `>=` / `<=`, `!=`, `2026-12-01..2026-12-31` (a range uses `..` or `〜`). Dates are also read the way the date editor reads them, like `12/5` (month/day = December 5), `20261205` or `Dec 5, 2026` (without a year, this year). A date is read only when the whole field is one date, so `12/1-12/31` is unreadable (write the range as `12/1..12/31`) |
+| `select` / `set` | Not a field but a button showing the selection ("すべて" (All) / the selected name (also when only one value is selected) / "3 件" (3 selected)). Pressing it opens that column's filter popover, and pressing it again closes it. `Delete` / `Backspace` removes the condition |
 
 - Full-width digits and symbols (`＞＝１，０００`, also `≧` / `≦` / `≠`) and digit grouping are read too. Leaving the field rewrites it in the condition's own notation, like `>=1000`.
 - Date fields don't take `>` / `<` (date conditions are "on or after" and "on or before", so use `>=` / `<=`). There's no calendar (pick dates in the filter popover).
-- On combined columns (`numberSet` / `textSet` / `dateSet`) the field writes only the condition and keeps the values selected in the filter popover (the checklist).
+- On combined columns (`numberSet` / `textSet` / `dateSet`) the field writes only the condition and keeps the values selected in the filter popover (the checklist). When there's no condition but values are selected, the field shows a faint summary of them.
 - Clearing the field removes that column's condition.
 - `filterType: 'auto'` columns decide their kind from the values when the field is first drawn (the filter popover uses the same result).
 
@@ -58,10 +58,11 @@ Only columns with a `filterType` get a field. Columns without a `filterType`, an
 
 | Situation | Behavior |
 | --- | --- |
-| Filtering | Filters 300ms after you stop typing, or on `Enter`. During IME composition it waits until the text is committed. With serverSide, the query's own wait (about 300ms) comes on top |
-| Unreadable expressions | The filtering doesn't change (the previous condition stays), and the field gets a red border and a tooltip with examples. Leaving the field brings back the previous condition's text |
-| Conditions the field can't show | A second condition, date presets ("今月" (This month) and so on), and conditions other than "contains" on a field without the condition button (including blank / not blank) become a summary with the same text as the chip. Pressing it opens the filter popover, and × removes the column's condition |
-| Changes from elsewhere | When the condition changes in the filter popover, through a chip's ×, or by `applyState`, the field follows (a field with unapplied typing keeps it) |
+| Filtering | Filters 300ms after you stop typing, or on `Enter`. During IME composition it waits until the text is committed. With serverSide, the query's own wait (about 300ms) comes on top (typing one character every 600ms or more sends a request per character) |
+| Unreadable expressions | The filtering doesn't change (the previous condition stays), and the field gets a red border and examples (shown at once while the field has focus, and read by screen readers). Leaving the field brings back the previous condition's text |
+| Conditions the field can't show | A second condition, date presets ("今月" (This month) and so on), and conditions other than "contains" on a field without the condition button (including blank / not blank) become a summary with the same text as the chip. Pressing it opens the filter popover (pressing it again closes it), and × or `Delete` / `Backspace` removes the column's condition |
+| Changes from elsewhere | When the condition changes in the filter popover, through a chip's ×, or by `applyState`, the field follows. Unapplied typing in that column is dropped (kept during IME composition; other columns keep theirs) |
+| Clicking a field | Closes an open filter popover (the same as clicking outside the popover) |
 
 ## Condition buttons (`operators`)
 
@@ -73,23 +74,24 @@ Only columns with a `filterType` get a field. Columns without a `filterType`, an
 | Text | contains / equals / starts with / ends with / blank / not blank (default "contains") |
 | Dates | equals / not equal / on or after / on or before / range / blank / not blank (default "equals") |
 
-In a field with the condition button, type only the value (a range as `10..20`). Picking blank / not blank filters without typing. Not shown on select / set / custom columns.
+In a field with the condition button, type only the value (a range as `10..20`). When you type a symbol or a range (`>1000`, `10..20`), the button switches to that condition. Switching the button drops the typed symbol and uses only the value (switching `>1000` to "at least" gives "1000 or more"). Picking blank / not blank filters without typing. Not shown on select / set / custom columns.
 
-The button shows a symbol (`=` / `≠` / `≥` / `>` / `≤` / `<`), or the condition's name for conditions without one ("Contains", "Starts with", "Between", "Blank" and so on). On narrow columns the name is cut with "…"; read it in the tooltip and in the list that opens when you press the button.
+The button shows a symbol (`=` / `≠` / `≥` / `>` / `≤` / `<`), or the condition's name for conditions without one ("Contains", "Starts with", "Between", "Blank" and so on). On narrow columns the name is cut with "…"; read it in the tooltip and in the list that opens when you press the button. On columns 100px wide or less, the button gets thinner so the value stays visible, and × shows only on hover or while the field has focus.
 
 ## Keyboard
 
-The fields are not in the `Tab` order (the grid stays a single `Tab` stop, so one `Tab` moves in or out of the grid). `↑` on the grid's first row moves to that column's field (clicking a field works too).
+The fields are not in the `Tab` order (the grid stays a single `Tab` stop, so one `Tab` moves in or out of the grid). `↑` on the grid's first row moves to that column's field (clicking a field works too). When filtering leaves 0 rows, `↑` in the grid goes back to the field you were last in.
 
 | Key | Inside a field |
 | --- | --- |
 | `Enter` | Filter now and stay in the field |
-| `Esc` | Undo the typing and go back to the grid (the active cell doesn't change) |
+| `Esc` | Discard typing that isn't applied yet and go back to the grid (applied conditions and the active cell stay; to remove a condition, use × or empty the field) |
 | `↓` | The same column in the grid's first row |
-| `Tab` / `Shift+Tab` | Next / previous field (columns without a field are skipped; `Tab` on the last field goes to the first column of the grid's first row, `Shift+Tab` on the first field goes to the grid) |
+| `Tab` / `Shift+Tab` | Next / previous field (the condition button is a stop too; columns without a field are skipped; `Tab` on the last field goes to the first column of the grid's first row, `Shift+Tab` on the first field goes to the grid) |
+| `Delete` / `Backspace` (on a summary or a choice button) | Remove that column's condition |
 | `Alt+↓` (`Option+↓` on Mac) | Open that column's filter popover |
 
-Keys, paste and copy inside a field don't act on the grid (they don't rewrite grid cells or copy the grid). For screen readers the row is `role="row"`, its cells are `role="columnheader"`, and a field's name is "品名 のフィルター" (Item filter) (`localeText`'s `headerFilterLabel`).
+Keys, paste and copy inside a field don't act on the grid (they don't rewrite grid cells or copy the grid). For screen readers the row is `role="row"`, its cells are `role="gridcell"` (the column's name stays on the column header row), and a field's name is "品名 のフィルター" (Item filter) (`localeText`'s `headerFilterLabel`).
 
 ## Two conditions (`filterConditions`)
 
@@ -170,5 +172,5 @@ const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, headerFilt
 
 - Tables with `enableColumnFilter={false}` don't get the row (a dev-only warning once). In `/lite`, it isn't shown without `filteringFeature` either.
 - The row stays at the top with the column headers and follows pinned columns, [column groups](/en/docs/guides/column-groups), column width and order changes, and horizontal scrolling.
-- [Filtering with words](/en/docs/guides/ai-filter) (`/ai`) doesn't change columns with a second condition or columns whose text / date condition is other than "contains" (the current condition stays, and if the AI tries to change it, the bar shows "この列の条件はフィルター画面で変えてください" (change this column's conditions in its filter)).
+- [Filtering with words](/en/docs/guides/ai-filter) (`/ai`) doesn't change columns with a second condition or columns whose text / date condition is other than "contains" (the current condition stays; if the AI tries to change it, the bar shows "この列の条件はフィルター画面で変えてください" (change this column's conditions in its filter), and when a replacing answer keeps it, "この列の条件は残しました" (kept this column's conditions)).
 - The field texts (input examples, the explanation for unreadable expressions, the accessible names) can be changed with the `headerFilter…` keys of `localeText` ([English and text](/en/docs/guides/localization)).

@@ -1,10 +1,14 @@
 // 追加(1.17.0 / 見出しのフィルター欄): 欄の式の読み方と、記述子 ↔ 欄の文字。
 import { describe, expect, it } from 'vitest';
 
-import type { ColumnFilterValue } from '../model/gridTypes.unbound';
+import type { ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
 import {
   describeHeaderFilterChoice,
+  describeHeaderFilterSelection,
   describeHeaderFilterView,
+  headerFilterTextForOperator,
+  isHeaderFilterOperatorKeyNavigation,
+  typedHeaderFilterOperator,
   headerFilterTextOf,
   parseHeaderDateExpression,
   parseHeaderNumberExpression,
@@ -245,5 +249,78 @@ describe('選ぶ型の列の要約', () => {
     expect(describeHeaderFilterChoice({ kind: 'select', value: 'b' }, texts)).toBe('b');
     expect(describeHeaderFilterChoice({ kind: 'set', values: ['a', 'b', 'c'] }, texts)).toBe('3 件');
     expect(describeHeaderFilterChoice({ kind: 'set', mode: 'exclude', values: ['a', 'b'] }, texts)).toBe('2 件を除外');
+  });
+  it('1 つだけ選んだら名前(HF3-08 / HF4-02)・空の値は要約', () => {
+    expect(describeHeaderFilterChoice({ kind: 'set', values: ['a'] }, texts)).toBe('エー');
+    expect(describeHeaderFilterChoice({ kind: 'set', values: ['b'] }, texts)).toBe('b');
+    expect(describeHeaderFilterChoice({ kind: 'set', values: [''] }, texts)).toBe('2 件を除外');
+  });
+});
+
+// 追加(1.17.0 の実アプリの点検): 金額の記号・日付の形・条件のボタンと打った式・選んだ値の要約。
+describe('見出しのフィルター欄: 実アプリの点検の修正', () => {
+  it('数の欄は先頭の通貨の記号と末尾の「円」を読む(HF2-09)', () => {
+    expect(parseHeaderNumberExpression('$1,000')).toEqual({ mode: 'comparison', operator: '=', value: 1000 });
+    expect(parseHeaderNumberExpression('>=¥1,000')).toEqual({ mode: 'comparison', operator: '>=', value: 1000 });
+    expect(parseHeaderNumberExpression('1000円')).toEqual({ mode: 'comparison', operator: '=', value: 1000 });
+    expect(parseHeaderNumberExpression('-$5')).toEqual({ mode: 'comparison', operator: '=', value: -5 });
+    expect(parseHeaderNumberExpression('￥100..￥200')).toEqual({ mode: 'range', min: 100, max: 200 });
+    expect(parseHeaderNumberExpression('$')).toBe('invalid');
+    expect(parseHeaderNumberExpression('円')).toBe('invalid');
+  });
+
+  it('日付の欄は全体が 1 つの日付の形のときだけ読む(12/1-12/31 を 2012-12-01 と読まない = HF2-02)', () => {
+    for (const text of ['12/1-12/31', '2026-12-01 から', '12/1 ほか']) {
+      expect(parseHeaderDateExpression(text, today)).toBe('invalid');
+    }
+    expect(parseHeaderDateExpression('12/1..12/31', today)).toEqual({ mode: 'range', from: '2026-12-01', to: '2026-12-31' });
+    expect(parseHeaderDateExpression('12/1〜12/31', today)).toEqual({ mode: 'range', from: '2026-12-01', to: '2026-12-31' });
+    expect(parseHeaderDateExpression('12月5日', today)).toEqual({ mode: 'equals', value: '2026-12-05' });
+    expect(parseHeaderDateExpression('2026年12月5日', today)).toEqual({ mode: 'equals', value: '2026-12-05' });
+    expect(parseHeaderDateExpression('1205', today)).toEqual({ mode: 'equals', value: '2026-12-05' });
+    expect(parseHeaderDateExpression('Dec 5, 2026', today)).toEqual({ mode: 'equals', value: '2026-12-05' });
+    expect(parseHeaderDateExpression('5 Dec 2026', today)).toEqual({ mode: 'equals', value: '2026-12-05' });
+  });
+
+  it('打った式の条件(記号・範囲を打ったときだけ)= 条件のボタンをそろえる(M1)', () => {
+    expect(typedHeaderFilterOperator('number', '>1000', today)).toBe('gt');
+    expect(typedHeaderFilterOperator('number', '<=5', today)).toBe('lte');
+    expect(typedHeaderFilterOperator('number', '10..20', today)).toBe('between');
+    expect(typedHeaderFilterOperator('number', '1000', today)).toBeNull();
+    expect(typedHeaderFilterOperator('number', 'x', today)).toBeNull();
+    expect(typedHeaderFilterOperator('date', '>=12/1', today)).toBe('onOrAfter');
+    expect(typedHeaderFilterOperator('date', '12/1..12/31', today)).toBe('range');
+    expect(typedHeaderFilterOperator('date', '12/1', today)).toBeNull();
+    expect(typedHeaderFilterOperator('text', '>a', today)).toBeNull();
+  });
+
+  it('条件のボタンを替えたら、打った式の記号を外して値だけを残す(範囲は「の間」だけ残す)', () => {
+    expect(headerFilterTextForOperator('number', '>1000', 'gte')).toBe('1000');
+    expect(headerFilterTextForOperator('number', '1000', 'gte')).toBe('1000');
+    expect(headerFilterTextForOperator('number', '10..20', 'between')).toBe('10..20');
+    expect(headerFilterTextForOperator('number', '10..20', 'lt')).toBe('10');
+    expect(headerFilterTextForOperator('number', '..20', 'lt')).toBe('20');
+    expect(headerFilterTextForOperator('date', '>=12/1', 'onOrBefore')).toBe('12/1');
+    expect(headerFilterTextForOperator('text', '>a', 'equals')).toBe('>a');
+  });
+
+  it('複合の列で選んだ値だけがあるときの欄の文(HF2-04)', () => {
+    const column: GridColumn<unknown> = { key: 'qty', title: '数量', width: 100 };
+    const describe = (value: ColumnFilterValue | undefined) => describeHeaderFilterSelection(column, value, localeTextEn);
+    expect(describe(undefined)).toBeNull();
+    expect(describe({ kind: 'number', raw: '1', parsed: { mode: 'comparison', operator: '=', value: 1 } })).toBeNull();
+    expect(describe({ kind: 'numberSet', condition: { mode: 'blank' }, set: { values: ['1'] } })).toBeNull();
+    expect(describe({ kind: 'numberSet', condition: null, set: null })).toBeNull();
+    expect(describe({ kind: 'numberSet', condition: null, set: { values: ['1', '2'] } })).toEqual(expect.any(String));
+    expect(describe({ kind: 'dateSet', condition: null, set: { values: ['2026-12-01'] } })).toEqual(expect.any(String));
+  });
+
+  it('条件のボタンでブラウザが使うキー', () => {
+    for (const key of ['ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
+      expect(isHeaderFilterOperatorKeyNavigation(key)).toBe(true);
+    }
+    for (const key of ['Tab', 'Enter', 'Escape', 'a']) {
+      expect(isHeaderFilterOperatorKeyNavigation(key)).toBe(false);
+    }
   });
 });

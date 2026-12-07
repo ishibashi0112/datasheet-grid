@@ -418,6 +418,7 @@ const GRID_ASK_LOCALE_TEXT_EN = {
   oneCondition: 'Only one condition per column',
   oneSelection: 'Only one value choice per column',
   conditionsFixed: 'Change this column\'s conditions in its filter',
+  conditionsKept: 'Kept this column\'s conditions (change them in its filter)',
   unreadableFilters: 'Unreadable conditions ({count}) can\'t be used',
   noNumberRange: 'The range needs two numbers',
   notNumber: '{value} is not a number',

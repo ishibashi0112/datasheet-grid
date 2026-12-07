@@ -15,6 +15,7 @@ These keys work while the grid itself has focus (not while editing). They are of
 | `Ctrl/Cmd+Home` / `Ctrl/Cmd+End` (+ `Shift`) | To the first / last cell |
 | `PageUp` / `PageDown` (+ `Shift`) | Up / down by one visible screen of rows |
 | `Alt+↓` (`Option+↓` on Mac) | Open the column menu of the active cell's column (with `enableColumnMenu`; focus goes to the first item. Inside the menu, `↓` / `↑` / `Home` / `End` move, `Enter` / `Space` run, `Escape` / `Tab` close. "Pin column" opens its submenu with `→` / `Enter` / `Space` and focuses its first item; `←` in the submenu closes it and goes back. For a column inside a collapsible column group (`columnGroups`), the top item is "Close …" / "Open …") |
+| `↑` (on the grid's first row) | In a table with [header filter fields](/en/docs/guides/header-filters#keyboard) (`headerFilters`), move to that column's field (when filtering leaves 0 rows, to the field you were last in. Since 1.17.0) |
 | `Shift+F10` / Menu key | Open the context menu of the active cell (with `enableContextMenu`; see "Context menu" below. Since 1.1.0) |
 | `Alt+Shift+↓` / `Alt+Shift+↑` (`Option` on Mac) | On a cell of the tree column in [tree data](/en/docs/guides/tree-data#open-and-close), open / close that row (since 1.9.0. In other columns, the same range extension as `Shift+↓` / `↑`) |
 | `Enter` / `F2` / typing a printable key | Start editing (a printable key becomes the initial value. A date column opens a text input and reads the text as a date when you commit) |
