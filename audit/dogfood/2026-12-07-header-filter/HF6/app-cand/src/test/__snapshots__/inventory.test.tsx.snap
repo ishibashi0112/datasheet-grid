@@ -1,0 +1,349 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`在庫表(欄なし。1.16 までの書き方) > applyState の 1.16 の記述子で絞り、getState で同じ形が返る 1`] = `
+[
+  {
+    "type": "filters",
+    "value": {
+      "columnFilters": {
+        "arrival": {
+          "condition": {
+            "mode": "onOrAfter",
+            "value": "2026-03-01",
+          },
+          "kind": "dateSet",
+          "set": null,
+        },
+        "category": {
+          "kind": "set",
+          "values": [
+            "文具",
+            "工具",
+          ],
+        },
+        "code": {
+          "kind": "text",
+          "value": "1",
+        },
+        "name": {
+          "condition": {
+            "mode": "startsWith",
+            "value": "ボール",
+          },
+          "kind": "textSet",
+          "set": null,
+        },
+        "price": {
+          "kind": "number",
+          "parsed": {
+            "mode": "comparison",
+            "operator": ">=",
+            "value": 1000,
+          },
+          "raw": ">=1000",
+        },
+        "stock": {
+          "condition": {
+            "max": 200,
+            "min": 10,
+            "mode": "range",
+          },
+          "kind": "numberSet",
+          "set": {
+            "mode": "exclude",
+            "values": [
+              "100",
+            ],
+          },
+        },
+      },
+      "globalText": "",
+    },
+  },
+  {
+    "type": "state",
+    "value": {
+      "columnWidths": {},
+      "columns": [
+        {
+          "key": "code",
+          "pinned": "left",
+        },
+        {
+          "key": "name",
+        },
+        {
+          "key": "category",
+        },
+        {
+          "key": "warehouse",
+        },
+        {
+          "key": "price",
+        },
+        {
+          "key": "stock",
+        },
+        {
+          "key": "arrival",
+        },
+        {
+          "key": "updated",
+        },
+        {
+          "key": "owner",
+        },
+        {
+          "key": "rank",
+        },
+        {
+          "key": "memo",
+        },
+      ],
+      "filters": {
+        "columnFilters": {
+          "arrival": {
+            "condition": {
+              "mode": "onOrAfter",
+              "value": "2026-03-01",
+            },
+            "kind": "dateSet",
+            "set": null,
+          },
+          "category": {
+            "kind": "set",
+            "values": [
+              "文具",
+              "工具",
+            ],
+          },
+          "code": {
+            "kind": "text",
+            "value": "1",
+          },
+          "name": {
+            "condition": {
+              "mode": "startsWith",
+              "value": "ボール",
+            },
+            "kind": "textSet",
+            "set": null,
+          },
+          "price": {
+            "kind": "number",
+            "parsed": {
+              "mode": "comparison",
+              "operator": ">=",
+              "value": 1000,
+            },
+            "raw": ">=1000",
+          },
+          "stock": {
+            "condition": {
+              "max": 200,
+              "min": 10,
+              "mode": "range",
+            },
+            "kind": "numberSet",
+            "set": {
+              "mode": "exclude",
+              "values": [
+                "100",
+              ],
+            },
+          },
+        },
+        "globalText": "",
+      },
+      "sort": [],
+      "version": 2,
+    },
+  },
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > applyState の 1.16 の記述子で絞り、getState で同じ形が返る 2`] = `
+[
+  "品番"1" を含む×品番 のフィルターを編集",
+  "品名"ボール" で始まる×品名 のフィルターを編集",
+  "区分"文具", "工具"×区分 のフィルターを編集",
+  "単価1,000 以上×単価 のフィルターを編集",
+  "在庫10 〜 200 かつ "100" を除外×在庫 のフィルターを編集",
+  "入荷日2026-03-01 以降×入荷日 のフィルターを編集",
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > numberSet の画面で「未満 150」を入れ、1 を外す 1`] = `
+{
+  "condition": {
+    "mode": "comparison",
+    "operator": "<",
+    "value": 150,
+  },
+  "kind": "numberSet",
+  "set": {
+    "mode": "exclude",
+    "values": [
+      "1",
+    ],
+  },
+}
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > serverSide の query(1.16 の形) 1`] = `
+[
+  {},
+  {
+    "columnFilters": {
+      "arrival": {
+        "condition": {
+          "mode": "onOrAfter",
+          "value": "2026-03-01",
+        },
+        "kind": "dateSet",
+        "set": null,
+      },
+      "category": {
+        "kind": "set",
+        "values": [
+          "文具",
+          "工具",
+        ],
+      },
+      "code": {
+        "kind": "text",
+        "value": "1",
+      },
+      "name": {
+        "condition": {
+          "mode": "startsWith",
+          "value": "ボール",
+        },
+        "kind": "textSet",
+        "set": null,
+      },
+      "price": {
+        "kind": "number",
+        "parsed": {
+          "mode": "comparison",
+          "operator": ">=",
+          "value": 1000,
+        },
+        "raw": ">=1000",
+      },
+      "stock": {
+        "condition": {
+          "max": 200,
+          "min": 10,
+          "mode": "range",
+        },
+        "kind": "numberSet",
+        "set": {
+          "mode": "exclude",
+          "values": [
+            "100",
+          ],
+        },
+      },
+    },
+    "sort": [
+      {
+        "columnKey": "price",
+        "direction": "desc",
+      },
+    ],
+  },
+  {
+    "columnFilters": {
+      "arrival": {
+        "condition": {
+          "mode": "onOrAfter",
+          "value": "2026-03-01",
+        },
+        "kind": "dateSet",
+        "set": null,
+      },
+      "category": {
+        "kind": "set",
+        "values": [
+          "文具",
+          "工具",
+        ],
+      },
+      "code": {
+        "kind": "text",
+        "value": "P-001",
+      },
+      "name": {
+        "condition": {
+          "mode": "startsWith",
+          "value": "ボール",
+        },
+        "kind": "textSet",
+        "set": null,
+      },
+      "price": {
+        "kind": "number",
+        "parsed": {
+          "mode": "comparison",
+          "operator": ">=",
+          "value": 1000,
+        },
+        "raw": ">=1000",
+      },
+      "stock": {
+        "condition": {
+          "max": 200,
+          "min": 10,
+          "mode": "range",
+        },
+        "kind": "numberSet",
+        "set": {
+          "mode": "exclude",
+          "values": [
+            "100",
+          ],
+        },
+      },
+    },
+    "sort": [
+      {
+        "columnKey": "price",
+        "direction": "desc",
+      },
+    ],
+  },
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > グローバルフィルターに打つと onFiltersChange 1`] = `
+[
+  "ね",
+  "ねじ",
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > 列メニューからフィルター画面を開いて品番で絞る 1`] = `
+[
+  "active",
+  "filters",
+  "state",
+  "active",
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > 表の 1 行目の ↑ では動かず、Tab 1 回でグリッドの外へ出る 1`] = `
+[
+  "ssg-bar-chip ssg-bar-chip--emphasis ssg-bar-chip--action",
+  "グローバルフィルター",
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > 見出しの DOM(列のグループなし)が変わらない 1`] = `
+[
+  "<div data-pane="left" role="row" aria-rowindex="1" class="ssg-header-row" style="height: 40px;"><div role="columnheader" aria-colindex="1" class="ssg-header-cell ssg-corner-cell" style="width: 56px; min-width: 56px; height: 40px; cursor: pointer;">#</div><div data-ssg-col-key="code" role="columnheader" aria-colindex="2" class="ssg-header-cell" style="left: 56px; width: 100px; min-width: 100px; height: 40px;"><div class="ssg-header-label" data-ssg-tooltip="品番">品番</div><div class="ssg-header-status"></div><div class="ssg-header-actions"><span data-ssg-tooltip="ドラッグで列を移動" aria-hidden="true" class="ssg-header-grip"><svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="2" cy="3" r="1"></circle><circle cx="6" cy="3" r="1"></circle><circle cx="2" cy="7" r="1"></circle><circle cx="6" cy="7" r="1"></circle><circle cx="2" cy="11" r="1"></circle><circle cx="6" cy="11" r="1"></circle></svg></span><button type="button" tabindex="-1" data-ssg-tooltip="列メニュー" aria-label="品番 の列メニュー" aria-haspopup="menu" aria-expanded="false" class="ssg-icon-btn">⋮</button></div><div class="ssg-header-resize"></div></div></div>",
+  "<div data-pane="left" data-row-index="0" role="row" aria-rowindex="2" data-row-key="1" class="ssg-body-row" style="height: 36px; transform: translateY(40px);"><div role="rowheader" aria-colindex="1" class="ssg-header-cell ssg-row-header-cell" style="width: 56px; min-width: 56px; height: 36px;">1</div><div role="gridcell" aria-colindex="2" aria-selected="false" aria-readonly="true" data-ssg-col-key="code" class="ssg-body-cell ssg-body-cell--readonly" style="left: 56px; width: 100px; min-width: 100px; height: 36px; z-index: 1;"><span class="ssg-cell-value">P-00001</span></div></div>",
+]
+`;
+
+exports[`在庫表(欄なし。1.16 までの書き方) > 見出しの DOM(列のグループなし)が変わらない 2`] = `"301"`;

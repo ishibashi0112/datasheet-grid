@@ -24,21 +24,28 @@ import {
 import { isSetValueSelected, type ColumnFilterSetSelection } from '../logic/setFilterSelection';
 import {
   DEFAULT_NUMBER_FILTER_DRAFT,
-  buildNumberColumnFilterValueFromDraft,
-  buildParsedNumberFilterFromDraft,
   type NumberFilterConditionDraft,
 } from '../logic/numberFilterCondition';
 import {
   DEFAULT_TEXT_FILTER_DRAFT,
-  buildParsedTextFilterFromDraft,
   type TextFilterConditionDraft,
 } from '../logic/textFilterCondition';
 import {
   DEFAULT_DATE_FILTER_DRAFT,
-  buildParsedDateFilterFromDraft,
   type DateFilterConditionDraft,
 } from '../logic/dateFilterCondition';
 import { normalizeDateSetOptions } from '../logic/dateFilterTree';
+import { readColumnFilterSecond, withSecondCondition } from '../logic/columnFilterConditions';
+import {
+  buildNumberColumnFilterValueFromDrafts,
+  buildTextLikeColumnFilterValueFromDrafts,
+  composeDateConditions,
+  composeNumberConditions,
+  composeTextConditions,
+  createSecondConditionDraft,
+  filterConditionEditorKindOf,
+  type FilterSecondConditionDraft,
+} from '../logic/filterConditionDrafts';
 import type { SelectOptionEntry } from '../logic/selectOptions';
 import { createMemo } from './memo';
 import type { FilterLocaleText } from '../logic/localeTextFilters';
@@ -145,6 +152,10 @@ export type FilterPopoverStateLike = {
   columnKey: string;
   draftValue: string;
   numberDraft: NumberFilterConditionDraft | null;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目を変えたときに 1 つ目の下書きを読む・text / date の条件の選択・2 つ目の下書き。
+  textDraft?: TextFilterConditionDraft | null | undefined;
+  dateDraft?: DateFilterConditionDraft | null | undefined;
+  second?: FilterSecondConditionDraft | null | undefined;
 };
 
 // 追加(ime-fix): 複合列の条件 draft 編集オプションです。commit: false は「draft(表示)だけ更新し、
@@ -167,6 +178,16 @@ export type FilterPopoverCommandsArgs<T> = {
   updateDateDraft: (draft: DateFilterConditionDraft) => void;
   // 追加(1.0.2 / D-03): number の記述子の raw を作る文言(グリッドの localeText。省略時は既定 = 日本語)。
   filterTexts?: FilterLocaleText | undefined;
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件の下書きを替える / 1 つ目と 2 つ目をまとめて替える(フィルター画面のコントローラ)。
+  updateSecondDraft?: ((second: FilterSecondConditionDraft | null) => void) | undefined;
+  patchDrafts?:
+    | ((patch: {
+        numberDraft?: NumberFilterConditionDraft | null;
+        textDraft?: TextFilterConditionDraft | null;
+        dateDraft?: DateFilterConditionDraft | null;
+        second?: FilterSecondConditionDraft | null;
+      }) => void)
+    | undefined;
 };
 
 export type FilterPopoverCommands<T> = {
@@ -182,6 +203,11 @@ export type FilterPopoverCommands<T> = {
   handleDateConditionDraftChange: (draft: DateFilterConditionDraft) => void;
   handleComboConditionClear: () => void;
   handleComboSelectionClear: () => void;
+  // 追加(1.17.0 / 2 つの条件): 「＋ 条件を追加」/ 2 つ目の条件とつなぎの変更 / 2 つ目の ×。複合の列はすぐ適用、number / text /
+  //   date の列は適用ボタンで。2 つ目が空なら記述子に書きません。
+  handleSecondConditionAdd: () => void;
+  handleSecondConditionChange: (second: FilterSecondConditionDraft, options?: ConditionDraftChangeOptions) => void;
+  handleSecondConditionRemove: () => void;
   applyFilterPopoverValue: () => void;
   clearFilterPopoverValue: () => void;
 };
@@ -201,26 +227,30 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     const { openedFilterColumn, openedFilterType, columnFilters } = requireArgs();
     const filterType = openedFilterColumn?.key === columnKey ? openedFilterType : undefined;
     const currentValue = columnFilters[columnKey];
+    // 変更(1.17.0 / 2 つの条件): 2 つ目の条件も残します。
     if (filterType === 'numberSet') {
       const condition = isNumberSetColumnFilterValue(currentValue) ? currentValue.condition : null;
       if (!condition && !setPart) {
         return null;
       }
-      return { kind: 'numberSet', condition, set: setPart };
+      const second = isNumberSetColumnFilterValue(currentValue) ? readColumnFilterSecond(currentValue) : null;
+      return withSecondCondition({ kind: 'numberSet' as const, condition, set: setPart }, second ?? undefined);
     }
     if (filterType === 'textSet') {
       const condition = isTextSetColumnFilterValue(currentValue) ? currentValue.condition : null;
       if (!condition && !setPart) {
         return null;
       }
-      return { kind: 'textSet', condition, set: setPart };
+      const second = isTextSetColumnFilterValue(currentValue) ? readColumnFilterSecond(currentValue) : null;
+      return withSecondCondition({ kind: 'textSet' as const, condition, set: setPart }, second ?? undefined);
     }
     if (filterType === 'dateSet') {
       const condition = isDateSetColumnFilterValue(currentValue) ? currentValue.condition : null;
       if (!condition && !setPart) {
         return null;
       }
-      return { kind: 'dateSet', condition, set: setPart };
+      const second = isDateSetColumnFilterValue(currentValue) ? readColumnFilterSecond(currentValue) : null;
+      return withSecondCondition({ kind: 'dateSet' as const, condition, set: setPart }, second ?? undefined);
     }
     return null;
   };
@@ -359,12 +389,13 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
 
   // set フィルターの「クリア」(popover は閉じない)。複合列では条件 + 選択の全消し(draft も既定へ)。
   const clearSetFilterPopoverValue = () => {
-    const { filterPopoverState, openedFilterType, dispatch, updateNumberDraft, updateTextDraft, updateDateDraft } =
+    const { filterPopoverState, openedFilterType, dispatch, updateNumberDraft, updateTextDraft, updateDateDraft, updateSecondDraft } =
       requireArgs();
     if (!filterPopoverState) {
       return;
     }
     dispatch(gridActions.clearColumnFilter(filterPopoverState.columnKey));
+    updateSecondDraft?.(null);
     if (openedFilterType === 'numberSet') {
       updateNumberDraft(DEFAULT_NUMBER_FILTER_DRAFT);
     }
@@ -409,6 +440,30 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     }
     dispatch(gridActions.setColumnFilter(columnKey, build(setPart)));
   };
+  // 変更(1.17.0 / 2 つの条件): 1 つ目と 2 つ目の下書きを合わせて記述子にします(1 つ目が空なら 2 つ目を 1 つ目へ)。
+  const commitComboDrafts = (
+    first: { number?: NumberFilterConditionDraft | null; text?: TextFilterConditionDraft | null; date?: DateFilterConditionDraft | null },
+    second: FilterSecondConditionDraft | null,
+  ) => {
+    const { openedFilterType } = requireArgs();
+    if (openedFilterType === 'numberSet') {
+      const pair = composeNumberConditions(first.number ?? null, second);
+      commitComboCondition(pair.condition !== null, (set) =>
+        withSecondCondition({ kind: 'numberSet' as const, condition: pair.condition, set }, pair.second),
+      );
+    } else if (openedFilterType === 'textSet') {
+      const pair = composeTextConditions(first.text ?? null, second);
+      commitComboCondition(pair.condition !== null, (set) =>
+        withSecondCondition({ kind: 'textSet' as const, condition: pair.condition, set }, pair.second),
+      );
+    } else if (openedFilterType === 'dateSet') {
+      const pair = composeDateConditions(first.date ?? null, second);
+      commitComboCondition(pair.condition !== null, (set) =>
+        withSecondCondition({ kind: 'dateSet' as const, condition: pair.condition, set }, pair.second),
+      );
+    }
+  };
+  const currentSecond = (): FilterSecondConditionDraft | null => requireArgs().filterPopoverState?.second ?? null;
   const handleNumberConditionDraftChange = (
     draft: NumberFilterConditionDraft,
     options?: ConditionDraftChangeOptions,
@@ -419,8 +474,7 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     if (openedFilterType !== 'numberSet' || options?.commit === false) {
       return;
     }
-    const condition = buildParsedNumberFilterFromDraft(draft);
-    commitComboCondition(condition !== null, (set) => ({ kind: 'numberSet', condition, set }));
+    commitComboDrafts({ number: draft }, currentSecond());
   };
   const handleTextConditionDraftChange = (draft: TextFilterConditionDraft, options?: ConditionDraftChangeOptions) => {
     const { updateTextDraft, openedFilterType } = requireArgs();
@@ -429,8 +483,7 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     if (openedFilterType !== 'textSet' || options?.commit === false) {
       return;
     }
-    const condition = buildParsedTextFilterFromDraft(draft);
-    commitComboCondition(condition !== null, (set) => ({ kind: 'textSet', condition, set }));
+    commitComboDrafts({ text: draft }, currentSecond());
   };
   const handleDateConditionDraftChange = (draft: DateFilterConditionDraft) => {
     const { updateDateDraft, openedFilterType } = requireArgs();
@@ -438,13 +491,62 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     if (openedFilterType !== 'dateSet') {
       return;
     }
-    const condition = buildParsedDateFilterFromDraft(draft);
-    commitComboCondition(condition !== null, (set) => ({ kind: 'dateSet', condition, set }));
+    commitComboDrafts({ date: draft }, currentSecond());
+  };
+
+  // 1 つ目の下書き(2 つ目を変えたときに合わせる)。
+  const currentFirst = () => {
+    const state = requireArgs().filterPopoverState;
+    return { number: state?.numberDraft ?? null, text: state?.textDraft ?? null, date: state?.dateDraft ?? null };
+  };
+  const handleSecondConditionAdd = () => {
+    const { openedFilterType, updateSecondDraft } = requireArgs();
+    const kind = filterConditionEditorKindOf(openedFilterType);
+    if (kind === null || currentSecond() !== null) {
+      return;
+    }
+    // 空の 2 つ目は記述子に書かないので、ここでは下書きだけ。
+    updateSecondDraft?.(createSecondConditionDraft(kind));
+  };
+  const handleSecondConditionChange = (second: FilterSecondConditionDraft, options?: ConditionDraftChangeOptions) => {
+    const { updateSecondDraft, derived } = requireArgs();
+    updateSecondDraft?.(second);
+    if (!derived.isComboFilterColumn || options?.commit === false) {
+      return;
+    }
+    commitComboDrafts(currentFirst(), second);
+  };
+  const handleSecondConditionRemove = () => {
+    const { updateSecondDraft, derived } = requireArgs();
+    if (currentSecond() === null) {
+      return;
+    }
+    updateSecondDraft?.(null);
+    if (derived.isComboFilterColumn) {
+      commitComboDrafts(currentFirst(), null);
+    }
   };
 
   // 複合の「条件」個別クリア(選択は保持)。
+  // 変更(1.17.0 / 2 つの条件): 2 つ目があれば 2 つ目を 1 つ目へ上げます。
   const handleComboConditionClear = () => {
-    const { openedFilterType } = requireArgs();
+    const { openedFilterType, patchDrafts } = requireArgs();
+    const second = currentSecond();
+    if (second !== null && patchDrafts !== undefined) {
+      const first = {
+        number: openedFilterType === 'numberSet' ? (second.number ?? DEFAULT_NUMBER_FILTER_DRAFT) : null,
+        text: openedFilterType === 'textSet' ? (second.text ?? DEFAULT_TEXT_FILTER_DRAFT) : null,
+        date: openedFilterType === 'dateSet' ? (second.date ?? DEFAULT_DATE_FILTER_DRAFT) : null,
+      };
+      patchDrafts({
+        ...(first.number !== null ? { numberDraft: first.number } : {}),
+        ...(first.text !== null ? { textDraft: first.text } : {}),
+        ...(first.date !== null ? { dateDraft: first.date } : {}),
+        second: null,
+      });
+      commitComboDrafts(first, null);
+      return;
+    }
     if (openedFilterType === 'textSet') {
       handleTextConditionDraftChange(DEFAULT_TEXT_FILTER_DRAFT);
       return;
@@ -482,10 +584,27 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
       closeColumnFilterPopover();
       return;
     }
+    // 変更(1.17.0 / 2 つの条件): 2 つ目の条件も記述子へ(空なら書かない。1 つ目が空なら 2 つ目を 1 つ目へ)。条件の選択を出す
+    //   text / date の列は条件の種類(mode)も書きます。
+    const textLikeDescriptor =
+      (filterType === 'text' || filterType === 'date') && filterPopoverState.textDraft
+        ? buildTextLikeColumnFilterValueFromDrafts(filterType, filterPopoverState.textDraft, filterPopoverState.second ?? null)
+        : undefined;
+    if (textLikeDescriptor !== undefined) {
+      dispatch(
+        textLikeDescriptor === null
+          ? gridActions.clearColumnFilter(filterPopoverState.columnKey)
+          : gridActions.setColumnFilter(filterPopoverState.columnKey, textLikeDescriptor),
+      );
+      closeColumnFilterPopover();
+      return;
+    }
     if (filterType === 'number') {
-      const descriptor = filterPopoverState.numberDraft
-        ? buildNumberColumnFilterValueFromDraft(filterPopoverState.numberDraft, filterTexts)
-        : null;
+      const descriptor = buildNumberColumnFilterValueFromDrafts(
+        filterPopoverState.numberDraft,
+        filterPopoverState.second ?? null,
+        filterTexts,
+      );
       if (!descriptor) {
         dispatch(gridActions.clearColumnFilter(filterPopoverState.columnKey));
         closeColumnFilterPopover();
@@ -534,6 +653,9 @@ export const createFilterPopoverCommands = <T,>(): FilterPopoverCommands<T> => {
     handleDateConditionDraftChange,
     handleComboConditionClear,
     handleComboSelectionClear,
+    handleSecondConditionAdd,
+    handleSecondConditionChange,
+    handleSecondConditionRemove,
     applyFilterPopoverValue,
     clearFilterPopoverValue,
   };

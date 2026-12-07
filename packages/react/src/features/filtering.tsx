@@ -13,7 +13,7 @@
 //     - FilterChipBar: フィルターチップバー(showFilterChipBar)。
 //   機能セットに無い構成では enableColumnFilter / enableGlobalFilter を false として扱い(createSpreadsheetGrid)、
 //   行は絞り込みません(代役の useFilterOrder は baseOrder をそのまま返し、ポップオーバーは開かない)。
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createColumnFilterStage } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/columnFilterStage';
 import {
   createFilterPopoverCommands,
@@ -42,7 +42,12 @@ import { DEFAULT_FILTERING_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-c
 import type { FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
 
 type FilteringTexts = FeatureLocaleText<typeof DEFAULT_FILTERING_LOCALE_TEXT>;
-import { inferColumnFilterType } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/inferFilterType';
+import { createAutoColumnFilterTypeResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/autoFilterType';
+import {
+  resolveColumnFilterConditions,
+  usesTextFilterOperators,
+  warnIgnoredFilterConditions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnFilterConditions';
 import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { computeSinglePaneColumnExtent } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/geometry';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
@@ -68,7 +73,6 @@ import type {
   GridFeature,
   GridFeatureParts,
 } from './types';
-import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
 
 const useFilterOrder = <T,>({
   rows,
@@ -154,50 +158,35 @@ const useFilterPopover = <T,>({
   rows,
   isLabelRow,
   groupColumns,
+  filterConditions,
 }: FilterPopoverFeatureArgs<T>): FilterPopoverFeatureResult<T> => {
-  // 追加(filter-ext E): filterType: 'auto' の解決結果キャッシュです(列キー → 実効種別)。
-  //   合意仕様「初回オープン時に推定して以後固定」を担保します。行の追加 / 編集で推定が
-  //   揺れると、適用済み記述子(kind)と UI が食い違うためです。
-  //   判定材料が無かった回(conclusive=false: まだ行が空 等)はキャッシュせず、次回再推定します。
-  const autoFilterTypeCacheRef = useRef(new Map<string, ColumnFilterUiType>());
-
-  // 追加(filter-ext E): 'auto' 列の実効フィルター種別を解決します(popover の open 時に 1 回)。
-  //   優先順位: 適用済み記述子の kind > キャッシュ > editor ヒント / 値サンプリング。
-  //   「適用済み記述子が最優先」は applyState で復元された状態(popover を一度も開いていない
-  //   列にフィルターが載っている)でも UI と記述子を一致させるためです。
+  // 追加(filter-ext E): filterType: 'auto' の列の種類を決める所です(列キー → 種類の控えを持つ)。
+  //   合意仕様「初回オープン時に推定して以後固定」を担保します。行の追加 / 編集で推定が揺れると、適用済み記述子(kind)と
+  //   UI が食い違うためです。判定材料が無かった回(conclusive=false: まだ行が空 等)は控えず、次回再推定します。
+  // 変更(1.17.0 / 見出しのフィルター欄): 本体は core logic/autoFilterType(見出しのフィルター欄と控えを共有する)。
+  //   優先順位: 適用済み記述子の kind > 控え > editor ヒント / 値サンプリング。
+  const [autoFilterTypeResolver] = useState(createAutoColumnFilterTypeResolver<T>);
   const resolveAutoColumnFilterType = useCallback(
-    (column: GridColumn<T>): ColumnFilterUiType => {
-      const currentValue = columnFilters[column.key];
-      if (
-        currentValue?.kind === 'numberSet' ||
-        currentValue?.kind === 'textSet' ||
-        currentValue?.kind === 'dateSet' ||
-        currentValue?.kind === 'text'
-      ) {
-        return currentValue.kind;
-      }
-      const cached = autoFilterTypeCacheRef.current.get(column.key);
-      if (cached) {
-        return cached;
-      }
-      const result = inferColumnFilterType({
-        // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で推定します(editorForRow は見ない)。
-        editorType: resolveStaticColumnEditor(column)?.type,
-        isServerSide,
-        rowCount: rows.length,
-        // 変更(別視点のレビュー): ラベル行は空として数えません(見出しの文字で数値の列が文字の列に推定されていた)。
-        getRawValueAt: (index) => {
-          const row = rows[index];
-          return isLabelRow && row !== undefined && isLabelRow(row, index) ? undefined : getCellValue(row, column);
-        },
-      });
-      if (result.conclusive) {
-        autoFilterTypeCacheRef.current.set(column.key, result.filterType);
-      }
-      return result.filterType;
-    },
-    [columnFilters, isServerSide, rows, isLabelRow],
+    (column: GridColumn<T>): ColumnFilterUiType =>
+      autoFilterTypeResolver(column, { columnFilters, isServerSide, rows, isLabelRow }),
+    [autoFilterTypeResolver, columnFilters, isServerSide, rows, isLabelRow],
   );
+  // 'auto' 以外の列はそのまま(見出しのフィルター欄が列ごとに呼ぶ)。
+  const resolveColumnFilterType = useCallback(
+    (column: GridColumn<T>): ColumnFilterUiType =>
+      column.filterType === 'auto' ? resolveAutoColumnFilterType(column) : ((column.filterType ?? 'text') as ColumnFilterUiType),
+    [resolveAutoColumnFilterType],
+  );
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions。select / set / custom は 1)。
+  const resolveFilterConditions = useCallback(
+    (column: GridColumn<T>, filterType: ColumnFilterUiType) =>
+      resolveColumnFilterConditions(filterType, column.filterConditions, filterConditions),
+    [filterConditions],
+  );
+  // select / set / custom の列の filterConditions: 2 は効かないことを開発時に列ごとに 1 回だけ知らせます(本番では何もしない)。
+  useEffect(() => {
+    warnIgnoredFilterConditions(visibleColumns);
+  }, [visibleColumns]);
 
   // 追加(段階 2 DU-11): 行グルーピング中はグループ元の列も開けます(表示から外れているので、自動グループ列の見出しの下に出す)。
   const popoverColumns = useMemo(
@@ -210,14 +199,16 @@ const useFilterPopover = <T,>({
     [groupColumns],
   );
 
-  return useFilterPopoverController({
+  const controller = useFilterPopoverController({
     visibleColumns: popoverColumns,
     columnFilterValues: columnFilters,
     enableColumnFilter: columnFilterEnabled,
     gridRootRef,
     resolveColumnFilterType: resolveAutoColumnFilterType,
     resolveAnchorColumnKey,
+    resolveFilterConditions,
   });
+  return { ...controller, resolveColumnFilterType };
 };
 
 const useFilterPopoverViews = (options: UseLazyModuleOptions) => useLazyModule(filterPopoverModule, options);
@@ -254,6 +245,8 @@ const useFilterPopoverContent = <T,>({
     updateFilterPopoverNumberDraft,
     updateFilterPopoverTextDraft,
     updateFilterPopoverDateDraft,
+    updateFilterPopoverSecondDraft,
+    patchFilterPopoverDrafts,
   } = filterPopover;
 
   // 追加(DS-4 #1): rows[index] の対象列セル値アクセサです。identity は rows/openedFilterColumn に
@@ -372,6 +365,8 @@ const useFilterPopoverContent = <T,>({
       updateTextDraft: updateFilterPopoverTextDraft,
       updateDateDraft: updateFilterPopoverDateDraft,
       filterTexts: localeTexts,
+      updateSecondDraft: updateFilterPopoverSecondDraft,
+      patchDrafts: patchFilterPopoverDrafts,
     },
   );
   const {
@@ -384,6 +379,9 @@ const useFilterPopoverContent = <T,>({
     handleDateConditionDraftChange,
     handleComboConditionClear,
     handleComboSelectionClear,
+    handleSecondConditionAdd,
+    handleSecondConditionChange,
+    handleSecondConditionRemove,
     applyFilterPopoverValue,
     clearFilterPopoverValue,
   } = filterPopoverCommands;
@@ -408,6 +406,10 @@ const useFilterPopoverContent = <T,>({
     // 変更(英語対応): 既定の書き方の raw は文言の表で作り直します(raw は言語によらず日本語のため。describeColumnFilterValue)。
     if (isNumberColumnFilterValue(rawValue)) {
       return describeColumnFilterValue(rawValue, { texts: localeTexts });
+    }
+    // 追加(1.17.0 / 2 つの条件): 条件の種類(mode)か 2 つ目の条件のある text / date は文で出します(「"ペン" を含む または …」)。
+    if (usesTextFilterOperators(rawValue)) {
+      return describeColumnFilterValue(rawValue!, { texts: localeTexts });
     }
     // 変更(記述子化): text/date/select は記述子のため String() 直書きでは "[object Object]" に
     //   なります。表示文字列は columnFilterValueToDraftText 経由で取り出します(custom は空 → なし)。
@@ -466,6 +468,12 @@ const useFilterPopoverContent = <T,>({
       }
       onComboConditionClear={handleComboConditionClear}
       onComboSelectionClear={handleComboSelectionClear}
+      // 追加(1.17.0 / 2 つの条件)
+      filterConditions={filterPopoverState?.filterConditions ?? 1}
+      secondConditionDraft={filterPopoverState?.second ?? null}
+      onSecondConditionAdd={handleSecondConditionAdd}
+      onSecondConditionChange={handleSecondConditionChange}
+      onSecondConditionRemove={handleSecondConditionRemove}
       comboSummaryText={openedComboSummaryText}
       currentValueText={openedFilterCurrentValueText}
       layout={filterPopoverLayout}

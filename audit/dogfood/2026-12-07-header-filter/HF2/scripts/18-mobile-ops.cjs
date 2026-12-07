@@ -1,0 +1,24 @@
+const { open, counts, filters, field } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open('/orders', { viewport: { width: 390, height: 844 }, touch: true, mobile: true, dpr: 2 });
+  await page.click('[data-testid=clear]');
+  await page.getByLabel('Condition buttons').check();
+  await page.waitForTimeout(500);
+  const op = field(page, 'customer').locator('.ssg-header-filter-operator');
+  const b = await op.boundingBox();
+  console.log('operator box', JSON.stringify(b));
+  const selBox = await field(page, 'customer').locator('select').boundingBox();
+  console.log('select box', JSON.stringify(selBox), await field(page, 'customer').locator('select').evaluate((s) => getComputedStyle(s).opacity + ' ' + getComputedStyle(s).pointerEvents));
+  await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+  await page.waitForTimeout(300);
+  console.log('active after tap:', await page.evaluate(() => document.activeElement?.tagName + ' ' + document.activeElement?.getAttribute('aria-label')));
+  await field(page, 'customer').locator('select').selectOption('startsWith');
+  await page.waitForTimeout(300);
+  console.log('active after select:', await page.evaluate(() => document.activeElement?.tagName + ' ' + document.activeElement?.getAttribute('aria-label')));
+  await page.keyboard.type('sato');
+  await page.waitForTimeout(700);
+  console.log('state', JSON.stringify((await filters(page)).columnFilters), (await counts(page)).shown);
+  await page.screenshot({ path: 'shots/18-mobile-ops.png', clip: { x: 0, y: 600, width: 390, height: 200 } });
+  console.log(logs.filter((l) => !l.includes('DevTools') && !l.includes('HMR')).join('\n'));
+  await browser.close();
+})();

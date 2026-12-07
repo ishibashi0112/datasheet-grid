@@ -1,4 +1,5 @@
-import type { ParsedTextFilter } from '../model/gridTypes.unbound';
+import type { ColumnFilterSecond, ParsedTextFilter } from '../model/gridTypes.unbound';
+import { joinConditionPredicates } from './columnFilterConditions';
 // 追加(filter-ext C): 候補連動(条件で Set 候補一覧を絞る)の単一値判定です。
 //   行 predicate(compileParsedTextPredicate)と同一の意味論を共有します。
 import { matchesParsedTextFilter } from './filtering';
@@ -109,14 +110,19 @@ export const parsedTextFilterToConditionDraft = (
 // 追加(filter-ext C): 候補連動 ── Set 候補一覧をテキスト条件で絞ります(条件 null は
 //   同一参照で素通し)。候補は文字列 value で、'' = 空白項目です(blank 条件でのみ一致)。
 //   収集(collector)は全候補 1 回きりで、本関数は表示時の軽量フィルタです。
+// 変更(1.17.0 / 2 つの条件): 2 つ目の条件があれば、2 つを合わせた条件で絞ります。
 export const filterOptionsByTextCondition = <O extends { value: string }>(
   options: O[],
   condition: ParsedTextFilter | null,
+  second?: ColumnFilterSecond<ParsedTextFilter> | undefined,
 ): O[] => {
   if (!condition) {
     return options;
   }
-  return options.filter((option) =>
-    matchesParsedTextFilter(condition, option.value),
-  );
+  const matches = joinConditionPredicates(
+    (value: string) => matchesParsedTextFilter(condition, value),
+    second ? (value: string) => matchesParsedTextFilter(second.condition, value) : null,
+    second?.join ?? 'and',
+  )!;
+  return options.filter((option) => matches(option.value));
 };

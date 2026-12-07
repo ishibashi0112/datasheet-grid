@@ -40,7 +40,17 @@ import {
 import { useVirtualizerCore } from './hooks/useVirtualizerCore';
 // 追加(本体分解 E-7): グリッドエンジン(リゾルバ / コマンド / 通知 / DOM コントローラ / store の束ね。React 非依存)。
 import { createGridEngine } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/createGridEngine';
-import { useControllerLifecycle, useIsomorphicLayoutEffect } from './hooks/useController';
+import { useControllerLifecycle, useIsomorphicLayoutEffect, type ControllerLike } from './hooks/useController';
+import type {
+  HeaderFilterColumnInfo,
+  HeaderFilterControllerArgs,
+  HeaderFilterFieldPart,
+  HeaderFilterGridTarget,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
+import {
+  findHeaderFilterFocusTarget,
+  releaseHeaderFilterCaret,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/utils/headerFilterFocus';
 import { createCellCommands, writeCellValueTo } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/cellCommands';
 import { GRID_DENSITY_DIMENSIONS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/density';
 import {
@@ -215,6 +225,7 @@ import {
 import type {
   CellCoord,
   CellRenderState,
+  ColumnFilterValue,
   GridColumn,
   // 追加(1.8.0): 右クリックメニューの「変更を取り消す」の項目の型です。
   GridContextMenuItem,
@@ -305,6 +316,9 @@ const EMPTY_ROWS: never[] = [];
 const NO_HEADER_COLUMN_FILTERS: Record<string, never> = {};
 // 追加(段階 2 DU-11): グルーピングしていないときのグループ元の列(参照を保つ)。
 const EMPTY_GROUP_COLUMNS: never[] = [];
+// 追加(1.17.0 / 見出しのフィルター欄): 欄の段が無いときの欄のある列(参照を安定させる)と、機能が無い構成のコントローラの代わり。
+const EMPTY_HEADER_FILTER_COLUMNS: HeaderFilterColumnInfo[] = [];
+const NOOP_HEADER_FILTER_CONTROLLER: ControllerLike<HeaderFilterControllerArgs> = { update: () => {} };
 
 // 追加(stage ②): serverSide query 構築/debounce 用の安定既定値・定数です。
 //   clientSide では query を空に保ち(フックは inert)、参照同一で memo/effect を不要に揺らしません。
@@ -541,6 +555,10 @@ export function useGridShell<T extends object>({
   columnGroups: columnGroupsProp,
   columnGroupHeaderHeight: columnGroupHeaderHeightProp,
   onColumnGroupOpenChange,
+  // 追加(1.17.0 / 見出しのフィルター欄と 2 つの条件)。
+  headerFilters,
+  headerFilterHeight: headerFilterHeightProp,
+  filterConditions,
   // 追加(1.9.0 / ツリーデータ): 平らな rows と親の行のキーから作る開閉できる階層の表。
   treeData,
   onTreeRowOpenChange,
@@ -1073,8 +1091,18 @@ export function useGridShell<T extends object>({
   const pinnedBottom = PinnedRows && pinnedBottomRows && pinnedBottomRows.length > 0 ? pinnedBottomRows : null;
   const pinnedTopCount = pinnedTop?.length ?? 0;
   const pinnedBottomCount = pinnedBottom?.length ?? 0;
+  // 追加(1.17.0 / 見出しのフィルター欄): 列見出しの下の欄の段(機能セットに headerFilters があり、列フィルターが使えるときだけ。
+  //   無ければ 0 = 今までどおり)。段の行の数(headerRowDepth)は aria-rowindex をずらすのに使います(列見出しの行の番号は変えない)。
+  const headerFiltersFeature = features.headerFilters;
+  const headerFiltersActive =
+    headerFiltersFeature !== undefined && headerFilters !== undefined && headerFilters !== false && columnFilterEnabled;
+  const headerFilterRowHeight = headerFiltersActive ? Math.max(0, headerFilterHeightProp ?? columnHeaderHeight) : 0;
+  const headerRowDepth = columnGroupDepth + (headerFiltersActive ? 1 : 0);
+  // 欄のコントローラ(機能セットは作った後に変わらないので、無い構成では作らない)。
+  const [headerFilterController] = useState(() => headerFiltersFeature?.createHeaderFilterController() ?? null);
   // 変更(1.6.0 / 列見出しの多段化): 列のグループの段の高さも足します(無ければ 0)。
-  const headerHeight = columnGroupHeight + columnHeaderHeight + pinnedTopCount * rowHeight;
+  // 変更(1.17.0 / 見出しのフィルター欄): 欄の段の高さも足します(無ければ 0)。
+  const headerHeight = columnGroupHeight + columnHeaderHeight + headerFilterRowHeight + pinnedTopCount * rowHeight;
   const footerHeight = totalRowHeight + pinnedBottomCount * rowHeight;
   // 追加(1.2.0 / 1.1.0 の確かめ直し RV3-要望): 下の固定行を合計行の下に置く(小計 → 消費税 → 税込の順)。合計行が無ければ
   //   いつもどおり。下端に固定する高さ(footerHeight)は同じで、並び(描く順・sticky の bottom・aria-rowindex・エクスポート)だけ変わる。
@@ -1082,7 +1110,8 @@ export function useGridShell<T extends object>({
   // ドラッグ(範囲選択 / フィルハンドル / 行ドラッグ)のヒットテストと上の自動スクロールの帯に渡す、上端に固定する高さ。
   //   上の固定行があるときだけ(無ければ 0 = 従来どおり、列見出しの上端から 24px の帯)。
   // 変更(1.6.0 / 列見出しの多段化): 列のグループの段があるときも(段の上で範囲選択の自動スクロールが始まらないように)。
-  const stickyTopHeight = pinnedTopCount > 0 || columnGroupHeight > 0 ? headerHeight : 0;
+  // 変更(1.17.0 / 見出しのフィルター欄): 欄の段があるときも(欄の上で範囲選択の自動スクロールが始まらないように)。
+  const stickyTopHeight = pinnedTopCount > 0 || columnGroupHeight > 0 || headerFilterRowHeight > 0 ? headerHeight : 0;
 
 
 
@@ -1159,6 +1188,7 @@ export function useGridShell<T extends object>({
     rows,
     isLabelRow: labelRowEnabled ? labelIsLabelRow : undefined,
     groupColumns: activeGroupColumns,
+    filterConditions,
   });
   const {
     filterPopoverRef,
@@ -4091,6 +4121,18 @@ export function useGridShell<T extends object>({
     onToggleTreeRow: treeStage ? gridApi.toggleTreeCell : undefined,
     // 追加(1.16.0 / セルの結合): 結合から出るとき(入ったセルの行 / 列から)。
     cellSpans: engine.cellSpan,
+    // 追加(1.17.0 / 見出しのフィルター欄): 表の 1 行目の ↑ で、その列の欄へ(欄の無い列は今までどおり動かない)。
+    onArrowUpFromFirstRow:
+      headerFiltersActive && headerFilterController !== null
+        ? (cell: CellCoord | null) => {
+            // 行の無い表(null)は最後にいた欄へ(1.17.0 の実アプリの点検 HF1-02)。
+            if (cell === null) {
+              return headerFilterController.enterFromGrid(null);
+            }
+            const column = orderedColumns[cell.col];
+            return column !== undefined && headerFilterController.enterFromGrid(column.key);
+          }
+        : undefined,
   });
 
   // 修正(段階 2 の見直し): セルや見出しの中の消費側の要素(renderCell のボタンなど)で Tab を押し、表の中にもう止まる要素が
@@ -4256,6 +4298,88 @@ export function useGridShell<T extends object>({
   const focusGridRoot = useCallback(() => {
     gridRootRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // ── 見出しのフィルター欄(1.17.0)──────────────────────────
+  // 欄のある列(見えている順。合成列・filterType の無い列・headerFilter: false の列は欄を出さない)と、欄のコントローラの接続。
+  //   欄は列フィルターの記述子を読み書きします('auto' の列はフィルター画面と同じ推定 = 最初に見出しを描いたときの行から)。
+  const resolveFilterTypeForHeader = filterPopover.resolveColumnFilterType;
+  const headerFilterColumns = useMemo(
+    () =>
+      headerFiltersActive && headerFiltersFeature !== undefined
+        ? headerFiltersFeature.resolveHeaderFilterColumns(orderedColumns, headerFilters, resolveFilterTypeForHeader)
+        : EMPTY_HEADER_FILTER_COLUMNS,
+    [headerFiltersActive, headerFiltersFeature, orderedColumns, headerFilters, resolveFilterTypeForHeader],
+  );
+  const headerFilterFields = useMemo(
+    () => new Map(headerFilterColumns.map((info) => [info.key, info] as const)),
+    [headerFilterColumns],
+  );
+  // 欄の読み上げの名前(同じ名前の列はグループの道筋つき)。
+  const headerFilterTitleOf = useCallback(
+    (column: GridColumn<T>) => columnTitles?.get(column.key) ?? (column.title || column.key),
+    [columnTitles],
+  );
+  useControllerLifecycle(headerFilterController ?? NOOP_HEADER_FILTER_CONTROLLER, {
+    columns: headerFilterColumns,
+    columnFilters: uiState.filters.columnFilters,
+    texts: localeTexts,
+    setColumnFilter: (columnKey: string, value: ColumnFilterValue) => dispatch(gridActions.setColumnFilter(columnKey, value)),
+    clearColumnFilter: (columnKey: string) => dispatch(gridActions.clearColumnFilter(columnKey)),
+    // 欄へ(中央の列が横の仮想化で描かれていなければ、見える所へ動かして描かれるのを待つ)。
+    focusField: (columnKey: string, part?: HeaderFilterFieldPart) => {
+      const colIndex = orderedColumns.findIndex((column) => column.key === columnKey);
+      if (colIndex < 0) {
+        return;
+      }
+      const left = gridApi.horizontalTargetFor(colIndex, 'auto');
+      if (left !== null) {
+        gridApi.applyScroll(null, left, 'auto');
+      }
+      let tries = 0;
+      const attempt = () => {
+        const field = findHeaderFilterFocusTarget(gridRootRef.current, columnKey, part);
+        if (field) {
+          field.focus({ preventScroll: true });
+          return;
+        }
+        tries += 1;
+        if (tries < 8) {
+          requestAnimationFrame(attempt);
+        }
+      };
+      attempt();
+    },
+    // 表へ戻る(column / firstColumn = 表の 1 行目のその列 / 最初の列を選ぶ。行が無ければ選ばずにフォーカスだけ)。
+    focusGrid: (target: HeaderFilterGridTarget) => {
+      if (target.kind !== 'keep' && viewRowCount > 0) {
+        const first = resolveFirstDataCell(rowModel, orderedColumns);
+        const col =
+          target.kind === 'column' ? orderedColumns.findIndex((column) => column.key === target.columnKey) : first.col;
+        if (col >= 0) {
+          dispatch(gridActions.startSelection({ row: first.row, col }));
+          dispatch(gridActions.endSelection());
+          gridApi.scrollToCellInternal(first.row, col, 'auto');
+        }
+      }
+      releaseHeaderFilterCaret(gridRootRef.current);
+      focusGridRoot();
+    },
+    openPopover: (columnKey: string) => {
+      const column = orderedColumns.find((candidate) => candidate.key === columnKey);
+      if (column) {
+        openColumnFilterPopover(column);
+      }
+    },
+    popoverColumnKey: openedFilterColumn?.key ?? null,
+    closePopover: closeColumnFilterPopover,
+  });
+  // enableColumnFilter={false} の表で headerFilters を書いたら開発時に 1 回だけ知らせます(欄は出さない)。
+  const headerFiltersGiven = headerFilters !== undefined && headerFilters !== false;
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' && headerFiltersGiven && !columnFilterEnabled) {
+      headerFiltersFeature?.warnHeaderFiltersWithoutColumnFilter();
+    }
+  }, [headerFiltersFeature, headerFiltersGiven, columnFilterEnabled]);
   const handleCellDoubleClickWithController = useCallback(
     (cell: CellCoord, event: MouseEvent) => {
       // 追加(G-1): 既定の動作(編集開始)の前に onCellDoubleClick を呼びます(読み取り専用セルでも呼ぶため
@@ -5399,7 +5523,7 @@ export function useGridShell<T extends object>({
         cells={totalRowCells}
         label={totalRowLabel}
         labelColumnKey={totalRowLabelColumnKey}
-        ariaRowIndex={ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount) + columnGroupDepth}
+        ariaRowIndex={ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 0 : pinnedBottomCount) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         renderCell={totalRowRenderCell}
         rowClassName={totalRowSlot.className}
@@ -5427,11 +5551,11 @@ export function useGridShell<T extends object>({
         leadingWidth={leadingWidth}
         rows={pinnedRows}
         rowHeight={rowHeight}
-        stickyOffset={position === 'top' ? columnGroupHeight + columnHeaderHeight : pinnedBelowTotal ? 0 : totalRowHeight}
+        stickyOffset={position === 'top' ? columnGroupHeight + columnHeaderHeight + headerFilterRowHeight : pinnedBelowTotal ? 0 : totalRowHeight}
         bodyHeight={position === 'top' || pinnedBelowTotal ? 0 : physicalBodyHeight}
         renderEntries={renderEntries}
         rowKeyGetter={resolvedRowKeyGetter}
-        ariaRowIndexStart={(position === 'top' ? 2 : ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)) + columnGroupDepth}
+        ariaRowIndexStart={(position === 'top' ? 2 : ariaBodyRowCount + 2 + pinnedTopCount + (pinnedBelowTotal ? 1 : 0)) + headerRowDepth}
         rowHeaderCellStyle={rowHeaderCellStyle}
         getRowClassName={getRowClassName}
         showCellOverflowTooltip={showCellOverflowTooltip}
@@ -5483,6 +5607,35 @@ export function useGridShell<T extends object>({
         onGroupPointerDown={handleColumnGroupHeaderPointerDown}
         onResizePointerDown={handleColumnGroupResizePointerDown}
         onGripPointerDown={onColumnsChange ? columnReorder.onColumnGroupDragHandlePointerDown : undefined}
+      />
+    ) : null;
+
+  // ── 見出しのフィルター欄の段(1.17.0)──────────────────────
+  // 列見出しの行の直後の sticky の行(各ペイン)。中央は描いている列だけ(フォーカスのある欄の列は外さない = 部品の中)。
+  const HeaderFilterRow = headerFiltersFeature?.HeaderFilterRow;
+  const renderHeaderFilterRow = (
+    pane: GridPaneKind,
+    ownsRowHeader: boolean,
+    leadingWidth: number,
+    renderEntries: PaneColumnEntry<T>[],
+  ) =>
+    HeaderFilterRow && headerFiltersActive && headerFilterController !== null ? (
+      <HeaderFilterRow<T>
+        pane={pane}
+        ownsRowHeader={ownsRowHeader}
+        leadingWidth={leadingWidth}
+        height={headerFilterRowHeight}
+        stickyTop={columnGroupHeight + columnHeaderHeight}
+        ariaRowIndex={columnGroupDepth + 2}
+        rowHeaderCellStyle={rowHeaderCellStyle}
+        renderEntries={renderEntries}
+        paneEntries={paneLayout[pane].entries}
+        fields={headerFilterFields}
+        columnFilters={uiState.filters.columnFilters}
+        controller={headerFilterController}
+        titleOf={headerFilterTitleOf}
+        openedPopoverColumnKey={openedFilterColumn?.key ?? null}
+        slots={slots}
       />
     ) : null;
 
@@ -5747,7 +5900,8 @@ export function useGridShell<T extends object>({
         const ownerDocument = target.ownerDocument;
         return isAnyGridPopupOpen && (target === ownerDocument.body || target === ownerDocument.documentElement);
       }
-      if (target.closest('.ssg-cell-editor, [data-ssg-find-bar]') !== null) {
+      // 変更(1.17.0 / レビュー B-3): 見出しのフィルター欄の Escape も(打ちかけを戻して表へ戻るのに使う)。
+      if (target.closest('.ssg-cell-editor, [data-ssg-find-bar], .ssg-header-filter-row') !== null) {
         return true;
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
@@ -6235,7 +6389,7 @@ export function useGridShell<T extends object>({
           role={treeStage ? 'treegrid' : 'grid'}
           aria-label={ariaLabel}
           // 変更(合計行 3A): 合計行を表示しているときは 1 行足します(見出し行 + 表示行 + 合計行)。
-          aria-rowcount={ariaBodyRowCount + 1 + pinnedTopCount + pinnedBottomCount + (totalRowEnabled ? 1 : 0) + columnGroupDepth}
+          aria-rowcount={ariaBodyRowCount + 1 + pinnedTopCount + pinnedBottomCount + (totalRowEnabled ? 1 : 0) + headerRowDepth}
           aria-colcount={orderedColumns.length + 1}
           aria-multiselectable={enableRangeSelection || undefined}
           aria-readonly={readOnly || undefined}
@@ -6324,6 +6478,8 @@ export function useGridShell<T extends object>({
                   onColumnHeaderContextMenu={openColumnMenuFromContextMenu}
                   onColumnDragHandlePointerDown={headerDragHandler}
                 />
+                {/* 追加(1.17.0 / 見出しのフィルター欄): 列見出しの行の直後の欄の段(sticky)。 */}
+                {renderHeaderFilterRow('left', true, leftLeadingWidth, leftRenderEntries)}
                 {/* 追加(1.1.0 / 固定行): 上に固定する行(列見出しの直後の sticky の器)。 */}
                 {renderPinnedRows('top', 'left', true, leftLeadingWidth, leftRenderEntries)}
 
@@ -6479,7 +6635,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
+                  ariaRowOffset={pinnedTopCount + headerRowDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}
@@ -6590,6 +6746,8 @@ export function useGridShell<T extends object>({
                 onColumnHeaderContextMenu={openColumnMenuFromContextMenu}
                 onColumnDragHandlePointerDown={headerDragHandler}
               />
+              {/* 追加(1.17.0 / 見出しのフィルター欄): 列見出しの行の直後の欄の段(sticky)。 */}
+              {renderHeaderFilterRow('center', centerOwnsRowHeader, centerLeadingWidth, centerRenderEntries)}
               {/* 追加(1.1.0 / 固定行): 上に固定する行(列見出しの直後の sticky の器)。 */}
               {renderPinnedRows('top', 'center', centerOwnsRowHeader, centerLeadingWidth, centerRenderEntries)}
 
@@ -6744,7 +6902,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
+                  ariaRowOffset={pinnedTopCount + headerRowDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}
@@ -6859,6 +7017,8 @@ export function useGridShell<T extends object>({
                   onColumnHeaderContextMenu={openColumnMenuFromContextMenu}
                   onColumnDragHandlePointerDown={headerDragHandler}
                 />
+                {/* 追加(1.17.0 / 見出しのフィルター欄): 列見出しの行の直後の欄の段(sticky)。 */}
+                {renderHeaderFilterRow('right', false, rightLeadingWidth, rightRenderEntries)}
                 {/* 追加(1.1.0 / 固定行): 上に固定する行(列見出しの直後の sticky の器)。 */}
                 {renderPinnedRows('top', 'right', false, rightLeadingWidth, rightRenderEntries)}
 
@@ -7011,7 +7171,7 @@ export function useGridShell<T extends object>({
                   onGroupToggle={handleGroupToggle}
                   GroupRow={GroupRow}
                   rowHeaderCellStyle={rowHeaderCellStyle}
-                  ariaRowOffset={pinnedTopCount + columnGroupDepth}
+                  ariaRowOffset={pinnedTopCount + headerRowDepth}
                   hoveredRowIndex={resolvedHoveredRowIndex}
                   isWholeGridSelected={isWholeGridSelected}
                   enableRowSelection={enableRowSelection}

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>入力欄から div へ focus() した後の IME の入る先(グリッドなし)</title>
+<input id="inp" value="佐藤">
+<div id="shell" tabindex="-1" style="width:200px;height:60px;border:1px solid #888">shell</div>
+<div id="mode"></div>
+<script>
+  const mode = new URLSearchParams(location.search).get('mode') || 'focus';
+  document.getElementById('mode').textContent = mode;
+  inp.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    if (mode === 'blur') inp.blur();
+    if (mode === 'clear') { shell.focus(); document.getSelection().removeAllRanges(); return; }
+    shell.focus();
+  });
+</script>

@@ -67,6 +67,7 @@ import type { DetailRowExtra, RowMetrics } from '@ishibashi0112/spreadsheet-grid
 import type {
   CellCoord,
   ColumnFilterValue,
+  ColumnFilterUiType,
   GridColumn,
   GridContextMenuItem,
   GridContextMenuParams,
@@ -89,6 +90,12 @@ import type { GridScrollHint } from '../view/GridScrollHint';
 import type { GridTotalRow } from '../view/GridTotalRow';
 import type { GridPinnedRows } from '../view/GridPinnedRows';
 import type { GridColumnGroupHeader } from '../view/GridColumnGroupHeader';
+import type { GridHeaderFilterRow } from '../view/GridHeaderFilterRow';
+import type {
+  createHeaderFilterController,
+  resolveHeaderFilterColumns,
+  warnHeaderFiltersWithoutColumnFilter,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/headerFilterController';
 import type { SearchSelectCellEditor } from '../editors/SearchSelectCellEditor';
 import type { DateTimeCellEditor } from '../editors/DateTimeCellEditor';
 import type { MultiSelectCellEditor } from '../editors/MultiSelectCellEditor';
@@ -213,8 +220,13 @@ export type FilterPopoverFeatureArgs<T> = {
   isLabelRow?: ((row: T, sourceIndex: number) => boolean) | undefined;
   // 追加(段階 2 DU-11): 行グルーピング中のグループ元の列(表示から外れているが絞り込める。グルーピングしていなければ空)。
   groupColumns?: GridColumn<T>[] | undefined;
+  // 追加(1.17.0 / 2 つの条件): グリッドの filterConditions(列の filterConditions が先)。
+  filterConditions?: 1 | 2 | undefined;
 };
-export type FilterPopoverFeatureResult<T> = ReturnType<typeof useFilterPopoverController<T>>;
+// 変更(1.17.0): 'auto' の列の種類を決める所(フィルター画面と見出しのフィルター欄で共有)と、列に置ける条件の数を足します。
+export type FilterPopoverFeatureResult<T> = ReturnType<typeof useFilterPopoverController<T>> & {
+  resolveColumnFilterType: (column: GridColumn<T>) => ColumnFilterUiType;
+};
 // ポップオーバーの中身(候補の収集・派生値・コマンド群・描画)の hook が受け取るシェルの値です。
 export type FilterPopoverContentFeatureArgs<T> = {
   filterPopover: FilterPopoverFeatureResult<T>;
@@ -455,6 +467,14 @@ export type ReactGridFeatures = {
     columnHeaderSpanRows: typeof columnHeaderSpanRows;
     createColumnChooserDropClamp: typeof createColumnChooserDropClamp;
     ColumnGroupHeader: typeof GridColumnGroupHeader;
+  } | undefined;
+  // 見出しのフィルター欄(1.17.0 / headerFilters): 欄の打ちかけ・待ち・キーのコントローラと欄のある列の選び方(core)+ 各ペインの
+  //   欄の段の部品。列フィルターの記述子を読み書きするので filtering の機能も要る。
+  headerFilters?: FeatureLocaleDefaults & {
+    createHeaderFilterController: typeof createHeaderFilterController;
+    resolveHeaderFilterColumns: typeof resolveHeaderFilterColumns;
+    warnHeaderFiltersWithoutColumnFilter: typeof warnHeaderFiltersWithoutColumnFilter;
+    HeaderFilterRow: typeof GridHeaderFilterRow;
   } | undefined;
   // 検索できる選択エディタ(1.7.0 / select エディタの search / loadOptions / allowFreeText): 打って絞り込むエディタの部品。
   selectSearch?: FeatureLocaleDefaults & {

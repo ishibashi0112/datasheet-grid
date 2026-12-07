@@ -1,0 +1,6 @@
+body {
+  margin: 0;
+}
+.parts-grid .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input {
+  background: color-mix(in srgb, var(--ssg-accent) 8%, var(--ssg-cell-bg));
+}

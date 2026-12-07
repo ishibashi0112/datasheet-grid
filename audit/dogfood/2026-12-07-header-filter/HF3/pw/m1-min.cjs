@@ -1,0 +1,60 @@
+// 最小再現: min.html
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await (await browser.newContext({ viewport: { width: 900, height: 600 } })).newPage()
+  const logs = []
+  page.on('console', (m) => { if (m.type() === 'warning' || m.type() === 'error') logs.push(`[${m.type()}] ${m.text()}`) })
+  page.on('pageerror', (e) => logs.push(`[pageerror] ${e.message}`))
+  await page.goto('http://127.0.0.1:5773/min.html')
+  await page.waitForSelector('.ssg-body-row')
+  await page.waitForTimeout(500)
+  const shown = () => page.evaluate(() => [...document.querySelectorAll('.ssg-body-row[data-pane=center], .ssg-body-row:not([data-pane])')].length)
+  const qtyCell = () => page.evaluate(() => { const c = document.querySelector('[data-ssg-header-filter-key=qty]'); return { input: c.querySelector('input')?.value ?? null, summary: c.querySelector('.ssg-header-filter-summary')?.textContent ?? null } })
+  const fd = async () => page.evaluate(() => { const a = document.activeElement; return `${a.tagName}.${String(a.className).split(' ')[0]} "${a.getAttribute('aria-label') ?? ''}"` })
+  // 1) raw: ''
+  await page.click('#apply-raw-empty'); await page.waitForTimeout(300)
+  console.log("1) raw:'' →", '行', await shown(), '(期待 4: 100,200,1800,1900,2000 → 5)', '欄', JSON.stringify(await qtyCell()), 'log', await page.textContent('#log'))
+  await page.click('#apply-raw-text'); await page.waitForTimeout(300)
+  console.log("   raw:'300 未満' →", '行', await shown(), '欄', JSON.stringify(await qtyCell()))
+  // 1b) raw '' の欄を押して何も変えずに Enter → 2 つ目が消えるか
+  await page.click('#apply-raw-empty'); await page.waitForTimeout(300)
+  await page.locator('[data-ssg-header-filter-key=qty] input').click()
+  await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log("   raw:'' の欄で Enter →", 'log', await page.textContent('#log'), '行', await shown())
+  // 2) select の選ぶ型のボタン
+  await page.locator('[data-ssg-header-filter-key=status] .ssg-header-filter-summary').click(); await page.waitForTimeout(500)
+  console.log('2) 状態のボタンを押す → focus', await fd(), 'popover', await page.evaluate(() => !!document.querySelector('.ssg-filter-popover')))
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('   Esc → focus', await fd(), 'popover', await page.evaluate(() => !!document.querySelector('.ssg-filter-popover')))
+  await page.keyboard.press('Tab'); console.log('   Tab → focus', await fd())
+  await page.mouse.click(800, 550); await page.waitForTimeout(300)
+  // キーで: 1 行目の状態から ↑ → Enter
+  await page.locator('.ssg-body-cell[data-ssg-col-key=status]').first().click()
+  await page.keyboard.press('ArrowUp'); console.log('   ↑ →', await fd())
+  await page.keyboard.press('Enter'); await page.waitForTimeout(500)
+  console.log('   Enter → focus', await fd(), 'popover', await page.evaluate(() => !!document.querySelector('.ssg-filter-popover')))
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape'); await page.waitForTimeout(300)
+  console.log('   ↓, Esc → focus', await fd(), 'popover', await page.evaluate(() => !!document.querySelector('.ssg-filter-popover')))
+  await page.mouse.click(800, 550); await page.waitForTimeout(300)
+  // 3) 0 行に絞った後、キーで欄へ戻れるか
+  await page.locator('.ssg-body-cell[data-ssg-col-key=qty]').first().click()
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('Control+A'); await page.keyboard.type('>99999'); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  console.log('3) >99999 → 行', await shown(), 'focus', await fd())
+  await page.keyboard.press('ArrowDown'); console.log('   ↓ →', await fd())
+  await page.keyboard.press('ArrowUp'); console.log('   ↑ →', await fd())
+  await page.keyboard.press('Alt+ArrowDown'); await page.waitForTimeout(300); console.log('   Alt+↓ →', await fd())
+  // 4) 要約の × / Delete
+  await page.click('#apply-raw-text'); await page.waitForTimeout(300)
+  await page.locator('.ssg-body-cell[data-ssg-col-key=qty]').first().click()
+  await page.keyboard.press('ArrowUp'); console.log('4) ↑ →', await fd())
+  for (const k of ['Delete', 'Backspace']) { await page.keyboard.press(k); await page.waitForTimeout(200); console.log(`   ${k} → log`, await page.textContent('#log')) }
+  await page.keyboard.press('Tab'); console.log('   Tab →', await fd())
+  // 5) 読めない式をキーで打つ: ツールチップ / aria-describedby
+  await page.keyboard.press('Shift+Tab'); await page.keyboard.press('Shift+Tab')
+  console.log('5)', await fd())
+  await page.keyboard.type('>1x'); await page.waitForTimeout(500)
+  console.log('   >1x →', await page.evaluate(() => { const i = document.activeElement; const tip = [...document.querySelectorAll('.ssg-tooltip')].map((t) => t.className + ':' + t.textContent); return { invalid: i.getAttribute('aria-invalid'), describedby: i.getAttribute('aria-describedby'), tip } }))
+  console.log('console:', logs.join(' | ') || '(なし)')
+  await browser.close()
+})()

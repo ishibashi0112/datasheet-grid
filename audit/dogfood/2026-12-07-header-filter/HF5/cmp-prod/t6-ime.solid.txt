@@ -1,0 +1,14 @@
+前: input="" f=null shown=20000 log=0
+変換中(さとう)で 600ms 待つ: input="さとう" f=null shown=20000 log=0
+変換候補 佐藤 で 400ms: input="佐藤" f=null shown=20000 log=0
+確定 直後: input="佐藤" f=null shown=20000 log=0
+確定 400ms 後: input="佐藤" f={"kind":"text","value":"佐藤"} shown=1603 log=1
+変換中に Enter(229): input="佐藤あや" f={"kind":"text","value":"佐藤"} shown=1603 log=1
+彩 を確定 500ms 後: input="佐藤彩" f={"kind":"text","value":"佐藤彩"} shown=0 log=2
+変換中に Esc(229) focus=ssg-header-filter-input
+変換を消して 500ms: input="佐藤彩" f={"kind":"text","value":"佐藤彩"} shown=0 log=2
+件数 変換中 ＞＝２０ f=null
+件数 確定 ＞＝２０ f={"kind":"numberSet","condition":{"mode":"comparison","operator":">=","value":20},"set":null} input=＞＝２０
+離れた後 input=20 face=≥
+日付 ≧１２／１ f={"kind":"dateSet","condition":{"mode":"onOrAfter","value":"2026-12-01"},"set":null}
+

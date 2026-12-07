@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acquireTooltipController,
   hideActiveCellTooltip,
+  revealTooltip,
   scheduleActiveCellTooltip,
 } from './tooltipController';
 
@@ -348,5 +349,45 @@ describe('アクティブセルのツールチップ(AP-35)', () => {
     scheduleActiveCellTooltip('active-cell', root);
     vi.advanceTimersByTime(100);
     expect(findTooltip()).toBeNull();
+  });
+});
+
+// 追加(1.17.0 の実アプリの点検 HF1-06 / HF3-05 / HF6-01): 見出しのフィルター欄の読めない式の例をフォーカスのある間すぐ出す。
+describe('revealTooltip(1.17.0)', () => {
+  let shell: HTMLDivElement;
+  let input: HTMLInputElement;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    shell = document.createElement('div');
+    shell.className = 'ssg-shell';
+    input = document.createElement('input');
+    input.setAttribute('data-ssg-tooltip', '例: >1000');
+    shell.appendChild(input);
+    document.body.appendChild(shell);
+    input.focus();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    shell.remove();
+  });
+
+  it('すぐ出し、文言が消えたら次のフレームで閉じる。コントローラが無い・文言が無いときは出さない', () => {
+    revealTooltip(input);
+    expect(findTooltip()).toBeNull();
+    const controller = acquireTooltipController();
+    input.setAttribute('data-ssg-tooltip', '');
+    revealTooltip(input);
+    expect(isVisible()).toBe(false);
+    input.setAttribute('data-ssg-tooltip', '例: >1000');
+    revealTooltip(input);
+    expect(isVisible()).toBe(true);
+    expect(findTooltip()?.textContent).toBe('例: >1000');
+    // 打ち直して読めるようになった(文言が消えた)。
+    input.removeAttribute('data-ssg-tooltip');
+    vi.advanceTimersByTime(50);
+    expect(isVisible()).toBe(false);
+    controller.dispose();
   });
 });

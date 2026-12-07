@@ -119,6 +119,12 @@ function watchTarget() {
       hideTooltip();
       return;
     }
+    // 追加(1.17.0): キーボードで出したツールチップ(revealTooltip / アクティブセル)は、対象の文言が消えたら閉じます
+    //   (見出しのフィルター欄の読めない式を打ち直して読めるようになった)。
+    if (currentTarget === activatedTarget && (currentTarget.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === '') {
+      hideTooltip();
+      return;
+    }
     watchFrameId = requestAnimationFrame(tick);
   };
   watchFrameId = requestAnimationFrame(tick);
@@ -442,6 +448,23 @@ export function scheduleActiveCellTooltip(cellId: string, focusRoot: Element | n
       cancelAnimationFrame(frameId);
     }
   };
+}
+
+// 追加(1.17.0 の実アプリの点検 HF1-06 / HF3-05 / HF6-01): フォーカスのある要素の文言をすぐ出します(見出しのフィルター欄の
+//   読めない式の書き方の例。これまではマウスを乗せ直したときだけ出て、打っている人には見えなかった)。グリッドの外へフォーカスが
+//   移る・押す・スクロール・Escape・文言が消えると閉じます(アクティブセルの検査 NG のツールチップと同じ扱い)。
+export function revealTooltip(target: Element): void {
+  if (refCount === 0 || (target.getAttribute(TOOLTIP_ATTRIBUTE) ?? '') === '') {
+    return;
+  }
+  if (currentTarget !== target) {
+    hideTooltip();
+    showTooltipFor(target);
+  }
+  if (currentTarget === target) {
+    activatedTarget = target;
+    activatedFocusRoot = target.closest('.ssg-shell');
+  }
 }
 
 // 追加(1.0.1 / AP-35): アクティブセルのために出したツールチップを閉じます(編集を始めた / 検査 NG でないセルへ移った)。

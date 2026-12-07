@@ -1,0 +1,10 @@
+const L = require('./lib.cjs')
+;(async () => {
+  const { browser, page, logs } = await L.open('?nofail=1')
+  await L.settle(page)
+  const h = page.locator('[role="columnheader"]', { hasText: '注文回数' }).first()
+  await h.hover()
+  await L.sleep(300)
+  console.log(await h.evaluate((e) => e.outerHTML.slice(0, 2500)))
+  await browser.close()
+})()

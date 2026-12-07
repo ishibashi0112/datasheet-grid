@@ -75,6 +75,9 @@ description: SpreadsheetGridProps<T> の全 prop と既定値
 | `enableColumnFilter` | `boolean` | `true` | 列ごとのフィルター。 |
 | `renderFilterDateInput` | `(ctx: FilterDateInputContext) => ReactNode` | 内製の日付フィールド | dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」節と[ソートとフィルター](/docs/guides/filter-sort)。 |
 | `getFilterOptions` | `(params: GetFilterOptionsParams<T>) => Promise<{ options: readonly GridSelectFilterOption[]; truncated?: boolean }>` | — | set / select / 複合(numberSet / textSet / dateSet)列の候補を**非同期に供給**する(DB の DISTINCT など)。popover を開くたびに `{ columnKey, column, columnFilters(自列を除く他列の有効フィルター), globalText, signal }` で呼ばれ、閉じる / 列切替で `signal` が abort される(ライブラリはキャッシュしない)。読み込み中 / 失敗(再試行)/ 打ち切り(`truncated`)の表示は popover が持つ。優先順位は `column.filterOptions`(静的)> `getFilterOptions` > rows 自動収集。非同期候補の列は反転(exclude)可。clientSide / serverSide 両対応。詳細は「ソートとフィルター」ガイド。 |
+| `headerFilters` | `boolean \| GridHeaderFiltersOptions` | — | **見出しのフィルター欄**(1.17.0 から)。列見出しの下に 1 段足し、列ごとにフィルターの欄を置く。欄は列フィルターの状態をそのまま読み書きする(フィルター画面・チップ・`applyState` とそろう)。文字は「含む」、数は `>1000` / `10..20` などの式、日付は `>=2026-12-01` などの式で、打ち終えて 300ms 後か `Enter` で絞る。select / set の列はフィルター画面を開くボタン。`{ operators: true }` で欄の左に条件のボタン(含む・等しい・以上 など)を出す。列ごとには列の `headerFilter`。`enableColumnFilter` が `false` のときは出さない。詳細は「見出しのフィルター欄(`headerFilters`)」節。 |
+| `headerFilterHeight` | `number` | `headerHeight` | 見出しのフィルター欄(`headerFilters`)の段の高さ(px。1.17.0 から)。書かなければ列見出しの行と同じ高さ。 |
+| `filterConditions` | `1 \| 2` | `1` | 1 つの列に置ける条件の数(1.17.0 から)。`2` でフィルター画面に「＋ 条件を追加」を出し、2 つ目の条件を「かつ(AND)」「または(OR)」でつなげる。text / date の列は条件の種類(含む / 等しい / で始まる / で終わる / 空白 / 空白でない)も選べる。列の `filterConditions` が先。select / set / custom の列では効かない。詳細は「2 つの条件(`filterConditions`)」節。 |
 | `enableSorting` | `boolean` | `true` | ソート機能の有効化。ソートは列メニュー(⋮)の「昇順 / 降順で並び替え」と「並び替えを管理…」パネルから行う(ヘッダー本体のクリックは列範囲選択。`Shift` を押しながら見出しを押すと、選ぶのではなくその列を並べ替えに足す = 押すたびに昇順 → 降順 → 外す)。`false` でメニューのソート項目が消え、`applyState` 等で載った `sort` も適用されない。ソート順は値で決まり、数値として解釈できる値 → 文字列(日本語照合・数字は数値順)→ 空白セル(null / undefined / 空文字)の順。**空白セルは昇順でも降順でも末尾**(Excel と同じ)。 |
 | `manualFiltering` | `boolean` | `false` | 列 / グローバルフィルターの**絞り込みをグリッドで行わない**(手動フィルターモード)。フィルター UI(popover / チップバー / フィルター管理 / フィルター中の印)と状態(`GridState.filters` / `onStateChange`)は従来どおり動き、`rows` は渡した件数・順のまま表示される(絞り込みはサーバ側 WHERE 等の外部責務)。`rows` が 0 件でフィルターが載っているときは `noMatchingRowsText` を表示。serverSide(`dataSource`)では無視。詳細は「ソートとフィルター」ガイド。 |
 | `manualSorting` | `boolean` | `false` | ソートの**並べ替えをグリッドで行わない**(手動ソートモード)。ソート UI と状態(`GridState.sort` / `onStateChange`)は従来どおり動き、`rows` は渡した順のまま。再マウントなしで切り替え可(`false` へ戻すと即座にクライアントソートが適用)。手動ソート中はラベル行の `sortMode` 連動 / 行ドラッグの無効化は起きない(並べ替えていない扱い)。serverSide では無視。 |
@@ -378,6 +381,19 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `filterCurrentNone` | `（なし）` | `(none)` | 列フィルターの「現在値」が無いとき。 |
 | `filterCurrentExcluded` | `{count}件を除外中` | (数で変わる) | 列フィルターの「現在値」(値の選択・除外)。 |
 | `filterCurrentSelected` | `{count}件を選択中` | `{count} selected` | 列フィルターの「現在値」(値の選択)。 |
+| `headerFilterLabel` | `{column} のフィルター` | `{column} filter` | 見出しのフィルター欄の読み上げの名前(1.17.0 から)。 |
+| `headerFilterOperator` | `{column} の条件の種類` | `{column} condition type` | 見出しのフィルター欄の条件のボタン(`operators: true`)の読み上げの名前(1.17.0 から)。 |
+| `headerFilterClear` | `{column} の条件を消す` | `Clear the {column} condition` | 見出しのフィルター欄の ×(1.17.0 から)。 |
+| `headerFilterInvalidNumber` | `数の条件として読めません(例: >1000、10..50、!=0)` | `Not a number condition (e.g. >1000, 10..50, !=0)` | 見出しのフィルター欄で読めない数の式(1.17.0 から)。 |
+| `headerFilterInvalidDate` | `日付の条件として読めません(例: >=12/1、12/1..12/31)` | `Not a date condition (e.g. >=12/1, 12/1..12/31)` | 見出しのフィルター欄で読めない日付の式(1.17.0 から)。 |
+| `headerFilterPlaceholderText` | `含む…` | `Contains…` | 見出しのフィルター欄(文字)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderNumber` | `例: >1000` | `e.g. >1000` | 見出しのフィルター欄(数)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderDate` | `例: >=12/1` | `e.g. >=12/1` | 見出しのフィルター欄(日付)の入力欄(1.17.0 から)。 |
+| `headerFilterPlaceholderNumberRange` | `例: 10..50` | `e.g. 10..50` | 見出しのフィルター欄で「範囲」を選んだときの入力欄(数)(1.17.0 から)。 |
+| `headerFilterPlaceholderDateRange` | `例: 12/1..12/31` | `e.g. 12/1..12/31` | 見出しのフィルター欄で「範囲」を選んだときの入力欄(日付)(1.17.0 から)。 |
+| `headerFilterPlaceholderValue` | `値` | `Value` | 見出しのフィルター欄で条件を選んだときの入力欄(1.17.0 から)。 |
+| `headerFilterAll` | `すべて` | `All` | 見出しのフィルター欄(選ぶ型の列)で値を選んでいないとき(1.17.0 から)。 |
+| `headerFilterSelected` | `{count} 件` | `{count} selected` | 見出しのフィルター欄(選ぶ型の列)で選んだ値の数(1.17.0 から)。 |
 
 **条件(要約と列フィルター)**
 
@@ -397,6 +413,9 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `conditionEndsWith` | `"{value}" で終わる` | `Ends with "{value}"` | 文字の条件の要約。 |
 | `conditionBlank` | `(空白)` | `(Blank)` | 空白の条件の要約。 |
 | `conditionNotBlank` | `(空白でない)` | `(Not blank)` | 空白でない条件の要約。 |
+| `conditionAnd` | `{first} かつ {second}` | `{first} and {second}` | 2 つの条件(`filterConditions: 2`)を「かつ」でつないだ要約(1.17.0 から)。 |
+| `conditionOr` | `{first} または {second}` | `{first} or {second}` | 2 つの条件を「または」でつないだ要約(1.17.0 から)。 |
+| `conditionGrouped` | `({condition})` | `({condition})` | 「または」でつないだ 2 つの条件と選んだ値の両方があるときの、2 つの条件の括り(1.17.0 から)。 |
 | `datePresetToday` | `今日` | `Today` | 日付の組み込みのプリセット。 |
 | `datePresetThisMonth` | `今月` | `This month` | 日付の組み込みのプリセット。 |
 | `datePresetLast30Days` | `過去 30 日` | `Last 30 days` | 日付の組み込みのプリセット。 |
@@ -452,6 +471,12 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `filterTextPlaceholder` | `部分一致で絞り込み` | `Contains…` | 文字のフィルターの入力欄。 |
 | `filterTextHint` | `部分一致検索です` | `Matches text anywhere in the value` | 文字のフィルターの説明。 |
 | `filterCurrentValue` | `現在値: {value}` | `Current: {value}` | 列フィルターの今の値。 |
+| `filterAddCondition` | `＋ 条件を追加` | `+ Add condition` | 列フィルターで 2 つ目の条件を足すボタン(`filterConditions: 2`)(1.17.0 から)。 |
+| `filterRemoveCondition` | `条件を消す` | `Remove condition` | 列フィルターの 2 つ目の条件の ×(1.17.0 から)。 |
+| `filterJoin` | `条件のつなぎ方` | `Join conditions with` | 列フィルターの「かつ」「または」の切り替えの読み上げの名前(1.17.0 から)。 |
+| `filterJoinAnd` | `かつ(AND)` | `AND` | 列フィルターの 2 つの条件を「かつ」でつなぐボタン(1.17.0 から)。 |
+| `filterJoinOr` | `または(OR)` | `OR` | 列フィルターの 2 つの条件を「または」でつなぐボタン(1.17.0 から)。 |
+| `filterSecondCondition` | `2 つ目の条件` | `Second condition` | 列フィルターの 2 つ目の条件の読み上げの名前(1.17.0 から)。 |
 | `treeExpand` | `展開する` | `Expand` | 日付の値の一覧の ▸。 |
 | `treeCollapse` | `折りたたむ` | `Collapse` | 日付の値の一覧の ▾。 |
 | `dateTreeYear` | `{year} 年` | `{year}` | 日付の値の一覧の年。 |
@@ -1489,6 +1514,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `PageUp` / `PageDown`(+ `Shift`) | 見えている本体の高さ 1 画面ぶん上 / 下の行へ(少なくとも 1 行)。 |
 | `Shift+F10` / メニューキー | アクティブセルの右クリックメニューを開く(`enableContextMenu` で `getContextMenuItems` が項目を返すとき。セルの左下に開き、先頭の項目へフォーカスを移す。1.1.0 から)。中の操作は「コンテキストメニュー」節のとおりで、`Escape` / `Tab` で閉じてグリッドへ戻る。 |
 | `Alt+↓`(Mac は `Option+↓`) | アクティブセルの列の列メニューを開く(`enableColumnMenu` のとき。見出しの下に開き、先頭の項目へフォーカスを移す)。メニューの中は `↓` / `↑` / `Home` / `End` で項目を移り、`Enter` / `Space` で実行、`Escape` / `Tab` で閉じてグリッドへ戻る(マウスで開いたときも同じ)。「列の固定」は `→` / `Enter` / `Space` で小メニューを開いて先頭の項目へ移り、小メニューの中の `←` で閉じて「列の固定」へ戻る(タッチではタップで開く。1.0.1 から)。列メニューの無い合成列(自動グループ列など)ではふつうの `↓`。 |
+| `↑`(表の 1 行目) | 見出しのフィルター欄(`headerFilters`)がある表では、同じ列の欄へ移る(1.17.0 から。修飾キーの無い `↑` だけ。欄の無い列では動かない。絞り込みで行が 0 件のときは、最後にいた欄か最初の欄へ。欄の中のキーは「見出しのフィルター欄(`headerFilters`)」節)。 |
 | `Enter` / `F2` / 印字キー直打ち | 編集開始(印字キーはその 1 文字を初期値に。select エディタではその文字で始まる候補を頭出しする(`search: true` の列はその文字で絞る)。date エディタは文字の入力欄で開く)。編集可否は `readOnly` / 列 / `canEditCell` に従う。 |
 | `Enter` / `Space`(グループ行 / 展開トグル列のセル) | そのグループ / 展開行の開閉(編集は始めない)。 |
 | `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`。ツリーデータの木の列のセル) | その行を開く / 閉じる(`treeData`。1.9.0 から。`Enter` は編集なので使わない)。 |
@@ -1533,6 +1559,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | 列見出し | `role="columnheader"`。`aria-colindex`(行番号列が 1)。ソートの第 1 キーの列だけ `aria-sort`(`ascending` / `descending`)。行ドラッグのハンドルと展開トグルの列(合成列)の見出しは、見た目は空のまま見えない文字で名前を持つ(「移動」「詳細」。`localeText` の `rowDragColumnName` / `detailColumnName`。1.3.0 から。1.2 までは文字の無い見出しで axe の `empty-table-header` になっていた)。 |
 | 行番号 / 左上の角 | `role="rowheader"` / `role="columnheader"`。 |
 | 列のグループの段(`columnGroups`) | 段ごとに `role="row"`(`aria-rowindex` は上の段から 1、2、…で、列見出しの行・データ行はその後ろ)。グループの見出しは `role="columnheader"` + `aria-colindex`(最初の列)+ `aria-colspan`(続く列の数)。開閉のボタンは `aria-expanded` と `aria-label`(`localeText` の `expandColumnGroup` / `collapseColumnGroup`)で `tabindex="-1"`(キーボードでは列メニュー(`Alt+↓`)の一番上の同じ名前の項目で開閉する)。掴み手は列見出しの掴み手と同じく読み上げから外し(`aria-hidden`)、ツールチップに `dragColumnGroup` を出す。ツールパネルの「列」タブはグループごとに `role="group"`(名前はグループの `title`)でまとめ、グループのチェックは `aria-pressed`(全部表示 `true` / 一部 `mixed` / 全部非表示 `false`)。グループに入らない列の見出しは列見出しの行にあり、上の段には見た目だけ伸ばす(1.6.0 から)。 |
+| 見出しのフィルター欄の段(`headerFilters`) | `role="row"`(`aria-rowindex` は列見出しの行の次で、データ行・固定行・合計行はその後ろへ 1 つずれる。`aria-rowcount` にも数える)。欄のセルは `role="gridcell"` + `aria-colindex`(列見出しの名前は列見出しの行が持つ。欄の無い列と行番号の角も文字の無い `gridcell`)。入力欄の名前は「品名 のフィルター」(`localeText` の `headerFilterLabel`)、条件のボタンは「品名 の条件の種類」(`headerFilterOperator`)、× は「品名 の条件を消す」(`headerFilterClear`)で、読めない式の入力欄は `aria-invalid="true"` と、書き方の例を読む `aria-describedby`。要約と選ぶ型のボタンは `aria-haspopup="dialog"` と `aria-expanded`。欄の部品はどれも `tabindex="-1"`(グリッドの `Tab` の止まりは 1 つのまま。表の 1 行目の `↑` で入る。1.17.0 から)。 |
 | ラベル行(`labelRow`) | 行は `role="row"` で `aria-label` は行の見出しの文(`getLabel` の値)。見出しの文が見える中身の欄が `role="rowheader"`(`aria-colindex="1"`)。左の行番号の欄と、中身を持たないペイン(固定列のペイン)の帯は `aria-hidden`(1.1.0 から。1.0.2 は文字の無い行番号の欄を `role="rowheader"` + `aria-label` にしていて、axe が空の見出し(`empty-table-header`)を出していた)。 |
 | ツリーデータ(`treeData`) | 表本体は `role="treegrid"`(1.9.0 から)。データ行に `aria-level`(一番上 = 1)/ `aria-setsize` / `aria-posinset`(きょうだいの数と中の位置)、見えている子がある行に `aria-expanded`。開閉の印はボタン(`tabindex="-1"`、`aria-label` は「(行の名前)を開く / 閉じる」= `localeText` の `expandTreeRow` / `collapseTreeRow`)で、キーボードでは木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`。 |
 | 入力行(`newRow`) | `role="row"`(表の最後のデータ行の次)。行番号は `role="rowheader"` で、印(「＊」/ 下書きは「✎」)は見た目だけ(`aria-hidden`)、名前は `aria-label`(「新しい行」/「新しい行(下書き)」= `localeText` の `newRowHeader` / `newRowDraftHeader`)。行のチェックボックスと `aria-selected` は付けない(1.10.0 から)。 |
@@ -1797,6 +1824,11 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-total-row` / `.ssg-total-cell` | 合計行(`totalRow`)の行 / セル(セルは `.ssg-body-cell` にも付く。種類の見出しは `.ssg-total-caption`、その文字は `.ssg-total-label`)。 |
 | `.ssg-pinned-rows` / `.ssg-pinned-row` / `.ssg-pinned-cell` | 固定行(`pinnedTopRows` / `pinnedBottomRows`)の上下の器(`.ssg-pinned-rows--top` / `.ssg-pinned-rows--bottom`)/ 行 / セル(セルは `.ssg-body-cell` にも付く)。 |
 | `.ssg-col-group-cell` | 列のグループ(`columnGroups`)の見出しのセル(`.ssg-header-cell` にも付く。グループの `key` は属性 `data-ssg-col-group`)。閉じているグループは `.ssg-col-group-cell--closed`、名前の寄せ(`headerAlign`)は `.ssg-col-group-cell--align-center` / `.ssg-col-group-cell--align-right`(1.6.0 から)。 |
+| `.ssg-header-filter-row` | 見出しのフィルター欄(`headerFilters`)の段(ペインごと。`role="row"`。1.17.0 から)。 |
+| `.ssg-header-filter-cell` | 同上の欄のセル(`.ssg-header-cell` にも付く。列のキーは属性 `data-ssg-header-filter-key`、条件が掛かっていれば `data-ssg-filter-active`。欄の無い列のセルは `.ssg-header-filter-cell--empty`、条件のボタンのある欄は `.ssg-header-filter-cell--operators`、フォーカスのある欄は `.ssg-header-filter-cell--focused`。1.17.0 から)。 |
+| `.ssg-header-filter-input` | 見出しのフィルター欄の入力欄(読めない式のときは `.ssg-header-filter-input--invalid` と `aria-invalid="true"`。1.17.0 から)。 |
+| `.ssg-header-filter-summary` | 見出しのフィルター欄で表せない条件の要約 / 選ぶ型(select / set)の列のボタン(ボタンは `.ssg-header-filter-summary--choice`)。押すとその列のフィルター画面を開く(1.17.0 から)。 |
+| `.ssg-header-filter-operator` / `.ssg-header-filter-clear` | 見出しのフィルター欄の条件のボタン(`operators: true`)/ 条件を消す ×(1.17.0 から)。 |
 | `.ssg-fill-handle` / `.ssg-fill-preview` / `.ssg-fill-options` / `.ssg-fill-menu` / `.ssg-fill-tooltip` | フィルハンドル(`fillHandle`)のハンドル / ドラッグ中の点線 / 埋めたあとのボタン / メニュー / 値のツールチップ。 |
 | `.ssg-menu-panel` / `.ssg-menu-item` | 列メニュー / コンテキストメニュー / フィルハンドルのメニューのパネル / 項目。 |
 | `.ssg-tooltip` | カスタムツールチップ(表の外のシングルトン。`popupContainer`)。 |
@@ -1815,6 +1847,8 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `[data-ssg-row-span]` / `[data-ssg-col-span]` | 結合したセル(`.ssg-body-cell--spanned`)。値は使う行 / 列の数(縦の結合は `data-ssg-row-span`、横の結合は `data-ssg-col-span`。1.16.0 から)。 |
 | `[data-ssg-pinned="top" \| "bottom"]` | 固定行の行要素(`.ssg-pinned-row`)。上 / 下。 |
 | `[data-ssg-col-group]` | 列のグループの見出しのセル(`.ssg-col-group-cell`)。値はグループの `key`(1.6.0 から)。 |
+| `[data-ssg-header-filter-key]` | 見出しのフィルター欄のセル(`.ssg-header-filter-cell`)。値は列の `key`(1.17.0 から)。 |
+| `[data-ssg-filter-active]` | 条件が掛かっている見出しのフィルター欄のセル(1.17.0 から)。 |
 | `[data-ssg-range-decoration]` | 範囲の飾りの枠(`.ssg-range-decoration`)。値は飾りの `id`(1.13.0 から)。 |
 | `[data-pane="left" \| "center" \| "right"]` | 行(`.ssg-body-row`)と見出しの行が属するペイン(左固定 / 中央 / 右固定)。行は左右の固定ペインにも同じ行が描かれ、行番号「#」は左のペインの行にある(0.63.0 から、左固定列が無い表でも)。テストで行を数えるときは `[data-pane="center"].ssg-body-row`。 |
 | `[data-ssg-save="pending" \| "ok" \| "failed"]` | SSRM の書き戻しで保存中 / 保存できた / 保存できなかったセル。 |
@@ -1901,3 +1935,4 @@ function Grid(props: SpreadsheetGridProps<Row>) {
   - `pagination?: GridPaginationContext | null`(グリッドは常に入れる。1.15.0 から)。ページ送り(`pagination`)の今のページと操作(`GridPageInfo` と `pageSizeOptions` / `setPage` / `setPageSize`)。ページ送りが効いていなければ `null`。`renderBottomBar` で差し替えた表はグリッドがページ送りを描かないので、これで描く(「ページ送り(`pagination`)」節)。
   - `loading?: boolean`(グリッドは常に入れる。1.15.0 から)。`loading` prop の値。
 - `GridPaginationOptions = { pageSize?: number; pageSizeOptions?: readonly number[] | false; autoPageSize?: boolean }`(`pagination` のオブジェクトの形)/ `GridPageInfo = { page, pageCount, pageSize, rowCount, firstRow }`(`onPageChange` の引数・`getPageInfo()` の値)/ `GridPaginationContext = GridPageInfo & { pageSizeOptions, setPage, setPageSize }`(`renderBottomBar` の `ctx.pagination`)。どれも 1.15.0 から、バレルから公開。
+- `GridHeaderFiltersOptions = { operators?: boolean }`(`headerFilters` のオブジェクトの形と列の `headerFilter`。`operators: true` で条件のボタン)/ `ColumnFilterJoin = 'and' | 'or'` / `ColumnFilterSecond<C> = { join: ColumnFilterJoin; condition: C }`(列フィルターの記述子の 2 つ目の条件)。どれも 1.17.0 から、バレルから公開(「見出しのフィルター欄(`headerFilters`)」節・「2 つの条件(`filterConditions`)」節)。

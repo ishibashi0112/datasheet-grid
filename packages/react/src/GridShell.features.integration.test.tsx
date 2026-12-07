@@ -17,6 +17,7 @@ import { toolPanelFeature } from './features/toolPanel';
 import { totalRowFeature } from './features/totalRow';
 import { pinnedRowsFeature } from './features/pinnedRows';
 import { columnGroupsFeature } from './features/columnGroups';
+import { headerFiltersFeature } from './features/headerFilters';
 import { imeDirectInputFeature } from './features/imeDirectInput';
 import { selectSearchFeature } from './features/selectSearch';
 import { changeTrackingFeature } from './features/changeTracking';
@@ -75,6 +76,11 @@ const ColumnMenuAutosizeGrid = createSpreadsheetGrid({
 const TotalRowOnlyGrid = createSpreadsheetGrid({ features: { totalRow: totalRowFeature } });
 const PinnedRowsOnlyGrid = createSpreadsheetGrid({ features: { pinnedRows: pinnedRowsFeature } });
 const ColumnGroupsOnlyGrid = createSpreadsheetGrid({ features: { columnGroups: columnGroupsFeature } });
+// 見出しのフィルター欄は列フィルターの記述子を読み書きするので、フィルターの機能と組み合わせて確かめます。
+const HeaderFiltersOnlyGrid = createSpreadsheetGrid({ features: { headerFilters: headerFiltersFeature } });
+const HeaderFiltersFilteringGrid = createSpreadsheetGrid({
+  features: { headerFilters: headerFiltersFeature, filtering: filteringFeature },
+});
 const ImeOnlyGrid = createSpreadsheetGrid({ features: { imeDirectInput: imeDirectInputFeature } });
 const SelectSearchOnlyGrid = createSpreadsheetGrid({ features: { selectSearch: selectSearchFeature } });
 const ChangeTrackingOnlyGrid = createSpreadsheetGrid({ features: { changeTracking: changeTrackingFeature } });
@@ -867,6 +873,59 @@ describe('差し込み式: pagination', () => {
 });
 
 // 追加(1.16.0): セルの結合。
+describe('差し込み式: headerFilters', () => {
+  type FilterRow = { id: number; name: string };
+  const filterRows: FilterRow[] = [
+    { id: 1, name: 'alpha' },
+    { id: 2, name: 'beta' },
+  ];
+  const filterColumns: GridColumn<FilterRow>[] = [{ key: 'name', title: '名前', width: 160, filterType: 'text' }];
+
+  it('機能セットに無ければ headerFilters を渡しても欄を出さず、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <FilteringOnlyGrid rows={filterRows} columns={filterColumns} rowKeyGetter={(r) => r.id} headerFilters />,
+    );
+    expect(container.querySelector('.ssg-header-filter-row')).toBeNull();
+    expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('3');
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages.filter((message) => message.includes('`headerFilters`'))).toHaveLength(1);
+    expect(messages.some((message) => message.includes('headerFilters: headerFiltersFeature'))).toBe(true);
+  });
+
+  it('headerFilters だけ(フィルターの機能が無い)では欄を出さず、enableColumnFilter の注意は出さない', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { container } = render(
+      <HeaderFiltersOnlyGrid rows={filterRows} columns={filterColumns} rowKeyGetter={(r) => r.id} headerFilters />,
+    );
+    expect(container.querySelector('.ssg-header-filter-row')).toBeNull();
+    const messages = warn.mock.calls.map(([message]) => String(message));
+    expect(messages.some((message) => message.includes('enableColumnFilter={false}'))).toBe(false);
+    // 列の filterType がフィルターの機能を勧める。
+    expect(messages.some((message) => message.includes('filtering: filteringFeature'))).toBe(true);
+    // headerFilters の警告もフィルターの機能を勧める(1.17.0 の実アプリの点検 HF2-10)。
+    expect(
+      messages.some((message) => message.includes('`headerFilters`') && message.includes('filtering: filteringFeature')),
+    ).toBe(true);
+  });
+
+  it('headerFilters とフィルターの機能を入れた構成では欄が出て、打った文字で絞り込む', async () => {
+    const ref = createRef<SpreadsheetGridHandle<FilterRow>>();
+    const { container } = render(
+      <HeaderFiltersFilteringGrid ref={ref} rows={filterRows} columns={filterColumns} rowKeyGetter={(r) => r.id} headerFilters />,
+    );
+    const input = container.querySelector<HTMLInputElement>('[data-ssg-header-filter-key="name"] input');
+    expect(input).not.toBeNull();
+    act(() => {
+      input!.focus();
+      fireEvent.change(input!, { target: { value: 'bet' } });
+      fireEvent.keyDown(input!, { key: 'Enter' });
+    });
+    expect(ref.current?.getRowCounts().shown).toBe(1);
+    expect(container.querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('3');
+  });
+});
+
 describe('差し込み式: cellSpan', () => {
   type SpanRow = { id: number; dept: string; name: string };
   const spanRows: SpanRow[] = [

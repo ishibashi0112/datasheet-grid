@@ -9,6 +9,7 @@ import { rangeDecorationsFeature } from './rangeDecorations';
 import { excelShortcutsFeature } from './excelShortcuts';
 import { columnAutosizeFeature } from './columnAutosize';
 import { columnGroupsFeature } from './columnGroups';
+import { headerFiltersFeature } from './headerFilters';
 import { columnMenuFeature } from './columnMenu';
 import { columnReorderFeature } from './columnReorder';
 import { conditionalFormatFeature } from './conditionalFormat';
@@ -51,6 +52,7 @@ export const fullGridFeatures = {
   totalRow: totalRowFeature,
   pinnedRows: pinnedRowsFeature,
   columnGroups: columnGroupsFeature,
+  headerFilters: headerFiltersFeature,
   imeDirectInput: imeDirectInputFeature,
   selectSearch: selectSearchFeature,
   dateTimeEditors: dateTimeEditorsFeature,

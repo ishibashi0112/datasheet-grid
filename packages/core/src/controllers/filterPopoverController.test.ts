@@ -7,7 +7,7 @@ import {
   createFilterPopoverController,
   resolveOpenedFilterColumn,
 } from './filterPopoverController';
-import type { GridColumn } from '../model/gridTypes.unbound';
+import type { ColumnFilterValue, GridColumn } from '../model/gridTypes.unbound';
 
 let rafCallbacks: FrameRequestCallback[] = [];
 beforeEach(() => {
@@ -37,7 +37,16 @@ const columns: GridColumn<unknown>[] = [
 describe('resolveOpenedFilterColumn', () => {
   it('閉じているときは null、開いた種別が列定義と違えば filterType を上書きした列を返す', () => {
     expect(resolveOpenedFilterColumn(columns, null)).toBeNull();
-    const state = { columnKey: 'qty', filterType: 'number' as const, draftValue: '', numberDraft: null, textDraft: null, dateDraft: null };
+    const state = {
+      columnKey: 'qty',
+      filterType: 'number' as const,
+      draftValue: '',
+      numberDraft: null,
+      textDraft: null,
+      dateDraft: null,
+      filterConditions: 1 as const,
+      second: null,
+    };
     expect(resolveOpenedFilterColumn(columns, state)).toMatchObject({ key: 'qty', filterType: 'number' });
     expect(resolveOpenedFilterColumn(columns, { ...state, columnKey: 'name', filterType: 'text' })).toBe(columns[0]);
     expect(resolveOpenedFilterColumn(columns, { ...state, columnKey: 'missing' })).toBeNull();
@@ -206,6 +215,125 @@ describe('createFilterPopoverController', () => {
     const moved = c.getSnapshot().layout;
     expect(moved?.top).toBe(opened?.top);
     expect(moved?.left).not.toBe(opened?.left);
+    c.dispose();
+  });
+});
+
+// 追加(1.17.0 の実アプリの点検 HF3-02 / HF2-01): 入れたい欄がまだ無いときのフォーカスと、フォーカスを戻さずに閉じる。
+describe('フォーカスの行き先(1.17.0 の実アプリの点検)', () => {
+  const selectColumns: GridColumn<unknown>[] = [{ key: 'status', title: '状態', width: 120, filterType: 'select' }];
+  const setup = () => {
+    const c = createFilterPopoverController<unknown>();
+    const root = document.createElement('div');
+    root.tabIndex = -1;
+    const cell = document.createElement('div');
+    cell.dataset.ssgColKey = 'status';
+    root.appendChild(cell);
+    document.body.appendChild(root);
+    const args = { visibleColumns: selectColumns, columnFilterValues: {}, enableColumnFilter: true, gridRootRef: { current: root } };
+    c.update(args);
+    c.open(selectColumns[0]!);
+    const panel = document.createElement('div');
+    panel.tabIndex = -1;
+    document.body.appendChild(panel);
+    c.panelRef.current = panel;
+    c.update(args);
+    return { c, args, panel, root };
+  };
+
+  it('select がまだ描かれていない(候補を集めている)間はパネルへ置き、描かれたら select へ移す', () => {
+    const { c, args, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const select = document.createElement('select');
+    panel.appendChild(select);
+    c.selectRef.current = select;
+    c.update(args);
+    expect(document.activeElement).toBe(select);
+    c.dispose();
+  });
+
+  it('update が呼ばれなくても、パネルの中に select が描かれたら移す(Solid 版は候補が届いても update を呼ばない)', async () => {
+    const { c, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const select = document.createElement('select');
+    c.selectRef.current = select;
+    panel.appendChild(select);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(select);
+    c.dispose();
+  });
+
+  it('パネルからフォーカスが動いていたら、描かれた select へ移さない', () => {
+    const { c, args, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    const other = document.createElement('button');
+    document.body.appendChild(other);
+    other.focus();
+    const select = document.createElement('select');
+    panel.appendChild(select);
+    c.selectRef.current = select;
+    c.update(args);
+    expect(document.activeElement).toBe(other);
+    c.dispose();
+  });
+
+  it("close('none') はフォーカスを戻さない(見出しのフィルター欄を押して閉じたとき)", () => {
+    const { c, panel } = setup();
+    flushRaf();
+    expect(document.activeElement).toBe(panel);
+    c.close('none');
+    expect(c.getSnapshot().state).toBeNull();
+    expect(document.activeElement).toBe(panel);
+    c.dispose();
+  });
+});
+
+describe('2 つの条件(1.17.0)', () => {
+  it('開いたとき、2 つ目の下書きと text の条件の選択を記述子と条件の数から作る', () => {
+    const c = createFilterPopoverController<unknown>();
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const update = (columnFilterValues: Record<string, ColumnFilterValue>, conditions: 1 | 2) =>
+      c.update({
+        visibleColumns: columns,
+        columnFilterValues,
+        enableColumnFilter: true,
+        gridRootRef: { current: root },
+        resolveColumnFilterType: () => 'number',
+        resolveFilterConditions: () => conditions,
+      });
+    // text の列: 1 つの条件で「含む」なら今までどおり(条件の選択なし)。
+    update({ name: { kind: 'text', value: 'a' } }, 1);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({ filterConditions: 1, textDraft: null, second: null, draftValue: 'a' });
+    c.close();
+    // 2 つの条件の列か「含む」以外の条件なら条件の選択と 2 つ目。
+    update({ name: { kind: 'text', value: 'a', mode: 'equals', second: { join: 'or', condition: { mode: 'blank' } } } }, 1);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({
+      textDraft: { operator: 'equals', value: 'a' },
+      second: { join: 'or', text: { operator: 'blank', value: '' }, number: null, date: null },
+    });
+    c.close();
+    update({}, 2);
+    c.open(columns[0]);
+    expect(c.getSnapshot().state).toMatchObject({ filterConditions: 2, textDraft: { operator: 'contains', value: '' }, second: null });
+    // auto の列(number と推定)。
+    c.close();
+    update({ qty: { kind: 'number', raw: '5 未満', parsed: { mode: 'comparison', operator: '<', value: 5 }, second: { join: 'and', condition: { mode: 'notBlank' } } } }, 2);
+    c.open(columns[1]);
+    expect(c.getSnapshot().state).toMatchObject({
+      filterType: 'number',
+      numberDraft: { operator: 'lt', value1: '5' },
+      second: { join: 'and', number: { operator: 'notBlank' } },
+    });
+    c.updateSecondDraft(null);
+    expect(c.getSnapshot().state?.second).toBeNull();
+    c.patchDrafts({ numberDraft: { operator: 'gt', value1: '1', value2: '' } });
+    expect(c.getSnapshot().state?.numberDraft).toEqual({ operator: 'gt', value1: '1', value2: '' });
     c.dispose();
   });
 });

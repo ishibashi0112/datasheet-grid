@@ -1,0 +1,229 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`/lite の standardFeatures(欄なし) > 見出しとフィルター画面の DOM・通知 1`] = `
+[
+  "<div data-pane="left" role="row" aria-rowindex="1" class="ssg-header-row" style="height: 40px;"><div role="columnheader" aria-colindex="1" class="ssg-header-cell ssg-corner-cell" style="width: 56px; min-width: 56px; height: 40px; cursor: pointer;">#</div><div data-ssg-col-key="code" role="columnheader" aria-colindex="2" class="ssg-header-cell" style="left: 56px; width: 100px; min-width: 100px; height: 40px;"><div class="ssg-header-label" data-ssg-tooltip="品番">品番</div><div class="ssg-header-status"></div><div class="ssg-header-actions"><button type="button" tabindex="-1" data-ssg-tooltip="列メニュー" aria-label="品番 の列メニュー" aria-haspopup="menu" aria-expanded="false" class="ssg-icon-btn">⋮</button></div><div class="ssg-header-resize"></div></div></div>",
+  "<div data-pane="left" data-row-index="0" role="row" aria-rowindex="2" data-row-key="1" class="ssg-body-row" style="height: 36px; transform: translateY(40px);"><div role="rowheader" aria-colindex="1" class="ssg-header-cell ssg-row-header-cell" style="width: 56px; min-width: 56px; height: 36px;">1</div><div role="gridcell" aria-colindex="2" aria-selected="false" aria-readonly="true" data-ssg-col-key="code" class="ssg-body-cell ssg-body-cell--readonly" style="left: 56px; width: 100px; min-width: 100px; height: 36px; z-index: 1;"><span class="ssg-cell-value">P-00001</span></div></div>",
+  "<div data-pane="left" data-row-index="1" role="row" aria-rowindex="3" data-row-key="2" class="ssg-body-row" style="height: 36px; transform: translateY(76px);"><div role="rowheader" aria-colindex="1" class="ssg-header-cell ssg-row-header-cell" style="width: 56px; min-width: 56px; height: 36px;">2</div><div role="gridcell" aria-colindex="2" aria-selected="false" aria-readonly="true" data-ssg-col-key="code" class="ssg-body-cell ssg-body-cell--readonly" style="left: 56px; width: 100px; min-width: 100px; height: 36px; z-index: 1;"><span class="ssg-cell-value">P-00002</span></div></div>",
+]
+`;
+
+exports[`/lite の standardFeatures(欄なし) > 見出しとフィルター画面の DOM・通知 2`] = `"<div class="ssg-filter-popover"  role="dialog" aria-label="列フィルター: 在庫" tabindex="-1"><div class="ssg-filter-title">列フィルター: 在庫</div><div class="ssg-filter-sec-head"><span class="ssg-filter-sec-label">条件</span><button type="button" class="ssg-filter-sec-clear" disabled="">クリア</button></div><select class="ssg-filter-select" aria-label="条件の演算子"><option value="gte">以上</option><option value="gt">より大きい</option><option value="lte">以下</option><option value="lt">未満</option><option value="eq">に等しい</option><option value="ne">に等しくない</option><option value="between">範囲</option><option value="blank">空白</option><option value="notBlank">空白でない</option></select><div class="ssg-filter-cond-values"><input inputmode="decimal" placeholder="値" class="ssg-filter-input" aria-label="条件の値" type="text" value=""></div><div class="ssg-filter-sep"></div><div class="ssg-filter-sec-head"><span class="ssg-filter-sec-label">値</span><span class="ssg-filter-sec-meta">全 139 件</span><button type="button" class="ssg-filter-sec-clear" disabled="">クリア</button></div><input placeholder="検索（Enter で確定）" aria-label="検索（Enter で確定）" class="ssg-filter-input" type="text" value=""><label class="ssg-filter-selectall"><input type="checkbox" checked=""><span class="ssg-filter-selectall-label">（すべて選択）</span></label><div class="ssg-filter-list"><div class="ssg-filter-virt" ><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">1</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">3</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">4</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">5</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">6</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">16</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">17</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">19</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">20</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">22</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">23</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">25</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">27</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">28</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">29</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">30</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">31</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">33</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">38</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">39</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">40</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">41</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">42</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">43</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">46</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">50</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">51</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">52</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">55</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">58</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">59</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">61</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">62</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">63</span></label><label class="ssg-filter-option" ><input type="checkbox" checked=""><span class="ssg-filter-option-label">66</span></label></div></div><div class="ssg-filter-meta">選択中: 139 / 139 件</div><div class="ssg-filter-summary">🔽 フィルターなし</div><div class="ssg-filter-footer"><button type="button" class="ssg-filter-btn-secondary">クリア</button><button type="button" class="ssg-filter-btn-primary">閉じる</button></div></div>"`;
+
+exports[`/lite の standardFeatures(欄なし) > 見出しとフィルター画面の DOM・通知 3`] = `
+[
+  {
+    "columnFilters": {
+      "stock": {
+        "condition": {
+          "mode": "comparison",
+          "operator": ">=",
+          "value": 1,
+        },
+        "kind": "numberSet",
+        "set": null,
+      },
+    },
+    "globalText": "",
+  },
+  {
+    "state": {
+      "columnWidths": {},
+      "columns": [
+        {
+          "key": "code",
+          "pinned": "left",
+        },
+        {
+          "key": "name",
+        },
+        {
+          "key": "category",
+        },
+        {
+          "key": "warehouse",
+        },
+        {
+          "key": "price",
+        },
+        {
+          "key": "stock",
+        },
+        {
+          "key": "arrival",
+        },
+        {
+          "key": "updated",
+        },
+        {
+          "key": "owner",
+        },
+        {
+          "key": "rank",
+        },
+        {
+          "key": "memo",
+        },
+      ],
+      "filters": {
+        "columnFilters": {
+          "stock": {
+            "condition": {
+              "mode": "comparison",
+              "operator": ">=",
+              "value": 1,
+            },
+            "kind": "numberSet",
+            "set": null,
+          },
+        },
+        "globalText": "",
+      },
+      "sort": [],
+      "version": 2,
+    },
+  },
+  {
+    "columnFilters": {
+      "stock": {
+        "condition": {
+          "mode": "comparison",
+          "operator": ">=",
+          "value": 10,
+        },
+        "kind": "numberSet",
+        "set": null,
+      },
+    },
+    "globalText": "",
+  },
+  {
+    "state": {
+      "columnWidths": {},
+      "columns": [
+        {
+          "key": "code",
+          "pinned": "left",
+        },
+        {
+          "key": "name",
+        },
+        {
+          "key": "category",
+        },
+        {
+          "key": "warehouse",
+        },
+        {
+          "key": "price",
+        },
+        {
+          "key": "stock",
+        },
+        {
+          "key": "arrival",
+        },
+        {
+          "key": "updated",
+        },
+        {
+          "key": "owner",
+        },
+        {
+          "key": "rank",
+        },
+        {
+          "key": "memo",
+        },
+      ],
+      "filters": {
+        "columnFilters": {
+          "stock": {
+            "condition": {
+              "mode": "comparison",
+              "operator": ">=",
+              "value": 10,
+            },
+            "kind": "numberSet",
+            "set": null,
+          },
+        },
+        "globalText": "",
+      },
+      "sort": [],
+      "version": 2,
+    },
+  },
+  {
+    "columnFilters": {
+      "stock": {
+        "condition": {
+          "mode": "comparison",
+          "operator": ">=",
+          "value": 100,
+        },
+        "kind": "numberSet",
+        "set": null,
+      },
+    },
+    "globalText": "",
+  },
+  {
+    "state": {
+      "columnWidths": {},
+      "columns": [
+        {
+          "key": "code",
+          "pinned": "left",
+        },
+        {
+          "key": "name",
+        },
+        {
+          "key": "category",
+        },
+        {
+          "key": "warehouse",
+        },
+        {
+          "key": "price",
+        },
+        {
+          "key": "stock",
+        },
+        {
+          "key": "arrival",
+        },
+        {
+          "key": "updated",
+        },
+        {
+          "key": "owner",
+        },
+        {
+          "key": "rank",
+        },
+        {
+          "key": "memo",
+        },
+      ],
+      "filters": {
+        "columnFilters": {
+          "stock": {
+            "condition": {
+              "mode": "comparison",
+              "operator": ">=",
+              "value": 100,
+            },
+            "kind": "numberSet",
+            "set": null,
+          },
+        },
+        "globalText": "",
+      },
+      "sort": [],
+      "version": 2,
+    },
+  },
+]
+`;

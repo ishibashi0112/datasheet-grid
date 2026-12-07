@@ -1182,6 +1182,209 @@
     line-height: 1;
   }
 
+  /* 追加(1.17.0 / 見出しのフィルター欄): 列見出しの行の直後の欄の段です(sticky。top と高さはインライン)。欄は列フィルターの
+     記述子を読み書きします。セルは .ssg-header-cell の土台(罫線・背景)に重ね、中身は欄 1 つ(条件のボタン・×)。 */
+  .ssg-header-filter-row {
+    position: sticky;
+    z-index: 6;
+    background-color: var(--ssg-header-bg);
+  }
+  .ssg-header-filter-cell {
+    gap: 3px;
+    padding: 3px 4px;
+    font-weight: 400;
+    /* 狭い列では条件のボタンと × を詰めます(下の @container。1.17.0 の実アプリの点検 HF1-07)。 */
+    container-type: inline-size;
+  }
+  /* 欄・要約・選ぶ型のボタンの共通の箱(セルの高さいっぱい)。 */
+  .ssg-header-filter-input,
+  .ssg-header-filter-summary,
+  .ssg-header-filter-operator {
+    box-sizing: border-box;
+    height: 100%;
+    min-height: 0;
+    margin: 0;
+    border: 1px solid var(--ssg-line);
+    border-radius: 4px;
+    background-color: var(--ssg-cell-bg);
+    color: var(--ssg-cell-text);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: normal;
+    outline: none;
+  }
+  .ssg-header-filter-input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    padding: 0 6px;
+  }
+  .ssg-header-filter-input::placeholder {
+    color: var(--ssg-glyph);
+    opacity: 1;
+  }
+  /* 空白 / 空白でない(値を打たない条件)の欄は読み取り専用。条件の名前を薄く見せます。 */
+  .ssg-header-filter-input[readonly] {
+    cursor: default;
+  }
+  /* × がある欄は右に × のぶん空けます。 */
+  .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-input,
+  .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-summary {
+    padding-right: 22px;
+  }
+  /* 条件が掛かっている列はアクセント色の枠、フォーカスは太い枠(内側の影 = セルの外へはみ出さない)。 */
+  .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input,
+  .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-summary,
+  .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-operator {
+    border-color: var(--ssg-accent);
+  }
+  .ssg-header-filter-input:focus,
+  .ssg-header-filter-summary:focus-visible,
+  .ssg-header-filter-operator:focus-within {
+    border-color: var(--ssg-accent);
+    box-shadow: inset 0 0 0 1px var(--ssg-accent);
+  }
+  /* 読めない式(適用していない)。打ち直すか欄を離れると消えます(離れたら元の条件に戻す)。 */
+  .ssg-header-filter-input--invalid,
+  .ssg-header-filter-input--invalid:focus {
+    border-color: var(--ssg-invalid);
+    background-color: var(--ssg-invalid-bg);
+    box-shadow: inset 0 0 0 1px var(--ssg-invalid);
+  }
+  /* 条件のボタン(headerFilters={{ operators: true }})。見た目の記号の上に透明な <select> を重ねます(押すとブラウザの一覧)。 */
+  .ssg-header-filter-operator {
+    position: relative;
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    max-width: 50%;
+    padding: 0 5px;
+    color: var(--ssg-header-text);
+  }
+  .ssg-header-filter-operator-face {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .ssg-header-filter-operator-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  /* 要約(欄で表せない条件)と選ぶ型の列のボタン。押すとその列のフィルター画面。 */
+  .ssg-header-filter-summary {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    padding: 0 6px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ssg-header-filter-summary:hover {
+    background-color: var(--ssg-header-hover-bg);
+  }
+  .ssg-header-filter-summary-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* 選ぶ型の列で値を選んでいないとき(「すべて」)は薄く。 */
+  .ssg-header-filter-cell:not([data-ssg-filter-active]) .ssg-header-filter-summary--choice {
+    color: var(--ssg-header-text);
+  }
+  .ssg-header-filter-chevron {
+    display: inline-flex;
+    flex: none;
+    color: var(--ssg-glyph);
+  }
+  .ssg-header-filter-clear {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--ssg-glyph);
+    cursor: pointer;
+    transform: translateY(-50%);
+  }
+  .ssg-header-filter-clear:hover {
+    background-color: var(--ssg-icon-hover-bg);
+    color: var(--ssg-glyph-hover);
+  }
+  /* 狭い列(100px 以下)では、条件のボタンを細くし、× のぶんを空けずに × は欄に乗せたとき / フォーカスのある間だけ出します
+     (条件のボタンと × で値の文字が隠れていた。1.17.0 の実アプリの点検 HF1-07)。 */
+  @container (max-width: 100px) {
+    .ssg-header-filter-operator {
+      min-width: 18px;
+      max-width: 40%;
+      padding: 0 2px;
+    }
+    .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-input,
+    .ssg-header-filter-cell:has(> .ssg-header-filter-clear) .ssg-header-filter-summary {
+      padding-right: 4px;
+    }
+    .ssg-header-filter-clear {
+      right: 6px;
+      background-color: var(--ssg-cell-bg);
+    }
+    .ssg-header-filter-cell:not(:hover):not(:focus-within) > .ssg-header-filter-clear {
+      display: none;
+    }
+  }
+  /* ハイコントラスト(forced-colors)では影と色が消えるので、フォーカス・読めない式・条件が掛かっている欄を線の太さと形で
+     見分けます(1.17.0 のレビュー B-4。検索バーと同じ形。ふつうの表示は変えない)。 */
+  @media (forced-colors: active) {
+    .ssg-header-filter-input,
+    .ssg-header-filter-summary,
+    .ssg-header-filter-operator {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input,
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-summary,
+    .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-operator {
+      outline-width: 2px;
+      outline-offset: -2px;
+    }
+    .ssg-header-filter-input--invalid {
+      outline: 2px dashed CanvasText;
+      outline-offset: -2px;
+    }
+    /* フォーカスは条件が掛かっている枠(2px)より太く(1.17.0 の実アプリの点検 HF3-07。同じ太さで見分けにくかった)。 */
+    .ssg-header-filter-input:focus,
+    .ssg-header-filter-summary:focus-visible,
+    .ssg-header-filter-operator:focus-within {
+      outline: 3px solid Highlight;
+      outline-offset: -3px;
+    }
+    .ssg-header-filter-input--invalid:focus {
+      outline-style: dashed;
+    }
+  }
+
   /* ── 行選択チェックボックス(CSS 描画・視覚専用。操作はガター/コーナーセル側)── */
   .ssg-row-checkbox {
     box-sizing: border-box;
@@ -4016,6 +4219,80 @@
     font-size: 12px;
     color: var(--ssg-panel-text-muted);
     margin-bottom: 6px;
+  }
+
+  /* 追加(1.17.0 / 2 つの条件): 「＋ 条件を追加」と 2 つ目の条件(かつ / または の切り替え・×・条件の欄)。 */
+  .ssg-filter-add-cond {
+    display: inline-flex;
+    align-items: center;
+    margin: 0 0 6px;
+    padding: 3px 8px;
+    border: 1px dashed var(--ssg-panel-border);
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ssg-panel-accent-text);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .ssg-filter-add-cond:hover {
+    background-color: var(--ssg-panel-hover-bg);
+  }
+  .ssg-filter-add-cond:focus-visible,
+  .ssg-filter-join-btn:focus-visible,
+  .ssg-filter-second-remove:focus-visible {
+    outline: 2px solid var(--ssg-panel-accent);
+    outline-offset: 1px;
+  }
+  .ssg-filter-second-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin: 0 0 6px;
+  }
+  .ssg-filter-join {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background-color: var(--ssg-seg-track-bg);
+  }
+  .ssg-filter-join-btn {
+    padding: 2px 10px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ssg-panel-text-sub);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .ssg-filter-join-btn--active {
+    background-color: var(--ssg-seg-indicator-bg);
+    box-shadow: var(--ssg-seg-indicator-shadow);
+    color: var(--ssg-panel-text-strong);
+    font-weight: 600;
+  }
+  .ssg-filter-second-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ssg-panel-text-muted);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .ssg-filter-second-remove:hover {
+    background-color: var(--ssg-panel-hover-bg);
+    color: var(--ssg-panel-text);
   }
 
   /* numberSet 複合フィルター(filter-ext B): 条件 / 値のセクションヘッダ + 個別クリア +

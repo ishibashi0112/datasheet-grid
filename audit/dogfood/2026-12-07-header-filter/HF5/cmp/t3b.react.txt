@@ -1,0 +1,9 @@
+初期: {"focus":"BODY.  val=","scrollLeft":0,"staffInDom":true,"staffVal":"","filterCells":19,"keys":"date,shop,staff,category,count,content,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10,h11,h12"}
+打った直後に右端へ: {"focus":"INPUT.ssg-header-filter-input 担当 のフィルター val=佐藤","scrollLeft":2256,"staffInDom":true,"staffVal":"佐藤","filterCells":23,"keys":"date,staff,h11,h12,h13,h14,h15,h16,h17,h18,h19,h20,h21,h22,h23,time,priority,confirmer,temperature,visitors,sales,note,updatedAt"}
+600ms 後 filters={"staff":{"kind":"text","value":"佐藤"}} counts={"shown":1603,"total":20000,"loading":false}
+600ms 後: {"focus":"INPUT.ssg-header-filter-input 担当 のフィルター val=佐藤","scrollLeft":2256,"staffInDom":true,"staffVal":"佐藤","filterCells":23,"keys":"date,staff,h11,h12,h13,h14,h15,h16,h17,h18,h19,h20,h21,h22,h23,time,priority,confirmer,temperature,visitors,sales,note,updatedAt"}
+右端で X を打つ: {"focus":"INPUT.ssg-header-filter-input 担当 のフィルター val=佐藤X","scrollLeft":376,"staffInDom":true,"staffVal":"佐藤X","filterCells":24,"keys":"date,shop,staff,category,count,content,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10,h11,h12,h13,h14,h15,h16,h17"}
+filters={"staff":{"kind":"text","value":"佐藤X"}}
+左へ戻す: {"focus":"INPUT.ssg-header-filter-input 担当 のフィルター val=佐藤X","scrollLeft":0,"staffInDom":true,"staffVal":"佐藤X","filterCells":19,"keys":"date,shop,staff,category,count,content,h0,h1,h2,h3,h4,h5,h6,h7,h8,h9,h10,h11,h12"}
+内容から Tab 30 回: {"focus":"INPUT.ssg-header-filter-input 更新日時 のフィルター val=","scrollLeft":2256,"staffInDom":false,"filterCells":22,"keys":"date,h11,h12,h13,h14,h15,h16,h17,h18,h19,h20,h21,h22,h23,time,priority,confirmer,temperature,visitors,sales,note,updatedAt"}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

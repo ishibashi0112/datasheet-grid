@@ -172,6 +172,10 @@ const shouldRestoreFocusAfterEdit = (root: HTMLElement): boolean => {
   }
   const doc = root.ownerDocument;
   const active = getActiveElement(root);
+  // 追加(1.17.0 / 見出しのフィルター欄): 欄(ルートの中の入力欄)を押して確定したときは奪わない。
+  if (active !== null && typeof active.closest === 'function' && active.closest('.ssg-header-filter-row') !== null) {
+    return false;
+  }
   return (
     active === null ||
     active === doc.body ||

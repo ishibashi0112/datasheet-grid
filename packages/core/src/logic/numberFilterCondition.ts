@@ -1,7 +1,9 @@
 import type {
+  ColumnFilterSecond,
   NumberColumnFilterValue,
   ParsedNumberFilter,
 } from '../model/gridTypes.unbound';
+import { joinConditionPredicates } from './columnFilterConditions';
 // 追加(filter-ext B): 候補連動(条件で Set 候補一覧を絞る)の単一値判定です。
 //   行 predicate(compileParsedNumberPredicate)と同一の意味論を共有します。
 import { matchesParsedNumberFilter } from './filtering';
@@ -188,18 +190,23 @@ export const buildNumberColumnFilterValueFromDraft = (
 //   (例: 「10 以上」で (空白) や 10 未満の値が一覧から消える)。候補は文字列 value で、
 //   '' = 空白項目です(blank 条件でのみ一致)。収集(collector)は全候補 1 回きりで、
 //   本関数は表示時の軽量フィルタです(条件打鍵ごとの再収集は起きません)。
+// 変更(1.17.0 / 2 つの条件): 2 つ目の条件があれば、2 つを合わせた条件で絞ります。
 export const filterOptionsByNumberCondition = <
   O extends { value: string },
 >(
   options: O[],
   condition: ParsedNumberFilter | null,
+  second?: ColumnFilterSecond<ParsedNumberFilter> | undefined,
 ): O[] => {
   if (!condition) {
     return options;
   }
-  return options.filter((option) =>
-    matchesParsedNumberFilter(condition, option.value),
-  );
+  const matches = joinConditionPredicates(
+    (value: string) => matchesParsedNumberFilter(condition, value),
+    second ? (value: string) => matchesParsedNumberFilter(second.condition, value) : null,
+    second?.join ?? 'and',
+  )!;
+  return options.filter((option) => matches(option.value));
 };
 
 const OPERATOR_BY_COMPARISON: Record<

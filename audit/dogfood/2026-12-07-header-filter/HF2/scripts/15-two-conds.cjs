@@ -1,0 +1,71 @@
+const { open, counts, filters, field, expected } = require('./lib.cjs');
+const settle = async (page) => { let last = -1; for (let i = 0; i < 20; i++) { await page.waitForTimeout(150); const c = (await counts(page)).shown; if (c === last) return c; last = c; } return last; };
+(async () => {
+  const { browser, page, logs } = await open('/orders');
+  await page.click('[data-testid=clear]');
+  await page.waitForTimeout(300);
+  const pop = page.locator('.ssg-filter-popover');
+  // Customer: contains "corp" OR starts with "株式会社"
+  await field(page, 'customer').locator('input').click();
+  await page.keyboard.press('Alt+ArrowDown');
+  await pop.waitFor();
+  await page.waitForTimeout(300);
+  console.log('focused:', await page.evaluate(() => document.activeElement.outerHTML.slice(0, 120)));
+  await page.keyboard.type('corp');
+  await pop.getByText('+ Add condition').click();
+  await page.waitForTimeout(200);
+  await pop.getByRole('button', { name: 'OR' }).click();
+  const selects = pop.locator('select');
+  console.log('selects in popover:', await selects.count());
+  await selects.nth(1).selectOption({ label: 'Starts with' });
+  const inputs = pop.locator('input[type=text], input:not([type])');
+  console.log('inputs:', await inputs.count());
+  await inputs.nth(1).fill('株式会社');
+  await pop.getByRole('button', { name: 'Apply' }).click();
+  const c = await settle(page);
+  const exp = await expected(page, `(r) => r.customer.toLowerCase().includes('corp') || r.customer.toLowerCase().startsWith('株式会社')`);
+  console.log('customer OR:', c, 'expected', exp, JSON.stringify((await filters(page)).columnFilters.customer));
+  console.log('field now:', await field(page, 'customer').evaluate((e) => e.innerText + ' | ' + (e.querySelector('button')?.getAttribute('aria-label') ?? '')));
+  console.log('chips:', await page.evaluate(() => [...document.querySelectorAll('.ssg-filter-chip-bar, .ssg-chip-bar')].map((e) => e.innerText.replace(/\n/g, ' '))));
+  await page.screenshot({ path: 'shots/15-or-summary.png', clip: { x: 0, y: 90, width: 1280, height: 200 } });
+  // Add amount: >=1000 via field + region selection via popover -> then open amount popover and add OR second
+  await field(page, 'amount').locator('input').click();
+  await page.keyboard.type('>=1000'); await page.keyboard.press('Enter');
+  await settle(page);
+  await page.keyboard.press('Alt+ArrowDown');
+  await pop.waitFor(); await page.waitForTimeout(300);
+  await pop.getByText('+ Add condition').click();
+  await pop.getByRole('button', { name: 'OR' }).click();
+  await pop.locator('select').nth(1).selectOption({ label: 'Blank' });
+  await pop.getByRole('button', { name: 'Apply' }).click();
+  const c2 = await settle(page);
+  const exp2 = await expected(page, `(r) => (r.customer.toLowerCase().includes('corp') || r.customer.toLowerCase().startsWith('株式会社')) && (r.amount == null || r.amount >= 1000)`);
+  console.log('amount >=1000 OR blank:', c2, 'expected', exp2, JSON.stringify((await filters(page)).columnFilters.amount));
+  console.log('amount field:', await field(page, 'amount').innerText());
+  // Region set selection: open region button, uncheck Europe
+  await field(page, 'region').locator('button').first().click();
+  await pop.waitFor(); await page.waitForTimeout(300);
+  await pop.getByText('Europe', { exact: true }).click();
+  await page.waitForTimeout(200);
+  const closeBtn = pop.getByRole('button', { name: 'Close' });
+  if (await closeBtn.count()) await closeBtn.click(); else await page.keyboard.press('Escape');
+  const c3 = await settle(page);
+  const exp3 = await expected(page, `(r) => (r.customer.toLowerCase().includes('corp') || r.customer.toLowerCase().startsWith('株式会社')) && (r.amount == null || r.amount >= 1000) && r.region !== 'Europe'`);
+  console.log('region minus Europe:', c3, 'expected', exp3, JSON.stringify((await filters(page)).columnFilters.region), 'field:', await field(page, 'region').innerText());
+  // Empty the first condition of customer, leaving only the second
+  await field(page, 'customer').locator('.ssg-header-filter-summary').click();
+  await pop.waitFor(); await page.waitForTimeout(300);
+  await pop.locator('input[type=text], input:not([type])').first().fill('');
+  await pop.getByRole('button', { name: 'Apply' }).click();
+  await settle(page);
+  console.log('customer after emptying first:', JSON.stringify((await filters(page)).columnFilters.customer), 'field:', await field(page, 'customer').evaluate((e) => e.innerText + '|' + (e.querySelector('input')?.value ?? '')));
+  // remove amount's condition with the × on the summary
+  const clr = field(page, 'amount').locator('.ssg-header-filter-clear');
+  console.log('amount × aria:', await clr.getAttribute('aria-label'));
+  await clr.click();
+  await settle(page);
+  console.log('after amount ×:', JSON.stringify((await filters(page)).columnFilters));
+  await page.screenshot({ path: 'shots/15-end.png', clip: { x: 0, y: 90, width: 1280, height: 200 } });
+  console.log(logs.filter((l) => !l.includes('DevTools') && !l.includes('HMR')).join('\n'));
+  await browser.close();
+})();

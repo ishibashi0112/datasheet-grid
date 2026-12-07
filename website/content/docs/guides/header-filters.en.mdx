@@ -1,0 +1,176 @@
+---
+title: Header filter row and two conditions
+description: Filter by typing in fields under the column headers (headerFilters), and put two conditions on one column (filterConditions)
+---
+
+With `headerFilters`, one row is added under the column headers with a filter field for each column. You can filter just by typing in a field, without opening the filter popover. With `filterConditions={2}`, the filter popover lets a column take a second condition joined with AND or OR. Both are since 1.17.0.
+
+The fields read and write the column filter state directly. The filter popover, the chips, the tool panel, `applyState`, `onFiltersChange` and the serverSide `query` receive conditions put in from the fields in the same shape as before.
+
+## Demo (a parts inventory)
+
+<HeaderFiltersDemo />
+
+- Type `>1000` or `500..2000` in the "Unit price" field, or `>=11/1` in the "Arrival" field, and it filters shortly (300ms) after you stop typing. `Enter` filters right away.
+- The "Item" field matches rows containing the typed text. "Category" and "Status" are buttons, not fields, and pressing them opens the filter popover.
+- "Code" has the per-column `headerFilter: { operators: true }`, so a condition button (contains, equals, starts with and so on) sits at the left of its field. Turning on "Condition buttons" shows them on every field.
+- "Put two conditions on Unit price" uses `applyState` to put in "under 100 or 5000 and over". The field can't show it, so it becomes a summary, and pressing it opens the filter popover.
+- Open "Filter…" from a column header's menu, and "＋ 条件を追加" (+ Add condition) adds a second condition.
+- Below the grid are the column filter descriptors received by `onFiltersChange`.
+
+## Usage
+
+```tsx
+const columns: GridColumn<Item>[] = [
+  { key: 'code', title: 'Code', width: 130, filterType: 'textSet', headerFilter: { operators: true } },
+  { key: 'name', title: 'Item', width: 150, filterType: 'text' },
+  { key: 'category', title: 'Category', width: 120, filterType: 'set' },
+  { key: 'price', title: 'Unit price', width: 130, filterType: 'numberSet', editor: { type: 'number' } },
+  { key: 'arrival', title: 'Arrival', width: 140, filterType: 'dateSet' },
+];
+```
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} headerFilters filterConditions={2} />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} headerFilters filterConditions={2} />
+```
+
+Only columns with a `filterType` get a field. Columns without a `filterType`, and columns with `headerFilter: false`, get an empty cell. The row height is `headerFilterHeight` (default: the same as the column header row).
+
+## What to type in a field
+
+| Column filter | What to type |
+| --- | --- |
+| `text` / `textSet` / `date` / `custom` | The text to look for. Filters to rows containing it (case-insensitive). `custom` writes `{ kind: 'custom', value: typed text }`, so read it in the column's `filterFn` |
+| `number` / `numberSet` | Expressions. `1000` (equals), `>1000` / `>=` / `<` / `<=`, `!=1000` (also `<>`), `10..20` (a range including both ends; also `〜` / `~`; `10..` means 10 or more). A currency symbol is read too, as in `$1,000` / `¥1000` / `1000円` |
+| `dateSet` | Expressions. `2026-12-01` (equals), `>=` / `<=`, `!=`, `2026-12-01..2026-12-31` (a range uses `..` or `〜`). Dates are also read the way the date editor reads them, like `12/5` (month/day = December 5), `20261205` or `Dec 5, 2026` (without a year, this year). A date is read only when the whole field is one date, so `12/1-12/31` is unreadable (write the range as `12/1..12/31`) |
+| `select` / `set` | Not a field but a button showing the selection ("すべて" (All) / the selected name (also when only one value is selected) / "3 件" (3 selected)). Pressing it opens that column's filter popover, and pressing it again closes it. `Delete` / `Backspace` removes the condition |
+
+- Full-width digits and symbols (`＞＝１，０００`, also `≧` / `≦` / `≠`) and digit grouping are read too. Leaving the field rewrites it in the condition's own notation, like `>=1000`.
+- Date fields don't take `>` / `<` (date conditions are "on or after" and "on or before", so use `>=` / `<=`). There's no calendar (pick dates in the filter popover).
+- On combined columns (`numberSet` / `textSet` / `dateSet`) the field writes only the condition and keeps the values selected in the filter popover (the checklist). When there's no condition but values are selected, the field shows a faint summary of them.
+- Clearing the field removes that column's condition.
+- `filterType: 'auto'` columns decide their kind from the values when the field is first drawn (the filter popover uses the same result).
+
+## What happens as you type
+
+| Situation | Behavior |
+| --- | --- |
+| Filtering | Filters 300ms after you stop typing, or on `Enter`. During IME composition it waits until the text is committed. With serverSide, the query's own wait (about 300ms) comes on top (typing one character every 600ms or more sends a request per character) |
+| Unreadable expressions | The filtering doesn't change (the previous condition stays), and the field gets a red border and examples (shown at once while the field has focus, and read by screen readers). Leaving the field brings back the previous condition's text |
+| Conditions the field can't show | A second condition, date presets ("今月" (This month) and so on), and conditions other than "contains" on a field without the condition button (including blank / not blank) become a summary with the same text as the chip. Pressing it opens the filter popover (pressing it again closes it), and × or `Delete` / `Backspace` removes the column's condition |
+| Changes from elsewhere | When the condition changes in the filter popover, through a chip's ×, or by `applyState`, the field follows. Unapplied typing in that column is dropped (kept during IME composition; other columns keep theirs) |
+| Clicking a field | Closes an open filter popover (the same as clicking outside the popover) |
+
+## Condition buttons (`operators`)
+
+`headerFilters={{ operators: true }}` shows a condition button at the left of every field. To show or hide it per column, write the column's `headerFilter: { operators: true }` / `{ operators: false }` (the column setting wins).
+
+| Column | Conditions you can pick (default) |
+| --- | --- |
+| Numbers | at least / greater than / at most / less than / equals / not equal / range / blank / not blank (default "equals") |
+| Text | contains / equals / starts with / ends with / blank / not blank (default "contains") |
+| Dates | equals / not equal / on or after / on or before / range / blank / not blank (default "equals") |
+
+In a field with the condition button, type only the value (a range as `10..20`). When you type a symbol or a range (`>1000`, `10..20`), the button switches to that condition. Switching the button drops the typed symbol and uses only the value (switching `>1000` to "at least" gives "1000 or more"). Picking blank / not blank filters without typing. Not shown on select / set / custom columns.
+
+The button shows a symbol (`=` / `≠` / `≥` / `>` / `≤` / `<`), or the condition's name for conditions without one ("Contains", "Starts with", "Between", "Blank" and so on). On narrow columns the name is cut with "…"; read it in the tooltip and in the list that opens when you press the button. On columns 100px wide or less, the button gets thinner so the value stays visible, and × shows only on hover or while the field has focus.
+
+## Keyboard
+
+The fields are not in the `Tab` order (the grid stays a single `Tab` stop, so one `Tab` moves in or out of the grid). `↑` on the grid's first row moves to that column's field (clicking a field works too). When filtering leaves 0 rows, `↑` in the grid goes back to the field you were last in.
+
+| Key | Inside a field |
+| --- | --- |
+| `Enter` | Filter now and stay in the field |
+| `Esc` | Discard typing that isn't applied yet and go back to the grid (applied conditions and the active cell stay; to remove a condition, use × or empty the field) |
+| `↓` | The same column in the grid's first row |
+| `Tab` / `Shift+Tab` | Next / previous field (the condition button is a stop too; columns without a field are skipped; `Tab` on the last field goes to the first column of the grid's first row, `Shift+Tab` on the first field goes to the grid) |
+| `Delete` / `Backspace` (on a summary or a choice button) | Remove that column's condition |
+| `Alt+↓` (`Option+↓` on Mac) | Open that column's filter popover |
+
+Keys, paste and copy inside a field don't act on the grid (they don't rewrite grid cells or copy the grid). For screen readers the row is `role="row"`, its cells are `role="gridcell"` (the column's name stays on the column header row), and a field's name is "品名 のフィルター" (Item filter) (`localeText`'s `headerFilterLabel`).
+
+## Two conditions (`filterConditions`)
+
+`filterConditions={2}` shows "＋ 条件を追加" (+ Add condition) under the condition in the filter popover. The added second condition is joined to the first with AND or OR. To change it per column, write the column's `filterConditions` (the column setting wins).
+
+- It works on `number` / `numberSet` / `textSet` / `dateSet` / `text` / `date` columns. Not on `select` / `set` / `custom` columns (writing it there gives a dev-only warning once).
+- text / date columns also let you pick the kind of condition in the filter popover (contains / equals / starts with / ends with / blank / not blank).
+- The check is "(first AND / OR second) AND selected values". The join defaults to AND, and an empty second condition isn't saved. If you empty the first and write only the second, the second becomes the first.
+- Chips and the tool panel join them like "1000 未満 または 50000 以上" (under 1000 or 50000 and over). Only "or" on a column that also has selected values gets parentheses ("(1000 未満 または 50000 以上) かつ 3 件を選択").
+- A column with a second condition shows a summary in the header filter row, and pressing it opens the filter popover.
+
+```ts
+// A descriptor with a second condition (the shape onFiltersChange / getState / the serverSide query receive)
+const price: ColumnFilterValue = {
+  kind: 'numberSet',
+  condition: { mode: 'comparison', operator: '<', value: 1000 },
+  set: null,
+  second: { join: 'or', condition: { mode: 'comparison', operator: '>=', value: 50000 } },
+};
+
+// For text / date, conditions other than "contains" use mode (omitted = contains)
+const code: ColumnFilterValue = { kind: 'text', value: 'BT-', mode: 'startsWith' };
+```
+
+A first-only "contains" condition keeps the same shape as up to 1.16.
+
+## With serverSide
+
+The fields and two conditions work as they are with serverSide (`dataSource`). Conditions put in from a field arrive in `getRows`'s `params.query.columnFilters` in the same shape as from the filter popover. In tables that use second conditions, the server also reads the descriptor's `second` (and `mode` for text / date) to build the WHERE clause.
+
+```ts
+// When you have a function that turns one number / numberSet condition into an SQL expression
+const toWhere = (column: string, value: NumberSetColumnFilterValue) => {
+  const first = value.condition ? numberCondition(column, value.condition) : null;
+  const second = first && value.second ? numberCondition(column, value.second.condition) : null;
+  const conditions = second ? `(${first} ${value.second!.join === 'or' ? 'OR' : 'AND'} ${second})` : first;
+  return [conditions, value.set ? setCondition(column, value.set) : null].filter(Boolean).join(' AND ');
+};
+```
+
+The descriptor shapes are in the API reference "[serverSide mode (SSRM)](/en/docs/api/server-side)", under "Wire format of column filters".
+
+## Changing the look (CSS)
+
+| Element | Class / attribute |
+| --- | --- |
+| The row | `.ssg-header-filter-row` |
+| A field's cell | `.ssg-header-filter-cell` (also has `.ssg-header-cell`). The column key is in `data-ssg-header-filter-key`, and `data-ssg-filter-active` is set when a condition applies |
+| The input | `.ssg-header-filter-input` (`.ssg-header-filter-input--invalid` for an unreadable expression) |
+| Summary / choice-column button | `.ssg-header-filter-summary` (choice columns also get `.ssg-header-filter-summary--choice`) |
+| Condition button / × | `.ssg-header-filter-operator` / `.ssg-header-filter-clear` |
+
+Colors come from the grid's tokens (the input uses `--ssg-cell-bg` / `--ssg-line`, the border of a field with a condition `--ssg-accent`, an unreadable expression `--ssg-invalid` and so on), so they follow the theme.
+
+```css
+/* Tint the input of a field with a condition */
+.my-grid .ssg-header-filter-cell[data-ssg-filter-active] .ssg-header-filter-input {
+  background: color-mix(in srgb, var(--ssg-accent) 8%, var(--ssg-cell-bg));
+}
+```
+
+## Using it with `/lite`
+
+The header filter row is the feature part `headerFiltersFeature`, and it also needs the column filter part `filteringFeature` (`standardFeatures` includes only `filteringFeature`). Two conditions are part of `filteringFeature`.
+
+```tsx tab="React"
+import { createSpreadsheetGrid, standardFeatures, headerFiltersFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, headerFilters: headerFiltersFeature } });
+```
+```tsx tab="Solid"
+import { createSpreadsheetGrid, standardFeatures, headerFiltersFeature } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, headerFilters: headerFiltersFeature } });
+```
+
+## When it doesn't apply, and other features
+
+- Tables with `enableColumnFilter={false}` don't get the row (a dev-only warning once). In `/lite`, it isn't shown without `filteringFeature` either.
+- The row stays at the top with the column headers and follows pinned columns, [column groups](/en/docs/guides/column-groups), column width and order changes, and horizontal scrolling.
+- [Filtering with words](/en/docs/guides/ai-filter) (`/ai`) doesn't change columns with a second condition or columns whose text / date condition is other than "contains" (the current condition stays; if the AI tries to change it, the bar shows "この列の条件はフィルター画面で変えてください" (change this column's conditions in its filter), and when a replacing answer keeps it, "この列の条件は残しました" (kept this column's conditions)).
+- The field texts (input examples, the explanation for unreadable expressions, the accessible names) can be changed with the `headerFilter…` keys of `localeText` ([English and text](/en/docs/guides/localization)).

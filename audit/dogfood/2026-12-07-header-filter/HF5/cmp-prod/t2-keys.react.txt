@@ -1,0 +1,23 @@
+rows: [{"key":"1","pane":"left","cells":["role,aria-colindex,aria-selected,data-ssg-col-key,class,style"]},{"key":"2","pane":"left","cells":["role,aria-colindex,aria-selected,data-ssg-col-key,class,style"]}]
+row1 担当 クリック: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":2,"rowKey":1}
+↑: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"担当 のフィルター","val":"","key":"staff"} active={"row":0,"col":2,"rowKey":1}
+Enter 直後 filters={"staff":{"kind":"text","value":"鈴木"}} counts={"shown":1733,"total":20000,"loading":false}
+Enter 後: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"担当 のフィルター","val":"鈴木","key":"staff"} active={"row":0,"col":2,"rowKey":7}
+Tab 1: focus={"tag":"BUTTON","cls":"ssg-header-filter-summary ssg-header-filter-summary--choice","aria":"区分 のフィルター: すべて","val":"","key":"category"} active={"row":0,"col":2,"rowKey":7}
+Tab 2: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"件数 のフィルター","val":"","key":"count"} active={"row":0,"col":2,"rowKey":7}
+Tab 3: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"内容 のフィルター","val":"","key":"content"} active={"row":0,"col":2,"rowKey":7}
+Tab 4: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"優先度 のフィルター","val":"","key":"priority"} active={"row":0,"col":2,"rowKey":7}
+Shift+Tab 1: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"内容 のフィルター","val":"","key":"content"} active={"row":0,"col":2,"rowKey":7}
+Shift+Tab 2: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"件数 のフィルター","val":"","key":"count"} active={"row":0,"col":2,"rowKey":7}
+7 → Esc: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":2,"rowKey":7}
+Esc 後 filters={"staff":{"kind":"text","value":"鈴木"}}
+↑ (2 回目): focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"担当 のフィルター","val":"鈴木","key":"staff"} active={"row":0,"col":2,"rowKey":7}
+↓: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":2,"rowKey":7}
+Alt+↓ popover={"cls":"ssg-filter-popover","text":"列フィルター: 担当を含むに等しいで始まるで終わる空白空白でない＋ 条件を追加現在値: 鈴木クリア適用"}
+Alt+↓: focus={"tag":"INPUT","cls":"ssg-filter-input","aria":"条件の値","val":"鈴木","key":null} active={"row":0,"col":2,"rowKey":7}
+popover Esc: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"担当 のフィルター","val":"鈴木","key":"staff"} active={"row":0,"col":2,"rowKey":7}
+最初の欄 Shift+Tab: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":2,"rowKey":7}
+最後の欄 click: focus={"tag":"INPUT","cls":"ssg-header-filter-input","aria":"更新日時 のフィルター","val":"","key":"updatedAt"} active={"row":0,"col":2,"rowKey":7}
+最後の欄 Tab: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":0,"rowKey":7}
+表から Tab: focus={"tag":"DIV","cls":"ssg-shell","aria":null,"key":null} active={"row":0,"col":1,"rowKey":7}
+

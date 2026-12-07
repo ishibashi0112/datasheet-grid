@@ -12,8 +12,36 @@ export const DEFAULT_AGGREGATES_LOCALE_TEXT = {
   aggregatePartial: '読み込み済みの行のみ',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.17.0 / 見出しのフィルター欄): 列フィルターの演算子のラベル(フィルターの機能の表に入れる)。これまでは列フィルター
+//   (後から読む部品)の表だけにあり、見出しのフィルター欄の条件のボタンも使うのでここへ移しました。公開している
+//   DEFAULT_POPUP_LOCALE_TEXT の形は変えないので、そちらにも同じ値を入れます(logic/localeTextPopups)。
+export const DEFAULT_FILTER_OPERATOR_LOCALE_TEXT = {
+  operatorEquals: 'に等しい',
+  operatorNotEquals: 'に等しくない',
+  operatorGreaterThanOrEqual: '以上',
+  operatorGreaterThan: 'より大きい',
+  operatorLessThanOrEqual: '以下',
+  operatorLessThan: '未満',
+  operatorBetween: '範囲',
+  operatorContains: 'を含む',
+  operatorStartsWith: 'で始まる',
+  operatorEndsWith: 'で終わる',
+  operatorOnOrAfter: '以降',
+  operatorOnOrBefore: '以前',
+  operatorBlank: '空白',
+  operatorNotBlank: '空白でない',
+} satisfies Partial<GridLocaleText>;
+
+// 演算子のラベルを足した表を作ります。モジュール直下のスプレッドは、束ねる道具(esbuild など)が副作用があるかもしれないと
+//   見て残すため、`/* @__PURE__ */` を付けた呼び出しにして、使わない構成(機能なしの /lite・Solid 版の機能なし)から表を
+//   消せるようにします(locales/en.ts の withFilterTexts と同じ。直接スプレッドしたら Solid 版の機能なしの初期 JS に約 6KB 入った)。
+export const withFilterOperatorTexts = <T extends object>(texts: T): T & typeof DEFAULT_FILTER_OPERATOR_LOCALE_TEXT => ({
+  ...texts,
+  ...DEFAULT_FILTER_OPERATOR_LOCALE_TEXT,
+});
+
 // フィルターのチップのバーと管理(filtering の機能とツールパネル)
-export const DEFAULT_FILTERING_LOCALE_TEXT = {
+export const DEFAULT_FILTERING_LOCALE_TEXT = /* @__PURE__ */ withFilterOperatorTexts({
   clearAll: 'すべてクリア',
   groupedColumnTitle: '{column}(グループ化中)',
   filterHiddenColumn: '(非表示列)',
@@ -27,6 +55,24 @@ export const DEFAULT_FILTERING_LOCALE_TEXT = {
   filterCurrentNone: '（なし）',
   filterCurrentExcluded: '{count}件を除外中',
   filterCurrentSelected: '{count}件を選択中',
+  // 変更(1.17.0 / 見出しのフィルター欄): 演算子のラベル(見出しのフィルター欄の条件のボタンも使う)は上の withFilterOperatorTexts で足す。
+} satisfies Partial<GridLocaleText>);
+
+// 見出しのフィルター欄(headerFilters の機能)
+export const DEFAULT_HEADER_FILTERS_LOCALE_TEXT = {
+  headerFilterLabel: '{column} のフィルター',
+  headerFilterOperator: '{column} の条件の種類',
+  headerFilterClear: '{column} の条件を消す',
+  headerFilterInvalidNumber: '数の条件として読めません(例: >1000、10..50、!=0)',
+  headerFilterInvalidDate: '日付の条件として読めません(例: >=12/1、12/1..12/31)',
+  headerFilterPlaceholderText: '含む…',
+  headerFilterPlaceholderNumber: '例: >1000',
+  headerFilterPlaceholderDate: '例: >=12/1',
+  headerFilterPlaceholderNumberRange: '例: 10..50',
+  headerFilterPlaceholderDateRange: '例: 12/1..12/31',
+  headerFilterPlaceholderValue: '値',
+  headerFilterAll: 'すべて',
+  headerFilterSelected: '{count} 件',
 } satisfies Partial<GridLocaleText>;
 
 // 行グループの行(grouping の機能)

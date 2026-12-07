@@ -1,0 +1,57 @@
+// 絞り込み中の編集で行が外れる・元に戻す・編集した値で絞る(signal / store)
+const { open, counts, filters, filterInput, activeCell } = require('../pw/lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '');
+  const out = [];
+  const st = async (label) => out.push(`${label}: shown=${(await counts(page)).shown} active=${JSON.stringify(await activeCell(page))} changes=${await page.evaluate(() => window.__grid.getChanges().cellCount)} rowsChange=${await page.evaluate(() => window.__rowsChangeCount)} focus=${await page.evaluate(() => document.activeElement?.className.split(' ')[0])}`);
+  // 件数 >= 20 で絞り、件数の列の 1 行目を 5 に直す
+  await (await filterInput(page, 'count')).click();
+  await page.keyboard.type('>=20');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  await st('件数 >=20');
+  const key0 = await page.evaluate(() => window.__grid.getRowKey(0));
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(150);
+  await st('↓');
+  await page.keyboard.type('5');
+  await page.waitForTimeout(100);
+  out.push('editor=' + await page.evaluate(() => `${document.activeElement?.className} ${document.activeElement?.value}`));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(600);
+  await st(`5 Enter(行 ${key0} は外れるはず)`);
+  out.push('行 ' + key0 + ' は今の表にあるか=' + await page.evaluate((k) => { for (let i = 0; i < window.__grid.getRowCounts().shown; i++) if (window.__grid.getRowKey(i) === k) return true; return false; }, key0));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(600);
+  await st('Ctrl+Z');
+  out.push('行 ' + key0 + ' は今の表にあるか=' + await page.evaluate((k) => { for (let i = 0; i < window.__grid.getRowCounts().shown; i++) if (window.__grid.getRowKey(i) === k) return true; return false; }, key0));
+  await page.keyboard.press('Control+y');
+  await page.waitForTimeout(600);
+  await st('Ctrl+Y');
+  // 担当を F2 で直す(日本語は insertText でエディタへ)→ その文字で絞る
+  await page.evaluate(() => window.__grid.applyState({ filters: { columnFilters: {} } }));
+  await page.waitForTimeout(500);
+  const hb = await page.locator('.ssg-header-filter-cell[data-ssg-header-filter-key="staff"]').boundingBox();
+  await page.mouse.click(hb.x + 30, hb.y + hb.height + 15);
+  await page.waitForTimeout(150);
+  const k2 = await page.evaluate(() => window.__grid.getRowKey(window.__grid.getActiveCell().row));
+  await page.keyboard.press('F2');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.insertText('点検 テスト');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  await st('担当を F2 で 点検 テスト に');
+  await (await filterInput(page, 'staff')).click();
+  await page.keyboard.type('テスト');
+  await page.waitForTimeout(600);
+  out.push(`担当 テスト で絞る: shown=${(await counts(page)).shown} row0=${await page.evaluate(() => window.__grid.getRowKey(0))} (直した行 ${k2})`);
+  out.push('getChanges=' + JSON.stringify(await page.evaluate(() => { const c = window.__grid.getChanges(); return c.rows.map((r) => ({ key: r.rowKey ?? r.key, cols: r.columnKeys ?? r.changedKeys })); })));
+  await page.getByRole('button', { name: '変更を保存' }).click();
+  await page.waitForTimeout(1500);
+  out.push('保存: ' + await page.locator('#message').textContent());
+  await st('保存後');
+  console.log(out.join('\n'));
+  console.log(logs.filter((l) => !l.includes('[vite]') && !l.includes('DevTools')).map((l) => l.split('\n')[0].slice(0, 300)).join('\n'));
+  await browser.close();
+})();

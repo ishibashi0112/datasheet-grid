@@ -1,0 +1,6 @@
+前: {"order":"date,shop,staff,category,count,content,time,priority,confirmer,temperature,visitors,sales,note,updatedAt","fields":"date= | shop=すべて | staff=佐藤 | category=すべて | count=>=20 | content= | time= | priority= | confirmer= | temperature= | visitors= | sales= | note= | updatedAt=","mismatch":[]}
+grip={"x":365,"y":183.9375,"width":12,"height":20,"top":183.9375,"right":377,"bottom":203.9375,"left":365}
+後: {"order":"date,shop,category,count,content,staff,time,priority,confirmer,temperature,visitors,sales,note,updatedAt","fields":"date= | shop=すべて | category=すべて | count=>=20 | content= | staff=佐藤 | time= | priority= | confirmer= | temperature= | visitors= | sales= | note= | updatedAt=","mismatch":[]}
+filters={"staff":{"kind":"text","value":"佐藤"},"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":">=","value":20},"set":null}} counts={"shown":491,"total":20000,"loading":false}
+移動後に打つ filters={"staff":{"kind":"text","value":"佐藤 一郎"},"count":{"kind":"numberSet","condition":{"mode":"comparison","operator":">=","value":20},"set":null}} counts={"shown":47,"total":20000,"loading":false}
+

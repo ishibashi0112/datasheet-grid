@@ -439,6 +439,11 @@ type Settings = {
   pinnedRows: boolean;
   // 追加(1.15.0): ページ送り(pagination)。ON で 1 ページ 50 行に区切り、下部バーの右にページ送りを出す。
   pagination: boolean;
+  // 追加(1.17.0): 見出しのフィルター欄(headerFilters)。'on' で列見出しの下に列ごとのフィルターの欄、'operators' は欄の左に条件の
+  //   ボタン(以上・含む・で始まる など)も出す。
+  headerFilters: 'off' | 'on' | 'operators';
+  // 追加(1.17.0): 1 つの列に 2 つの条件(filterConditions={2})。ON で列フィルターの画面に「＋ 条件を追加」を出す。
+  filterConditions: boolean;
   // 追加(1.16.0): セルの結合(列の spanRows)。ON でカテゴリと状態の列の同じ値の続く行を縦に 1 つのセルにする
   //   (カテゴリで並べ替えると結合が見える)。
   cellSpan: boolean;
@@ -553,6 +558,8 @@ const DEFAULTS: Settings = {
   totalRow: false,
   pinnedRows: false,
   pagination: false,
+  headerFilters: 'off',
+  filterConditions: false,
   cellSpan: false,
   loading: false,
   fillHandle: false,
@@ -618,6 +625,8 @@ const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hin
     settings: {
       ...BUSINESS_SETTINGS,
       hoverHighlight: 'cross',
+      headerFilters: 'on',
+      filterConditions: true,
       rangeDecorations: true,
       cellNote: true,
       newRow: true,
@@ -770,6 +779,8 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.copyHeaders ? ['  copyHeaders'] : []),
     ...(s.fillHandle ? ['  fillHandle'] : []),
     ...(s.pagination ? ['  pagination'] : []),
+    ...(s.headerFilters === 'operators' ? ['  headerFilters={{ operators: true }}'] : s.headerFilters === 'on' ? ['  headerFilters'] : []),
+    ...(s.filterConditions ? ['  filterConditions={2}'] : []),
     ...(s.loading ? ['  loading'] : []),
     // 追加(1.2.0): pasteFillsSelection は既定 true、activeCellFollows は既定 'position' のため、既定と違うときだけ載せる。
     ...(s.pasteFillsSelection ? [] : ['  pasteFillsSelection={false}']),
@@ -1214,6 +1225,8 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       verticalAlign={settings.verticalAlign === 'unset' ? undefined : settings.verticalAlign}
       enableSorting={settings.enableSorting}
       enableColumnFilter={settings.enableColumnFilter}
+      headerFilters={settings.headerFilters === 'off' ? undefined : settings.headerFilters === 'operators' ? { operators: true } : true}
+      filterConditions={settings.filterConditions ? 2 : undefined}
       enableGlobalFilter={settings.enableGlobalFilter}
       globalFilterMatch={settings.globalFilterMatch}
       enableColumnMenu={settings.enableColumnMenu}
@@ -1734,6 +1747,24 @@ export function Playground() {
         <Group title={t('機能', 'Features')}>
           <Toggle name={t('並べ替え', 'Sorting')} prop="enableSorting" checked={settings.enableSorting} onChange={(v) => set('enableSorting', v)} />
           <Toggle name={t('列のフィルター', 'Column filters')} prop="enableColumnFilter" checked={settings.enableColumnFilter} onChange={(v) => set('enableColumnFilter', v)} />
+          <SelectField
+            name={t('見出しのフィルター欄', 'Header filter row')}
+            prop="headerFilters"
+            value={settings.headerFilters}
+            disabled={!settings.enableColumnFilter}
+            onChange={(v) => set('headerFilters', v as Settings['headerFilters'])}
+          >
+            <option value="off">{t('出さない', 'Off')}</option>
+            <option value="on">{t('欄だけ', 'Fields only')}</option>
+            <option value="operators">{t('条件のボタンも(operators)', 'With condition buttons (operators)')}</option>
+          </SelectField>
+          <Toggle
+            name={t('1 つの列に 2 つの条件', 'Two conditions per column')}
+            prop="filterConditions"
+            checked={settings.filterConditions}
+            disabled={!settings.enableColumnFilter}
+            onChange={(v) => set('filterConditions', v)}
+          />
           <Toggle name={t('全体のフィルター', 'Global filter')} prop="enableGlobalFilter" checked={settings.enableGlobalFilter} onChange={(v) => set('enableGlobalFilter', v)} />
           <SelectField
             name={t('全体のフィルターが見る文字', 'What the global filter matches')}

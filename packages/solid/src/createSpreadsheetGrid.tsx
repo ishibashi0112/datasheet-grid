@@ -29,7 +29,8 @@ const DISABLED_FEATURE_PROPS: { [K in GridFeatureName]?: Partial<SpreadsheetGrid
   // 右クリックメニューが無ければ enableContextMenu を切る(ブラウザの標準のメニューのまま。React 版と同じ)。
   contextMenu: { enableContextMenu: false },
   // フィルターが無ければグローバル / 列フィルターを切る(上部バーの検索欄を出さない。上部バーの要約チップは残る。React 版と同じ)。
-  filtering: { enableColumnFilter: false, enableGlobalFilter: false },
+  // 変更(1.17.0): 見出しのフィルター欄は列フィルターの記述子を読み書きするので、filtering が無ければ欄も外す(React 版と同じ)。
+  filtering: { enableColumnFilter: false, enableGlobalFilter: false, headerFilters: undefined },
   // ラベル行が無ければ labelRow を外す(述語に当たる行もデータ行として並ぶ。エクスポートの対象からも外さない。React 版と同じ。
   //   Solid の merge は undefined でも上書きする)。
   labelRow: { labelRow: undefined },

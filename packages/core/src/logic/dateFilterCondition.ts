@@ -1,7 +1,9 @@
 import type {
+  ColumnFilterSecond,
   DateFilterPreset,
   ParsedDateFilter,
 } from '../model/gridTypes.unbound';
+import { joinConditionPredicates } from './columnFilterConditions';
 // 追加(filter-ext D): 候補連動(条件でツリー候補を絞る)の単一値判定です。
 //   行 predicate(compileParsedDatePredicate)と同一の意味論を共有します。
 // 変更(date-input): toDateKey は日付入力スロットの onChange 正規化にも使います。
@@ -223,11 +225,16 @@ export const filterOptionsByDateCondition = <O extends { value: string }>(
   now: Date,
   // 追加(preset-opt): カスタムプリセット解決用の正規化済み構成です(行 predicate と同じ解決)。
   presets?: readonly NormalizedDateFilterPreset[],
+  // 追加(1.17.0 / 2 つの条件): 2 つ目の条件があれば、2 つを合わせた条件で絞ります。
+  second?: ColumnFilterSecond<ParsedDateFilter> | undefined,
 ): O[] => {
   if (!condition) {
     return options;
   }
-  return options.filter((option) =>
-    matchesParsedDateFilter(condition, option.value, now, presets),
-  );
+  const matches = joinConditionPredicates(
+    (value: string) => matchesParsedDateFilter(condition, value, now, presets),
+    second ? (value: string) => matchesParsedDateFilter(second.condition, value, now, presets) : null,
+    second?.join ?? 'and',
+  )!;
+  return options.filter((option) => matches(option.value));
 };

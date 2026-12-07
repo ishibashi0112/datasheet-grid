@@ -7,7 +7,7 @@
 //   - 行のグループ化の最中はグループ元の列も開けます(表示から外れているので、自動グループ列の見出しの下に出す)。
 //   - コントローラの update は、パネルが描かれた後(ふつうの effect)に渡します。パネルの高さの測り直しと、開いた後のフォーカスの
 //     予約はパネルの要素が要るため(React 版はコミット後のレイアウト effect で描くたびに渡す)。
-import { createMemo, createSignal, untrack } from 'solid-js';
+import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import {
   createFilterPopoverController,
   resolveOpenedFilterColumn,
@@ -15,9 +15,12 @@ import {
   type FilterPopoverLayout,
   type HeaderFilterPopoverState,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/filterPopoverController';
-import { inferColumnFilterType } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/inferFilterType';
-import { resolveStaticColumnEditor } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnEditor';
-import { getCellValue } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
+// 変更(1.17.0 / 見出しのフィルター欄): 'auto' の列の推定は core logic/autoFilterType(見出しのフィルター欄と控えを共有する)。
+import { createAutoColumnFilterTypeResolver } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/autoFilterType';
+import {
+  resolveColumnFilterConditions,
+  warnIgnoredFilterConditions,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/columnFilterConditions';
 import { GROUP_AUTO_COLUMN_KEY } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/grouping';
 import type {
   ColumnFilterUiType,
@@ -38,6 +41,8 @@ export type FilterPopoverInputs<T> = {
   isLabelRow?: (() => ((row: T, index: number) => boolean) | undefined) | undefined;
   // 行のグループ化の最中のグループ元の列(無ければ空)。
   groupColumns?: (() => GridColumn<T>[]) | undefined;
+  // 追加(1.17.0 / 2 つの条件): グリッドの filterConditions(列の filterConditions が先)。
+  filterConditions?: (() => 1 | 2 | undefined) | undefined;
 };
 
 export type FilterPopover<T> = {
@@ -59,48 +64,41 @@ export type FilterPopover<T> = {
   updateNumberDraft: FilterPopoverController<T>['updateNumberDraft'];
   updateTextDraft: FilterPopoverController<T>['updateTextDraft'];
   updateDateDraft: FilterPopoverController<T>['updateDateDraft'];
+  // 追加(1.17.0 / 2 つの条件)
+  updateSecondDraft: FilterPopoverController<T>['updateSecondDraft'];
+  patchDrafts: FilterPopoverController<T>['patchDrafts'];
+  // 追加(1.17.0 / 見出しのフィルター欄): 列のフィルターの種類('auto' は推定した後。見出しのフィルター欄が列ごとに呼ぶ)。
+  resolveColumnFilterType: (column: GridColumn<T>) => ColumnFilterUiType;
 };
 
 const NO_GROUP_COLUMNS: never[] = [];
 
 export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPopover<T> {
   const controller = createFilterPopoverController<T>();
-  // 'auto' の列の推定の控え(列キー → 種別)。
-  const autoFilterTypeCache = new Map<string, ColumnFilterUiType>();
-  // 開いたときに呼ばれます(イベントの中なので、今の値を読むだけ)。
+  // 'auto' の列の推定の控え(列キー → 種別)。開いたときに呼ばれます(イベントの中なので、今の値を読むだけ)。
+  const autoFilterTypeResolver = createAutoColumnFilterTypeResolver<T>();
   const resolveAutoColumnFilterType = (column: GridColumn<T>): ColumnFilterUiType =>
-    untrack(() => {
-      const currentValue = inputs.columnFilters()[column.key];
-      if (
-        currentValue?.kind === 'numberSet' ||
-        currentValue?.kind === 'textSet' ||
-        currentValue?.kind === 'dateSet' ||
-        currentValue?.kind === 'text'
-      ) {
-        return currentValue.kind;
-      }
-      const cached = autoFilterTypeCache.get(column.key);
-      if (cached) {
-        return cached;
-      }
-      const rows = inputs.rows();
-      const isLabelRow = inputs.isLabelRow?.();
-      const result = inferColumnFilterType({
-        // 変更(1.11.0 / 行ごとのエディタ): 行の無い所なので、列の editor で推定します(editorForRow は見ない)。
-        editorType: resolveStaticColumnEditor(column)?.type,
+    untrack(() =>
+      autoFilterTypeResolver(column, {
+        columnFilters: inputs.columnFilters(),
         isServerSide: inputs.isServerSide(),
-        rowCount: rows.length,
-        // ラベル行は空として数えます(見出しの文字で数値の列が文字の列に推定されないように)。
-        getRawValueAt: (index) => {
-          const row = rows[index];
-          return isLabelRow && row !== undefined && isLabelRow(row, index) ? undefined : getCellValue(row, column);
-        },
-      });
-      if (result.conclusive) {
-        autoFilterTypeCache.set(column.key, result.filterType);
-      }
-      return result.filterType;
-    });
+        rows: inputs.rows(),
+        isLabelRow: inputs.isLabelRow?.(),
+      }),
+    );
+  // 'auto' 以外の列はそのまま。
+  const resolveColumnFilterType = (column: GridColumn<T>): ColumnFilterUiType =>
+    column.filterType === 'auto' ? resolveAutoColumnFilterType(column) : ((column.filterType ?? 'text') as ColumnFilterUiType);
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(列の filterConditions > グリッドの filterConditions。select / set / custom は 1)。
+  const resolveFilterConditions = (column: GridColumn<T>, filterType: ColumnFilterUiType): 1 | 2 =>
+    resolveColumnFilterConditions(filterType, column.filterConditions, untrack(() => inputs.filterConditions?.()));
+  // select / set / custom の列の filterConditions: 2 は効かないことを開発時に列ごとに 1 回だけ知らせます(本番では何もしない)。
+  createEffect(
+    () => inputs.visibleColumns(),
+    (columns) => {
+      warnIgnoredFilterConditions(columns);
+    },
+  );
 
   const groupColumns = createMemo(() => inputs.groupColumns?.() ?? NO_GROUP_COLUMNS);
   const popoverColumns = createMemo(() => {
@@ -128,6 +126,7 @@ export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPo
         gridRootRef: inputs.gridRootRef,
         resolveColumnFilterType: resolveAutoColumnFilterType,
         resolveAnchorColumnKey,
+        resolveFilterConditions,
       };
     },
     'effect',
@@ -162,5 +161,8 @@ export function createFilterPopover<T>(inputs: FilterPopoverInputs<T>): FilterPo
     updateNumberDraft: controller.updateNumberDraft,
     updateTextDraft: controller.updateTextDraft,
     updateDateDraft: controller.updateDateDraft,
+    updateSecondDraft: controller.updateSecondDraft,
+    patchDrafts: controller.patchDrafts,
+    resolveColumnFilterType,
   };
 }

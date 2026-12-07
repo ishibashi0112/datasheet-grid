@@ -1,0 +1,33 @@
+const { open, counts, filters, filterInput, activeCell } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '');
+  const out = [];
+  const f = async (l) => out.push(`${l}: focus=${await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className.split(' ')[0]} ${document.activeElement?.getAttribute('aria-label') ?? ''} val=${document.activeElement?.value ?? ''}`)} active=${JSON.stringify(await activeCell(page))} staffInput=${await (await filterInput(page, 'staff')).inputValue()} f=${JSON.stringify((await filters(page)).columnFilters)}`);
+  await (await filterInput(page, 'staff')).click();
+  await page.keyboard.type('佐藤');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(300);
+  await f('↓');
+  await page.keyboard.type('abc');
+  await page.waitForTimeout(300);
+  await f('abc を打つ');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await f('Esc');
+  // 表のセルを押してから日本語(insertText)
+  const hb = await page.locator('.ssg-header-filter-cell[data-ssg-header-filter-key="staff"]').boundingBox();
+  await page.mouse.click(hb.x + 30, hb.y + hb.height + 15);
+  await page.waitForTimeout(300);
+  await f('表を押す');
+  await page.keyboard.insertText('鈴');
+  await page.waitForTimeout(300);
+  await f('insertText 鈴(押した後)');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  await f('Esc');
+  console.log(out.join('\n'));
+  console.log(logs.filter((l) => !l.includes('[vite]')).map((l) => l.split('\n')[0].slice(0, 260)).join('\n'));
+  await browser.close();
+})();

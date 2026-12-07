@@ -34,6 +34,14 @@ import {
 } from 'react';
 // 追加(ime-fix): 複合列の条件 draft 編集オプション(IME 変換中は commit: false で dispatch 保留)です。
 import type { ConditionDraftChangeOptions } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/filterPopoverCommands';
+// 追加(1.17.0 / 2 つの条件): 2 つ目の条件の下書きと、2 つの下書きを合わせた条件(候補の絞り込み)。
+import {
+  composeDateConditions,
+  composeNumberConditions,
+  composeTextConditions,
+  type FilterConditionEditorKind,
+  type FilterSecondConditionDraft,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/filterConditionDrafts';
 // 追加(async-options): 候補の状態('loading' / 'error' を含む)。
 import type { ColumnSelectOptionsStatus } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/selectOptionsCollector';
 import { useVirtualizerCore } from '../hooks/useVirtualizerCore';
@@ -60,7 +68,6 @@ import {
 import {
   DEFAULT_NUMBER_FILTER_DRAFT,
   NUMBER_FILTER_OPERATOR_OPTIONS,
-  buildParsedNumberFilterFromDraft,
   filterOptionsByNumberCondition,
   numberFilterOperandCount,
   type NumberFilterConditionDraft,
@@ -70,7 +77,6 @@ import {
 import {
   DEFAULT_TEXT_FILTER_DRAFT,
   TEXT_FILTER_OPERATOR_OPTIONS,
-  buildParsedTextFilterFromDraft,
   filterOptionsByTextCondition,
   textFilterOperandCount,
   type TextFilterConditionDraft,
@@ -80,7 +86,6 @@ import {
 import {
   DATE_FILTER_OPERATOR_OPTIONS,
   DEFAULT_DATE_FILTER_DRAFT,
-  buildParsedDateFilterFromDraft,
   dateFilterOperandCount,
   filterOptionsByDateCondition,
   normalizeFilterDateInputValue,
@@ -208,6 +213,13 @@ type ColumnFilterPopoverProps = {
   // 追加(SF-ENTER): 検索 Enter 確定です。選択を「検索一致値のみ」へ置換します
   //   (Excel の検索 → OK 相当。0 件一致は popover 側で no-op 済みです)。
   onSetReplaceSelection: (values: string[]) => void;
+  // 追加(1.17.0 / 2 つの条件): 列に置ける条件の数(2 なら条件の下に「＋ 条件を追加」)と、2 つ目の条件の下書き(無ければ null。
+  //   記述子に 2 つ目があれば、条件の数が 1 の列でも出す = 消せるように)。2 つ目は 1 つ目と同じ種類の条件の欄です。
+  filterConditions?: 1 | 2;
+  secondConditionDraft?: FilterSecondConditionDraft | null;
+  onSecondConditionAdd?: () => void;
+  onSecondConditionChange?: (second: FilterSecondConditionDraft, options?: ConditionDraftChangeOptions) => void;
+  onSecondConditionRemove?: () => void;
   // 追加(stage ②): serverSide か否か。set/select で候補が空のとき、空表示の文言を
   //   「検索ヒット無し」と「候補未供給(serverSide では filterOptions / サーバ供給が必要)」で
   //   出し分けるために使います(既定 false = clientSide で従来表示)。
@@ -507,6 +519,8 @@ const notifyDraftChange = <D,>(
 };
 
 type NumberConditionEditorProps = {
+  // 追加(1.17.0 / 2 つの条件): 出したときに条件の選択へフォーカスを置く(「＋ 条件を追加」で出した 2 つ目)。
+  operatorAutoFocus?: boolean;
   draft: NumberFilterConditionDraft;
   // autofocus 対象(controller の textInputRef)。値入力なしの演算子では未割り当てになります。
   valueInputRef: RefObject<HTMLInputElement | null>;
@@ -524,6 +538,7 @@ function NumberConditionEditor({
   valueInputRef,
   onDraftChange,
   onKeyDown,
+  operatorAutoFocus,
 }: NumberConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = numberFilterOperandCount(draft.operator);
@@ -540,6 +555,8 @@ function NumberConditionEditor({
         onKeyDown={onKeyDown}
         className="ssg-filter-select"
         aria-label={texts.filterOperator}
+        // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
+        autoFocus={operatorAutoFocus}
       >
         {NUMBER_FILTER_OPERATOR_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
@@ -609,6 +626,8 @@ function NumberConditionEditor({
 // 追加(filter-ext C): 演算子セレクト + テキスト入力(0〜1 個)です。textSet の条件セクションが
 //   使います(数値版 NumberConditionEditor と同型。値入力は最大 1 個なので範囲行はありません)。
 type TextConditionEditorProps = {
+  // 追加(1.17.0 / 2 つの条件): 出したときに条件の選択へフォーカスを置く(「＋ 条件を追加」で出した 2 つ目)。
+  operatorAutoFocus?: boolean;
   draft: TextFilterConditionDraft;
   valueInputRef: RefObject<HTMLInputElement | null>;
   onDraftChange: (
@@ -625,6 +644,7 @@ function TextConditionEditor({
   valueInputRef,
   onDraftChange,
   onKeyDown,
+  operatorAutoFocus,
 }: TextConditionEditorProps) {
   const texts = usePopupLocaleText();
   const operandCount = textFilterOperandCount(draft.operator);
@@ -641,6 +661,8 @@ function TextConditionEditor({
         onKeyDown={onKeyDown}
         className="ssg-filter-select"
         aria-label={texts.filterOperator}
+        // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
+        autoFocus={operatorAutoFocus}
       >
         {TEXT_FILTER_OPERATOR_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
@@ -684,6 +706,8 @@ function TextConditionEditor({
 //   非表示)、演算子や値を編集するとプリセットは解除されます。プリセットは相対のまま
 //   保存され、フィルター評価のたびに解決されます(合意済み仕様)。
 type DateConditionEditorProps = {
+  // 追加(1.17.0 / 2 つの条件): 出したときに条件の選択へフォーカスを置く(「＋ 条件を追加」で出した 2 つ目)。
+  operatorAutoFocus?: boolean;
   draft: DateFilterConditionDraft;
   valueInputRef: RefObject<HTMLInputElement | null>;
   onDraftChange: (draft: DateFilterConditionDraft) => void;
@@ -704,6 +728,7 @@ function DateConditionEditor({
   valueInputRef,
   onDraftChange,
   onKeyDown,
+  operatorAutoFocus,
   presets,
   renderDateInput,
   onRequestClose,
@@ -739,6 +764,8 @@ function DateConditionEditor({
         onKeyDown={onKeyDown}
         className="ssg-filter-select"
         aria-label={texts.filterOperator}
+        // 追加(1.17.0): 押した「＋ 条件を追加」の代わりに、出た 2 つ目の条件へ移します。
+        autoFocus={operatorAutoFocus}
       >
         {DATE_FILTER_OPERATOR_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
@@ -839,6 +866,147 @@ function DateConditionEditor({
         </div>
       )}
     </>
+  );
+}
+
+// ── 2 つ目の条件(1.17.0 / filterConditions: 2) ───────────
+// 追加(1.17.0 / 2 つの条件): 1 つ目の条件の下に置く「＋ 条件を追加」と、2 つ目の条件(つなぎの「かつ / または」+ 1 つ目と同じ
+//   種類の条件の欄 + 右の × で消す)です。下書きと適用は親(engine/filterPopoverCommands)が持ちます。
+type SecondConditionSectionProps = {
+  kind: FilterConditionEditorKind;
+  second: FilterSecondConditionDraft | null;
+  // 「＋ 条件を追加」を出すか(列の条件の数が 2)。
+  canAdd: boolean;
+  onAdd: () => void;
+  onChange: (second: FilterSecondConditionDraft, options?: ConditionDraftChangeOptions) => void;
+  onRemove: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLSelectElement | HTMLInputElement>) => void;
+  presets: readonly NormalizedDateFilterPreset[];
+  renderDateInput?: ColumnFilterDateInputRenderer;
+  onRequestClose: () => void;
+};
+
+// ポップオーバーの中のボタン(押してもフォーカスを動かさず、Enter / Space でも押せる)。
+const pressHandlers = (onPress: (target: HTMLElement) => void) => ({
+  onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onPress(event.currentTarget);
+  },
+  onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+    stopButtonKeyPropagation(event);
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onPress(event.currentTarget);
+    }
+  },
+});
+
+function SecondConditionSection({
+  kind,
+  second,
+  canAdd,
+  onAdd,
+  onChange,
+  onRemove,
+  onKeyDown,
+  presets,
+  renderDateInput,
+  onRequestClose,
+}: SecondConditionSectionProps) {
+  const texts = usePopupLocaleText();
+  const secondValueInputRef = useRef<HTMLInputElement | null>(null);
+  // 「＋ 条件を追加」で出したときだけ、出た条件の選択へフォーカスを移します(開いたときに記述子から出す 2 つ目では移さない)。
+  const [justAdded, setJustAdded] = useState(false);
+  const panelOf = (target: HTMLElement) => target.closest<HTMLElement>('.ssg-filter-popover');
+  if (second === null) {
+    return canAdd ? (
+      <button
+        type="button"
+        {...pressHandlers(() => {
+          setJustAdded(true);
+          onAdd();
+        })}
+        className="ssg-filter-add-cond"
+      >
+        {texts.filterAddCondition}
+      </button>
+    ) : null;
+  }
+  const editor =
+    kind === 'number' ? (
+      <NumberConditionEditor
+        draft={second.number ?? DEFAULT_NUMBER_FILTER_DRAFT}
+        valueInputRef={secondValueInputRef}
+        onDraftChange={(draft, options) => onChange({ ...second, number: draft }, options)}
+        onKeyDown={onKeyDown}
+        operatorAutoFocus={justAdded}
+      />
+    ) : kind === 'text' ? (
+      <TextConditionEditor
+        draft={second.text ?? DEFAULT_TEXT_FILTER_DRAFT}
+        valueInputRef={secondValueInputRef}
+        onDraftChange={(draft, options) => onChange({ ...second, text: draft }, options)}
+        onKeyDown={onKeyDown}
+        operatorAutoFocus={justAdded}
+      />
+    ) : (
+      <DateConditionEditor
+        draft={second.date ?? DEFAULT_DATE_FILTER_DRAFT}
+        valueInputRef={secondValueInputRef}
+        onDraftChange={(draft) => onChange({ ...second, date: draft })}
+        onKeyDown={onKeyDown}
+        operatorAutoFocus={justAdded}
+        presets={presets}
+        renderDateInput={renderDateInput}
+        onRequestClose={onRequestClose}
+      />
+    );
+  return (
+    <div className="ssg-filter-second" role="group" aria-label={texts.filterSecondCondition}>
+      <div className="ssg-filter-second-head">
+        <div className="ssg-filter-join" role="group" aria-label={texts.filterJoin}>
+          {(['and', 'or'] as const).map((join) => (
+            <button
+              key={join}
+              type="button"
+              {...pressHandlers(() => {
+                if (second.join !== join) {
+                  onChange({ ...second, join });
+                }
+              })}
+              className={cx('ssg-filter-join-btn', second.join === join && 'ssg-filter-join-btn--active')}
+              aria-pressed={second.join === join}
+            >
+              {join === 'and' ? texts.filterJoinAnd : texts.filterJoinOr}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          {...pressHandlers((target) => {
+            const panel = panelOf(target);
+            setJustAdded(false);
+            onRemove();
+            // 消した後は「＋ 条件を追加」(無ければパネル)へフォーカスを置きます(押したボタンが消えて body へ落ちないように)。
+            if (panel !== null) {
+              requestAnimationFrame(() => {
+                const active = panel.ownerDocument.activeElement;
+                if (active === null || active === panel.ownerDocument.body || !panel.contains(active)) {
+                  (panel.querySelector<HTMLElement>('.ssg-filter-add-cond') ?? panel).focus({ preventScroll: true });
+                }
+              });
+            }
+          })}
+          className="ssg-filter-second-remove"
+          aria-label={texts.filterRemoveCondition}
+          title={texts.filterRemoveCondition}
+        >
+          ×
+        </button>
+      </div>
+      {editor}
+    </div>
   );
 }
 
@@ -1341,6 +1509,11 @@ export function ColumnFilterPopover({
   onSetSelectAllChange,
   onSetClear,
   onSetReplaceSelection,
+  filterConditions = 1,
+  secondConditionDraft = null,
+  onSecondConditionAdd,
+  onSecondConditionChange,
+  onSecondConditionRemove,
   isServerSide = false,
 }: ColumnFilterPopoverProps) {
   const texts = usePopupLocaleText();
@@ -1450,29 +1623,25 @@ export function ColumnFilterPopover({
   //   収集は全候補 1 回きり(collector)で、ここは表示時の軽量フィルタです。
   //   条件の型(数値 / テキスト / 日付)が違うため合成と絞りは kind 別に持ち、UI 判定
   //   (conditionActive)だけを共通化します。
-  const numberComboCondition = isNumberSetFilter
-    ? buildParsedNumberFilterFromDraft(numberDraft)
-    : null;
-  const textComboCondition = isTextSetFilter
-    ? buildParsedTextFilterFromDraft(textDraft)
-    : null;
-  const dateComboCondition = isDateSetFilter
-    ? buildParsedDateFilterFromDraft(dateDraft)
-    : null;
+  // 変更(1.17.0 / 2 つの条件): 2 つ目の条件があれば、2 つを合わせた条件で絞ります(1 つ目が空なら 2 つ目が 1 つ目)。
+  const numberComboPair = isNumberSetFilter ? composeNumberConditions(numberDraft, secondConditionDraft) : null;
+  const textComboPair = isTextSetFilter ? composeTextConditions(textDraft, secondConditionDraft) : null;
+  const dateComboPair = isDateSetFilter ? composeDateConditions(dateDraft, secondConditionDraft) : null;
   const comboConditionActive =
-    numberComboCondition !== null ||
-    textComboCondition !== null ||
-    dateComboCondition !== null;
-  const comboOptions = isNumberSetFilter
-    ? filterOptionsByNumberCondition(selectOptions, numberComboCondition)
-    : isTextSetFilter
-      ? filterOptionsByTextCondition(selectOptions, textComboCondition)
-      : isDateSetFilter
+    (numberComboPair?.condition ?? null) !== null ||
+    (textComboPair?.condition ?? null) !== null ||
+    (dateComboPair?.condition ?? null) !== null;
+  const comboOptions = numberComboPair
+    ? filterOptionsByNumberCondition(selectOptions, numberComboPair.condition, numberComboPair.second)
+    : textComboPair
+      ? filterOptionsByTextCondition(selectOptions, textComboPair.condition, textComboPair.second)
+      : dateComboPair
         ? filterOptionsByDateCondition(
             selectOptions,
-            dateComboCondition,
+            dateComboPair.condition,
             comboNow,
             resolvedDatePresets,
+            dateComboPair.second,
           )
         : selectOptions;
 
@@ -1498,8 +1667,34 @@ export function ColumnFilterPopover({
     }
   };
 
+  // 追加(1.17.0 / 2 つの条件): 1 つ目の条件の下の「＋ 条件を追加」/ 2 つ目の条件。条件の欄のある列だけ(select / set / custom は無い)。
+  //   text / date の列は条件の選択を出しているとき(textConditionDraft がある = 2 つの条件の列か「含む」以外の条件)だけ。
+  const conditionKind: FilterConditionEditorKind | null =
+    filterType === 'number' || isNumberSetFilter
+      ? 'number'
+      : isDateSetFilter
+        ? 'date'
+        : isTextSetFilter || ((filterType === 'text' || filterType === 'date') && textConditionDraft !== null)
+          ? 'text'
+          : null;
+  const secondConditionSection =
+    conditionKind !== null && onSecondConditionAdd && onSecondConditionChange && onSecondConditionRemove ? (
+      <SecondConditionSection
+        kind={conditionKind}
+        second={secondConditionDraft}
+        canAdd={filterConditions === 2}
+        onAdd={onSecondConditionAdd}
+        onChange={onSecondConditionChange}
+        onRemove={onSecondConditionRemove}
+        onKeyDown={handleConditionKeyDown}
+        presets={resolvedDatePresets}
+        renderDateInput={renderDateInput}
+        onRequestClose={onRequestClose}
+      />
+    ) : null;
+
   // 変更(async-options): 複合列の条件エディタは通常表示と取得中 / 失敗表示で共有するため、ここで組み立てます。
-  const comboConditionEditor = isNumberSetFilter ? (
+  const comboFirstConditionEditor = isNumberSetFilter ? (
     <NumberConditionEditor
       draft={numberDraft}
       valueInputRef={textInputRef}
@@ -1523,6 +1718,12 @@ export function ColumnFilterPopover({
       renderDateInput={renderDateInput}
       onRequestClose={onRequestClose}
     />
+  );
+  const comboConditionEditor = (
+    <>
+      {comboFirstConditionEditor}
+      {secondConditionSection}
+    </>
   );
 
   return createPortal(
@@ -1666,6 +1867,19 @@ export function ColumnFilterPopover({
             onDraftChange={onNumberConditionDraftChange}
             onKeyDown={handleConditionKeyDown}
           />
+          {secondConditionSection}
+        </>
+      ) : (filterType === 'text' || filterType === 'date') && textConditionDraft !== null ? (
+        // 追加(1.17.0 / 2 つの条件): 2 つの条件の列と「含む」以外の条件の列は、条件の選択 + 値(textSet の条件と同じ欄)。
+        //   適用はフッター / Enter(今の text と同じ)。
+        <>
+          <TextConditionEditor
+            draft={textDraft}
+            valueInputRef={textInputRef}
+            onDraftChange={onTextConditionDraftChange}
+            onKeyDown={handleConditionKeyDown}
+          />
+          {secondConditionSection}
         </>
       ) : filterType === 'select' ? (
         <>

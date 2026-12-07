@@ -1,0 +1,23 @@
+const { chromium } = require('playwright')
+;(async () => {
+  const browser = await chromium.launch()
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 900 } })).newPage()
+  const logs = []; page.on('console', (m) => logs.push(m.type() + ' ' + m.text())); page.on('pageerror', (e) => logs.push('pageerror ' + e.message))
+  await page.goto(process.argv[2])
+  await page.waitForFunction(() => document.querySelectorAll('.ssg-body-row').length > 3 && !document.querySelector('.ssg-root--loading'), null, { timeout: 60000 })
+  await page.waitForTimeout(1500)
+  await page.evaluate(() => {
+    window.__focusLog = []
+    document.addEventListener('focusin', (e) => window.__focusLog.push(`${Math.round(performance.now())} in ${e.target.tagName}.${String(e.target.className).split(' ')[0]}`), true)
+    document.addEventListener('focusout', (e) => window.__focusLog.push(`${Math.round(performance.now())} out ${e.target.tagName}.${String(e.target.className).split(' ')[0]} → ${e.relatedTarget ? e.relatedTarget.tagName : 'null'}`), true)
+  })
+  const t0 = await page.evaluate(() => performance.now())
+  await page.locator('[data-ssg-header-filter-key=status] .ssg-header-filter-summary').click()
+  await page.waitForTimeout(30)
+  console.log('30ms:', await page.evaluate(() => document.querySelector('.ssg-filter-popover')?.innerText.replace(/\n/g, ' | ')))
+  await page.waitForTimeout(1500)
+  console.log('1.5s:', await page.evaluate(() => document.querySelector('.ssg-filter-popover')?.innerText.replace(/\n/g, ' | ')))
+  console.log('t0', Math.round(t0), await page.evaluate(() => window.__focusLog.join('\n')))
+  console.log(logs.filter((l) => !l.startsWith('debug')).join('\n'))
+  await browser.close()
+})()

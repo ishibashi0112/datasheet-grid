@@ -143,11 +143,15 @@ When writing a kind for each column is a chore, `filterType: 'auto'` decides `nu
 { key: 'price', title: 'Unit price', width: 130, filterType: 'auto' }
 ```
 
-- **It's decided only once, when the popover first opens**, and then fixed for that column (if the kind changed on every edit or addition of rows, the applied filter and the UI would disagree).
+- **It's decided only once, when the popover first opens**, and then fixed for that column (if the kind changed on every edit or addition of rows, the applied filter and the UI would disagree). With the [header filter row](/en/docs/guides/header-filters), it's decided when the field is first drawn, and the popover uses the same result (since 1.17.0).
 - **Priority**: an applied filter → the previous decision → the `editor` type hint (`{ type: 'number' }` / `{ type: 'date' }`) → sampling values (up to 1,000, excluding blanks).
 - **It's strict.** If all samples are dates it's `dateSet`, if all are numbers `numberSet`, and if even one is mixed `textSet` (the safe side).
 - It decides by **"can it be read as a number / date", not by the value's type**. Even if the DB type is string, `'1234'` counts as a number. However, **values with leading zeros such as `'0001'` don't count as numbers** (so item codes and postal codes aren't mistaken for numbers; the same as Excel).
 - **With serverSide (`dataSource`), nothing is guessed from values** (the client doesn't hold all rows). If there is an `editor` type, that decides it; otherwise it's `text` (partial match). For columns using auto, we recommend setting `editor`.
+
+## Header filter row and two conditions
+
+`headerFilters` puts a filter field under the column headers, so you can filter by typing without opening the popover (text means "contains"; numbers take expressions like `>1000` / `10..20`, and dates like `>=12/1`). `filterConditions={2}` shows "＋ 条件を追加" (+ Add condition) in the popover, joining two conditions on one column with AND or OR. Both are since 1.17.0. For details, see [Header filter row and two conditions](/en/docs/guides/header-filters).
 
 ## Filtering / sorting on hidden columns
 

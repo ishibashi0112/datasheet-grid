@@ -1,0 +1,20 @@
+const { open, counts, filters, filterInput, activeCell } = require('./lib.cjs');
+(async () => {
+  const { browser, page, logs } = await open(process.argv[2] || '');
+  const out = [];
+  const f = async (l) => out.push(`${l}: focus=${await page.evaluate(() => `${document.activeElement?.tagName}.${document.activeElement?.className.split(' ')[0]} ${document.activeElement?.getAttribute('aria-label') ?? ''} val=${document.activeElement?.value ?? ''}`)} staffInput=${await (await filterInput(page, 'staff')).inputValue()} f=${JSON.stringify((await filters(page)).columnFilters)}`);
+  await (await filterInput(page, 'staff')).click();
+  await page.keyboard.type('佐藤');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  await page.keyboard.press('ArrowDown');
+  await page.waitForTimeout(300);
+  await f('↓');
+  await page.evaluate(() => { window.__ev = []; for (const t of ['focusin', 'beforeinput', 'input', 'keydown']) document.addEventListener(t, (e) => window.__ev.push(`${t}:${e.target.className?.split?.(' ')[0]}:${e.inputType ?? e.key ?? ''}`), true); });
+  await page.keyboard.insertText('鈴');
+  await page.waitForTimeout(300);
+  await f('insertText 鈴');
+  out.push('events=' + JSON.stringify(await page.evaluate(() => window.__ev)));
+  console.log(out.join('\n'));
+  await browser.close();
+})();

@@ -1,0 +1,32 @@
+const { open, counts, filters, field } = require('./lib.cjs');
+const settle = async (page) => { let last = -1; for (let i = 0; i < 20; i++) { await page.waitForTimeout(150); const c = (await counts(page)).shown; if (c === last) return c; last = c; } return last; };
+(async () => {
+  const { browser, page } = await open('/orders');
+  await page.click('[data-testid=clear]');
+  await page.getByLabel('Condition buttons').check();
+  await page.waitForTimeout(400);
+  const f = field(page, 'amount');
+  const st = async (label) => {
+    const c = await settle(page);
+    const d = await f.evaluate((el) => ({ face: el.querySelector('.ssg-header-filter-operator-face')?.textContent, sel: el.querySelector('select')?.value, input: el.querySelector('input')?.value, invalid: el.querySelector('input')?.getAttribute('aria-invalid'), active: el.hasAttribute('data-ssg-filter-active'), focus: document.activeElement === el.querySelector('input') ? 'input' : document.activeElement?.tagName + '.' + document.activeElement?.className }));
+    console.log(label.padEnd(36), c, JSON.stringify(d), JSON.stringify((await filters(page)).columnFilters.amount ?? null));
+  };
+  await f.locator('select').selectOption('between');
+  await st('select between');
+  await f.locator('input').click(); await page.keyboard.type('100..500'); await page.keyboard.press('Enter');
+  await st('typed 100..500 Enter');
+  await f.locator('select').selectOption('gt');
+  await st('select > (gt)');
+  await page.screenshot({ path: 'shots/13-switch.png', clip: { x: 300, y: 130, width: 400, height: 100 }, scale: 'device' });
+  await page.click('h1');
+  await st('blur');
+  await f.locator('select').selectOption('blank');
+  await st('select blank');
+  await f.locator('select').selectOption('lt');
+  await st('select < after blank');
+  await f.locator('input').click(); await page.keyboard.type('50'); await page.keyboard.press('Enter');
+  await st('typed 50');
+  await f.locator('select').selectOption('eq');
+  await st('select = with 50');
+  await browser.close();
+})();

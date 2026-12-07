@@ -24,7 +24,9 @@ const DISABLED_FEATURE_PROPS: { [K in GridFeatureName]?: Partial<SpreadsheetGrid
   // フィルターが無ければグローバル / 列フィルターを切る(上部バーの入力欄・見出しのフィルターボタン・ツールパネルの
   //   フィルタータブを出さない。serverSide の query にも載せない)。上部バーの要約チップ(Filter: なし)は両方を
   //   false にした全部入りと同じく残る。
-  filtering: { enableColumnFilter: false, enableGlobalFilter: false },
+  // 変更(1.17.0): 見出しのフィルター欄も外す(列フィルターの記述子を読み書きするので、無ければ欄を出さない。
+  //   「enableColumnFilter={false} の表では出さない」の開発時の注意も出さない)。
+  filtering: { enableColumnFilter: false, enableGlobalFilter: false, headerFilters: undefined },
   // サーバーサイド行モデルが無ければ dataSource を外す(clientSide。rows を渡していなければ空の表)。
   serverSide: { dataSource: undefined },
   // ラベル行が無ければ labelRow を外す(述語に当たる行もデータ行として並ぶ。エクスポートの対象からも外さない)。

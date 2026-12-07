@@ -1,0 +1,67 @@
+const L = require('./lib.cjs')
+async function openPop(page, key) {
+  await L.hfCell(page, key).locator('[data-ssg-header-filter-primary]').click()
+  await page.keyboard.press('Alt+ArrowDown')
+  const pop = page.locator('.ssg-filter-popover')
+  await pop.waitFor()
+  return pop
+}
+async function show(page, key, label, pred) {
+  await L.settle(page, 1000)
+  const st = await L.state(page)
+  const lr = await L.lastOk(page)
+  let mine = null
+  if (pred) mine = await page.evaluate((src) => window.__hf4.rawCustomers.filter(eval(src)).length, pred.toString())
+  const cellText = await L.hfCell(page, key).evaluate((e) => {
+    const s = e.querySelector('.ssg-header-filter-summary')
+    const i = e.querySelector('input.ssg-header-filter-input')
+    return s ? 'SUMMARY「' + s.textContent + '」' : 'INPUT「' + (i ? i.value : '') + '」 face「' + (e.querySelector('.ssg-header-filter-operator-face')?.textContent ?? '') + '」'
+  })
+  const chip = await page.evaluate((key) => [...document.querySelectorAll('.ssg-filter-chip')].map((c) => c.querySelector('.ssg-filter-chip-summary')?.textContent).join(' / '), key)
+  console.log(`${label}: ${JSON.stringify(st.filters.columnFilters[key])}\n   total=${lr.total} ${pred ? (mine === lr.total ? 'OK' : 'MISMATCH mine=' + mine) : ''} | ${cellText} | chips: ${chip}\n   SQL: ${lr.sql.split('\n').slice(1).join(' ')}`)
+}
+;(async () => {
+  const { browser, page, logs } = await L.open('?nofail=1')
+  await L.settle(page)
+  // 1. name: で始まる 山 または を含む 商事
+  let pop = await openPop(page, 'name')
+  await pop.locator('select[aria-label="条件の演算子"]').first().selectOption('startsWith')
+  await pop.locator('input[aria-label="条件の値"]').first().fill('山')
+  await pop.getByRole('button', { name: '＋ 条件を追加' }).click()
+  await pop.getByRole('button', { name: 'または(OR)' }).click()
+  await pop.locator('.ssg-filter-second select').selectOption('contains')
+  await pop.locator('.ssg-filter-second input').fill('商事')
+  await pop.getByRole('button', { name: '適用' }).click()
+  await show(page, 'name', 'name 山で始まる OR 商事を含む', (r) => r.name.startsWith('山') || r.name.includes('商事'))
+  // 2. city(textSet + getFilterOptions): で終わる 区 または で始まる 横 + 値(新宿区, 横浜市, 千代田区)
+  pop = await openPop(page, 'city')
+  await pop.locator('select[aria-label="条件の演算子"]').first().selectOption('endsWith')
+  await pop.locator('input[aria-label="条件の値"]').first().fill('区')
+  await pop.getByRole('button', { name: '＋ 条件を追加' }).click()
+  await pop.getByRole('button', { name: 'または(OR)' }).click()
+  await pop.locator('.ssg-filter-second select').selectOption('startsWith')
+  await pop.locator('.ssg-filter-second input').fill('横')
+  await L.sleep(1500)
+  const listText = await pop.locator('.ssg-filter-list').innerText()
+  console.log('city list after conditions:', listText.replace(/\n/g, ' '))
+  await page.screenshot({ path: '../shots/13-city-pop.png' })
+  // 新宿区 のチェックを外す
+  await pop.locator('.ssg-filter-list label', { hasText: '新宿区' }).click()
+  await L.sleep(300)
+  await pop.getByRole('button', { name: '閉じる' }).click()
+  await show(page, 'city', 'city (区で終わる OR 横で始まる) AND 新宿区以外', (r) => (r.city.endsWith('区') || r.city.startsWith('横')) && r.city !== '新宿区' && (r.name.startsWith('山') || r.name.includes('商事')))
+  // 3. lastOrder: 今月 または 空白
+  pop = await openPop(page, 'lastOrder')
+  await pop.getByRole('button', { name: '今月' }).click()
+  await pop.getByRole('button', { name: '＋ 条件を追加' }).click()
+  await pop.getByRole('button', { name: 'または(OR)' }).click()
+  const secOpts = await pop.locator('.ssg-filter-second select').evaluate((s) => [...s.options].map((o) => o.value))
+  console.log('date second options', secOpts)
+  await pop.locator('.ssg-filter-second select').selectOption('blank')
+  await L.sleep(300)
+  await pop.getByRole('button', { name: '閉じる' }).click()
+  await show(page, 'lastOrder', 'lastOrder 今月 OR 空白', null)
+  await page.screenshot({ path: '../shots/13-after.png' })
+  console.log(logs.filter(l => !l.includes('vite') && !l.includes('DevTools')).join('\n'))
+  await browser.close()
+})()

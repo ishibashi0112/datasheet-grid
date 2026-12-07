@@ -26,12 +26,16 @@ export const DEFAULT_FILTER_LOCALE_TEXT = {
   conditionEndsWith: '"{value}" で終わる',
   conditionBlank: '(空白)',
   conditionNotBlank: '(空白でない)',
+  // 追加(1.17.0 / 2 つの条件): 2 つの条件のつなぎと、選んだ値もあるときの「または」の括弧。
+  conditionAnd: '{first} かつ {second}',
+  conditionOr: '{first} または {second}',
+  conditionGrouped: '({condition})',
   datePresetToday: '今日',
   datePresetThisMonth: '今月',
   datePresetLast30Days: '過去 30 日',
 } satisfies Partial<GridLocaleText>;
 
-// 列フィルターの演算子のラベルの文言のキー(遅れて読み込む部品の文言)。
+// 列フィルターの演算子のラベルの文言のキー(フィルターの機能の文言。1.17.0 から見出しのフィルター欄も使う)。
 export type FilterOperatorLocaleTextKey =
   | 'operatorEquals'
   | 'operatorNotEquals'

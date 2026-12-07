@@ -1,0 +1,22 @@
+const { open, counts } = require('./common.cjs')
+;(async () => {
+  const { browser, page, logs } = await open('')
+  const focusDesc = async () => page.evaluate(() => { const a = document.activeElement; const k = a.closest('[data-ssg-header-filter-key]')?.getAttribute('data-ssg-header-filter-key'); return `${a.tagName}.${String(a.className).split(' ')[0]} "${a.getAttribute('aria-label') ?? a.textContent.slice(0, 40)}"${k ? ' 欄[' + k + ']' : ''}` })
+  await page.locator('.ssg-body-cell[data-ssg-col-key=amount]').first().click()
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.type('<0')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  await page.keyboard.press('Escape')
+  console.log('Esc:', await focusDesc())
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Shift+Tab'); console.log('Shift+Tab:', await focusDesc()) }
+  // 「絞り込み: 1 列」のチップへ
+  await page.locator('.ssg-bar-chip', { hasText: '絞り込み' }).first().focus()
+  console.log('chip focus:', await focusDesc())
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  console.log('Enter:', await focusDesc(), await page.evaluate(() => document.querySelector('[role=dialog]')?.textContent.slice(0, 200)))
+  await page.screenshot({ path: '../shots/r4b-chip.png' })
+  console.log(logs.join('\n'))
+  await browser.close()
+})()
