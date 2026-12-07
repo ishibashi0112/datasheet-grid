@@ -230,6 +230,9 @@ async function snapshot(page) {
             // 追加(1.17.0): 中身の無いコメント(Solid の差し込み位置の印 `<!---->`)は比べない。描かない部品を足すと
             //   印だけが 1 つ増え(見た目・読み上げ・セレクタ・:empty に効かない)、前の版との比べが最初の手で止まるため。
             .replace(/<!---->/g, '')
+            // 追加(1.18.0 の点検 MN1-01): グリッドが Escape を使う間(範囲の選択・エディタ・ポップアップ)にフォーカスのある
+            //   要素へ前もって付ける Mantine の印は比べない(1.17.0 には無い。付く場面はキーの時点の印と同じ判定 isClaimedTarget)。
+            .replace(/ data-mantine-stop-propagation="true"/g, '')
         : null,
       // 作った行とセルの要素の数(前の版と今の版で、同じ操作で作り直す要素が増えていないか。SSG_DIFF_HTML=1 のとき)。
       created: strictHtml ? (window.__diffCreated.splice(0).join(',') || 'none') + (window.__diffResetCreated?.() ?? '') : null,

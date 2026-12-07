@@ -12,8 +12,9 @@
 | 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド `guides/context-menu` / `guides/cell-notes`(日英)とデモ・エクスポート / キー操作 / カスタマイズ / アクセシビリティのガイド・プレイグラウンド・型のテスト | 済み(1249274) |
 | 5 | 別視点の見直し(作った者とは別の目で、同じセッションの中で)の修正 | 済み(ab77004) |
 | 6 | ハーネス `t-menu-notes.mjs`(66 項目)・実アプリ 6 本の点検(MN1〜MN6。`audit/dogfood/2026-12-07-menu-notes/`) | 済み(3a52fd0) |
-| 6b | 点検の所見の修正(高 2・中 3・低・ドキュメント)・ハーネスに修正の確かめ(73 項目へ) | 済み |
-| 7 | 1.17.0 との回帰比較・`audit:test` 全体・全ゲート・大きさ・PR | 進行中 |
+| 6b | 点検の所見の修正(高 2・中 3・低・ドキュメント)・ハーネスに修正の確かめ(73 項目へ) | 済み(a69a3d2) |
+| 7 | `audit:test` 全体・1.17.0 との回帰比較・全ゲート・大きさの数字・PR | 済み |
+| 8 | 初期 JS の上限(実測 + 0.5KB の案。ユーザーの判断を待つ)・CLAUDE.md・CI | 待ち |
 
 ## 決めたこと
 
@@ -49,9 +50,24 @@
 
 ## 確かめたこと
 
-- テスト: 段 4 の後で React 版と core 4,120・Solid 版 532・SSR 13。段 6b の後で 4,134・Solid 版 532・SSR 13。
+- テスト: 段 4 の後で React 版と core 4,120・Solid 版 532・SSR 13。段 6b の後で 4,134、段 7 の後で 4,135・Solid 版 532・SSR 13。
 - ハーネス `t-menu-notes.mjs` 66 項目(段 6): React 版・Solid 版 × Chromium 66 / 66、Firefox 161(geckodriver)と WebKitGTK 64 / 64(`getByRole` の名前と本物のクリップボードは SKIP)。段 6b で点検の修正の確かめを足して 73 項目: Chromium 73 / 73、Firefox・WebKitGTK 71 / 71(同じ 2 つは SKIP)。
-- `audit:test` 全体(段 6): Chromium で React 版 1,825 / 1,825・Solid 版 1,825 / 1,825。
+- `audit:test` 全体: 段 6 は Chromium で React 版 1,825 / 1,825・Solid 版 1,825 / 1,825。段 7 は 1,832 / 1,832・1,832 / 1,832。
+- 大きさ(段 7。esbuild の初期 JS): full 266.05 / lite 125.77 / standard 154.85 / solid-full 288.97 / solid-lite 134.73 / solid-standard 167.73KB(1.17.0 の実測から +9.48 / +1.86 / +2.21 / +9.80 / +1.71 / +2.22。ai / ai-agent / solid-ai は同じ)。`/lite` で足すと `contextMenuFeature` +4.2KB・`standardContextMenuFeature` +4.7KB・`cellNotesFeature` +4.6KB(+ 遅延 0.9KB)。
+- 段 7 のゲート: `tsc -b` と `tsc`(テスト)・eslint 0・`build:lib`・`types:check` 21 通り・`examples:check` 4 つ・Solid 版 typecheck / test 532 / SSR 13・website の `next build`。
+
+### 新しい props を使わない表の回帰比較(1.17.0 と)
+
+`t-diff.mjs` の前の版と比べる形(`SSG_DIFF_HTML=1` = 描いた DOM の全体・通知の順番・作った行とセルの数まで)。1.17.0 のコミット(8e898d6)の作業ツリーのハーネスを 6177 / 6179 で立てて、今のハーネス 5177 / 5179 と比べた。ハーネスの表は `enableContextMenu`(自分の項目)を付けており、でたらめな操作に `Shift+F10` も入る。
+
+- 1 回目は、どの列も最初の方の手で止まった。Mantine の Modal の `Esc` の修正(MN1-01)で、グリッドが `Esc` を使う間(範囲の選択・エディタ・ポップアップ)にフォーカスのある要素へ前もって `data-mantine-stop-propagation` を付けるため(1.17.0 には無い。付く場面はキーの時点の印と同じ判定)。この属性だけ比べないようにした(`t-diff.mjs`)。
+- 2 回目は「フォーカスを外す」の手だけ、作った要素の数に差が出た(DOM は同じ)。右クリックのメニューを開いたままフォーカスが body へ移ると、前もって付ける印が body に付き、ポップアップの色の読み直し(core `utils/portalTokens` の `watchPortalTokens` は `<html>` / `<body>` の属性の変化を見ている)が読むための要素を足し引きしていた。この印の付け外しでは読み直さないようにした(テーマは変わらない)。
+- 3 回目(直した後):
+
+| 版 | 差の無い列 | 差の出た列と切り分け |
+| --- | --- | --- |
+| React 版 | 既定の 5 シナリオ × 6 = 30 / 30、追加(groups / tree / autoheight / `basic&tc=1` / `basic&nr=1`)× 3 = 14 / 15 | tree 2(手 107): 作った行とセルの数だけ(1.17.0 の側が `rows=0,cells=0`。DOM は同じ)。1 つだけ流し直すと 120 手すべて差なし(1.17.0 の記録にも同じ手の揺れ) |
+| Solid 版 | 既定 30 / 30、追加 12 / 15 | tree 1〜3: 開発時の警告 `HUGE_FAN_OUT`(`treeStage`)の文の中のソースの行番号だけ(975 → 1010。購読の数も同じ。1.9.0 から記録済み) |
 
 ## 別視点の見直し(段 5)
 
