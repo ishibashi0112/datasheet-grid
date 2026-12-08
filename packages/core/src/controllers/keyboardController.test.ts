@@ -421,4 +421,29 @@ describe('見出しのフィルター欄へ(1.17.0)', () => {
     await c2.handleKeyDown(ev('ArrowUp'));
     expect(other).not.toHaveBeenCalled();
   });
+
+  // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 はメモの画面(開いたら編集は始めない)。開かなければ今までどおり F2 と同じ。
+  it('Shift+F2 はメモを開く口へ、開かなければ編集を始める', async () => {
+    const rowModel: RowModel<Row> = {
+      getRow: (i) => rows[i],
+      getRowCount: () => rows.length,
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => rows[i]?.id ?? i,
+    };
+    const c = createKeyboardController<Row>();
+    const t = makeArgs(rowModel);
+    const onOpenCellNote = vi.fn(() => true);
+    c.update({ ...t.args, onOpenCellNote });
+    await c.handleKeyDown({ ...ev('F2'), shiftKey: true });
+    expect(onOpenCellNote).toHaveBeenCalledWith({ row: 0, col: 0 });
+    expect(t.args.handleCellDoubleClick).not.toHaveBeenCalled();
+    // ただの F2 はメモを開かない。
+    await c.handleKeyDown(ev('F2'));
+    expect(onOpenCellNote).toHaveBeenCalledTimes(1);
+    expect(t.args.handleCellDoubleClick).toHaveBeenCalledTimes(1);
+    // メモを開けないセル(false)は F2 と同じ。
+    onOpenCellNote.mockReturnValue(false);
+    await c.handleKeyDown({ ...ev('F2'), shiftKey: true });
+    expect(t.args.handleCellDoubleClick).toHaveBeenCalledTimes(2);
+  });
 });

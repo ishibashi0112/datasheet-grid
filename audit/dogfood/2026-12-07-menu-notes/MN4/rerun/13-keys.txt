@@ -1,0 +1,19 @@
+sel: {"type":"cell","range":{"start":{"row":3,"col":1},"end":{"row":5,"col":2}}}
+1 Shift+F10 menu: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「ヤマダショウジ」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"] box {"x":349,"y":365,"w":220,"h":360} cell {"left":189,"bottom":293} focus BUTTON[menuitem] "切り取りCtrl+X"
+2 移動: ArrowDown→BUTTON[menuitem] "コピーCtrl+C" | ArrowDown→BUTTON[menuitem] "貼り付けCtrl+V" | ArrowDown→BUTTON[menuitem] "内容を消すDelete" | ArrowDown→BUTTON[menuitem] "メモを追加Shift+F2" | End→BUTTON[menuitem] "顧客の詳細を開くEnter" | ArrowDown→BUTTON[menuitem] "切り取りCtrl+X" | Home→BUTTON[menuitem] "切り取りCtrl+X" | ArrowUp→BUTTON[menuitem] "顧客の詳細を開くEnter"
+3 頭文字 k → BUTTON[menuitem] "切り取りCtrl+X"
+    BUTTON[menuitem] "コピーCtrl+C"
+4 Enter(コピー) clip: "鈴木建設\tスズキケンセツ\n伊藤商事\tイトウショウジ\n山田商事\tヤマダショウジ" menu open? false focus DIV[group] "#顧客番号⋮1C-0000012C-00"
+5 Esc 後 focus: DIV[group] "#顧客番号⋮1C-0000012C-00" active {"row":5,"col":2}
+   ↓ で active {"row":6,"col":2}
+6 ContextMenu キー menu: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「スズキブッサン」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   focus: BUTTON[menuitem] "メモを追加Shift+F2"
+7 メモの画面 focus: TEXTAREA "" メモ(C7)
+   保存後 focus: DIV[group] "#顧客番号⋮1C-0000012C-00" active {"row":6,"col":2}
+   → で active {"row":6,"col":3}
+8 Tab 後 menu? false focus DIV[group] "#顧客番号⋮1C-0000012C-00"
+9 End: BUTTON[menuitem] "顧客の詳細を開くEnter"
+   詳細: 鈴木物産(C-000007) focus DIV[group] "#顧客番号⋮1C-0000012C-00"
+10 右端の列 Shift+F10 box {"x":893,"y":293,"w":220,"h":342}
+11 下の行 Shift+F10 box {"x":189,"y":419,"w":220,"h":342}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

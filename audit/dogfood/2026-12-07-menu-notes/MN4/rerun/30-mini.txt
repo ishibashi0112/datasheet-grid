@@ -1,0 +1,9 @@
+F1 案内: クリップボードを読めませんでした。Ctrl+V で貼り付けてください
+   Ctrl+V の後 row2.name = 貼った  row8.name = 品49
+F2 clientSide 並べ替えの前 y 308 後 {"y":308,"label":"メモ(B7)"}  view 6 は key 294  key 7 は view 293
+   保存したメモ: [{"rowKey":7,"columnKey":"name","text":"row7 note"}]
+F2b 絞り込みで行が消える: dialog {"y":308,"label":"メモ(C7)","text":"qty note"}  view 6 key 108
+   保存したメモ: [{"rowKey":7,"columnKey":"name","text":"row7 note"},{"rowKey":7,"columnKey":"qty","text":"qty note"}]
+R 読み取り専用の列のメニュー: ["切り取りCtrl+X","コピーCtrl+C","貼り付けCtrl+V","上に行を挿入","下に行を挿入","行を削除","内容を消すDelete","メモを追加Shift+F2","「P-3」で絞り込む","昇順で並び替え","降順で並び替え"]
+K 文字のキー "4": ssg-body-cell
+%cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

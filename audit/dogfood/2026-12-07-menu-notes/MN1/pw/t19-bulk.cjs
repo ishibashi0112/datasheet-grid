@@ -1,0 +1,40 @@
+const { open, menuItems, rightClick, click, clickMenu, logSince, logLen, bar, visibleRowKeys } = require('./common.cjs');
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  await click(page, 'part-2', 'name');
+  await page.keyboard.press('Control+a');
+  await page.waitForTimeout(200);
+  console.log('bar', await bar(page));
+  await rightClick(page, 'part-5', 'name');
+  console.log('全選択のメニュー', JSON.stringify(await menuItems(page)));
+  await page.screenshot({ path: '../shots/35-all-menu.png' });
+  let t = Date.now();
+  await clickMenu(page, '3000 行を削除');
+  console.log('3000 行を削除', Date.now() - t, 'ms', 'rows', await page.evaluate(() => window.__mn1.rows().length), await bar(page));
+  await page.screenshot({ path: '../shots/36-all-deleted.png' });
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(500);
+  console.log('Ctrl+Z', await page.evaluate(() => window.__mn1.rows().length), await bar(page));
+  // 0 行の表で右クリック
+  // 1000 行ちょうど
+  await page.evaluate(() => window.__mn1.grid().selectRange({ start: { row: 0, col: 1 }, end: { row: 999, col: 1 } }));
+  await page.waitForTimeout(200);
+  console.log('bar', await bar(page));
+  const v = await visibleRowKeys(page);
+  await rightClick(page, v[2], 'name');
+  console.log('1000 行', JSON.stringify((await menuItems(page)).filter((x) => x.includes('行'))));
+  t = Date.now();
+  await clickMenu(page, '上に 1000 行を挿入');
+  console.log('1000 行を挿入', Date.now() - t, 'ms', 'rows', await page.evaluate(() => window.__mn1.rows().length));
+  await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__mn1.grid().selectRange({ start: { row: 0, col: 1 }, end: { row: 1000, col: 1 } }));
+  await page.waitForTimeout(200);
+  await page.evaluate(() => window.__mn1.grid().scrollToTop());
+  await page.waitForTimeout(200);
+  const v2 = await visibleRowKeys(page);
+  await rightClick(page, v2[2], 'name');
+  console.log('1001 行', JSON.stringify((await menuItems(page)).filter((x) => x.includes('行'))));
+  console.log(consoleMsgs.filter(m => !m.includes('[vite]') && !m.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

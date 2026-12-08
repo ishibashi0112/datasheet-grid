@@ -35,6 +35,8 @@ export { newRowFeature } from './features/newRow';
 export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
 export { contextMenuFeature } from './features/contextMenu';
+export { standardContextMenuFeature } from './features/standardContextMenu';
+export { cellNotesFeature } from './features/cellNotes';
 export { conditionalFormatFeature } from './features/conditionalFormat';
 export { selectionAggregatesFeature } from './features/selectionAggregates';
 export { motionExtrasFeature } from './features/motionExtras';

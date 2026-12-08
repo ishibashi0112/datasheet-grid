@@ -1,0 +1,25 @@
+1 items ["操作","コピー(自作)","項目 2","項目 3","---","項目 4","項目 5 (disabled)","項目 6","項目 7","---","項目 8","項目 9","項目 10","この行を削除 (danger)"]
+1 html "<div role=\"menu\" tabindex=\"-1\" style=\"position: fixed; z-index: 1000; POS; width: 220px;\" aria-label=\"セルのメニュー\" class=\"ssg-menu-panel\"><div class=\"ssg-menu-section-label\" role=\"presentation\">操作</div><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">コピー(自作)</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 2</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 3</span></button><div role=\"separator\" class=\"ssg-menu-separator\"></div><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 4</span></button><button type=\"button\" role=\"menuitem\" disabled=\"\" class=\"ssg-menu-item ssg-menu-item--disabled\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 5</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 6</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 7</span></button><div role=\"separator\" class=\"ssg-menu-separator\"></div><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 8</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 9</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">項目 10</span></button><button type=\"button\" role=\"menuitem\" class=\"ssg-menu-item ssg-menu-item--danger\"><span class=\"ssg-menu-icon\"></span><span class=\"ssg-menu-label\">この行を削除</span></button></div>"
+1 rect [349,290,220,411]
+1 focus {"tag":"DIV","cls":"ssg-menu-panel","role":"menu","text":"操作コピー(自作)項目 2項目 3項目 4項目 5項目 6項目 7項目 8項目 "}
+1 nav ["コピー(自作)","項目 2","コピー(自作)","この行を削除","コピー(自作)","この行を削除"]
+1 after esc {"tag":"DIV","cls":"ssg-shell","role":"group","text":"#日付⋮12026-01-0122026-01-0132026-01-01420"}
+2 shift+f10 rect [969,8,220,411]
+2 cell {"x":969,"y":380.1875,"width":120,"height":36}
+2 focus {"tag":"BUTTON","cls":"ssg-menu-item","role":"menuitem","text":"コピー(自作)"}
+2 contextmenu key 14
+3 items with revert ["操作","コピー(自作)","項目 2","項目 3","---","項目 4","項目 5 (disabled)","項目 6","項目 7","---","項目 8","項目 9","項目 10","この行を削除 (danger)","このセルの変更を取り消す"]
+3 after revert "中村 美咲"
+4 after delete ["H-000001","H-000002","H-000003","H-000005","H-000006","H-000007"]
+5 copy "田中 悠真\tクレーム\n加藤 陽菜\t発注"
+5 after cut-paste [null,null,null,null]
+5 rows {"H-000005":"|","H-000006":"|","H-000010":"田中 悠真|クレーム","H-000011":"加藤 陽菜|発注"}
+5 after delete key ""
+5 after 2 undo {"H-000005":"田中 悠真|クレーム","H-000006":"加藤 陽菜|発注","H-000010":"吉田 樹|発注","H-000011":"加藤 悠真|発注"}
+6 tooltip "件数が 0 件です"
+6 desc "件数が 0 件です"
+6 cell class "ssg-body-cell ssg-body-cell--align-right ssg-body-cell--has-note ssg-body-cell--row-hovered"
+7 shift+f2 dialog null
+7 shift+f2 focus {"tag":"INPUT","cls":"ssg-cell-editor-input","role":null,"text":""}
+7 editing? true
+LOGS ["[warning] [EFFECT_WRITES_OWN_SOURCE] effect \"history\" re-ran because of its own write: it wrote \"signal\" ([Object] → [Object]), which fed back into its inputs. "]

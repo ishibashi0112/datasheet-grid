@@ -1,0 +1,136 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.app {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: 100%;
+  padding: 8px 12px 12px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.toolbar h1 {
+  margin: 0 8px 0 0;
+  font-size: 17px;
+}
+
+.toolbar label,
+.toolbar .field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.grid-area {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.detail {
+  width: 260px;
+  border: 1px solid #ccd;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  overflow: auto;
+}
+
+.detail h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+
+.detail dt {
+  font-weight: 600;
+}
+
+.detail dd {
+  margin: 0 0 6px;
+}
+
+.agent {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  font-size: 12px;
+  max-height: 160px;
+}
+
+.agent-row {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+}
+
+.agent textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.agent pre {
+  margin: 0;
+  overflow: auto;
+  background: #f5f5f7;
+  padding: 4px 6px;
+  max-height: 120px;
+}
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 1000;
+}
+
+.toast {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  max-width: 360px;
+}
+
+.toast--error {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.toast--info {
+  background: #e0f2fe;
+  color: #0c4a6e;
+}

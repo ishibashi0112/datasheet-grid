@@ -37,7 +37,13 @@ import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/inter
 import { shouldMarkCellOverflowTooltip } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellOverflowTooltip';
 import { getInvalidMessage, hasCellValidation } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/validation';
 // 追加(G-3): セルのメモ(cellNote)の正規化と、ツールチップ文言(エラー → 改行 → メモ)の合成です。
-import { normalizeCellNote, resolveCellTooltipText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNote';
+import {
+  joinCellNoteTexts,
+  normalizeCellNote,
+  resolveCellTooltipText,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNote';
+// 追加(1.18.0 / 画面で書けるメモ): 書いたメモの表(行のキー → 列のキー → メモ)。
+import type { CellNoteIndex, CellNotesOfRow } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellNotes';
 // 追加(F-3): 条件付き書式(データバー / カラースケール)。チップはシェルの renderCellContent 側。
 // 変更(差し込み式 段階 2): 帯 / 背景色を求める関数は機能(features/conditionalFormat)から prop で受け取ります。
 import {
@@ -267,6 +273,8 @@ type GridBodyRowProps<T> = {
   // 追加(1.13.0 / 差分の表示): 削除の行のとき、行番号の読み上げの名前(削除の行でなければ undefined)。行は baseline の値で、
   //   編集も選択もできない(行番号は「−」、行に .ssg-body-row--removed)。
   removedRowDescription?: string | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): この行の書いたメモ(列のキー → メモ。無ければ undefined)。メモの変わらない行は同じ参照。
+  userNotes?: CellNotesOfRow | undefined;
   // 変更を回って着いた削除の行(行に .ssg-body-row--change-target。削除の行にはアクティブセルを置かないので行に目印)。
   changeNavTarget?: boolean | undefined;
   // 変更のセルに前の値も並べる(showOriginal。前の値の文字。参照は文言が変わるまで同じ)。
@@ -366,6 +374,7 @@ function GridBodyRowInner<T>({
   closedTreeUnsavedDescription,
   addedRowDescription,
   removedRowDescription,
+  userNotes,
   changeNavTarget = false,
   describeOriginalValue,
   activeCellDecorationText,
@@ -673,8 +682,16 @@ function GridBodyRowInner<T>({
         // 追加(G-3): セルのメモ(右上の印 + ツールチップ)。ツールチップは入力エラーと同じ data-ssg-tooltip を
         //   使い、両方あれば「エラー → 改行 → メモ」の順につなぎます(静的な文言のため、メモのあるセルでは
         //   省略時の全文ツールチップよりメモが優先されます)。
-        const cellNote =
-          columnCellNote && styleContext ? normalizeCellNote(columnCellNote(styleContext)) : null;
+        // 変更(1.18.0 / 画面で書けるメモ): 書いたメモ(cellNotes)も列のメモの後ろに改行でつなぎます(印は同じ三角)。入力行・
+        //   削除の行には付けません(メモを付けられない所)。
+        const userNote =
+          userNotes !== undefined && !blankNewRow && !newRowSynthetic && removedRowDescription === undefined
+            ? (userNotes.get(column.key)?.text ?? null)
+            : null;
+        const cellNote = joinCellNoteTexts(
+          columnCellNote && styleContext ? normalizeCellNote(columnCellNote(styleContext)) : null,
+          userNote === null ? null : normalizeCellNote(userNote),
+        );
         // 追加(1.8.0 / 変更の追跡): 未保存のセル(控えのある列で、今の値が保存済みの値と違う)。左上の三角と「未保存(変更前: …)」。
         const unsavedText =
           unsavedCells !== undefined && describeUnsavedCell && unsavedCells.has(column.key)
@@ -1083,6 +1100,8 @@ type GridBodyLayerProps<T> = {
   conditionalFormatResolvers?: ConditionalFormatCellResolvers;
   // 追加(1.8.0 / 変更の追跡): 未保存の印(trackChanges が効いていなければ undefined = 描かない)。
   unsavedMarks?: GridUnsavedMarks<T> | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): 書いたメモの表(メモの機能が効いていなければ undefined = 描かない)。
+  cellNotes?: CellNoteIndex | undefined;
   // 追加(1.9.0 / ツリーデータ): 木の列の key(ツリーデータのときだけ。行の木の情報は rowModel.getTreeRow から)。
   treeColumnKey?: string | undefined;
   // 追加(①-4): serverSide(SSRM)モードか。true のとき未ロード行をスケルトン描画します。
@@ -1190,6 +1209,7 @@ export function GridBodyLayer<T>({
   conditionalFormatStats = EMPTY_CONDITIONAL_FORMAT_STATS,
   conditionalFormatResolvers,
   unsavedMarks,
+  cellNotes,
   treeColumnKey,
   isServerSide = false,
   placeholderRows = false,
@@ -1355,6 +1375,7 @@ export function GridBodyLayer<T>({
         }
         addedRowDescription={unsavedMarks?.isAddedRow?.(rowKey) === true ? unsavedMarks.addedRowDescription : undefined}
         describeOriginalValue={unsavedMarks?.describeOriginal}
+        userNotes={cellNotes?.getRow(rowKey)}
         activeCellDecorationText={activeColInRow >= 0 ? activeCellDecorationText : undefined}
         treeColumnKey={treeRow ? treeColumnKey : undefined}
         treeLevel={treeRow?.level}

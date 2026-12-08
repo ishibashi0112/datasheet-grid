@@ -57,6 +57,9 @@ export type ContextMenuController<T> = {
 };
 
 const MENU_WIDTH = 220;
+// 追加(1.18.0 の点検 MN6-07 / MN3-02): キーの表示(項目の shortcut)のあるメニューの幅(名前とキーの表示を 1 行に並べる。
+//   標準の項目のメニュー。shortcut の無いメニューは 1.17 までと同じ 220px)。
+const MENU_WIDTH_WITH_SHORTCUTS = 260;
 const VIEWPORT_MARGIN = 8;
 // 実測前の見積もり(項目高さ × 件数 + パネルの上下 padding)。
 // 変更(1.2.0 の見直し QH-2): 開いた後(次のフレーム)にパネルの実高で置き直します(タッチが主の端末は項目が 44px になり、
@@ -70,6 +73,7 @@ export const createContextMenuController = <T,>(): ContextMenuController<T> => {
   const panelRef: { current: HTMLDivElement | null } = { current: null };
   let anchorPoint: { x: number; y: number } | null = null;
   let itemCount = 0;
+  let menuWidth = MENU_WIDTH;
   let focusFrame: number | null = null;
   const cancelFocusFrame = () => {
     if (focusFrame !== null) {
@@ -107,7 +111,7 @@ export const createContextMenuController = <T,>(): ContextMenuController<T> => {
     let top = anchorPoint.y;
     const flipTop = anchorPoint.y - menuHeight;
     left = Math.max(VIEWPORT_MARGIN, left);
-    left = Math.min(left, window.innerWidth - MENU_WIDTH - VIEWPORT_MARGIN);
+    left = Math.min(left, window.innerWidth - menuWidth - VIEWPORT_MARGIN);
     const viewportBottom = window.innerHeight - VIEWPORT_MARGIN;
     // 下にはみ出すなら上へ反転。上にも収まらないときは、広い方(下から始めて上端へ寄せる)に置いて高さを抑えます。
     if (top + menuHeight > viewportBottom) {
@@ -116,7 +120,7 @@ export const createContextMenuController = <T,>(): ContextMenuController<T> => {
     top = Math.max(VIEWPORT_MARGIN, top);
     const availableHeight = viewportBottom - top;
     const maxHeight = menuHeight > availableHeight ? Math.max(availableHeight, 0) : undefined;
-    setLayout({ top, left, width: MENU_WIDTH, maxHeight });
+    setLayout({ top, left, width: menuWidth, maxHeight });
   };
 
   const closeWith = (restoreFocus: boolean) => {
@@ -173,6 +177,9 @@ export const createContextMenuController = <T,>(): ContextMenuController<T> => {
     blurForPopover(args?.gridRootRef.current ?? null);
     anchorPoint = { x: params.clientX, y: params.clientY };
     itemCount = items.length;
+    menuWidth = items.some((item) => item.kind === 'action' && item.shortcut !== undefined)
+      ? MENU_WIDTH_WITH_SHORTCUTS
+      : MENU_WIDTH;
     store.setSnapshot({ ...store.getSnapshot(), state: { params, items } });
     updateLayout();
     bindings.attach();

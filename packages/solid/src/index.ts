@@ -39,6 +39,8 @@ export { columnReorderFeature } from './features/columnReorder';
 export { rowDragFeature } from './features/rowDrag';
 export { fillHandleFeature } from './features/fillHandle';
 export { contextMenuFeature } from './features/contextMenu';
+export { standardContextMenuFeature } from './features/standardContextMenu';
+export { cellNotesFeature } from './features/cellNotes';
 export { filteringFeature } from './features/filtering';
 export { columnMenuFeature } from './features/columnMenu';
 export { toolPanelFeature } from './features/toolPanel';
@@ -324,6 +326,14 @@ export type {
   GridContextMenuLabelItem,
   GridContextMenuSeparatorItem,
   GridContextMenuCustomItem,
+  // 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前(params.defaultItems と getContextMenuItems の戻り値)。
+  GridContextMenuItemName,
+  // 追加(1.18.0 の点検 MN6-05): getContextMenuItems が返す配列の 1 つ(項目か名前)。
+  GridContextMenuEntry,
+  // 追加(1.18.0 / 画面で書けるメモ): cellNotes の 1 つと onCellNotesChange の変更、getExportData の notes の 1 つ。
+  GridCellNote,
+  GridCellNoteChange,
+  GridExportNote,
   // 追加(scrollHint): スクロール位置インジケーター(props.scrollHint)の公開型群。
   ScrollHintOptions,
   ScrollHintTrigger,

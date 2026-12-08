@@ -137,13 +137,27 @@ const isSingleSpanSelection = (index: CellSpanIndex | undefined, selection: Grid
   );
 };
 
+// 追加(1.18.0 / 右クリックの標準の項目): コピー・切り取り・貼り付けの範囲を今の選択の代わりに渡す形です(右クリックしたセルが
+//   選んだ範囲の外のとき、そのセルだけに効かせる。選択そのものは変えない)。
+export type ClipboardScope = {
+  selection: GridSelection;
+  activeCell: CellCoord;
+};
+
+const withClipboardScope = (uiState: GridUiState, scope: ClipboardScope | undefined): GridUiState =>
+  scope === undefined ? uiState : { ...uiState, selection: scope.selection, activeCell: scope.activeCell };
+
 export type ClipboardController<T extends object> = {
   update: (args: ClipboardControllerArgs<T>) => void;
-  handleCopy: () => Promise<void>;
+  // 変更(1.18.0): scope を渡すと今の選択の代わりにその範囲をコピーします(右クリックの標準の項目)。
+  handleCopy: (scope?: ClipboardScope) => Promise<void>;
   // 追加(1.10.0 / Excel のキー): Ctrl / ⌘ + X。コピーと同じ文字をクリップボードへ入れ、元のセルを控えます(値はまだ変えない)。
   //   readOnly の表・書き込み口の無い表ではコピーと同じです。
-  handleCut: () => Promise<void>;
+  handleCut: (scope?: ClipboardScope) => Promise<void>;
   handlePaste: (event: ClipboardEventLike) => void;
+  // 追加(1.18.0 / 右クリックの標準の項目): メニューから読んだ文字を Ctrl+V と同じ規則で貼ります(イベントの発火元は見ない)。
+  //   貼ったら true(読み取り専用・書き込み口が無い・編集中・空の文字は false)。
+  pasteText: (text: string, scope?: ClipboardScope) => boolean;
 };
 
 // 追加(1.10.0 / 切り取り): クリップボードの文字を比べるための形(Windows の CRLF と末尾の改行の違いを無視)。
@@ -581,13 +595,14 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     return [[matrix[0]?.[0] ?? '']];
   };
 
-  const copySelection = async (cut: boolean) => {
+  const copySelection = async (cut: boolean, scope?: ClipboardScope) => {
     if (args === null) {
       return;
     }
     const current = args;
     // 変更(Solid 版 段階 0-1): 状態はイベントの時点の store から読みます(getUiState が無いときは update で受けた値)。
-    const uiState = readLiveUiState(current);
+    // 変更(1.18.0): 右クリックの標準の項目は範囲(scope)を渡します。
+    const uiState = withClipboardScope(readLiveUiState(current), scope);
     // 変更(1.3.0 / Solid 版の品質の段 2 S9-02): 範囲の選択が無いとき(1 セルを選んで Escape を押した後など。見た目は
     //   1 セルを選んでいるときと同じ)は、アクティブセルの 1 セルをコピーします(これまでは何もコピーせず、Delete だけ効いた)。
     const selection: GridSelection =
@@ -649,8 +664,8 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     }
   };
 
-  const handleCopy = () => copySelection(false);
-  const handleCut = () => copySelection(true);
+  const handleCopy = (scope?: ClipboardScope) => copySelection(false, scope);
+  const handleCut = (scope?: ClipboardScope) => copySelection(true, scope);
 
   // 追加(1.10.0 / 切り取り): 貼る文字が今生きている切り取りの文字なら、その切り取り。元の行と列が切り取ったときのままで、元の
   //   セルの文字も切り取ったときのまま(別の操作で変えていない)ときだけです。それ以外(ほかのアプリでコピーし直した・元を
@@ -756,6 +771,33 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     if (args === null) {
       return;
     }
+    // 追加(audit RD-2): セル編集中、またはエディタ / renderCell / renderHeader 内の入力要素が発火元の
+    //   paste はその要素のネイティブ貼り付けに委ねます(keydown 側の editingCell ガードと同じ扱い。
+    //   従来はここで preventDefault + セル範囲貼り付けが走り、input には貼り付かず rows が直接
+    //   書き換わっていました)。
+    //   変更(Solid 版 段階 0-1 の見直し): 編集中かは描いた時点か今のどちらか(controllers/liveUiState)。
+    if (isEditingAtEvent(args) || shouldIgnoreGridKeydown(resolvePasteGuardTarget(event.target ?? null))) {
+      return;
+    }
+    const rawText = event.clipboardData?.getData('text/plain') ?? '';
+    if (pasteRawText(rawText, undefined)) {
+      event.preventDefault();
+    }
+  };
+
+  // 追加(1.18.0 / 右クリックの標準の項目): メニューから読んだ文字の貼り付け(発火元の要素は見ない。編集中は貼らない)。
+  const pasteText = (text: string, scope?: ClipboardScope): boolean => {
+    if (args === null || isEditingAtEvent(args)) {
+      return false;
+    }
+    return pasteRawText(text, scope);
+  };
+
+  // 変更(1.18.0): Ctrl+V の貼り付けとメニューの貼り付けの共通の本体です(貼る準備ができたら true。呼ぶ側が既定の動作を止める)。
+  const pasteRawText = (rawText: string, scope: ClipboardScope | undefined): boolean => {
+    if (args === null) {
+      return false;
+    }
     const current = args;
     const {
       rows,
@@ -775,34 +817,24 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       pasteFillsSelection = true,
       dispatch,
     } = args;
-    const uiState = readLiveUiState(args);
-    // 追加(audit RD-2): セル編集中、またはエディタ / renderCell / renderHeader 内の入力要素が発火元の
-    //   paste はその要素のネイティブ貼り付けに委ねます(keydown 側の editingCell ガードと同じ扱い。
-    //   従来はここで preventDefault + セル範囲貼り付けが走り、input には貼り付かず rows が直接
-    //   書き換わっていました)。
-    //   変更(Solid 版 段階 0-1 の見直し): 編集中かは描いた時点か今のどちらか(controllers/liveUiState)。
-    if (isEditingAtEvent(args) || shouldIgnoreGridKeydown(resolvePasteGuardTarget(event.target ?? null))) {
-      return;
-    }
+    const uiState = withClipboardScope(readLiveUiState(args), scope);
     if (
       readOnly ||
       (!onRowsChange && !applyServerSideCellEdits) ||
       !uiState.activeCell
     ) {
-      return;
+      return false;
     }
 
-    const rawText = event.clipboardData?.getData('text/plain') ?? '';
     if (!rawText) {
-      return;
+      return false;
     }
 
-    event.preventDefault();
     const text = stripOwnCopyHeader(rawText);
 
     const parsedMatrix = collapseOwnSpanCopy(text, parseClipboardText(text));
     if (parsedMatrix.length === 0) {
-      return;
+      return true;
     }
     // 追加(1.10.0 / Excel のキー): このグリッドで切り取った文字なら、貼った後に元のセルを空にします(貼り付けと同じ 1 回の
     //   変更 = 元に戻すも 1 回)。範囲いっぱいへの繰り返しはしません(Excel と同じく起点から 1 回)。
@@ -834,7 +866,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       0,
     );
     if (maxPasteWidth === 0) {
-      return;
+      return true;
     }
 
     const pasteAnchor = resolvePasteAnchor(uiState.selection, uiState.activeCell);
@@ -984,10 +1016,10 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       // 変更(1.1.0 / AP-09 の見直し): clientSide と同じく、書き込みと選択を済ませてから知らせます(通知の中で選択を変えても
       //   上書きされない)。
       notifySkipped();
-      return;
+      return true;
     }
     if (!onRowsChange) {
-      return;
+      return true;
     }
 
     // 追加(1.10.0 / 入力行): 入力行(最後のビュー行)はデータの行に数えず、そこから先は末尾へ足す行です。入力行から貼ると、
@@ -996,7 +1028,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const fromEntry = entry !== undefined && startFilteredRowIndex >= entry.index;
     const startOriginalRowIndex = rowModel.getSourceIndex(startFilteredRowIndex);
     if (startOriginalRowIndex === undefined && !fromEntry) {
-      return;
+      return true;
     }
     const startColIndex = anchor.col;
 
@@ -1196,7 +1228,8 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       current.onCutPasted?.();
     }
     notifySkipped();
+    return true;
   };
 
-  return { update, handleCopy, handleCut, handlePaste };
+  return { update, handleCopy, handleCut, handlePaste, pasteText };
 };

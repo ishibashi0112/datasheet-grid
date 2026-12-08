@@ -1,0 +1,4 @@
+切り取る行: view 9 key 10 region 関東
+並べ替えた後: view 9 key 101 region 関東  cut overlay? false
+menu 貼った先 key 132  updateRows: [{"k":132,"ch":["kana:カトウコウギョウ→関東"]}]
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

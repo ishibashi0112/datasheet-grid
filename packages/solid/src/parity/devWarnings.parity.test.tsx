@@ -496,4 +496,52 @@ describe('開発時の警告', () => {
       },
     });
   }, 60000);
+
+  // 追加(1.18.0): 右クリックの標準の項目とメモの機能が無いとき・メモに rowKeyGetter が無いとき。
+  it('standard と cellNotes の機能が無いとき・cellNotes に rowKeyGetter が無いとき', async () => {
+    const columns = [
+      { key: 'name', title: '品名', width: 140 },
+      { key: 'qty', title: '数量', width: 90 },
+    ];
+    await expectParity({
+      features: [],
+      allowMissingFeatures: true,
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(4),
+          columns,
+          rowKeyGetter: (row: Row) => row.id,
+          height: 300,
+          enableContextMenu: 'standard',
+          cellNotes: [{ rowKey: 1, columnKey: 'name', text: '確認中' }],
+          onCellNotesChange: () => {},
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, '機能が無いとき');
+        await ctx.act(() => {
+          ctx.log('openCellNote', call(ctx, 'openCellNote', 0, 0));
+        });
+        logWarnings(ctx, 'openCellNote');
+      },
+    });
+    await expectParity({
+      features: ['contextMenu', 'standardContextMenu', 'cellNotes'],
+      props: () => {
+        resetWarnings();
+        return {
+          rows: makeRows(4),
+          columns,
+          height: 300,
+          enableContextMenu: 'standard',
+          cellNotes: [{ rowKey: 1, columnKey: 'name', text: '確認中' }],
+        };
+      },
+      steps: async (ctx) => {
+        logWarnings(ctx, 'rowKeyGetter が無いとき');
+        ctx.snapshot('印は出ない');
+      },
+    });
+  }, 30000);
 });

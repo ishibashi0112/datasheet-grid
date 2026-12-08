@@ -1,0 +1,4 @@
+A 10 行(読み込み済み)に 1 セル(メニュー): {"n":10,"first":1,"last":10,"result":"ok"}
+B: [{"rowKey":1,"changes":[{"columnKey":"region","previousValue":"四国","newValue":"一括2"}]},{"rowKey":2,"changes":[{"columnKey":"region","previousValue":"中部","newValue":"一括2"}]}]
+C グリッドでコピーした 1 セルを 10 行へ(キー): {"n":10,"first":21,"last":30,"result":"ok"}
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

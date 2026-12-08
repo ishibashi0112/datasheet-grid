@@ -684,3 +684,81 @@ describe('使い方の誤りの警告(開発時だけ・2 行)', () => {
     });
   });
 });
+
+// 追加(1.18.0 / 画面で書けるメモ・右クリックの行の挿入)
+describe('メモと足した行(1.18.0)', () => {
+  it('getExportData({ includeNotes }) は列のメモと書いたメモを改行でつないだ文を出す(CSV には入れない)', async () => {
+    const { buildCellNoteIndex } = await import('../logic/cellNotes');
+    const api = createGridApi<Row>(withExport);
+    const noted: GridColumn<Row>[] = [
+      { key: 'id', title: 'ID', width: 80, cellNote: ({ row }) => (row.id === 2 ? '列のメモ' : null) },
+      columns[1]!,
+    ];
+    const { args } = makeArgs({
+      columns: noted,
+      orderedColumns: noted,
+      cellNotes: buildCellNoteIndex([
+        { rowKey: 2, columnKey: 'id', text: '書いたメモ' },
+        { rowKey: 3, columnKey: 'name', text: 'c のメモ' },
+      ]),
+    });
+    api.update(args);
+    expect(api.handle.getExportData({ includeNotes: true }).notes).toEqual([
+      { row: 1, col: 0, text: '列のメモ\n書いたメモ' },
+      { row: 2, col: 1, text: 'c のメモ' },
+    ]);
+    expect(api.handle.getExportData().notes).toBeUndefined();
+    expect(api.handle.exportCsv()).toBe('ID,名前\r\n1,a\r\n2,b\r\n3,c');
+  });
+
+  it('openCellNote: 口が無ければ false、引数なしはアクティブセル、片方だけ・範囲の外・編集中は false', () => {
+    const api = createGridApi<Row>(withExport);
+    const openCellNote = vi.fn(() => true);
+    api.update(makeArgs().args);
+    expect(api.handle.openCellNote()).toBe(false);
+    const ui = { ...createInitialGridUiState(), activeCell: { row: 1, col: 1 } };
+    api.update(makeArgs({ openCellNote, uiState: ui }).args);
+    expect(api.handle.openCellNote()).toBe(true);
+    expect(openCellNote).toHaveBeenLastCalledWith({ row: 1, col: 1 });
+    expect(api.handle.openCellNote(2, 0)).toBe(true);
+    expect(openCellNote).toHaveBeenLastCalledWith({ row: 2, col: 0 });
+    expect(api.handle.openCellNote(2)).toBe(false);
+    expect(api.handle.openCellNote(9, 0)).toBe(false);
+    api.update(makeArgs({ openCellNote, uiState: { ...ui, editingCell: { row: 1, col: 1 } } }).args);
+    expect(api.handle.openCellNote()).toBe(false);
+  });
+
+  it('openCellNote: 渡したセルで開いたらアクティブセルをそのセルへ移す。アクティブセルのまま・開けないときは選択を変えない(1.18.0 の点検 MN5-05)', () => {
+    const api = createGridApi<Row>(withExport);
+    const ui = { ...createInitialGridUiState(), activeCell: { row: 1, col: 1 } };
+    const opened = makeArgs({ openCellNote: () => true, uiState: ui });
+    api.update(opened.args);
+    expect(api.handle.openCellNote(1, 1)).toBe(true);
+    expect(opened.actions.some((action) => action.type === 'selection/start')).toBe(false);
+    expect(api.handle.openCellNote(2, 0)).toBe(true);
+    expect(opened.actions).toContainEqual(expect.objectContaining({ type: 'selection/start', cell: { row: 2, col: 0 } }));
+    const refused = makeArgs({ openCellNote: () => false, uiState: ui });
+    api.update(refused.args);
+    expect(api.handle.openCellNote(2, 0)).toBe(false);
+    expect(refused.actions.some((action) => action.type === 'selection/start')).toBe(false);
+  });
+
+  it('revealAfterRowsChange: 今の行モデルでは探さず、行が変わった次の描画でそのセルを選ぶ', () => {
+    const api = createGridApi<Row>(withExport);
+    const first = makeArgs();
+    api.update(first.args);
+    // 行のキーが行の番号の表では、足す前の行モデルにも同じキー(1)の行がある。
+    api.revealAfterRowsChange(1, 1);
+    expect(first.actions.some((action) => action.type === 'selection/start')).toBe(false);
+    const inserted: Row[] = [{ id: 9, name: '' }, ...rows];
+    const nextModel: RowModel<Row> = {
+      getRowCount: () => inserted.length,
+      getRow: (i) => inserted[i],
+      getSourceIndex: (i) => i,
+      getRowKey: (i) => (i === 0 ? 1 : i + 1),
+    };
+    const second = makeArgs({ rowModel: nextModel, rows: inserted, viewRowCount: inserted.length });
+    api.update(second.args);
+    expect(second.actions).toContainEqual({ type: 'selection/start', cell: { row: 0, col: 1 } });
+  });
+});

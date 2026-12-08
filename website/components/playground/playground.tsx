@@ -8,6 +8,7 @@ import {
   numberFormatter,
   type DetailRowOptions,
   type GetFilterOptionsParams,
+  type GridCellNote,
   type GridCellRef,
   type GridChangesSummary,
   type GridColumn,
@@ -499,6 +500,12 @@ type Settings = {
   dateTimeEditors: boolean;
   // 追加(1.11.0): 複数選択(select の multiple)。ON でタグの列を足す(値は配列、セルはチップ)。
   multiSelect: boolean;
+  // 追加(1.18.0): 右クリックの標準の項目(enableContextMenu="standard")。ON で切り取り・コピー・貼り付け・行の挿入と削除・
+  //   内容を消す・メモ・この値で絞り込む・並び替え・変更の取り消しのメニュー(変更の追跡が ON なら取り消しの項目も)。
+  standardContextMenu: boolean;
+  // 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)。ON で右クリックの「メモを追加」と Shift+F2 でセルにメモを書ける
+  //   (最初から 1 つのメモ)。
+  cellNotes: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -583,6 +590,8 @@ const DEFAULTS: Settings = {
   excelShortcuts: false,
   dateTimeEditors: false,
   multiSelect: false,
+  standardContextMenu: false,
+  cellNotes: false,
 };
 
 // 追加(2026-12-04 デモの見直し): プリセット。押すと Settings をまとめて書き換え、そこからスイッチを 1 つずつ変えられる。
@@ -599,6 +608,7 @@ const BUSINESS_SETTINGS: Settings = {
   fillHandle: true,
   find: true,
   trackChanges: true,
+  standardContextMenu: true,
   multiSelect: true,
   dateTimeEditors: true,
   scrollHint: true,
@@ -629,6 +639,7 @@ const PRESETS: { id: PresetId; label: string; hint: string; labelEn: string; hin
       filterConditions: true,
       rangeDecorations: true,
       cellNote: true,
+      cellNotes: true,
       newRow: true,
       trackRowChanges: true,
       findReplace: true,
@@ -756,10 +767,16 @@ function buildSnippet(s: Settings, lang: Lang): string {
       ? [
           s.trackRowChanges ? '  trackChanges={{ rows: true }}' : '  trackChanges',
           '  onChangesChange={({ rowCount }) => setUnsavedRows(rowCount)}',
-          '  enableContextMenu',
-          '  getContextMenuItems={(params) => params.revertItems ?? []}',
+          ...(s.standardContextMenu ? [] : ['  enableContextMenu', '  getContextMenuItems={(params) => params.revertItems ?? []}']),
         ]
       : []),
+    ...(s.standardContextMenu
+      ? [
+          '  enableContextMenu="standard"',
+          ...(s.newRow ? [] : ["  createRow={() => ({ id: nextId(), name: '', qty: 0, price: 0 /* … */ })}"]),
+        ]
+      : []),
+    ...(s.cellNotes ? ['  cellNotes={notes}', '  onCellNotesChange={(next) => setNotes(next)}'] : []),
     ...(s.treeData
       ? [
           "  treeData={{ getParentKey: (row) => row.parentId, column: 'name' }}",
@@ -995,6 +1012,10 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
   const [reviewStart, setReviewStart] = useState(3);
   // 追加(1.8.0): 変更の追跡の未保存の件数(onChangesChange)。
   const [unsaved, setUnsaved] = useState<GridChangesSummary>({ rowCount: 0, cellCount: 0 });
+  // 追加(1.18.0): 画面で書けるメモ(cellNotes)。最初から 3 行目の単価に 1 つ。
+  const [cellNotes, setCellNotes] = useState<GridCellNote[]>(() => [
+    { rowKey: 3, columnKey: 'price', text: lang === 'en' ? 'Price to be revised in January' : '1 月に単価を見直す' },
+  ]);
   const [columns, setColumns] = useState<GridColumn<Row>[]>(data.initialColumns);
   const dialogRef = useRef<HTMLDialogElement>(null);
   // 追加(1.1.0): 外部更新を applyRows(next, { undoable: false }) で渡すボタン用。
@@ -1334,8 +1355,12 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       newRow={settings.newRow}
       excelShortcuts={settings.excelShortcuts ? true : undefined}
       onChangesChange={setUnsaved}
-      enableContextMenu={settings.trackChanges || settings.diffView}
-      getContextMenuItems={settings.trackChanges || settings.diffView ? (params) => params.revertItems ?? [] : undefined}
+      enableContextMenu={settings.standardContextMenu ? 'standard' : settings.trackChanges || settings.diffView}
+      getContextMenuItems={
+        !settings.standardContextMenu && (settings.trackChanges || settings.diffView) ? (params) => params.revertItems ?? [] : undefined
+      }
+      cellNotes={settings.cellNotes ? cellNotes : undefined}
+      onCellNotesChange={settings.cellNotes ? (next) => setCellNotes(next) : undefined}
     />
     </div>
   );
@@ -1841,6 +1866,13 @@ export function Playground() {
           <Toggle name={t('列のグループ', 'Column groups')} prop="columnGroups" checked={settings.columnGroups} onChange={(v) => set('columnGroups', v)} />
           <Toggle name={t('セル操作の通知', 'Cell events')} prop={t('onCellClick ほか', 'onCellClick etc.')} checked={settings.cellEventLog} onChange={(v) => set('cellEventLog', v)} />
           <Toggle name={t('セルのメモ', 'Cell notes')} prop="cellNote" checked={settings.cellNote} onChange={(v) => set('cellNote', v)} />
+          <Toggle name={t('画面で書けるメモ', 'Editable notes')} prop="cellNotes" checked={settings.cellNotes} onChange={(v) => set('cellNotes', v)} />
+          <Toggle
+            name={t('右クリックの標準の項目', 'Standard context menu')}
+            prop='enableContextMenu="standard"'
+            checked={settings.standardContextMenu}
+            onChange={(v) => set('standardContextMenu', v)}
+          />
           <Toggle name={t('条件付き書式', 'Conditional formatting')} prop="conditionalFormat" checked={settings.conditionalFormat} onChange={(v) => set('conditionalFormat', v)} />
           <Toggle name={t('ラベル行', 'Label rows')} prop="labelRow" checked={settings.labelRow} onChange={(v) => set('labelRow', v)} />
           <Toggle

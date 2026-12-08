@@ -20,7 +20,7 @@
 | `onColumnsChange` | `(nextColumns: GridColumn<T>[]) => void` | — | 列が変化したとき呼ばれる。列メニューの固定切替はこれが指定されている場合のみ反映。列の並べ替え(ヘッダーのドラッグ / 列パネル)と `applyState` で渡る `nextColumns` は、配列順が固定列ごと(左固定 → 中央 → 右固定)に並べ直される(画面上の列順は変わらない。例: 右固定列の後ろに宣言した列があると、右固定列が配列の末尾へ移る)。列メニューの固定切替は配列順を変えず `pinned` だけを更新する。指定が無いと、列メニューの固定 / リセットと、ツールパネルの「列」タブの表示 / 非表示・並べ替え・リセットは押せない(今の状態は見える)。押せない理由のツールチップは利用者向けの文(「この表では列の固定を変えられません」など。1.0.2 から。1.0.1 までは「onColumnsChange 未指定のため…」)。 |
 | `rowKeyGetter` | `(row: T, index: number) => GridRowKey` | index ベース | 安定した行キーを返す。React では関数そのものも描くたびに同じものを渡す(コンポーネントの外で定義するか `useCallback`)。関数が変わると行の並びと、それを使う集計を全行で作り直す(大きな表では親が描き直すたびに遅くなる)。 |
 | `isRowExportable` | `(row: T, ctx: { viewRowIndex: number; rowKey: GridRowKey }) => boolean` | 全行 true | コピー(`Ctrl/Cmd+C` の TSV)/ `exportCsv` / `getExportData` の対象行フィルタ。`false` の行は出力から**行ごと**除く(行単位のみ。全体選択かの判定と貼り付けには影響しない)。`ctx.viewRowIndex` はフィルター / ソート適用後のビュー行 index(scope `'raw'` のみ rows 配列のソース index)、`ctx.rowKey` は `rowKeyGetter` の値。用途: プレースホルダ行など表示上の詰め物を出力から除く。 |
-| `createRow` | `() => T` | — | 貼り付けが表の末尾より下へはみ出したとき、足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)だけで、無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。serverSide では使わない)。 |
+| `createRow` | `() => T` | — | 貼り付けが表の末尾より下へはみ出したとき、足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)と右クリックの標準の項目「上に / 下に行を挿入」(足す行の数だけ呼ぶ。無ければその項目を出さない。1.18.0 から)だけで、無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。serverSide では使わない)。 |
 | `newRow` | `boolean \| GridNewRowOptions<T>` | `false` | **入力行**(1.10.0 から)。表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増える。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、`Enter`・最後の列の `Tab`・アクティブセルが入力行を出る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ足す(`onRowsChange` 1 回・元に戻す 1 回)。編集していない入力行の `Escape` は下書きを捨てる。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出る(足りないとき・serverSide・行のグループ化(`rowGroup`)では出さず、開発時に警告)。入力行は件数・集計・コピー・検索・エクスポート・範囲の選択に入らない。`{ placeholder }` で空の入力行の文字を変える(文字は最初の編集できる列だけ、関数は列ごと、`''` で出さない。既定は `localeText.newRowPlaceholder`)。`{ onDraftChange }` で下書きの変化を受け取る(下書きの行か `null`)。詳細は「入力行(`newRow`)」節。 |
 | `createOverflowColumn` | `(columnIndex: number) => GridColumn<T>` | — | 貼り付けが右端の列よりはみ出したとき、足りない列を作る列ファクトリ(`onColumnsChange` と一緒に使う)。 |
 | `onPasteSkipped` | `(params: GridPasteSkippedParams<T>) => void` | — | 貼り付けで書かなかったセルの通知(1.1.0 から)。1 回の貼り付けで 1 回、書かなかったセルがあるときだけ呼ぶ(書いたセルは書く)。`params.cells` の各セルは `row` / `rowKey` / `rowIndex`(ビュー行)/ `columnKey` / `colIndex` / `text`(貼り付けた文字)/ `reason`(`'readOnly'` = 編集できないセル(列の `editable` / `canEditCell`)、`'invalid'` = `validationMode: 'reject'` の列で検査に通らない値)/ `value`(`'invalid'` のときパーサが読んだ値)/ `message`(`'invalid'` のときの検査のメッセージ)。`validationMode: 'mark'`(既定)の列は書いて印を付けるので入らない。表の外(`createRow` / `createOverflowColumn` が無くて足せない行 / 列)・ラベル行・グループ行と、編集できないセルへ貼った空の文字(1.3.0 から)は数えない。詳細は「貼り付けで読めない値」節。 |
@@ -36,7 +36,7 @@
 | `density` | `'compact' \| 'standard' \| 'comfortable'` | `'standard'` | 密度プリセット。rowHeight / headerHeight の既定値と寸法トークン(セル横 padding / バー padding / アイコンボタン寸法 / セル文字の相対拡縮)を一括切替。`'standard'` は従来と同値。個別調整はトークン(`--ssg-cell-pad-x` 等)の上書きで可能。popover / menu 等のポータルは対象外。 |
 | `theme` | `'light' \| 'dark' \| 'auto' \| 'class'` | `'light'` | カラーテーマ。`'dark'` でダークプリセット(`.ssg-theme-dark` のトークン一括上書き。Mantine dark 系パレット)をグリッド本体・全ポータル(popover / menu / panel)・ドラッグゴースト・ツールチップへ適用。`'auto'` は `prefers-color-scheme` へ追従。`'class'` は祖先の `class="dark"` か `data-theme="dark"` を CSS で見てダークにする(Tailwind / next-themes / shadcn/ui / HeroUI のようなクラスによるダーク向け。サーバーの描画から正しい色になる。ポップアップ類は表の外(既定は `document.body` の直下。`popupContainer`)に出るので、`dark` のクラス / 属性は `<html>` か `<body>` に付ける)。Mantine のようにほかの方法でダークを決めるものは、利用側の解決値を `'light' \| 'dark'` で渡す。個別の色調整はトークン(`--ssg-*`)の上書きで可能。 |
 | `motion` | `'auto' \| 'on' \| 'off'` | `'auto'` | モーション(アニメーション / トランジション)の有効化。`'auto'` は OS / ブラウザの「視差効果を減らす」(`prefers-reduced-motion: reduce`)が有効なら `'off'`、それ以外は `'on'` として扱う。`'off'` では root と全ポータル(popover / menu / panel)・ドラッグゴースト・ツールチップへ `.ssg-motion-off` が付き、継続時間トークン(`--ssg-motion-fast` / `--ssg-motion-base` / `--ssg-motion-slow`)が 0 になって動きが止まる(表示結果は同じ)。`'on'` は OS 設定に関わらず動かす。速さの調整はトークンの上書き。詳細は「モーション」節。 |
-| `popupContainer` | `'auto' \| 'body' \| HTMLElement \| ((gridElement: HTMLElement) => HTMLElement \| null \| undefined)` | `'auto'` | ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / select の候補 / ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0 から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも `document.body`(1.0 までと同じ)。要素ならその中、関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。詳細は「ダイアログの中のグリッド」節。 |
+| `popupContainer` | `'auto' \| 'body' \| HTMLElement \| ((gridElement: HTMLElement) => HTMLElement \| null \| undefined)` | `'auto'` | ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select の候補 / ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0 から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも `document.body`(1.0 までと同じ)。要素ならその中、関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。詳細は「ダイアログの中のグリッド」節。 |
 | `animateRows` | `boolean` | `true` | 行の並び替えアニメ。ソート / フィルター / グループ開閉 / `rows` の差し替えで、描画中の行が新しい位置へ滑り(`--ssg-motion-base`)、スクロールなしで現れた行は上から順にフェードインする。スクロール中の仮想化による出入りは対象外。auto-height 行と serverSide(SSRM)では自動で無効。`motion` の実効値が `'off'` なら動かない。詳細は「モーション」節。 |
 | `showCopyRange` | `boolean` | `true` | `Ctrl/Cmd+C` のあと、コピー元の範囲に Excel と同じ「動く点線」を残す(`.ssg-copy-range-overlay`。`motion` が `'off'` なら静的な点線)。`Esc` と編集開始で消え、ソート / フィルター / グループ開閉 / 行数 / 列の変化で描画しなくなる(貼り付けでは残る)。`false` で点線を出さない(コピー自体は従来どおり)。切り取り(`Ctrl/Cmd+X`)の点線は `false` でも出す(切り取ったことが見えるように。1.10.0 から)。 |
 | `hoverHighlight` | `'row' \| 'cross'` | `'row'` | ホバーの強調範囲。`'row'` はポインタの行だけ(従来)。`'cross'` はその行に加えて、ポインタの列(列ヘッダー + 同じ列の他セルに薄い帯 `.ssg-col-hover-overlay`)と行番号も染めるクロスヘア表示。色はトークン `--ssg-col-hover-bg`(帯)/ `--ssg-select-bg`(ヘッダー・行番号)。横に長い表で「この値はどの列か」を視線移動なしで答えるため。 |
@@ -119,9 +119,11 @@
 | `onFiltersChange` | `(filters: GridFilterState) => void` | — | フィルター状態(`globalText` + `columnFilters`)が**実際に変化したとき**だけ、そのスライスの複製を渡して呼ばれる。`onStateChange` は列幅 / 列メタでも呼ばれるため、記述子から WHERE を組み立てるなどフィルターだけを追いたい用途向け。規約は `onStateChange` と同じ(初回非発火 / 同値非発火 / `applyState` でも発火)。 |
 | `onSortChange` | `(sort: GridSortState) => void` | — | ソート状態が**実際に変化したとき**だけ、その複製を渡して呼ばれる(ORDER BY の組み立てなど)。規約は `onFiltersChange` と同じ。 |
 | `onScroll` | `(params: GridScrollEventParams) => void` | — | スクロール位置の変化通知(rAF で 1 フレーム 1 回に間引き・縦横どちらの変化でも発火)。`params` は `{ top, left, source, atBottom }`(px。`atBottom` は縦のスクロールが末尾にあるか = ハンドルの `isAtBottom()` と同じ判定。1.2.0 から)。`source: 'api'` は `setScrollPosition` / `scrollTo*` 系由来(と、スクロールの位置を縮めて写す大きな表で、行の増減のときに見ている行を保つための合わせ直し)、`'user'` はそれ以外(ホイール / ドラッグ / キーボードのほか、絞り込みや行の高さの測り直しで表が縮み、ブラウザが位置を詰めた分も `'user'` で届く)。2 グリッドの双方向スクロール同期は `source === 'user'` のときだけ相手へ反映することでループを止められる。インライン関数可(latest-ref 経由)。 |
-| `enableContextMenu` | `boolean` | `false` | コンテキストメニュー機能の有効化(マスタースイッチ)。他機能の `enable*` と同じく**既定 OFF**。`false` のあいだは `getContextMenuItems` を渡しても発火せず、右クリックはブラウザ標準メニューのまま。現状はまだ機能 / UI に改善余地があるため既定 OFF で提供する(利用側で明示 opt-in)。 |
-| `getContextMenuItems` | `(params: GridContextMenuParams<T>) => GridContextMenuItem[]` | — | セル/行の**完全カスタム**コンテキストメニュー。右クリックと、アクティブセルでの `Shift+F10` / メニューキー(1.1.0)のときだけ呼ばれ(1 回の操作で 1 回)、返した項目でメニューを描画する(ライブラリは固定の既定項目を持たない)。opt-in は `enableContextMenu={true}` かつ本コールバックの指定の両方。**未指定、または `[]` を返したときはブラウザ標準の右クリックメニューへフォールスルー**(空パネルは出さない)。SSRM 未ロード行では開かない。ヘッダー右クリックは列メニュー(`enableColumnMenu`)が担当し、本メニューはボディ(セル / 行NO ガター)専用。詳細は「コンテキストメニュー」節を参照。 |
+| `enableContextMenu` | `boolean \| 'standard'` | `false` | コンテキストメニュー機能の有効化(マスタースイッチ)。他機能の `enable*` と同じく**既定 OFF**。`false` のあいだは `getContextMenuItems` を渡しても発火せず、右クリックはブラウザ標準メニューのまま。`true` は `getContextMenuItems` が返した項目のメニュー。`'standard'` は `getContextMenuItems` が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と削除・内容を消す・メモ・値で絞り込む・並び替え・変更の取り消し)のメニューを出す(1.18.0 から。`getContextMenuItems` があればその項目。`/lite` では `standardContextMenuFeature` も要る)。詳細は「コンテキストメニュー」節。 |
+| `getContextMenuItems` | `(params: GridContextMenuParams<T>) => readonly GridContextMenuEntry[]`(`GridContextMenuEntry` = `GridContextMenuItem \| GridContextMenuItemName`) | — | セル/行のコンテキストメニューの項目。右クリックと、アクティブセルでの `Shift+F10` / メニューキー(1.1.0)のときだけ呼ばれ(1 回の操作で 1 回)、返した項目でメニューを描画する。項目の代わりに標準の項目の名前(`'copy'` / `'separator'` など = `GridContextMenuItemName`)を入れられ、`params.defaultItems`(この表とこの対象で使える標準の項目の名前)を広げて自分の項目と混ぜられる(1.18.0 から)。opt-in は `enableContextMenu={true}`(か `'standard'`)かつ本コールバックの指定。**`[]` を返したとき(名前だけで押せる項目が 1 つも無いときも)はブラウザ標準の右クリックメニューへフォールスルー**(空パネルは出さない)。SSRM 未ロード行では開かない。ヘッダー右クリックは列メニュー(`enableColumnMenu`)が担当し、本メニューはボディ(セル / 行NO ガター)専用。詳細は「コンテキストメニュー」節を参照。 |
 | `onContextMenuOpen` | `(params: GridContextMenuParams<T>) => void` | — | コンテキストメニューが実際に開いた直後の通知(項目が 1 件以上あり表示された場合のみ)。
+| `cellNotes` | `readonly GridCellNote[]` | — | 画面で書けるセルのメモ(1.18.0 から)。行のキー × 列のキーの `{ rowKey, columnKey, text, readOnly? }` を利用側が持つ(controlled)。メモのあるセルは右上の印とツールチップ(列の `cellNote` の後ろに改行でつなぐ)。右クリックの標準の項目「メモを追加 / 編集 / 削除」・`Shift+F2`・ハンドルの `openCellNote` でメモの画面を開く。データの行と利用側の列のセルだけで、`rowKeyGetter` が要る。行を消してもメモは配列に残る(要らなければ利用側で消す)。`/lite` では `cellNotesFeature` も要る。詳細は GridColumn の「画面で書けるメモ(`cellNotes`)」節。 |
+| `onCellNotesChange` | `(next: GridCellNote[], change: GridCellNoteChange) => void` | — | メモの画面で足した・直した・消したときに、新しい配列と 1 つの変更(`{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }`。`type` で分かれる型で、`'add'` は `previous` が `null`、`'delete'` は `note` が `null`、`'edit'` はどちらもメモ)を渡す(1.18.0 から)。`next` を `cellNotes` に戻す。無い表ではメモは見るだけ。`readOnly` の表でもメモは書ける(セルの値ではないため)。メモの変更は元に戻すの履歴に入らない。 |
 | `scrollHint` | `boolean \| ScrollHintOptions<T>` | —(無効) | **スクロール位置インジケーター**。スクロール中にスクロールバー脇へ行番号バブル(「行 N / 総行数」+ 任意の列値)と行目盛りルーラーを表示し、スクロールバー帯のホバーで「行 N へ」のジャンプ先プレビューを出す。`true` は全既定(`{ bubble: true, ruler: true, scrollbar: true, trigger: 'scroll', minRows: 0 }`)と同義。`minRows` で「表示行数がしきい値以上のときだけ有効」のデータ量ゲートも掛けられる。表示は総行数とスクロール位置のみで駆動されるため **clientSide / SSRM の全構成で動作**。オーバーレイは `pointer-events: none` で既存操作へ一切干渉しない。詳細は「スクロール位置インジケーター」節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/scroll-hint)を参照。 |
 | `detailRow` | `DetailRowOptions<T>` | —(無効) | **展開行(Master/Detail)**。マスター行の直下に、行順(view index)を変えずに全幅の帯を差し込み、その中(カード)へ `render` の返す任意の React 要素(自前のサブグリッド / フォーム / 集計パネル等)を描画する。指定時のみ有効で、未指定なら既存の描画・状態・イベント経路は一切変わらない。`{ render, height?, isExpandable?, showToggleColumn?, className? }`。clientSide / serverSide の両方で使える(serverSide の制約は節内)。詳細は「展開行(Master/Detail)」節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/detail-row)を参照。 |
 | `onExpandedDetailRowKeysChange` | `(keys: GridRowKey[]) => void` | — | 展開中の展開行のマスター行キー集合が**変化したとき**に呼ばれる(開閉の永続化・外部同期用)。初回マウントでは発火しない。インライン関数可(latest-ref 経由)。 |
@@ -576,6 +578,33 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `dateTimeEditorTime` | `時刻` | `Time` | 日時のエディタのカレンダーの下の時刻の入力欄(`timeInput`)の名前。 |
 | `contextMenuCell` | `セルのメニュー` | `Cell menu` | 右クリックメニュー(`enableContextMenu`)をセルで開いたときの読み上げの名前(1.2.0 から)。 |
 | `contextMenuRow` | `行のメニュー` | `Row menu` | 同上(行番号で開いたとき)。 |
+| `contextMenuCut` | `切り取り` | `Cut` | 右クリックの標準の項目(`enableContextMenu="standard"` / `params.defaultItems`)の名前(1.18.0 から)。 |
+| `contextMenuCopy` | `コピー` | `Copy` | 同上。 |
+| `contextMenuPaste` | `貼り付け` | `Paste` | 同上。 |
+| `contextMenuPasteFailed` | `クリップボードを読めませんでした。{key} で貼り付けてください` | `Couldn't read the clipboard. Press {key} to paste.` | 同上の「貼り付け」でクリップボードを読めなかった(クリップボードが無い環境・ブラウザに断られた)ときに、対象(範囲の外で開いたならそのセル)を選んでから、その近くに数秒出す案内(`{key}` は `Ctrl+V` / `⌘V`)。 |
+| `contextMenuInsertRowAbove` | `上に行を挿入` | `Insert row above` | 同上(対象が 1 行のとき)。 |
+| `contextMenuInsertRowsAbove` | `上に {count} 行を挿入` | `Insert {count} rows above` | 同上(対象が 2 行以上のとき。`{count}` は足す行の数)。 |
+| `contextMenuInsertRowBelow` | `下に行を挿入` | `Insert row below` | 同上。 |
+| `contextMenuInsertRowsBelow` | `下に {count} 行を挿入` | `Insert {count} rows below` | 同上。 |
+| `contextMenuDeleteRow` | `行を削除` | `Delete row` | 同上。 |
+| `contextMenuDeleteRows` | `{count} 行を削除` | `Delete {count} rows` | 同上(対象が 2 行以上のとき)。 |
+| `contextMenuClearContents` | `内容を消す` | `Clear contents` | 同上。 |
+| `contextMenuAddNote` | `メモを追加` | `Add note` | 同上(画面で書けるメモ `cellNotes`)。 |
+| `contextMenuEditNote` | `メモを編集` | `Edit note` | 同上。 |
+| `contextMenuDeleteNote` | `メモを削除` | `Delete note` | 同上。 |
+| `contextMenuViewNote` | `メモを見る` | `View note` | 同上(メモを書けない表・`readOnly` のメモ)。 |
+| `contextMenuFilterByValue` | `「{value}」で絞り込む` | `Filter by "{value}"` | 同上。`{value}` はセルの文字(長いときは途中で切る)。 |
+| `contextMenuFilterByBlank` | `空白で絞り込む` | `Filter by blank` | 同上(セルが空のとき)。 |
+| `contextMenuSortAscending` | `昇順で並び替え` | `Sort ascending` | 同上。 |
+| `contextMenuSortDescending` | `降順で並び替え` | `Sort descending` | 同上。 |
+| `noteEditorTitle` | `メモ` | `Note` | メモの画面(`cellNotes`)の見出し(1.18.0 から)。 |
+| `noteEditorLabel` | `メモ({cell})` | `Note ({cell})` | メモの画面の読み上げの名前。`{cell}` はセルの番地(「B12」など)。 |
+| `noteEditorInput` | `メモの文` | `Note text` | メモの画面の入力欄の名前。 |
+| `noteEditorHint` | `{key} で保存 · Esc でやめる` | `{key} to save · Esc to cancel` | メモの画面の下の操作の説明(`{key}` は `Ctrl+Enter` / `⌘+Enter`)。 |
+| `noteEditorReadOnlyHint` | `Esc で閉じる` | `Esc to close` | 同上(見るだけのメモ)。 |
+| `noteEditorSave` | `保存` | `Save` | メモの画面のボタン。 |
+| `noteEditorDelete` | `削除` | `Delete` | 同上(メモがあるとき)。 |
+| `noteEditorClose` | `閉じる` | `Close` | 同上(見るだけのメモ)。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
@@ -927,18 +956,19 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 
 ### コンテキストメニュー(`enableContextMenu` / `getContextMenuItems`)
 
-セル / 行の右クリックで開く**完全カスタム**メニュー。**既定は OFF**(`enableContextMenu={false}`)で、他機能の `enable*` と同じくマスタースイッチで有効化する(現状はまだ機能 / UI に改善余地があるため既定 OFF)。ライブラリは固定項目を一切持たず、`getContextMenuItems` が返した項目配列だけを描画する。用意されるのは「窓」(パネル外装 + 右クリック座標配置 + 開閉 / Escape / 外側クリック / スクロール close)だけで、中身(ラベル / アイコン / `onSelect`)はすべて利用側が渡す。列メニューと同じ `.ssg-menu-panel` / `.ssg-menu-item` 外装を再利用する。
+セル / 行の右クリックで開くメニュー。**既定は OFF**(`enableContextMenu={false}`)で、他機能の `enable*` と同じくマスタースイッチで有効化する。`enableContextMenu="standard"` は切り取り・コピー・貼り付け・行の挿入と削除などの**標準の項目**のメニューを出す(1.18.0 から。下の「標準の項目」)。`enableContextMenu={true}` は `getContextMenuItems` が返した項目だけを描画する(1.17 までと同じ。標準の項目は名前で混ぜられる)。グリッドが用意するのは「窓」(パネル外装 + 右クリック座標配置 + 開閉 / Escape / 外側クリック / スクロール close)と標準の項目で、自分の項目の中身(ラベル / アイコン / `onSelect`)は利用側が渡す。列メニューと同じ `.ssg-menu-panel` / `.ssg-menu-item` 外装を再利用する。
 
 **opt-in と標準メニューへのフォールスルー**
 
 - `enableContextMenu` 未設定 / `false`(既定)→ ブラウザ標準の右クリックメニュー(`getContextMenuItems` を渡していても発火しない)。
-- `enableContextMenu={true}` かつ `getContextMenuItems` が項目を返した → その項目が並んだメニューを右クリック座標に表示。
-- `enableContextMenu={true}` でも `getContextMenuItems` 未指定 / `[]` を返した(対象で項目なし)→ ブラウザ標準メニュー(**空パネルは浮かせない**)。
+- `enableContextMenu="standard"` で `getContextMenuItems` が無い → 標準の項目のメニュー(`params.defaultItems` の並び。1.18.0 から)。
+- `enableContextMenu={true}`(か `'standard'`)で `getContextMenuItems` が項目を返した → その項目が並んだメニューを右クリック座標に表示。返した配列に標準の項目の名前があれば項目へ広げ、続いた区切りと端の区切りを詰める(名前が無ければ 1.17 までと同じくそのまま)。
+- `enableContextMenu={true}` で `getContextMenuItems` 未指定 / `[]` を返した(対象で項目なし)/ 名前を広げた後に見出しと区切りのほかの項目が 1 つも無い → ブラウザ標準メニュー(**空パネルは浮かせない**)。
 
 **対象と挙動**
 
 - **ヘッダー右クリックは対象外**(列メニュー `enableColumnMenu` が担当)。本メニューはボディの **データセル**と **行NO ガター**専用。
-- **SSRM 未ロード行**(まだ取得できていない行)の上では開かない(標準メニューになる)。
+- **SSRM 未ロード行**(まだ取得できていない行)の上では開かない(標準メニューになる)。データの行でない行(入力行 `newRow`・固定行 `pinnedTopRows` / `pinnedBottomRows`・合計行・行グルーピングのグループ行・差分の表示の削除の行)の上でも開かない(1.18.0 で書き足し。動きは前から同じ)。
 - キーボード: アクティブセルで `Shift+F10` / メニューキー(Windows のアプリケーションキー)を押すと、そのセルのメニューを開く(1.1.0 から。1.0.2 までは開かず、ブラウザ標準のメニューだった)。メニューはセルの左下に出て、先頭の使える項目へフォーカスが移る。`params.target` はアクティブセル(`type: 'cell'`)、`clientX` / `clientY` はセルの左下の座標(セルが画面の外にあるときはグリッドの左上)。項目が無い・アクティブセルが無い・未ロード行のときはブラウザ標準のメニューのまま。行番号のメニュー(`type: 'rowHeader'`)はキーボードでは開かない。上部バーの検索欄など、グリッドの中の入力欄では標準のメニュー。
 - uncontrolled のみ。右クリックしても**セル選択は変化しない**(対象セル/行の情報は `params` で受け取る)。
 - close 契機: 項目選択 / 外側クリック / Escape / Tab / スクロール。
@@ -954,10 +984,11 @@ const current = rows.find((row) => row.id === currentKey) ?? null;
 | `activeCell` | `CellCoord \| null` | 現在のアクティブセル。 |
 | `isTargetSelected` | `boolean` | 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか。「選択範囲への操作」か「単一対象への操作」かを分岐する簡便値。 |
 | `revertItems` | `GridContextMenuItem[]` | 変更の追跡(`trackChanges`)の「このセルの変更を取り消す」「この行の変更を取り消す」「選択範囲の変更を取り消す」の項目(1.8.0 から)。対象に未保存のセルがあるときだけ入り、無いとき・`trackChanges` が効いていないとき・`readOnly` の間は `[]`(グリッドはいつも入れる)。行の項目は行に対象のほかにも未保存のセルがあるとき、選択範囲の項目は範囲に対象のほかにも未保存のセルがあるときだけ。項目の `id` は `ssg-revert-cell` / `ssg-revert-row` / `ssg-revert-selection`。使うときは `getContextMenuItems` が返す配列に入れる。 |
+| `defaultItems` | `GridContextMenuItemName[]` | この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'` つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow` の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。`getContextMenuItems` が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で `standardContextMenuFeature` が無い構成では `[]`)。 |
 
 **`GridContextMenuItem`**(判別共用体)
 
-- **action(既定)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; onSelect: () => void }` — クリックで `onSelect` 実行後に自動で閉じる。`icon` 省略時も左 14px 枠が空スペーサになりラベル左端が揃う。`danger` は削除など危険操作の赤系強調(Mantine の `color="red"` 相当)。
+- **action(既定)**: `{ kind?: 'action'; id?; label: ReactNode; icon?: ReactNode; disabled?; danger?; shortcut?: string; onSelect: () => void }` — クリックで `onSelect` 実行後に自動で閉じる。`icon` 省略時も左 14px 枠が空スペーサになりラベル左端が揃う。`danger` は削除など危険操作の赤系強調(Mantine の `color="red"` 相当)。`shortcut` は項目の右に薄く出すキーの文字(`'Ctrl+C'` など。表示だけで、そのキーで項目を押すことはしない。読み上げの名前には入れず、`'Ctrl+C'` / `'⌘C'` / `'Shift+F2'` / `'Delete'` のような書き方なら `aria-keyshortcuts` で渡す。1.18.0 から)。
 - **label(見出し)**: `{ kind: 'label'; id?; label: ReactNode }` — 非インタラクティブなセクション見出し(Mantine の `Menu.Label` 相当)。項目群のグルーピング表示に使う。
 - **separator**: `{ kind: 'separator'; id? }` — 区切り線(Mantine の `Menu.Divider` 相当)。
 - **custom(レンダラ / エスケープハッチ)**: `{ kind: 'custom'; id?; render: (ctx: { close: () => void }) => ReactNode }` — パネル内に任意 JSX を差し込む。`close()` で任意タイミングに閉じられる。
@@ -1026,6 +1057,58 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
   ]}
 />;
 ```
+
+#### 標準の項目(`enableContextMenu="standard"`)
+
+`enableContextMenu="standard"` で、表計算ソフトと同じ右クリックの項目を出す(1.18.0 から)。どの項目も今あるキーの操作と同じ規則で動き(コピーは `Ctrl+C`、内容を消すは `Delete` と同じ。読み取り専用のセル・`canEditCell` も同じく守る)、書き換えは 1 回の変更として元に戻す(`Ctrl+Z`)の履歴に積む。
+
+```tsx
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  onRowsChange={setRows}
+  createRow={() => ({ id: crypto.randomUUID(), name: '', qty: null })} // 「上に / 下に行を挿入」が使う
+  enableContextMenu="standard"
+/>
+```
+
+| 名前(`GridContextMenuItemName`) | 項目 | キーの表示 | 動き | 出さない / 押せないとき |
+| --- | --- | --- | --- | --- |
+| `cut` | 切り取り | `Ctrl+X` | `Ctrl+X` と同じ(点線で囲み、貼ったら元を空にする) | 書けない表(`readOnly`、または `onRowsChange` も serverSide の `dataSource.updateRows` も無い)には出さない |
+| `copy` | コピー | `Ctrl+C` | `Ctrl+C` と同じ(`copyFormat` / `copyHeaders` も同じ) | いつも出す |
+| `paste` | 貼り付け | `Ctrl+V` | クリップボードの文字(`navigator.clipboard.readText()`)を `Ctrl+V` と同じ規則で貼る | 書けない表には出さない。クリップボードを読めない(無い環境・ブラウザに断られた)ときは、対象を選んでからセルの近くに「Ctrl+V で貼り付けてください」の案内を数秒出す(続けて押す `Ctrl+V` がその対象へ貼る) |
+| `insertRowAbove` / `insertRowBelow` | 上に / 下に行を挿入(2 行以上なら「上に 3 行を挿入」) | — | 対象の行の数だけ `createRow()` の行を、対象の一番上の行の上 / 一番下の行の下に足し、足した最初の行のセルへ移る(1 回に 1,000 行まで) | clientSide で `onRowsChange` と `createRow` があり、`readOnly`・ツリーデータ(`treeData`)・行グルーピング(`rowGroup`)でない表だけ。1,000 行を超える対象では押せない |
+| `deleteRows` | 行を削除(2 行以上なら「3 行を削除」。赤) | — | 対象の行を消す(確かめずに消す。`Ctrl+Z` で戻せる) | clientSide で `onRowsChange` があり、`readOnly`・ツリーデータでない表だけ |
+| `clearContents` | 内容を消す | `Delete` | `Delete` と同じ | 書けない表には出さない |
+| `note` | メモを追加 / メモを編集とメモを削除 / メモを見る | `Shift+F2` | メモの画面を開く・メモを消す(「画面で書けるメモ(`cellNotes`)」節) | `cellNotes` / `onCellNotesChange` の無い表と行番号では出さない。メモの無いセルで、書けない表(`onCellNotesChange` が無い)では「メモを見る」を押せない形 |
+| `filterByValue` | 「値」で絞り込む(空なら「空白で絞り込む」) | — | その列の列フィルターを「この値に等しい」で置き換える(ほかの列の条件は残る) | 列フィルター(`enableColumnFilter`)の無い表と行番号では出さない。`filterType` の無い列・`custom` の列・合成列では押せない |
+| `sortAscending` / `sortDescending` | 昇順で並び替え / 降順で並び替え | — | 列メニューの並び替えと同じ(同じ向きをもう一度で外す) | 並べ替え(`enableSorting`)の無い表と行番号では出さない。合成列では押せない |
+| `revertChanges` | このセル / この行 / 選択範囲の変更を取り消す | — | `params.revertItems` の項目(変更の追跡) | `trackChanges` が効いていない表・`readOnly` の間・未保存のセルの無い対象では出さない |
+| `separator` | 区切り | — | — | 続いた区切りと端の区切りは詰める |
+
+- **対象**: 右クリックしたセルが選んだ範囲の中なら、切り取り・コピー・貼り付け・内容を消す・行の挿入と削除は範囲に効き、外ならそのセル(結合したセルなら結合の全体)だけに効く。どちらも選択は変えない(Excel のように右クリックしたセルへ選択を移すのは 2.0 の候補)。列を選んでいるときの行の挿入と削除は、右クリックした行だけ。メモ・絞り込み・並び替えはいつも右クリックしたセル(の列)。行番号で開いたメニューはその行(選んだ行の中なら選んだ行)が対象で、メモ・絞り込み・並び替えは出さない。
+- **数える行**: 行の挿入と削除で数えるのはデータの行だけ(ラベル行・グループ行・入力行・差分の表示の削除の行は数えず、消さない)。並べ替え・絞り込みの間も `rows` の中では対象の行の隣に足し、表では並べ替えの位置に出る(絞り込みで見えなくなる行なら選択は動かない)。ページ送りの間は今のページの行が対象。
+- **読み込み中**: `loading` の間と serverSide の取り直しの間は、書き換える項目(切り取り・貼り付け・行の挿入と削除・内容を消す)を押せない形にする。
+- **自分の項目と混ぜる**: `getContextMenuItems` で `params.defaultItems` を広げるか、名前を 1 つずつ並べる(表で使えない名前は何も出さない)。
+
+```tsx
+<SpreadsheetGrid<Row>
+  // …
+  enableContextMenu="standard"
+  getContextMenuItems={(params) => [
+    ...(params.defaultItems ?? []),
+    'separator',
+    { label: '変更の履歴を見る', onSelect: () => openHistory(params.target.rowKey) },
+  ]}
+/>
+
+// 要る項目だけ
+getContextMenuItems={() => ['copy', 'paste', 'separator', 'filterByValue', 'sortAscending', 'sortDescending']}
+```
+
+- **id と文言**: 項目の `id` は `ssg-cut` / `ssg-copy` / `ssg-paste` / `ssg-insert-row-above` / `ssg-insert-row-below` / `ssg-delete-rows` / `ssg-clear-contents` / `ssg-note` / `ssg-note-delete` / `ssg-filter-by-value` / `ssg-sort-ascending` / `ssg-sort-descending`。文言は `localeText` の `contextMenuCut` ほか(「文言(`localeText`)と英語」節)。キーの表示は Mac では `⌘X` / `⌘C` / `⌘V` / `⇧F2`。アイコンは付けない。
+- **`/lite`**: `standardContextMenuFeature`(`contextMenuFeature` も要る)。無い構成では `params.defaultItems` は `[]` で、名前は何も出さない(開発時に足すべき部品を警告する)。
 
 ### スクロール位置インジケーター(`scrollHint`)
 
@@ -1248,6 +1331,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 | `Ctrl/Cmd+Home` / `Ctrl/Cmd+End`(+ `Shift`) | 先頭のセル / 末尾のセルへ。 |
 | `PageUp` / `PageDown`(+ `Shift`) | 見えている本体の高さ 1 画面ぶん上 / 下の行へ(少なくとも 1 行)。 |
 | `Shift+F10` / メニューキー | アクティブセルの右クリックメニューを開く(`enableContextMenu` で `getContextMenuItems` が項目を返すとき。セルの左下に開き、先頭の項目へフォーカスを移す。1.1.0 から)。中の操作は「コンテキストメニュー」節のとおりで、`Escape` / `Tab` で閉じてグリッドへ戻る。 |
+| `Shift+F2` | アクティブセルのメモの画面を開く(`cellNotes` / `onCellNotesChange` の表で、メモを書ける表か、そのセルにメモがあるとき。1.18.0 から)。中の操作は「画面で書けるメモ(`cellNotes`)」節のとおり。 |
 | `Alt+↓`(Mac は `Option+↓`) | アクティブセルの列の列メニューを開く(`enableColumnMenu` のとき。見出しの下に開き、先頭の項目へフォーカスを移す)。メニューの中は `↓` / `↑` / `Home` / `End` で項目を移り、`Enter` / `Space` で実行、`Escape` / `Tab` で閉じてグリッドへ戻る(マウスで開いたときも同じ)。「列の固定」は `→` / `Enter` / `Space` で小メニューを開いて先頭の項目へ移り、小メニューの中の `←` で閉じて「列の固定」へ戻る(タッチではタップで開く。1.0.1 から)。列メニューの無い合成列(自動グループ列など)ではふつうの `↓`。 |
 | `↑`(表の 1 行目) | 見出しのフィルター欄(`headerFilters`)がある表では、同じ列の欄へ移る(1.17.0 から。修飾キーの無い `↑` だけ。欄の無い列では動かない。絞り込みで行が 0 件のときは、最後にいた欄か最初の欄へ。欄の中のキーは「見出しのフィルター欄(`headerFilters`)」節)。 |
 | `Enter` / `F2` / 印字キー直打ち | 編集開始(印字キーはその 1 文字を初期値に。select エディタではその文字で始まる候補を頭出しする(`search: true` の列はその文字で絞る)。date エディタは文字の入力欄で開く)。編集可否は `readOnly` / 列 / `canEditCell` に従う。 |
@@ -1306,7 +1390,8 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 | `editor: { type: 'checkbox' }` のセル | `role="checkbox"`。`aria-label` は列の `title`(無ければ `key`)。 |
 | 編集中のエディタ | `role="group"`、`aria-label` は「`<列名> を編集`」(列名の後ろに半角の空白。例: `数量 を編集`)。組み込みのエディタの入力欄にも同じ `aria-label`(1.0.1)。行の外に重ねて描画するため、編集中のセルが `aria-owns` でエディタを子に持つ(支援技術ではエディタがセルの中に入る)。`select` エディタの入力欄は `role="combobox"`(選ぶだけ。`aria-expanded` / `aria-controls` / `aria-activedescendant` でハイライト中の候補を指す)、候補の一覧は `role="listbox"`(名前は同じ)、候補は `role="option"` + `aria-selected`(1.0.1)。検索できる選択エディタ(`search`)の入力欄は `aria-autocomplete="list"` も持ち、候補は `aria-setsize` / `aria-posinset` で全体の数と位置を伝える(1.7.0 から)。確定できない値(`validationMode: 'reject'`)のときは入力欄に `aria-invalid`、メッセージは `role="alert"`。 |
 | 列メニュー | `role="menu"`(`aria-label` は列名。1.1.0 から)。項目は `role="menuitem"`、並び替えの昇順 / 降順は `role="menuitemradio"` + `aria-checked`(今の並び)、区切りは `role="separator"`。「列の固定」の小メニューも `role="menu"` で、項目は `role="menuitemradio"` + `aria-checked`(固定できないときの説明は `aria-describedby`)。列見出しの `⋮` は `aria-haspopup="menu"` / `aria-expanded`。マウスで開いたときはパネルにフォーカスが移り(`↓` で先頭の項目)、`Alt+↓` で開いたときは先頭の項目へ。 |
-| 右クリックメニュー(`enableContextMenu`) | `role="menu"` + `aria-label`(セルで開くと「セルのメニュー」、行番号で開くと「行のメニュー」。`localeText` の `contextMenuCell` / `contextMenuRow`。1.2.0 から)、項目は `role="menuitem"`、区切りは `role="separator"`。右クリックで開いたときはパネルに、`Shift+F10` / メニューキーで開いたときは先頭の項目にフォーカスが移る(1.1.0 から)。 |
+| 右クリックメニュー(`enableContextMenu`) | `role="menu"` + `aria-label`(セルで開くと「セルのメニュー」、行番号で開くと「行のメニュー」。`localeText` の `contextMenuCell` / `contextMenuRow`。1.2.0 から)、項目は `role="menuitem"`(項目の右のキーの表示は読み上げの名前に入れず `aria-keyshortcuts`。1.18.0 から)、区切りは `role="separator"`。右クリックで開いたときはパネルに、`Shift+F10` / メニューキーで開いたときは先頭の項目にフォーカスが移る(1.1.0 から)。 |
+| メモの画面(`cellNotes`) | `role="dialog"` + `aria-label`(「メモ(B12)」。`localeText` の `noteEditorLabel`)、入力欄の名前は `noteEditorInput`。開くと入力欄へ、閉じるとグリッドへフォーカスが移る(グリッドの外を押して閉じたときは押した所のまま)。`Tab` はパネルの中を回る(1.18.0 から)。 |
 | ツールパネル | `role="dialog"`(モーダルではない)、`aria-label` は `localeText.toolPanelLabel`(既定 `ツールパネル`、英語 `Tool panel`)。開くと選ばれているタブへフォーカスが移り、`Tab` / `Shift+Tab` は中で回る(最後の次は先頭)。`Escape` / `×` / 開いた部品の押し直しで閉じると、開いた部品(上部バーの絞り込みの要約・利用側のボタンなど)へフォーカスを戻す(列メニューの項目から開いたときはグリッドへ)。上部バーの絞り込みの要約は `aria-haspopup="dialog"` / `aria-expanded`。「列」タブの検索欄へは、開いている間にそのタブへ切り替えたときだけフォーカスを移す(タッチが主の端末では移さない)。タブは `role="tablist"` / `role="tab"` + `aria-selected`、中身は `role="tabpanel"`(1.1.0 から。1.0.2 までは役割と名前が無く、開いてもフォーカスが移らなかった)。 |
 | 列フィルターのポップオーバー | `role="dialog"`(モーダルではない)、`aria-label` は「`列フィルター: <列名>`」。検索欄にも `aria-label`。`Tab` / `Shift+Tab` は中で回り(最後の次は先頭)、`Escape` で閉じてグリッドへ戻る(1.0.1)。 |
 | 合計行(`totalRow`) | `role="row"`(表の最後の行。`aria-rowindex` = 表示行数 + 2 + 固定行の数)。見出し(「合計」)の欄は `role="rowheader"`、セルは `role="gridcell"`。見出しを先頭のデータ列に出すときはそのセルが行見出しで、行番号の欄は見た目だけ(`aria-hidden`。1.2.0 から。文字の無い行見出しを作らない)。 |
@@ -1322,7 +1407,7 @@ WAI-ARIA の grid パターンに沿って、表・行・セルに役割と状�
 
 ### ダイアログの中のグリッド(`popupContainer`)
 
-ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / select エディタの候補 / ツールパネル / フィルハンドルのメニューと値のツールチップ / ツールチップ / ドラッグのゴースト)は表の外に描く。既定(`popupContainer="auto"`)では、グリッドを囲むダイアログの中、無ければ `document.body` の直下(1.1.0 から。1.0.2 まではいつも `document.body` の直下で、モーダルの中では押せない・後ろに隠れることがあった)。
+ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select エディタの候補 / ツールパネル / フィルハンドルのメニューと値のツールチップ / ツールチップ / ドラッグのゴースト)は表の外に描く。既定(`popupContainer="auto"`)では、グリッドを囲むダイアログの中、無ければ `document.body` の直下(1.1.0 から。1.0.2 まではいつも `document.body` の直下で、モーダルの中では押せない・後ろに隠れることがあった)。
 
 | 値 | 描く場所 |
 | --- | --- |
@@ -1406,7 +1491,7 @@ class InventoryGrid extends HTMLElement {
 | `headerAlign` | `'left' \| 'center' \| 'right'` | `align` と同じ | 列見出しの水平寄せ(書かなければ `align` に合わせる。見出しだけ変えたい列に書く)。`'right'` は並びを鏡写しにする(並べ替えの矢印とフィルターの印をラベルの左、ホバーで出る grip と ⋮ も左)。`'center'` は文字だけ中央で、印と操作は右(印が出ているときは印を除いた幅の中で中央)。`renderHeader` の中身にも効く(器の `text-align`)。列幅の自動調整の見出しの幅は変わらない。 |
 | `valueFormatter` | `(params: CellValueFormatterParams<T>) => string` | — | セル表示値の整形(UI 表示のみ)。`renderCell` 未指定の既定セルが返り値を表示。組み込み `numberFormatter` 等を渡せる。元の値/編集/コピー/ソート/フィルターには影響しない(全体フィルターは `globalFilterMatch`、グループ行の見出しは `groupLabel: 'formatted'` で使える。1.1.0 から)。グループ行の集計値と合計行の値の整形にも使い、そのときは元の行が無いので `row` は `undefined`(型は `T \| undefined`。`row` を読むときは `row?.x` と書く)。 |
 | `cellClassName` | `GridSlotProps \| ((ctx: CellStyleContext<T>) => GridSlotProps \| undefined)` | — | セルへ付与する追加 class(条件付きスタイル)。`GridSlotProps` = `string \| { className?, style? }` で、StyleX の `stylex.props(...)` をそのまま返せる(`style` はセルへインライン付与。座標 / 寸法はグリッドが後勝ち)。関数版は値 / 状態に応じて返せる。`ctx` には view の `rowIndex` に加え source 基準の `sourceRowIndex` / `rowKey` が入る(ソート / フィルター ON でも source 行基準のデータと突き合わせ可能。「補助型」節参照)。基底 `.ssg-body-cell` は未レイヤー・特異度 (0,1,0)。確実な上書きは `.ssg-body-cell.my-class` の連結を推奨。 |
-| `cellNote` | `(ctx: CellStyleContext<T>) => string \| null \| undefined` | — | セルのメモ(FarPoint SPREAD のセルメモ / Excel のメモ相当)。文字列を返したセルの右上に印(10px の三角。色はトークン `--ssg-note-indicator`)を出し、マウスを乗せるとその文字列をツールチップで表示する(`\n` で改行)。`undefined` / `null` / 空文字(空白だけを含む)なら何も出さない。`ctx` は `cellClassName` の関数版と同じ。入力エラー(`validate` の mark)と同じセルでは、エラーの 6px の赤い三角がメモの三角の上に重なって両方見え、ツールチップは「エラー → 改行 → メモ」の順。描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV / クリップボード / `getExportData` には含めない。詳細は「セルのメモ(`cellNote`)」節。 |
+| `cellNote` | `(ctx: CellStyleContext<T>) => string \| null \| undefined` | — | セルのメモ(FarPoint SPREAD のセルメモ / Excel のメモ相当)。文字列を返したセルの右上に印(10px の三角。色はトークン `--ssg-note-indicator`)を出し、マウスを乗せるとその文字列をツールチップで表示する(`\n` で改行)。`undefined` / `null` / 空文字(空白だけを含む)なら何も出さない。`ctx` は `cellClassName` の関数版と同じ。入力エラー(`validate` の mark)と同じセルでは、エラーの 6px の赤い三角がメモの三角の上に重なって両方見え、ツールチップは「エラー → 改行 → メモ」の順。描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV / クリップボードには含めない。`getExportData` は `includeNotes: true` のときだけ `notes` に入れる(1.18.0 から。画面で書いたメモ `cellNotes` と改行でつなぐ)。詳細は「セルのメモ(`cellNote`)」節。 |
 | `conditionalFormat` | `GridConditionalFormat<T>` | — | **条件付き書式**。既定セルの描画に、値の「量」/「向き」/「状態」を重ねる。`dataBar`(背景の帯。`min` / `max` 省略時はビュー行 = フィルター / ソート適用後の数値から自動集計、負の値は 0 の軸から左へ。`color` / `negativeColor` / `showValue: false` で帯だけ)/ `colorScale`(セル背景を段階的に染める。`type: 'sequential'`(既定。淡 → 濃)/ `'diverging'`(`mid` を中立色に負側 / 正側を別の色相で。`colors` で色の段を差し替え)/ `chips`(値 → 色味 `'neutral' \| 'info' \| 'good' \| 'warning' \| 'critical'` か `{ tone, label, icon, color }` のマップ、または `ctx` から返す関数。アイコン + ラベルのピル)。複数を同時指定可。表示だけで、エクスポート / コピー / ソート / フィルターには影響しない。色はトークン `--ssg-cf-*`。詳細は「条件付き書式(`conditionalFormat`)」節。 |
 | `renderHeader` | `(ctx: HeaderRenderContext<T>) => ReactNode` | — | カスタムヘッダー描画。中に置いたボタン / 入力欄 / リンク等(`button` / `input` / `select` / `textarea` / `a[href]` / `label` / `contenteditable` / `role="button"` 等)を押したときは列の範囲選択を始めない(既定動作も止めないため入力欄にフォーカスが入る)。それ以外の部分を押すと従来どおり列を選択する。細い列(120px 未満)では、ポインタが中のボタン等の上にある間はホバーで出る操作(並べ替えのつまみ / 列メニューの ⋮)を隠し、上に重なった操作ではなく中のボタンが押されるようにする(1.3.0 から。見出しの空いた所では今までどおり出る)。 |
 | `filterType` | `'text' \| 'textSet' \| 'number' \| 'numberSet' \| 'date' \| 'dateSet' \| 'select' \| 'set' \| 'custom' \| 'auto'` | — | フィルター UI の種別。`'auto'` は列の値から `numberSet` / `textSet` / `dateSet` を自動判定する opt-in(下記「filterType: 'auto'(自動判定)」節)。`'numberSet'` / `'textSet'` / `'dateSet'` は条件(演算子 + 値)と Set 一覧を 1 つの popover に縦に並べて **AND 結合**する複合フィルター(条件を適用すると Set 候補が連動して絞られる。候補外になった値の選択は破棄せず保持)。numberSet の一覧は数の順(数でない値はその後ろ、空白は最後。`filterOptions` / `getFilterOptions` で渡した候補は渡した順)。numberSet の演算子は 以上 / より大きい / 以下 / 未満 / に等しい / に等しくない / 範囲 / 空白 / 空白でない、textSet は を含む / に等しい / で始まる / で終わる / 空白 / 空白でない(判定は大文字小文字無視)。dateSet は 範囲 / 以降 / 以前 / に等しい / に等しくない / 空白 / 空白でない + 相対プリセット(今日 / 今月 / 過去 30 日。**相対のまま保存され評価のたびに解決**)で、Set 部分は年 / 月 / 日の 3 階層ツリー(親は 3 状態チェック)になる。 |
@@ -1995,8 +2080,35 @@ const columns: GridColumn<Part>[] = [
 - **印**: セルの右上に 10px の三角(既定色はライト `#f59e0b` / ダーク `#fbbf24`)。色はトークン `--ssg-note-indicator` で変えられる。メモのあるセルには公開契約のクラス `.ssg-body-cell--has-note` が付く(印は `::before`。形を変えたいときは `.ssg-body-cell.ssg-body-cell--has-note::before` を上書きする)。
 - **入力エラーと同じセル**: エラーの 6px の赤い三角(`::after`)がメモの三角の上に重なり、二重の三角で両方見える。ツールチップは「エラーのメッセージ → 改行 → メモ」の順。`showValidationMarks={false}` のあいだはメモだけを表示する。
 - **ツールチップ**: グリッドの既存のカスタムツールチップ(`data-ssg-tooltip`。「ツールチップ」節)で表示する。表示はマウスを乗せたとき(既存と同じ遅延)。メモはセルの `aria-description` にも入り、支援技術はアクティブセルの説明として読み上げる(1.0.1)。メモのあるセルでは、省略時の全文ツールチップ(`showCellOverflowTooltip`)よりメモを優先する。
-- **出力には含めない**: CSV / TSV(コピー)/ `getExportData` には出力されない(表示だけの情報)。
+- **出力**: CSV / TSV(コピー)には出力されない(表示だけの情報)。`getExportData({ includeNotes: true })` の `notes` には入る(1.18.0 から。画面で書いたメモ `cellNotes` と改行でつなぐ。1.17 までは `getExportData` にも出なかった)。
 - **評価のタイミング**: 描画中のセルだけ、行の再描画のたびに評価する(`cellClassName` 関数と同じコスト階級。純粋・軽量に保つこと)。行は行データ・列定義などが変わったときに再描画されるため、メモの内容を `rows` 以外の state(取込結果の Map など)から引く場合は、その state を `useMemo` の依存に入れて `columns` を作り直す。
+
+### 画面で書けるメモ(`cellNotes`)
+
+利用者が画面でセルにメモを書ける(1.18.0 から。Excel のメモと同じ)。メモは行のキー × 列のキーの配列 `cellNotes` で利用側が持ち(controlled)、画面で足す・直す・消すと `onCellNotesChange` が新しい配列を渡す。列の `cellNote`(上の節。列の定義から決めるメモ)と一緒に使える。
+
+```tsx
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid<Row>
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // 右クリックの「メモを追加」「メモを編集」「メモを削除」
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>;
+```
+
+- **開き方**: 右クリックの標準の項目(`enableContextMenu="standard"` か `params.defaultItems` の `'note'`)、アクティブセルで `Shift+F2`、ハンドルの `openCellNote(viewRowIndex?, colIndex?)`。メモの画面はセルの右に開き(収まらなければ左、下に収まらなければ上へずらす)、入力欄にフォーカスが移る。
+- **書く**: `Enter` は改行、`Ctrl+Enter`(Mac は `⌘+Enter`)か「保存」で保存、`Esc` で書かずに閉じる(IME の変換中は見ない)。画面の外を押した・表をスクロールした・ほかのポップアップが開いたときは、書き換えていれば保存して閉じる(打った文を失わない)。ページなど表の外のスクロールでは閉じず、セルについていく。文を空にして保存するとメモを消す(「削除」のボタンと右クリックの「メモを削除」も)。同じ文のままなら何も呼ばない。
+- **`onCellNotesChange(next, change)`**: `next` は変えた後の配列(ほかのメモは同じオブジェクトのまま)、`change` は `{ type: 'add' \| 'edit' \| 'delete', rowKey, columnKey, note, previous }`(`note` は変えた後・`previous` は変える前のメモで、無いときは `null`)。サーバーへ 1 つずつ送るときは `change` を使う。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入らない。
+- **見るだけ**: `onCellNotesChange` の無い表と `readOnly: true` のメモは見るだけ(画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。`readOnly` の表(`readOnly` prop)でもメモは書ける(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡さない。
+- **見え方**: メモのあるセルは列の `cellNote` と同じ右上の印・ツールチップ・`aria-description`(列の `cellNote` → 改行 → 書いたメモの順)。公開契約のクラス `.ssg-body-cell--has-note` も同じ。
+- **対象**: データの行 × 利用側の列のセル(合成列・グループ行・ラベル行・入力行・固定行・合計行には書けない)。結合したセル(`spanRows` / `colSpan`)は左上のセルのメモ。`rowKeyGetter` が要る(無ければ効かず、開発時に 1 回警告)。serverSide では読み込んだ行に付く(行のキーで付くので、取り直した後も同じ行)。
+- **行を消したとき**: メモは配列に残る(元に戻すで行が戻ればメモも戻る)。要らなければ利用側で消す(`notes.filter((note) => rowKeys.has(note.rowKey))`)。
+- **書き出し**: `getExportData({ includeNotes: true })` の `notes`(`{ row, col, text }[]`。`rows` / `columns` の中の位置で、文は列の `cellNote` と書いたメモをつないだもの)。CSV / TSV とコピーには入らない。Excel のメモにする例は「エクスポート」の「レシピ: セルのメモを Excel のメモにする(ExcelJS)」。
+- **`/lite`**: `cellNotesFeature`(右クリックの項目は `contextMenuFeature` と `standardContextMenuFeature` も要る)。メモの画面は初めて開くときに読み込む(`preloadGridPopups()` で先に読める)。
 
 ### 条件付き書式(`conditionalFormat`)
 
@@ -2535,7 +2647,7 @@ const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
 
 `viewRowIndex` / `colIndex` は**ビュー座標**(フィルター/ソート適用後の表示 index。`colIndex` は固定列を含む視覚順 = 左→中央→右)。`viewRowIndex` はラベル行・グループ行も 1 行に数え、`colIndex` は行ドラッグのハンドル列・展開トグル列・自動グループ列(ライブラリが足す列)も数える。行キー / 列キーからは `getViewRowIndex(rowKey)` / `getColIndex(columnKey)` で引ける。アクティブセルは表示位置に付く(上の行を消すと、同じ位置に来た別の行を指す。Excel と同じ)。範囲外 index は内部でクランプ/無視する。表示行数が減った(rows 差し替え / フィルター / グループの折りたたみ等)ときも、はみ出したアクティブセル / 選択範囲は範囲内へ詰められる(アクティブセルは最終行へ寄せ、範囲ははみ出した部分を切り詰める。0 行になったらセル / 行の選択とアクティブセルは解除)。列が減ったとき(`columns` から外す / 非表示にする)も同じく最終列へ寄せて切り詰める(0 列になったらアクティブセルとセル / 列の選択は解除)。グリッドの中で列を変えたとき(見出しのドラッグ・列メニューの「列の固定」と「列を隠す」・ツールパネルの「列」タブ・列のリセット)は、アクティブセルはその列に付いていき(その列を隠したときは同じ位置のまま)、選択はアクティブセルの 1 セルになる(1.3.0 から。それまでは外れていた。列メニューのグループ化を変えたときは外れる)。貼り付けの後の選択も書き込んだ範囲まで。行が 0 件のときの `selectCell` / `selectRange` / `setActiveCell` は何もしない。このため `getActiveCell()` / `getSelection()` が存在しない行や列を返すことはない。
 
-**外したグリッドのハンドル**(1.3.0 から): グリッドを外した(アンマウントした)後も、変数に残したハンドルは呼べる。状態を変えるメソッド(`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` など)は何もせず(値を返すものは何もしなかったときの値: `startEditing` / `focusNewRow` / `commitNewRow` は `false`、`replaceNext` は `{ replaced: 0, skipped: 0 }`、`replaceAll` はそれで解決する Promise)、開発ビルドでだけ console に 1 回警告する。読むメソッド(名前が `get` / `is` / `can` / `export` / `download` で始まるもの)は外したときの値を返す(外す直前に `getState()` を保存する書き方のため)。ただしスクロールの位置は表の要素から読むので、`getScrollPosition()` は `null`、`isAtBottom()` は `false` を返す(位置を残したいときは外す前に読むか、`onScroll` で覚えておく)。同じグリッドがまた描かれたら元どおりに動く。
+**外したグリッドのハンドル**(1.3.0 から): グリッドを外した(アンマウントした)後も、変数に残したハンドルは呼べる。状態を変えるメソッド(`applyRows` / `undo` / `selectCell` / `applyState` / `scrollToRow` など)は何もせず(値を返すものは何もしなかったときの値: `startEditing` / `focusNewRow` / `commitNewRow` / `openCellNote` は `false`、`replaceNext` は `{ replaced: 0, skipped: 0 }`、`replaceAll` はそれで解決する Promise)、開発ビルドでだけ console に 1 回警告する。読むメソッド(名前が `get` / `is` / `can` / `export` / `download` で始まるもの)は外したときの値を返す(外す直前に `getState()` を保存する書き方のため)。ただしスクロールの位置は表の要素から読むので、`getScrollPosition()` は `null`、`isAtBottom()` は `false` を返す(位置を残したいときは外す前に読むか、`onScroll` で覚えておく)。同じグリッドがまた描かれたら元どおりに動く。
 
 ### スクロール
 
@@ -2748,7 +2860,7 @@ serverSide(SSRM)の注意: `'view'` は未ロード行をスキップ(= ロー�
 | --- | --- |
 | `getExportData(options?)` | 列メタ + 2 次元セルの、シリアライズ非依存な整形済みデータを返す(純粋・副作用なし)。 |
 
-`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)。
+`GridExportOptions`: `scope`(既定 `'view'`。上記 **scope 対応表**と同一規則を共有)、`includeLabelRows`(既定 `false`。ラベル行を含める。含めたときは `rowKinds` で行種を判別できる)、`includeTotalRow`(既定 `false`。合計行を末尾に含める。scope `'view'` のときだけで、`rowKinds` の `'total'` で判別できる)、`includePinnedRows`(既定 `false`。固定行を含める。`exportCsv` と同じ位置で、`rowKinds` の `'pinned'` で判別できる)、`includeGroupRows`(既定 `false`。行グルーピング中の小計の行。`exportCsv` と同じで、`rowKinds` の `'group'` で判別できる)、`includeColumnGroups`(既定 `false`。列のグループの段を `columnGroups` に入れる。1.6.0 から)、`rows`(`{ start, count }`。scope が出すデータの行のうち `start` 番目(0 始まり)から `count` 行だけを出す。指定したときはデータの行だけで、ラベル行・小計の行・合計行・固定行は数えず出さない。100 万行の表から 50 行だけを読むときなど。1.14.0 から)、`includeRowKeys`(既定 `false`。`rowKeys` に各行の行キーを入れる。1.14.0 から)、`includeCellSpans`(既定 `false`。セルの結合(`spanRows` / `colSpan`)の位置を `cellSpans` に入れる。1.16.0 から)、`includeNotes`(既定 `false`。セルのメモ(列の `cellNote` と画面で書いたメモ `cellNotes`)を `notes` に入れる。1.18.0 から)。
 
 戻り値 `GridExportData`:
 
@@ -2766,6 +2878,8 @@ type GridExportData = {
   //   指定したときは、範囲の中の最初の読み込んでいない行で止める(その先は出さない)
   cellSpans?: { row: number; col: number; rowSpan: number; colSpan: number }[]; // includeCellSpans のときだけ(1.16.0 から)。
   //   セルの結合の左上の位置(rows と columns の中)と大きさ。データの行どうしの結合だけで、表の外へ出る所は切る
+  notes?: { row: number; col: number; text: string }[]; // includeNotes のときだけ(1.18.0 から)。メモのあるセルの位置(rows と columns の中)と
+  //   文(列の cellNote → 改行 → 画面で書いたメモ)。データの行だけ
 };
 ```
 
@@ -2840,6 +2954,20 @@ for (const span of cellSpans ?? []) {
 }
 ```
 
+#### レシピ: セルのメモを Excel のメモにする(ExcelJS)
+
+列の `cellNote` や画面で書いたメモ(`cellNotes`)は、`includeNotes: true` の `notes` を ExcelJS のセルの `note` に入れると Excel のメモになる。
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // 見出しの 1 行のぶん + 2
+}
+```
+
 #### レシピ: マルチシート
 
 scope 違い(または複数グリッド)を複数シートに:
@@ -2883,6 +3011,12 @@ const buffer = await writeXlsx({
 | `closeFind()` | 検索バーを閉じる(クエリとヒットの強調が消える。開いていなければ何もしない)。 |
 | `findNext()` | 次のヒットへ(循環)。カレントのヒットへアクティブセルとスクロールが追従する。 |
 | `findPrev()` | 前のヒットへ(循環)。 |
+
+### セルのメモ
+
+| メソッド | 説明 |
+| --- | --- |
+| `openCellNote(viewRowIndex?, colIndex?)` | セルのメモの画面を開く(`cellNotes` / `onCellNotesChange` の表。1.18.0 から)。引数を省くとアクティブセル(`Shift+F2` と同じ)。結合したセルは左上のセルのメモ。開いたら `true`、開けない(データの行でない・合成列・メモが無くて書けない表・編集中・範囲外)ときは `false`。ほかのページの行はページを替えてから開く。 |
 
 ### ツールチップ
 
@@ -3135,7 +3269,8 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `columnGroups` | `columnGroupsFeature` | 列のグループ(多段の列見出し。`columnGroups` / `onColumnGroupOpenChange`。ハンドルの `setColumnGroupOpen()` は本体にある。グループの見出しの掴み手は `columnReorder`、列メニューの開閉の項目は `columnMenu` も要る) | +4.7KB |
 | `headerFilters` | `headerFiltersFeature` | 見出しのフィルター欄(`headerFilters` / `headerFilterHeight`、列の `headerFilter`。`filtering` も要る。2 つの条件 `filterConditions` は `filtering` にある) | +6.7KB |
 | `export` | `exportFeature` | CSV / TSV / `getExportData`(ハンドルの `exportCsv` / `downloadCsv` / `getExportData`) | +3.5KB |
-| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +3.1KB |
+| `contextMenu` | `contextMenuFeature` | セル / 行の右クリックメニュー(`enableContextMenu` / `getContextMenuItems`) | +4.2KB |
+| `standardContextMenu` | `standardContextMenuFeature` | 右クリックの標準の項目(`enableContextMenu="standard"`・`params.defaultItems`・`getContextMenuItems` の名前。`contextMenu` も要る) | +4.7KB |
 | `find` | `findFeature` | セル内検索(`find` / `onFindChange`) | +3.8KB |
 | `findReplace` | `findReplaceFeature` | 検索と置換(`find={{ replace: true }}`・`Ctrl+H`・ハンドルの `replaceNext` / `replaceAll`。`find` も要る) | +4.3KB |
 | `richCopy` | `richCopyFeature` | 書式つきのコピー(`copyFormat="rich"` の text/html の表。`copyHeaders` の TSV は本体にある) | +2.9KB |
@@ -3160,6 +3295,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `treeData` | `treeDataFeature` | ツリーデータ(`treeData` / `onTreeRowOpenChange`、ハンドルの `setTreeRowOpen` / `expandAllTreeRows` / `collapseAllTreeRows`。`revealRow` は本体にあり、ツリーデータでない表でもスクロールする) | +6.7KB |
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
+| `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 0.9KB) |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3167,10 +3303,10 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 
 | 構成 | 初期 JS(gzip) |
 | --- | --- |
-| 全部入り(`SpreadsheetGrid`) | 約 257KB |
-| `/lite` 機能なし | 約 124KB |
-| `/lite` + `standardFeatures` | 約 153KB |
-| `/lite` + `standardFeatures` + `serverSideFeature` | 約 158KB |
+| 全部入り(`SpreadsheetGrid`) | 約 266KB |
+| `/lite` 機能なし | 約 126KB |
+| `/lite` + `standardFeatures` | 約 155KB |
+| `/lite` + `standardFeatures` + `serverSideFeature` | 約 160KB |
 
 - 各機能の目安は「機能なし」に 1 つだけ足したときの増え方で、組み合わせると共通部分のぶん合計より少し小さくなる。バンドラーによって数 KB 前後する(0.61.0 の全部入りの実測で、Vite 8(Rolldown)は esbuild より約 1.5KB 小さく、Vite 7(Rollup)はほぼ同じ。Next.js 16 では webpack が Turbopack より約 4KB 大きい)。
 - 使わない機能がバンドルから落ちることは、Vite 8・webpack 5・Next.js 16(既定の Turbopack)・esbuild で確かめている(バンドラーが `package.json` の `sideEffects` と `/* @__PURE__ */` を解釈する必要がある)。
@@ -3625,7 +3761,7 @@ type GridSlotProps = string | { className?: string; style?: CSSProperties };
 | `labelRow` / `labelRowContent` | ラベル行(見出し / 区切り行)の行要素 `.ssg-body-row[data-ssg-label-row]`(`bodyRow` / `labelRow.className` に加えて付与。縦固定の複製にも付く)/ 中身の器 `.ssg-label-row-content` |
 | `totalRow` / `totalCell` | 合計行の行要素 `.ssg-total-row`(3 ペイン分。`totalRow.className` に加えて付与)/ 合計行のセル `.ssg-total-cell`(`bodyCell` に加えて付与) |
 | `iconButton` | ヘッダーのアイコンボタン `.ssg-icon-btn` |
-| `popover` | ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / select エディタ候補 / ツールパネル。表の外 = `popupContainer`) |
+| `popover` | ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / メモの画面 / select エディタ候補 / ツールパネル。表の外 = `popupContainer`) |
 | `menuItem` | メニュー項目 `.ssg-menu-item`(列メニュー / コンテキストメニュー) |
 | `tooltip` | カスタムツールチップ `.ssg-tooltip`(表の外のシングルトン。複数グリッド同居時は最後に更新したグリッドの値) |
 | `dragGhost` | 列 / 行ドラッグのゴースト `[data-grid-drag-ghost]` |
@@ -3825,7 +3961,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 
 見た目を変える主な手段。`style.css` が `.ssg-root` と各ポータル(ポップオーバー / メニュー / ドラッグのゴースト / ツールチップ)と `GridAskBar` の `.ssg-ask` に `:where`(特異度 0)で定義しているため、利用側の上書きは読み込み順に関係なく既定値・ダークのプリセット(`.ssg-theme-dark`)・`themes/*.css` に勝つ。
 
-表の外(既定は `document.body` の直下、グリッドを囲むダイアログがあればその中。`popupContainer`)に出す部品(列メニュー / 列フィルター / 右クリックメニュー / select エディタの候補 / ツールパネル / フィルハンドルのメニューと値のツールチップ / ツールチップ / ドラッグのゴースト)は表の中に無いので、表やその祖先に書いたトークンは継承では届かない。グリッドは部品を出すときに、表の root で決まったトークンの値をその部品の root へインラインで写す。
+表の外(既定は `document.body` の直下、グリッドを囲むダイアログがあればその中。`popupContainer`)に出す部品(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select エディタの候補 / ツールパネル / フィルハンドルのメニューと値のツールチップ / ツールチップ / ドラッグのゴースト)は表の中に無いので、表やその祖先に書いたトークンは継承では届かない。グリッドは部品を出すときに、表の root で決まったトークンの値をその部品の root へインラインで写す。
 
 - `.ssg-root { … }` / `className` のクラス / `.card .ssg-root { … }` のような祖先のセレクタ / 祖先の変数を使った値(`--ssg-panel-bg: var(--card-head)`)も、部品に同じ値で出る。
 - 部品の側で決めた値は写さない(`classNames.popover` / `classNames.tooltip` / `classNames.dragGhost` の style や、`.ssg-menu-panel { … }` / `.ssg-tooltip { … }` のように部品だけに当てた指定がそのまま効く)。ただし部品だけに当てた CSS の値が既定値と同じだと区別できず、表の値が写る(部品を既定の色のままにしたいときは `classNames.popover` などの style で書く。style は既定値と同じ値でも残る)。

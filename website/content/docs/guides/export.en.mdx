@@ -132,6 +132,20 @@ for (const span of cellSpans ?? []) {
 }
 ```
 
+### Including cell notes (includeNotes)
+
+[Cell notes](/en/docs/guides/cell-notes) (the column's `cellNote` and notes written on screen, `cellNotes`) aren't output to CSV / TSV. `notes` of `getExportData({ includeNotes: true })` holds each note's position and text (`{ row, col, text }`; `row` is the position in `rows`, `col` the position in `columns`), so you can turn them into Excel notes (since 1.18.0).
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // row 1 is the header
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // + 2 for the one header row
+}
+```
+
 ## Excel (xlsx) and others
 
 ```tsx tab="React"

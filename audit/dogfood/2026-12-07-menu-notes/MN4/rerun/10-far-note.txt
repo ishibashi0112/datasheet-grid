@@ -1,0 +1,9 @@
+1 ボタン: {"label":"メモ(B90000)","text":"遠くの行のメモ(90,000)","box":{"x":353,"y":447.1875,"width":260,"height":191,"top":447.1875,"right":613,"bottom":638.1875,"left":353}}  actions: [ 'openCellNote:90000:89999:true' ]
+   Esc 後 focus: ssg-shell active: null
+2 読み込み済みの 90001 memo を openCellNote: true {"label":"メモ(K90001)","text":"","box":{"x":923,"y":480.1875,"width":260,"height":191,"top":480.1875,"right":1183,"bottom":671.1875,"left":923}}
+3 範囲外: false  行番号の列? col -1: false
+4 未ロードの行 50000: false  rowKey(50000): null
+5 引数なし(アクティブセル無し): false
+6 開いている間に別のセル: true {"label":"メモ(C2)","text":"","box":{"x":523,"y":185.1875,"width":260,"height":191,"top":185.1875,"right":783,"bottom":376.1875,"left":523}}  notes 1/name: first
+7 編集中: false
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

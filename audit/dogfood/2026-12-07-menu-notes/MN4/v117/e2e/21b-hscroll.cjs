@@ -1,0 +1,42 @@
+const { open, cellCenter, waitLoaded } = require('./lib.cjs');
+const dlg = (page) => page.evaluate(() => { const d = document.querySelector('[role="dialog"]'); if (!d) return null; const r = d.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), text: d.querySelector('textarea').value }; });
+(async () => {
+  const { browser, page, logs } = await open();
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.__app.gridRef.current.openCellNote(2, 2));
+  await page.waitForTimeout(300);
+  await page.keyboard.type('横');
+  const before = await page.evaluate(() => window.__app.gridRef.current.getScrollPosition());
+  await page.mouse.move(700, 500);
+  await page.mouse.wheel(300, 0);
+  await page.waitForTimeout(500);
+  const after = await page.evaluate(() => window.__app.gridRef.current.getScrollPosition());
+  console.log('A ホイール横 scroll', JSON.stringify(before), '→', JSON.stringify(after), ' dialog', JSON.stringify(await dlg(page)), ' note', await page.evaluate(() => window.__app.getNotes().find((n) => n.rowKey === 3 && n.columnKey === 'kana')?.text ?? null));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__app.gridRef.current.setScrollPosition({ left: 0 }));
+  await page.waitForTimeout(300);
+  // 横のスクロールバーを動かす代わりに Shift+ホイール
+  await page.evaluate(() => window.__app.gridRef.current.openCellNote(2, 2));
+  await page.waitForTimeout(300);
+  await page.keyboard.type('横2');
+  await page.keyboard.down('Shift');
+  await page.mouse.wheel(0, 300);
+  await page.keyboard.up('Shift');
+  await page.waitForTimeout(500);
+  const after2 = await page.evaluate(() => window.__app.gridRef.current.getScrollPosition());
+  console.log('B Shift+ホイール scroll →', JSON.stringify(after2), ' dialog', JSON.stringify(await dlg(page)), ' note', await page.evaluate(() => window.__app.getNotes().find((n) => n.rowKey === 3 && n.columnKey === 'kana')?.text ?? null));
+  await page.screenshot({ path: '/tmp/dogfood-mn/MN4/shots/21b-hscroll.png' });
+  // プログラムで横に流す
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__app.gridRef.current.setScrollPosition({ left: 0 }));
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.__app.gridRef.current.openCellNote(2, 2));
+  await page.waitForTimeout(300);
+  await page.keyboard.type('横3');
+  await page.evaluate(() => window.__app.gridRef.current.setScrollPosition({ left: 400 }));
+  await page.waitForTimeout(500);
+  console.log('C setScrollPosition left 400 dialog', JSON.stringify(await dlg(page)), ' note', await page.evaluate(() => window.__app.getNotes().find((n) => n.rowKey === 3 && n.columnKey === 'kana')?.text ?? null));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

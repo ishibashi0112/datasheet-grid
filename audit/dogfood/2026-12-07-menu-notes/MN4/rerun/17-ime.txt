@@ -1,0 +1,8 @@
+変換中: "こきゃく"
+確定(Enter 229): "顧客" dialog open true
+変換中の Esc の後: dialog "顧客"
+変換中の Ctrl+Enter(229) の後: dialog "顧客ほぞん"
+確定: "顧客保存"
+Ctrl+Enter の後 dialog null  note: 顧客保存
+keys: Shift:false:16 F2:false:113 Enter:true:229 Escape:true:229 Enter:true:229 Control:false:17
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

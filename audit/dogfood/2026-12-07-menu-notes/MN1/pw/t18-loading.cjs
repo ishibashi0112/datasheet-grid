@@ -1,0 +1,25 @@
+const { open, menuItems, rightClick, click, clickMenu, logSince, logLen, bar } = require('./common.cjs');
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  await page.evaluate(() => { window.__mn1.serverSettings.minDelay = 4000; window.__mn1.serverSettings.maxDelay = 4100; window.__mn1.setFailMode('never'); });
+  await page.getByRole('button', { name: '再読み込み' }).click();
+  await page.waitForTimeout(400);
+  await rightClick(page, 'part-2', 'memo');
+  console.log('loading 中のメニュー', JSON.stringify(await menuItems(page)));
+  await page.screenshot({ path: '../shots/34-loading-menu.png' });
+  await page.keyboard.press('Escape');
+  await click(page, 'part-2', 'memo');
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(300);
+  console.log('loading 中の Shift+F2', await page.evaluate(() => document.querySelector('.ssg-note-editor')?.getAttribute('aria-label') ?? null));
+  await page.keyboard.press('Escape');
+  const n = await logLen(page);
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Control+x');
+  console.log('loading 中の Delete / Ctrl+X で onRowsChange', (await logSince(page, n)).filter((e) => e.kind.startsWith('rows')).length);
+  await page.waitForTimeout(4500);
+  await rightClick(page, 'part-2', 'memo');
+  console.log('読み終えた後', JSON.stringify((await menuItems(page)).filter((x) => x.includes('押せない'))));
+  console.log(consoleMsgs.filter(m => !m.includes('[vite]') && !m.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

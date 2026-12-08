@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 900, height: 600 } });
+  await page.goto('http://localhost:5783/min-new/dist/index.html?menu=standard&tree=1');
+  await page.waitForSelector('[role=row][data-row-key] [role=gridcell]');
+  await page.waitForTimeout(500);
+  const cell = await page.evaluate(() => { const c = document.querySelector('[role=row][data-row-key="R1"] [data-ssg-col-key="qty"]'); return { text: c.textContent, cls: c.className, box: c.getBoundingClientRect().toJSON() }; });
+  console.log('R1 qty cell (aggregate):', cell.text, cell.cls.includes('tree-aggregate'), 'raw R1.qty =', await page.evaluate(() => window.__min.rows()[0].qty));
+  await page.mouse.click(cell.box.x + 30, cell.box.y + 10, { button: 'right' });
+  await page.waitForTimeout(300);
+  const items = await page.evaluate(() => [...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => (e.getAttribute('aria-disabled') === 'true' ? '(x)' : '') + e.textContent));
+  console.log('menu:', JSON.stringify(items));
+  await page.getByRole('menuitem', { name: /で絞り込む/ }).click();
+  await page.waitForTimeout(400);
+  const shown = await page.evaluate(() => [...document.querySelectorAll('[role=row][data-row-key][data-pane=center]')].map((r) => r.getAttribute('data-row-key')));
+  console.log('filter state:', JSON.stringify(await page.evaluate(() => window.__min.grid().getState().filters.columnFilters)), 'shown rows:', JSON.stringify(shown));
+  await page.screenshot({ path: 'shots-min-tree.png' });
+  await browser.close();
+})();

@@ -35,6 +35,8 @@ const TOKEN_ROOT_CLASSES = [
 ];
 // 素の要素に付ける内部のクラス(style.css と themes/*.css の既定値のセレクタの並びに入れてある。利用側は書かない)。
 export const TOKEN_PROBE_CLASS = 'ssg-token-probe';
+// グリッドが Escape を使う間に付ける Mantine の印(controllers/escapeClaimController)。
+const MANTINE_STOP_ATTRIBUTE = 'data-mantine-stop-propagation';
 
 const writtenByPortal = /* @__PURE__ */ new WeakMap<HTMLElement, Map<string, string>>();
 
@@ -135,7 +137,14 @@ export function watchPortalTokens(
   if (!view || typeof view.MutationObserver !== 'function') {
     return () => {};
   }
-  const observer = new view.MutationObserver(sync);
+  // 変更(1.18.0): グリッドが Escape を使う間に付ける Mantine の印(data-mantine-stop-propagation。フォーカスが body にあると
+  //   body に付く)の付け外しでは写し直しません(テーマは変わらないのに、読むための要素を足し引きしていた)。
+  const observer = new view.MutationObserver((records) => {
+    if (records.every((record) => record.attributeName === MANTINE_STOP_ATTRIBUTE)) {
+      return;
+    }
+    sync();
+  });
   for (const target of [doc.documentElement, doc.body]) {
     if (target) {
       observer.observe(target, { attributes: true });

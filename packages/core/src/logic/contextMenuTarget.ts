@@ -8,6 +8,7 @@ import type {
   CellCoord,
   GridColumn,
   GridContextMenuItem,
+  GridContextMenuItemName,
   GridContextMenuParams,
   GridContextMenuTarget,
   GridSelection,
@@ -107,6 +108,8 @@ export type CellContextMenuInput<T> = {
   activeCell: CellCoord | null;
   // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems)。trackChanges が効いていないときは省略(空)。
   resolveRevertItems?: ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined;
+  // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems)。標準の項目の機能が無ければ省略(空)。
+  resolveDefaultItems?: ((targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[]) | undefined;
 };
 
 export type BodyContextMenuInput<T> = Omit<CellContextMenuInput<T>, 'cell' | 'clientX' | 'clientY'> & {
@@ -123,6 +126,7 @@ export const buildCellContextMenuParams = <T,>({
   selection,
   activeCell,
   resolveRevertItems,
+  resolveDefaultItems,
 }: CellContextMenuInput<T>): GridContextMenuParams<T> | null => {
   const rowIndex = cell.row;
   const colIndex = cell.col;
@@ -151,6 +155,7 @@ export const buildCellContextMenuParams = <T,>({
     activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
+    defaultItems: resolveDefaultItems?.('cell') ?? [],
   };
 };
 
@@ -161,6 +166,7 @@ export const buildBodyContextMenuParams = <T,>({
   selection,
   activeCell,
   resolveRevertItems,
+  resolveDefaultItems,
 }: BodyContextMenuInput<T>): GridContextMenuParams<T> | null => {
   const targetEl = event.target as HTMLElement | null;
   if (!targetEl || typeof targetEl.closest !== 'function') {
@@ -202,6 +208,7 @@ export const buildBodyContextMenuParams = <T,>({
       selection,
       activeCell,
       resolveRevertItems,
+      resolveDefaultItems,
     });
   }
   const offset = rowModel.pageStart ?? 0;
@@ -215,5 +222,6 @@ export const buildBodyContextMenuParams = <T,>({
     activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
+    defaultItems: resolveDefaultItems?.('rowHeader') ?? [],
   };
 };

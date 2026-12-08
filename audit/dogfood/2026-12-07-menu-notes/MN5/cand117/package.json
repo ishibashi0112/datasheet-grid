@@ -1,0 +1,22 @@
+{
+  "name": "mn5-cand117",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5785 --strictPort"
+  },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid-solid": "file:/tmp/dogfood-mn/pack/ishibashi0112-spreadsheet-grid-solid-1.17.0.tgz",
+    "@ishibashi0112/spreadsheet-grid-core": "file:/tmp/dogfood-mn/pack/ishibashi0112-spreadsheet-grid-core-1.17.0.tgz",
+    "@solidjs/web": "^2.0.0",
+    "solid-js": "^2.0.0"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "^3.0.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.0"
+  },
+  "overrides": {
+    "@ishibashi0112/spreadsheet-grid-core": "$@ishibashi0112/spreadsheet-grid-core"
+  }
+}

@@ -9,7 +9,7 @@ import { DEFAULT_AGGREGATES_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_CHANGE_TRACKING_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_COLUMN_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
-import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT, DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT, DEFAULT_CELL_NOTES_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_DIFF_VIEW_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FILL_HANDLE_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -59,6 +59,8 @@ const DEFAULT_TABLES = {
   columnGroups: DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
   columnMenu: DEFAULT_COLUMN_MENU_LOCALE_TEXT,
   contextMenu: DEFAULT_CONTEXT_MENU_LOCALE_TEXT,
+  standardContextMenu: DEFAULT_STANDARD_CONTEXT_MENU_LOCALE_TEXT,
+  cellNotes: DEFAULT_CELL_NOTES_LOCALE_TEXT,
   dateTimeEditors: DEFAULT_DATE_TIME_EDITORS_LOCALE_TEXT,
   diffView: DEFAULT_DIFF_VIEW_LOCALE_TEXT,
   fillHandle: DEFAULT_FILL_HANDLE_LOCALE_TEXT,

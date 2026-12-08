@@ -65,6 +65,8 @@ const inertColumnAutosizeFeature: GridShellFeatures['columnAutosize'] = {
 const INERT_CONTEXT_MENU = {
   isContextMenuOpen: false,
   openContextMenu: () => {},
+  contextMenuParams: null,
+  closeContextMenu: () => {},
   renderContextMenuPopover: () => null,
 };
 
@@ -72,6 +74,7 @@ const inertContextMenuFeature: GridShellFeatures['contextMenu'] = {
   useCellContextMenu: () => INERT_CONTEXT_MENU,
   buildBodyContextMenuParams: () => null,
   buildCellContextMenuParams: () => null,
+  resolveItemsToOpen: () => null,
 };
 
 // 列メニューが無い構成では閉じたままで(available: false)、シェルは ⋮ ボタンもヘッダーの右クリックも出しません

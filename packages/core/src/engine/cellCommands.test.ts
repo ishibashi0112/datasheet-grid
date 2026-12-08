@@ -136,6 +136,17 @@ describe('cellCommands', () => {
     expect(empty.handleRowsChange).not.toHaveBeenCalled();
   });
 
+  it('canWriteCell: 読み取り専用 / canEditCell / 範囲の外は書けない(右クリックの切り取り・内容を消すの押せる形)', () => {
+    const t = setup();
+    expect(t.commands.canWriteCell({ row: 0, col: 0 })).toBe(true);
+    expect(t.commands.canWriteCell({ row: 9, col: 0 })).toBe(false);
+    expect(t.commands.canWriteCell({ row: 0, col: 9 })).toBe(false);
+    expect(setup({ readOnly: true }).commands.canWriteCell({ row: 0, col: 0 })).toBe(false);
+    const guarded = setup({ canEditCell: (rowIndex) => rowIndex !== 1 });
+    expect(guarded.commands.canWriteCell({ row: 1, col: 0 })).toBe(false);
+    expect(guarded.commands.canWriteCell({ row: 2, col: 0 })).toBe(true);
+  });
+
   it('selectEntireGrid: 表の全体を選び、アクティブセルは合成列を飛ばした最初のデータのセル', () => {
     const withHandle: GridColumn<Row>[] = [{ key: ROW_DRAG_HANDLE_COLUMN_KEY, title: '', width: 24 }, ...columns];
     const t = setup({ orderedColumns: withHandle });

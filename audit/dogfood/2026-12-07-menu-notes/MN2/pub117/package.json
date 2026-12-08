@@ -1,0 +1,12 @@
+{
+  "name": "pub117",
+  "private": true,
+  "scripts": { "build": "next build", "start": "next start -p 3782" },
+  "dependencies": {
+    "@ishibashi0112/spreadsheet-grid": "1.17.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": { "@types/node": "^20", "@types/react": "^19", "@types/react-dom": "^19", "typescript": "^5", "@tailwindcss/turbopack": "4.3.3", "tailwindcss": "4.3.3" }
+}

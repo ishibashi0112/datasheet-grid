@@ -1142,6 +1142,16 @@ export type GridExportColumnGroup = {
   span: number;
 };
 
+/** `getExportData({ includeNotes: true })` のメモの 1 つ(`rows` と `columns` の中の位置。1.18.0 から)。 */
+export type GridExportNote = {
+  /** 行(`rows` の中の位置。0 から)。 */
+  row: number;
+  /** 列(`columns` の中の位置。0 から)。 */
+  col: number;
+  /** メモの文(列の `cellNote` と書いたメモを改行でつないだもの)。 */
+  text: string;
+};
+
 /** `getExportData({ includeCellSpans: true })` の結合の 1 つ(`rows` と `columns` の中の位置)。 */
 export type GridExportCellSpan = {
   /** 結合の左上の行(`rows` の中の位置。0 から)。 */
@@ -2162,8 +2172,10 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
    * 空文字(空白だけを含む)なら何も出さない。`ctx` は `cellClassName` の関数版と同じ。
    * 入力エラー(`validate` の mark)と同じセルでは、エラーの 6px
    * の赤い三角がメモの三角の上に重なって両方見え、ツールチップは「エラー → 改行 → メモ」の順。
-   * 描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV / クリップボード /
-   * `getExportData` には含めない。詳細は「セルのメモ(`cellNote`)」節。
+   * 描画中のセルだけ評価する(`cellClassName` 関数と同じコスト階級)。CSV / TSV /
+   * クリップボードには含めない。`getExportData` は `includeNotes: true` のときだけ `notes`
+   * に入れる(1.18.0 から。画面で書いたメモ `cellNotes` と改行でつなぐ)。
+   * 詳細は「セルのメモ(`cellNote`)」節。
    */
   cellNote?: ((ctx: CellStyleContext<T, F>) => string | null | undefined) | undefined;
   // 追加(F-3): 条件付き書式ヘルパー。JSDoc は API_REFERENCE の表から生成。
@@ -3099,6 +3111,60 @@ export type GridLocaleText = {
   contextMenuCell: string;
   /** 同上(行番号で開いたとき)。既定 `行のメニュー`、英語 `Row menu`。 */
   contextMenuRow: string;
+  /** 右クリックの標準の項目(1.18.0 から)の「切り取り」。既定 `切り取り`、英語 `Cut`。 */
+  contextMenuCut: string;
+  /** 同上の「コピー」。既定 `コピー`、英語 `Copy`。 */
+  contextMenuCopy: string;
+  /** 同上の「貼り付け」。既定 `貼り付け`、英語 `Paste`。 */
+  contextMenuPaste: string;
+  /** 同上で、クリップボードを読めなかった(クリップボードが無い・ブラウザに断られた)ときに、対象を選んでからその近くに出す案内(`{key}` = `Ctrl+V` / `⌘V`)。既定 `クリップボードを読めませんでした。{key} で貼り付けてください`、英語 `Couldn't read the clipboard. Press {key} to paste.`。 */
+  contextMenuPasteFailed: GridLocaleTextTemplate<{ key: string }>;
+  /** 同上の「上に行を挿入」(1 行)。既定 `上に行を挿入`、英語 `Insert row above`。 */
+  contextMenuInsertRowAbove: string;
+  /** 同上(2 行以上)。既定 `上に {count} 行を挿入`、英語 `Insert {count} rows above`。 */
+  contextMenuInsertRowsAbove: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の「下に行を挿入」(1 行)。既定 `下に行を挿入`、英語 `Insert row below`。 */
+  contextMenuInsertRowBelow: string;
+  /** 同上(2 行以上)。既定 `下に {count} 行を挿入`、英語 `Insert {count} rows below`。 */
+  contextMenuInsertRowsBelow: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の「行を削除」(1 行)。既定 `行を削除`、英語 `Delete row`。 */
+  contextMenuDeleteRow: string;
+  /** 同上(2 行以上)。既定 `{count} 行を削除`、英語 `Delete {count} rows`。 */
+  contextMenuDeleteRows: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上の「内容を消す」。既定 `内容を消す`、英語 `Clear contents`。 */
+  contextMenuClearContents: string;
+  /** 同上の「メモを追加」(メモが無いセル)。既定 `メモを追加`、英語 `Add note`。 */
+  contextMenuAddNote: string;
+  /** 同上の「メモを編集」。既定 `メモを編集`、英語 `Edit note`。 */
+  contextMenuEditNote: string;
+  /** 同上の「メモを削除」。既定 `メモを削除`、英語 `Delete note`。 */
+  contextMenuDeleteNote: string;
+  /** 同上の「メモを見る」(見るだけのメモ・書けない表)。既定 `メモを見る`、英語 `View note`。 */
+  contextMenuViewNote: string;
+  /** 同上の「この値で絞り込む」(`{value}` = セルの文字。20 文字で切る)。既定 `「{value}」で絞り込む`、英語 `Filter by "{value}"`。 */
+  contextMenuFilterByValue: GridLocaleTextTemplate<{ value: string }>;
+  /** 同上で、セルが空のとき。既定 `空白で絞り込む`、英語 `Filter by blank`。 */
+  contextMenuFilterByBlank: string;
+  /** 同上の「昇順で並び替え」。既定 `昇順で並び替え`、英語 `Sort ascending`。 */
+  contextMenuSortAscending: string;
+  /** 同上の「降順で並び替え」。既定 `降順で並び替え`、英語 `Sort descending`。 */
+  contextMenuSortDescending: string;
+  /** 画面で書けるメモ(1.18.0 から)の画面の見出し。既定 `メモ`、英語 `Note`。 */
+  noteEditorTitle: string;
+  /** 同上の画面の読み上げの名前(`{cell}` = セルの番地)。既定 `メモ({cell})`、英語 `Note ({cell})`。 */
+  noteEditorLabel: GridLocaleTextTemplate<{ cell: string }>;
+  /** 同上の入力欄の名前。既定 `メモの文`、英語 `Note text`。 */
+  noteEditorInput: string;
+  /** 同上の下の段の案内(`{key}` = `Ctrl+Enter` / `⌘+Enter`)。既定 `{key} で保存 · Esc でやめる`、英語 `{key} to save · Esc to cancel`。 */
+  noteEditorHint: GridLocaleTextTemplate<{ key: string }>;
+  /** 同上で、見るだけのメモのとき。既定 `Esc で閉じる`、英語 `Esc to close`。 */
+  noteEditorReadOnlyHint: string;
+  /** 同上の「保存」のボタン。既定 `保存`、英語 `Save`。 */
+  noteEditorSave: string;
+  /** 同上の「削除」のボタン。既定 `削除`、英語 `Delete`。 */
+  noteEditorDelete: string;
+  /** 同上の「閉じる」のボタン(見るだけのメモ)。既定 `閉じる`、英語 `Close`。 */
+  noteEditorClose: string;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
@@ -3389,6 +3455,18 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
    * が返す配列に入れる。
    */
   revertItems?: GridContextMenuItem<F>[] | undefined;
+  // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象で使える標準の項目の名前(おすすめの並び・区切りつき)。グリッドはいつも
+  //   入れます(標準の項目の機能が無い構成では空)。任意(?)なのは revertItems と同じ理由。
+  /**
+   * この表とこの対象で使える標準の項目の名前(1.18.0 から。おすすめの並びで、区切り `'separator'`
+   * つき)。表として使えない項目(読み取り専用の表の切り取り・貼り付け、`createRow`
+   * の無い表の行の挿入など)は入らず、対象によって使えない項目は押せない形で出る。
+   * `getContextMenuItems`
+   * が返す配列に広げて使う(`[...(params.defaultItems ?? []), 'separator', 自分の項目]`。型は
+   * `revertItems` と同じく省略可なので `?? []` を付ける)。グリッドはいつも入れる(`/lite` で
+   * `standardContextMenuFeature` が無い構成では `[]`)。
+   */
+  defaultItems?: GridContextMenuItemName[] | undefined;
 };
 
 // アクション項目です。クリックで onSelect 実行後にメニューを自動で閉じます。
@@ -3403,6 +3481,12 @@ export type GridContextMenuActionItem<F extends GridFrameworkTypes = GridFramewo
   icon?: F['node'] | undefined;
   disabled?: boolean | undefined;
   danger?: boolean | undefined;
+  // 追加(1.18.0): 項目の右に出すキーの表示(`Ctrl+C` など。表示だけで、そのキーで項目を押すことはしない)。
+  /**
+   * 項目の右に薄く出すキーの文字(`'Ctrl+C'` など。1.18.0 から)。表示だけで、そのキーで項目を押すことはしない。
+   * 読み上げの名前には入れず、`'Ctrl+C'` / `'⌘C'` / `'Shift+F2'` / `'Delete'` のような書き方なら `aria-keyshortcuts` で渡す。
+   */
+  shortcut?: string | undefined;
   onSelect: () => void;
 };
 
@@ -3435,6 +3519,76 @@ export type GridContextMenuItem<F extends GridFrameworkTypes = GridFrameworkType
   | GridContextMenuLabelItem<F>
   | GridContextMenuSeparatorItem
   | GridContextMenuCustomItem<F>;
+
+// 追加(1.18.0 / 右クリックの標準の項目): 標準の項目の名前です。enableContextMenu="standard" で出す項目と、params.defaultItems /
+//   getContextMenuItems が返す配列に入れる名前('separator' は区切り)。
+/**
+ * 右クリックメニューの標準の項目の名前(1.18.0 から)。`params.defaultItems` に入り、
+ * `getContextMenuItems` が返す配列に項目の代わりに入れられる(`'separator'` は区切り)。
+ */
+export type GridContextMenuItemName =
+  | 'cut'
+  | 'copy'
+  | 'paste'
+  | 'insertRowAbove'
+  | 'insertRowBelow'
+  | 'deleteRows'
+  | 'clearContents'
+  | 'note'
+  | 'filterByValue'
+  | 'sortAscending'
+  | 'sortDescending'
+  | 'revertChanges'
+  | 'separator';
+
+// 追加(1.18.0 の点検 MN6-05): getContextMenuItems が返す配列の 1 つ(項目か標準の項目の名前)。
+/** `getContextMenuItems` が返す配列の 1 つ(項目 `GridContextMenuItem` か標準の項目の名前 `GridContextMenuItemName`。1.18.0 から)。 */
+export type GridContextMenuEntry<F extends GridFrameworkTypes = GridFrameworkTypes> = GridContextMenuItem<F> | GridContextMenuItemName;
+
+// 追加(1.18.0 / 画面で書けるメモ): 利用者が画面で書いたセルのメモです(行のキー × 列のキー。利用側が持つ)。
+/** 画面で書けるセルのメモ(1.18.0 から。`cellNotes` / `onCellNotesChange`)。 */
+export type GridCellNote = {
+  /** メモを付けた行のキー(`rowKeyGetter` の値)。 */
+  rowKey: GridRowKey;
+  /** メモを付けた列の `key`。 */
+  columnKey: string;
+  /** メモの文(改行を含めてよい)。 */
+  text: string;
+  /** `true` なら見るだけ(画面では直せない・消せない)。 */
+  readOnly?: boolean | undefined;
+};
+
+// 変更(1.18.0 の点検 MN6-04): type で分かれる共用体にしました(`type === 'edit'` で note / previous が null でないと分かる)。
+/** `onCellNotesChange` の 2 つ目の引数(1 つの変更。`type` で分かれる)。 */
+export type GridCellNoteChange =
+  | {
+      /** 足した。 */
+      type: 'add';
+      rowKey: GridRowKey;
+      columnKey: string;
+      /** 足したメモ。 */
+      note: GridCellNote;
+      previous: null;
+    }
+  | {
+      /** 直した。 */
+      type: 'edit';
+      rowKey: GridRowKey;
+      columnKey: string;
+      /** 直した後のメモ。 */
+      note: GridCellNote;
+      /** 直す前のメモ。 */
+      previous: GridCellNote;
+    }
+  | {
+      /** 消した。 */
+      type: 'delete';
+      rowKey: GridRowKey;
+      columnKey: string;
+      note: null;
+      /** 消したメモ。 */
+      previous: GridCellNote;
+    };
 
 // ── 追加(G-1): セル操作の通知(onCellClick / onCellDoubleClick / onActiveCellChange)の公開型群 ──
 //   対象はデータ行 × 利用側の列のセルだけです(列ヘッダー / 行番号 / グループ行 / ラベル行 / 展開行 /
@@ -3610,8 +3764,8 @@ export type GridClassNames<F extends GridFrameworkTypes = GridFrameworkTypes> = 
   // ポータル系パネルのルート(列メニュー / フィルター / コンテキストメニュー / select エディタ候補 /
   //   ツールパネル。document.body 直下に描画されるため .ssg-root の子孫ではありません)。
   /**
-   * 付与先: ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / select
-   * エディタ候補 / ツールパネル。表の外 = `popupContainer`)
+   * 付与先: ポータル系パネルの root(列メニュー / フィルター / コンテキストメニュー / メモの画面 /
+   * select エディタ候補 / ツールパネル。表の外 = `popupContainer`)
    */
   popover?: GridSlotProps<F> | undefined;
   // メニュー項目(.ssg-menu-item。列メニュー / コンテキストメニュー)。
@@ -3769,6 +3923,8 @@ export type GridExportOptions = {
   includeRowKeys?: boolean | undefined;
   // 追加(1.16.0 / セルの結合): GridExportData.cellSpans に結合(spanRows / colSpan)を入れるか(既定 false)。
   includeCellSpans?: boolean | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): GridExportData.notes にセルのメモ(列の cellNote と書いたメモ)を入れるか(既定 false)。
+  includeNotes?: boolean | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
@@ -3809,6 +3965,9 @@ export type GridExportData = {
   // 追加(1.16.0 / セルの結合): 結合(includeCellSpans のときだけ)。位置は rows と columns の中(Excel の mergeCells の範囲)。
   //   1 セルだけのもの・データの行でない行は入りません。値は結合のすべての行に入っています(rows はいつも行ごとの値)。
   cellSpans?: GridExportCellSpan[] | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): セルのメモ(includeNotes のときだけ)。位置は rows と columns の中。text は列の cellNote と
+  //   書いたメモを改行でつないだもの(セルのツールチップと同じ)。データの行でない行は入りません。
+  notes?: GridExportNote[] | undefined;
 };
 
 // 追加(state v2): 列メタのシリアライズ単位です(getState / applyState の GridState.columns 要素)。
@@ -4456,6 +4615,14 @@ export type SpreadsheetGridHandle<T> = {
   openFind: (query?: string | GridFindOpenOptions) => void;
   /** 検索バーを閉じる(クエリとヒットの強調が消える。開いていなければ何もしない)。 */
   closeFind: () => void;
+  // 追加(1.18.0 / 画面で書けるメモ): セルのメモの画面を開きます(引数なしはアクティブセル。Shift+F2 と同じ)。
+  /**
+   * セルのメモの画面を開く(`cellNotes` / `onCellNotesChange` の表。1.18.0 から)。
+   * 引数を省くとアクティブセル(`Shift+F2` と同じ)。結合したセルは左上のセルのメモ。開いたら
+   * `true`、開けない(データの行でない・合成列・メモが無くて書けない表・編集中・範囲外)ときは
+   * `false`。ほかのページの行はページを替えてから開く。
+   */
+  openCellNote: (viewRowIndex?: number, colIndex?: number) => boolean;
   /** 次のヒットへ(循環)。カレントのヒットへアクティブセルとスクロールが追従する。 */
   findNext: () => void;
   /** 前のヒットへ(循環)。 */
@@ -5003,9 +5170,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * 貼り付けが表の末尾より下へはみ出したとき、
    * 足りない行を作る新規行ファクトリ(はみ出した行数だけ呼ぶ)。
-   * グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)だけで、
-   * 無ければはみ出した分は捨てる。ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは
-   * `createRow` を呼ばない。serverSide では使わない)。
+   * グリッドが行を足すのはこのときと入力行(`newRow`。入力行で編集を始めたときに 1 回呼ぶ)
+   * と右クリックの標準の項目「上に / 下に行を挿入」(足す行の数だけ呼ぶ。
+   * 無ければその項目を出さない。1.18.0 から)だけで、無ければはみ出した分は捨てる。
+   * ボタンなどで行を足すときは、利用側が `rows` に行を足す(グリッドは `createRow` を呼ばない。
+   * serverSide では使わない)。
    */
   createRow?: (() => T) | undefined;
   /**
@@ -5183,11 +5352,11 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   motion?: GridMotion | undefined;
   // 追加(1.1.0 / AP-07): ポップアップを描く場所です(既定 'auto' = グリッドを囲むダイアログの中、無ければ body)。
   /**
-   * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / select の候補 / ツールパネル /
-   * フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0 から)。`'auto'`
-   * はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` / `role="dialog"` /
-   * `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow root
-   * の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
+   * ポップアップ(列メニュー / 列フィルター / 右クリックメニュー / メモの画面 / select の候補 /
+   * ツールパネル / フィルハンドルのメニュー / ツールチップ / ドラッグのゴースト)を描く場所(1.1.0
+   * から)。`'auto'` はグリッドを囲むダイアログ(`<dialog>` / `popover` / `aria-modal="true"` /
+   * `role="dialog"` / `role="alertdialog"`)の中、無ければ、Shadow root の中のグリッドはその Shadow
+   * root の直下でグリッドを包む要素の中(1.3.0 から)、それ以外は `document.body`。`'body'` はいつも
    * `document.body`(1.0 までと同じ)。要素ならその中、
    * 関数はグリッドの要素を受け取って描く場所を返す(`null` / `undefined` なら `document.body`。
    * ポップアップを開いている間の描画ごとに呼ぶ。閉じている間は呼ばない)。
@@ -6303,32 +6472,58 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
   /**
    * コンテキストメニュー機能の有効化(マスタースイッチ)。他機能の `enable*` と同じく**既定 OFF**。
    * `false` のあいだは `getContextMenuItems` を渡しても発火せず、
-   * 右クリックはブラウザ標準メニューのまま。現状はまだ機能 / UI に改善余地があるため既定 OFF
-   * で提供する(利用側で明示 opt-in)。
+   * 右クリックはブラウザ標準メニューのまま。`true` は `getContextMenuItems`
+   * が返した項目のメニュー。`'standard'` は `getContextMenuItems`
+   * が無くても標準の項目(切り取り・コピー・貼り付け・行の挿入と削除・内容を消す・メモ・値で絞り込む・並び替え・変更の取り消し)
+   * のメニューを出す(1.18.0 から。`getContextMenuItems` があればその項目。`/lite` では
+   * `standardContextMenuFeature` も要る)。詳細は「コンテキストメニュー」節。
    *
    * @defaultValue `false`
    */
-  enableContextMenu?: boolean | undefined;
+  enableContextMenu?: boolean | 'standard' | undefined;
   //   右クリック時のみ呼ばれ、返した項目でメニューを描画します(ライブラリは固定の既定項目を持ちません)。
   //   opt-in は enableContextMenu={true} かつ本コールバックの指定の両方が必要です。未指定、または [] を
   //   返したときはブラウザ標準の右クリックメニューへフォールスルーします(空のパネルは表示しません)。
   //   SSRM 未ロード行では開きません。ヘッダー右クリックは列メニュー(enableColumnMenu)が担当し、本メニューは
   //   ボディ(セル/行NO ガター)専用です。
+  // 変更(1.18.0): 項目の代わりに標準の項目の名前(GridContextMenuItemName)を返してもよい(混ぜてよい)。
   /**
-   * セル/行の**完全カスタム**コンテキストメニュー。右クリックと、アクティブセルでの `Shift+F10` /
-   * メニューキー(1.1.0)のときだけ呼ばれ(1 回の操作で 1 回)、
-   * 返した項目でメニューを描画する(ライブラリは固定の既定項目を持たない)。opt-in は
-   * `enableContextMenu={true}` かつ本コールバックの指定の両方。**未指定、または `[]`
-   * を返したときはブラウザ標準の右クリックメニューへフォールスルー**(空パネルは出さない)。SSRM
+   * セル/行のコンテキストメニューの項目。右クリックと、アクティブセルでの `Shift+F10` /
+   * メニューキー(1.1.0)のときだけ呼ばれ(1 回の操作で 1 回)、返した項目でメニューを描画する。
+   * 項目の代わりに標準の項目の名前(`'copy'` / `'separator'` など = `GridContextMenuItemName`)
+   * を入れられ、`params.defaultItems`(この表とこの対象で使える標準の項目の名前)
+   * を広げて自分の項目と混ぜられる(1.18.0 から)。opt-in は `enableContextMenu={true}`(か
+   * `'standard'`)かつ本コールバックの指定。**`[]` を返したとき(名前だけで押せる項目が 1
+   * つも無いときも)はブラウザ標準の右クリックメニューへフォールスルー**(空パネルは出さない)。SSRM
    * 未ロード行では開かない。ヘッダー右クリックは列メニュー(`enableColumnMenu`)が担当し、
    * 本メニューはボディ(セル / 行NO ガター)専用。詳細は「コンテキストメニュー」節を参照。
    */
   getContextMenuItems?: ((
     params: GridContextMenuParams<T, F>,
-  ) => GridContextMenuItem<F>[]) | undefined;
+  ) => readonly GridContextMenuEntry<F>[]) | undefined;
   // 追加(バッチ②): コンテキストメニューが実際に開いた直後の通知です(項目が 1 件以上あり表示された場合のみ)。
   /**  */
   onContextMenuOpen?: ((params: GridContextMenuParams<T, F>) => void) | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): 利用者が画面で書いたセルのメモ(利用側が持つ。controlled だけ)と、変わったときの通知。
+  //   onCellNotesChange が無い表は見せるだけです。rowKeyGetter が要ります(無ければ効かない)。
+  /**
+   * 画面で書けるセルのメモ(1.18.0 から)。行のキー × 列のキーの
+   * `{ rowKey, columnKey, text, readOnly? }` を利用側が持つ(controlled)。
+   * メモのあるセルは右上の印とツールチップ(列の `cellNote` の後ろに改行でつなぐ)。
+   * 右クリックの標準の項目「メモを追加 / 編集 / 削除」・`Shift+F2`・ハンドルの `openCellNote`
+   * でメモの画面を開く。データの行と利用側の列のセルだけで、`rowKeyGetter` が要る。
+   * 行を消してもメモは配列に残る(要らなければ利用側で消す)。`/lite` では `cellNotesFeature`
+   * も要る。詳細は GridColumn の「画面で書けるメモ(`cellNotes`)」節。
+   */
+  cellNotes?: readonly GridCellNote[] | undefined;
+  /**
+   * メモの画面で足した・直した・消したときに、新しい配列と 1
+   * つの変更(`{ type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }`。`type`
+   * で分かれる型で、`'add'` は `previous` が `null`、`'delete'` は `note` が `null`、`'edit'`
+   * はどちらもメモ)を渡す(1.18.0 から)。`next` を `cellNotes` に戻す。無い表ではメモは見るだけ。
+   * `readOnly` の表でもメモは書ける(セルの値ではないため)。メモの変更は元に戻すの履歴に入らない。
+   */
+  onCellNotesChange?: ((next: GridCellNote[], change: GridCellNoteChange) => void) | undefined;
   // ── 追加(scrollHint): スクロール位置インジケーター ──
   //   スクロール中に「今どの行にいるか」を示すオーバーレイです(既定 undefined = 完全無効)。
   //   true で全部入り(行番号バブル + 行目盛りルーラー)、オブジェクトで個別設定します

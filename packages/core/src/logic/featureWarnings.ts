@@ -24,6 +24,13 @@ const hintForEn = (feature: string | undefined): string =>
 // 追加(1.10.0 の実アプリの点検 E2-08): prop の一部だけが機能にあるもの(excelShortcuts の切り取りは本体)。警告の主語を狭め、
 //   本体で効く部分を添えます(「何もしません」を見て prop を消すと、止めていた切り取りが効くようになっていた)。
 const PARTIAL_PROPS: Record<string, readonly [string, string, string, string]> = {
+  // 追加(1.18.0 の点検 MN2-05): 標準の項目の機能が無くても、右クリックのメニュー(contextMenu の機能)は自分の項目で開きます。
+  'enableContextMenu="standard"': [
+    '',
+    '(標準の項目は出ません。getContextMenuItems が返す自分の項目は contextMenu の機能で出ます)',
+    '',
+    ' (the standard items are not shown; your own items from getContextMenuItems still show with the contextMenu feature)',
+  ],
   excelShortcuts: [
     '(切り取り以外のキー: Ctrl+D / Ctrl+R / Ctrl+Enter / Ctrl+; / Shift+Space / Ctrl+Space)',
     '(切り取りの Ctrl+X と `cut: false` は本体にあるので効きます)',

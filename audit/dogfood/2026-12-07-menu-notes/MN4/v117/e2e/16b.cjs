@@ -1,0 +1,30 @@
+const { open, cellCenter, waitLoaded, clickMenu } = require('./lib.cjs');
+const writes = (page) => page.evaluate(() => window.__app.serverLog.filter((e) => e.type === 'updateRows').map((e) => ({ n: e.updates.length, first: e.updates[0]?.rowKey, last: e.updates.at(-1)?.rowKey, result: e.result })));
+(async () => {
+  const { browser, page, logs } = await open();
+  await waitLoaded(page);
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => navigator.clipboard.writeText('一括'));
+  await page.evaluate(() => window.__app.gridRef.current.selectRange({ start: { row: 0, col: 2 }, end: { row: 9, col: 2 } }));
+  let c = await cellCenter(page, 2, 'kana');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await clickMenu(page, '貼り付け');
+  await page.waitForTimeout(1500);
+  console.log('A 10 行(読み込み済み)に 1 セル(メニュー):', JSON.stringify((await writes(page)).at(-1)));
+  await page.evaluate(() => navigator.clipboard.writeText('一括2'));
+  await page.evaluate(() => window.__app.gridRef.current.selectRange({ start: { row: 0, col: 3 }, end: { row: 9, col: 3 } }));
+  await page.evaluate(() => window.__app.gridRef.current.focus());
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(1500);
+  console.log('B:', JSON.stringify(await page.evaluate(() => window.__app.serverLog.filter((e) => e.type === 'updateRows').at(-1).updates.slice(0,2))));
+  // グリッドの中でコピーした 1 セル
+  await page.evaluate(() => window.__app.gridRef.current.selectCell(0, 1));
+  await page.evaluate(() => window.__app.gridRef.current.focus());
+  await page.keyboard.press('Control+c');
+  await page.evaluate(() => window.__app.gridRef.current.selectRange({ start: { row: 20, col: 1 }, end: { row: 29, col: 1 } }));
+  await page.keyboard.press('Control+v');
+  await page.waitForTimeout(1500);
+  console.log('C グリッドでコピーした 1 セルを 10 行へ(キー):', JSON.stringify((await writes(page)).at(-1)));
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

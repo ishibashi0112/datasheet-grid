@@ -1,0 +1,33 @@
+const { open, cellCenter, rowHeaderCenter, waitLoaded, clickMenu } = require('./lib.cjs');
+const lastWrite = (page) => page.evaluate(() => window.__app.serverLog.filter((e) => e.type === 'updateRows').at(-1)?.updates.map((u) => [u.rowKey, u.changes.map((c) => `${c.columnKey}:${c.previousValue}→${c.newValue}`)]));
+(async () => {
+  const { browser, page, logs } = await open();
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  let h = await rowHeaderCenter(page, 8);
+  await page.mouse.click(h.x, h.y, { button: 'right' });
+  await clickMenu(page, 'コピー');
+  h = await rowHeaderCenter(page, 15);
+  await page.mouse.click(h.x, h.y, { button: 'right' });
+  await clickMenu(page, '貼り付け');
+  await page.waitForTimeout(1200);
+  console.log('行番号 8 → 15 の貼り付け:', JSON.stringify(await lastWrite(page)));
+  h = await rowHeaderCenter(page, 16);
+  await page.mouse.click(h.x, h.y, { button: 'right' });
+  await clickMenu(page, '内容を消す');
+  await page.waitForTimeout(1200);
+  console.log('行番号 16 の内容を消す:', JSON.stringify(await lastWrite(page)));
+  // 行を選んでから行番号の右クリック(選んだ行の中)
+  h = await rowHeaderCenter(page, 3);
+  await page.mouse.click(h.x, h.y);
+  const h2 = await rowHeaderCenter(page, 5);
+  await page.mouse.click(h2.x, h2.y, { modifiers: ['Shift'] });
+  console.log('sel:', JSON.stringify(await page.evaluate(() => window.__app.gridRef.current.getSelection())));
+  const h4 = await rowHeaderCenter(page, 4);
+  await page.mouse.click(h4.x, h4.y, { button: 'right' });
+  await clickMenu(page, 'コピー');
+  await page.waitForTimeout(200);
+  console.log('選んだ行(3-5)の中の行番号でコピー: 行数', (await page.evaluate(() => navigator.clipboard.readText())).split('\n').length);
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

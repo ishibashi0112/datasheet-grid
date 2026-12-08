@@ -25,6 +25,7 @@ import { getSelectableRowCount, isNewRowAt, resolveEditRow } from '../logic/newR
 import { hasRowEditor, mayHaveEditorType, resolveColumnEditor, resolveStaticColumnEditor } from '../logic/columnEditor';
 import { resolveFirstDataCell } from '../controllers/keyboardController';
 import { readLiveUiState } from '../controllers/liveUiState';
+import { isSyntheticColumnKey } from '../logic/detailRow';
 
 // 変更(1.11.0 の実アプリの点検 ED3-03): 空の配列(何も選んでいない複数選択)も空です(空のセルの Delete で毎回書いていた)。
 const isEmptyCellValue = (value: unknown): boolean =>
@@ -101,7 +102,11 @@ export type CellCommands<T extends object> = {
   canStartEdit: (cell: CellCoord, rowModel: RowModel<T>) => boolean;
   toggleCheckbox: (cell: CellCoord) => void;
   writeCellValue: (viewIndex: number, row: T, column: GridColumn<T>, nextValue: unknown) => void;
-  clearSelectedCells: () => void;
+  // 変更(1.18.0 / 右クリックの標準の項目): scope を渡すと今の選択の代わりにその範囲を消します(選択そのものは変えない)。
+  clearSelectedCells: (scope?: { selection: GridUiState['selection']; activeCell: CellCoord }) => void;
+  // 追加(1.18.0 の点検 MN4-03 / MN3-01): そのセル(ページの中の番号)を書き換えられるか(読み取り専用 / canEditCell = ツリーデータの
+  //   集計のセルを含む / 列の editable / 合成列 / データの行でない行)。右クリックの切り取り・内容を消すを押せない形にするのに使う。
+  canWriteCell: (cell: CellCoord) => boolean;
   selectEntireGrid: () => void;
 };
 
@@ -191,13 +196,13 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
 
   // 書き込みは貼り付けと同じく view → 元の行の解決 + 書き換えてよいかの判定で、1 セルも変わらなければ書きません
   //   (元に戻すの履歴に何もしない変更を積まない)。消した値は「空の文字を貼り付けた」のと同じ規則です。
-  const clearSelectedCells = () => {
+  const clearSelectedCells: CellCommands<T>['clearSelectedCells'] = (scope) => {
     if (args === null) {
       return;
     }
     const current = args;
     const { rows, rowModel, orderedColumns, handleRowsChange, applyServerSideCellEdits } = current;
-    const { selection, activeCell } = readLiveUiState(current);
+    const { selection, activeCell } = scope ?? readLiveUiState(current);
     const viewRowCount = rowModel.getRowCount();
     // 追加(1.10.0 / 入力行): 入力行(アクティブセルだけが入る)では下書きのセルを消します(空の文字を貼ったのと同じ値)。
     if (activeCell !== null && isNewRowAt(rowModel, activeCell.row) && selection?.type !== 'col') {
@@ -251,6 +256,27 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     }
   };
 
+  const canWriteCell: CellCommands<T>['canWriteCell'] = (cell) => {
+    const current = args;
+    if (current === null) {
+      return false;
+    }
+    const { rowModel } = current;
+    const column = current.orderedColumns[cell.col];
+    if (column === undefined || isSyntheticColumnKey(column.key) || !isColumnEditable(current.readOnly, column)) {
+      return false;
+    }
+    if (
+      rowModel.getLabelRow?.(cell.row) !== undefined ||
+      rowModel.getGroupRow?.(cell.row) !== undefined ||
+      rowModel.getRemovedRow?.(cell.row) !== undefined
+    ) {
+      return false;
+    }
+    const row = isNewRowAt(rowModel, cell.row) ? resolveEditRow(rowModel, cell.row) : rowModel.getRow(cell.row);
+    return row != null && canWrite(current, cell.row, cell.col, row, column);
+  };
+
   const selectEntireGrid = () => {
     if (args === null) {
       return;
@@ -269,5 +295,5 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     dispatch(gridActions.activateCell(resolveFirstDataCell(rowModel, orderedColumns)));
   };
 
-  return { update, tryStartEdit, canStartEdit, toggleCheckbox, writeCellValue, clearSelectedCells, selectEntireGrid };
+  return { update, tryStartEdit, canStartEdit, toggleCheckbox, writeCellValue, clearSelectedCells, canWriteCell, selectEntireGrid };
 };

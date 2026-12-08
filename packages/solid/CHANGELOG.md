@@ -6,6 +6,12 @@
 
 使い方は [Solid で使う](https://datasheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
+## 未リリース
+
+### 修正
+
+- 開発ビルドで、行が変わった直後に、まだ無かったキーの行を見せる処理(ツリーデータの `revealRow` で作ったばかりの行など。1.18.0 の右クリックの行の挿入の後も)が、Solid の知らせ `[EFFECT_WRITES_OWN_SOURCE]`(`gridApi`)を出していたのを直しました(行を見せてセルを選ぶ書き込みを、描く処理の外へ移しました)。
+
 ## 1.17.0 — 2026-12-07
 
 ### 修正

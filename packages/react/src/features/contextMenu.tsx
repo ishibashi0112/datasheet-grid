@@ -10,6 +10,8 @@ import {
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuTarget';
+// 追加(1.18.0): 開くときの項目(標準の項目の名前を項目へ広げる)。
+import { resolveContextMenuItemsToOpen } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/contextMenuItems';
 // 追加(1.2.0 / RV3-H2): メニューの読み上げの名前の既定(機能の localeText でシェルが埋める)。
 import { DEFAULT_CONTEXT_MENU_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import type { FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
@@ -41,6 +43,8 @@ const useCellContextMenuFeature = <T,>({
   return {
     isContextMenuOpen,
     openContextMenu,
+    contextMenuParams: contextMenuState?.params ?? null,
+    closeContextMenu,
     // コンテキストメニュー popover の描画です(portal で body 直下へ出します)。
     //   closed 時はコンポーネント側が null を返すため、常時この 1 要素を tail に置きます。
     renderContextMenuPopover: (slots, themeClassName) => (
@@ -68,4 +72,5 @@ export const contextMenuFeature = {
   useCellContextMenu: useCellContextMenuFeature,
   buildBodyContextMenuParams,
   buildCellContextMenuParams,
+  resolveItemsToOpen: resolveContextMenuItemsToOpen,
 } satisfies GridFeatureParts<'contextMenu'> as unknown as GridFeature<'contextMenu'>;

@@ -8,13 +8,19 @@
 //     ルートの keydown で伝播も止めます(React Aria = HeroUI のモーダルは React のイベントで閉じるため)。
 //   - グリッドが使わない Escape(セルを選んでいるだけ・上部バーの入力欄など)には何もしません(ダイアログが閉じる)。
 //   - 窓の capture に先に付いたリスナー(グリッドより後に開いたダイアログなど)より先には動けません。
+//   - 追加(1.18.0 の点検 MN1-01): 開いたダイアログの中に後から描いたグリッド(Mantine の Modal を開いてから行が届く)では、
+//     Mantine の window の capture のリスナーがグリッドより先に付き、キーの時点の印より先に閉じていました。グリッドが Escape を
+//     使う間は、フォーカスのある要素に `data-mantine-stop-propagation` を前もって付けておきます(状態が変わるたび・フォーカスが
+//     移るたびに見直す)。
 import type { GridSelection } from '../model/gridTypes.unbound';
-import { getEventTarget } from '../utils/shadowDom';
+import { getDeepActiveElement, getEventTarget } from '../utils/shadowDom';
 
 type ReadonlyRef<T> = { readonly current: T };
 
 // グリッドのポップアップ(body 直下に描くパネル)。この中の Escape は、パネルを閉じるのに使う。
-export const GRID_POPUP_SELECTOR = '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover';
+// 変更(1.18.0): メモの画面(.ssg-note-editor)も。
+export const GRID_POPUP_SELECTOR =
+  '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover, .ssg-note-editor';
 
 // Escape で外す選択があるか(1 セルだけの選択はアクティブセルと同じで、外しても見た目が変わらない)。
 export const isClearableSelection = (selection: GridSelection): boolean => {
@@ -32,6 +38,8 @@ export type EscapeClaimArgs = {
   gridRootRef: ReadonlyRef<HTMLElement | null>;
   // keydown の対象の要素で、グリッドがその Escape を使うか(グリッドの今の状態で決める)。
   isClaimedTarget: (target: Element, root: HTMLElement) => boolean;
+  // グリッドの状態の変化を聞く口(前もって付ける印を見直す。省けば update とフォーカスの移動のときだけ見直す)。
+  subscribe?: ((listener: () => void) => () => void) | undefined;
 };
 
 export type EscapeClaimController = {
@@ -57,13 +65,21 @@ const MANTINE_STOP_ATTRIBUTE = 'data-mantine-stop-propagation';
 //   終わるときに戻します(戻り値を呼ぶ。2 回呼んでも 1 回だけ戻す)。ドラッグのキーの聞き取りは window の capture 相で
 //   (印の付いた Escape はグリッドのルートで伝播を止めるため)。
 let activeEscapeDrags = 0;
+// 前もって付ける印を見直す口(グリッドごと)。ドラッグを始めた・終えたときにも見直します。
+const standingRefreshers = new Set<() => void>();
 export const beginEscapeCancelableDrag = (): (() => void) => {
   activeEscapeDrags += 1;
+  for (const refresh of standingRefreshers) {
+    refresh();
+  }
   let released = false;
   return () => {
     if (!released) {
       released = true;
       activeEscapeDrags -= 1;
+      for (const refresh of standingRefreshers) {
+        refresh();
+      }
     }
   };
 };
@@ -71,6 +87,60 @@ export const beginEscapeCancelableDrag = (): (() => void) => {
 export const createEscapeClaimController = (): EscapeClaimController => {
   let args: EscapeClaimArgs | null = null;
   let listening = false;
+  let subscribedTo: EscapeClaimArgs['subscribe'] = undefined;
+  let unsubscribe: (() => void) | null = null;
+  // 前もって印を付けた要素(自分で付けたものだけ。外すときに外す)。
+  let standing: Element[] = [];
+  const setStanding = (elements: readonly Element[]) => {
+    if (elements.length === standing.length && elements.every((element, index) => element === standing[index])) {
+      return;
+    }
+    for (const element of standing) {
+      if (!elements.includes(element)) {
+        element.removeAttribute(MANTINE_STOP_ATTRIBUTE);
+      }
+    }
+    const next: Element[] = [];
+    for (const element of elements) {
+      if (standing.includes(element)) {
+        next.push(element);
+      } else if (!element.hasAttribute(MANTINE_STOP_ATTRIBUTE)) {
+        element.setAttribute(MANTINE_STOP_ATTRIBUTE, 'true');
+        next.push(element);
+      }
+    }
+    standing = next;
+  };
+  const refreshStanding = () => {
+    const current = args;
+    const root = current?.gridRootRef.current ?? null;
+    const target = root === null ? null : getDeepActiveElement();
+    if (current === null || root === null || target === null) {
+      setStanding([]);
+      return;
+    }
+    if (activeEscapeDrags === 0 && !current.isClaimedTarget(target, root)) {
+      setStanding([]);
+      return;
+    }
+    // Shadow root の中のフォーカスでは、window で読む event.target(host = document.activeElement)にも付けます。
+    const host = target.ownerDocument.activeElement;
+    setStanding(host !== null && host !== target ? [target, host] : [target]);
+  };
+  // 状態の変化の通知は 1 つのマイクロタスクにまとめて見直します(描く途中に属性を書かない)。
+  let refreshQueued = false;
+  const queueRefresh = () => {
+    if (refreshQueued) {
+      return;
+    }
+    refreshQueued = true;
+    queueMicrotask(() => {
+      refreshQueued = false;
+      if (listening) {
+        refreshStanding();
+      }
+    });
+  };
 
   const handleKeyDown = (event: KeyboardEvent) => {
     // 変更(1.0.1 のレビュー RA-6): 同じ Escape に印を付けるのは 1 回だけ(グリッドが複数あるとき、2 つ目のグリッドの
@@ -118,14 +188,32 @@ export const createEscapeClaimController = (): EscapeClaimController => {
       args = next;
       if (!listening && typeof window !== 'undefined') {
         window.addEventListener('keydown', handleKeyDown, true);
+        window.addEventListener('focusin', queueRefresh, true);
+        window.addEventListener('focusout', queueRefresh, true);
+        standingRefreshers.add(queueRefresh);
         listening = true;
+      }
+      if (next.subscribe !== subscribedTo) {
+        unsubscribe?.();
+        subscribedTo = next.subscribe;
+        unsubscribe = next.subscribe?.(queueRefresh) ?? null;
+      }
+      if (listening) {
+        queueRefresh();
       }
     },
     dispose: () => {
+      unsubscribe?.();
+      unsubscribe = null;
+      subscribedTo = undefined;
       if (listening) {
         window.removeEventListener('keydown', handleKeyDown, true);
+        window.removeEventListener('focusin', queueRefresh, true);
+        window.removeEventListener('focusout', queueRefresh, true);
+        standingRefreshers.delete(queueRefresh);
         listening = false;
       }
+      setStanding([]);
     },
   };
 };

@@ -1,0 +1,72 @@
+const { open, menuItems, rightClick, click, clickMenu, logSince, logLen, bar, cellBox } = require('./common.cjs');
+const dlgState = (page) => page.evaluate(() => { const d = document.querySelector('.ssg-note-editor'); if (!d) return null; const t = d.querySelector('textarea'); return { label: d.getAttribute('aria-label'), value: t.value, readOnly: t.readOnly, buttons: [...d.querySelectorAll('button')].map((b) => b.textContent) }; });
+const changes = async (page, n) => (await logSince(page, n)).filter((e) => e.kind.startsWith('notes')).map((e) => (e.change ? `${e.kind} ${e.change.type} ${e.change.rowKey}/${e.change.columnKey} ${JSON.stringify(e.change.note?.text ?? null)} prev=${JSON.stringify(e.change.previous?.text ?? null)}` : e.kind));
+const noteOf = (page, rk, ck) => page.evaluate(([rk, ck]) => window.__mn1.notes().find((n) => n.rowKey === rk && n.columnKey === ck)?.text ?? null, [rk, ck]);
+const cellDesc = (page, rk, ck) => page.evaluate(([rk, ck]) => document.querySelector(`[aria-label="部品の在庫"] [data-row-key="${rk}"] [data-ssg-col-key="${ck}"]`)?.getAttribute('aria-description') ?? null, [rk, ck]);
+const notif = (page) => page.evaluate(() => [...document.querySelectorAll('.mantine-Notification-root')].map((n) => n.textContent));
+(async () => {
+  const { browser, page, consoleMsgs } = await open();
+  // A. 常に失敗: 足したメモが戻る
+  await page.evaluate(() => { window.__mn1.setFailMode('always'); });
+  let n = await logLen(page);
+  await rightClick(page, 'part-2', 'category');
+  await clickMenu(page, 'メモを追加');
+  await page.keyboard.type('仕入先に確認中');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(100);
+  console.log('A 直後', await noteOf(page, 'part-2', 'category'), await cellDesc(page, 'part-2', 'category'));
+  await page.waitForTimeout(1200);
+  console.log('A 失敗後', await noteOf(page, 'part-2', 'category'), await cellDesc(page, 'part-2', 'category'), await notif(page));
+  console.log(await changes(page, n));
+  await page.screenshot({ path: '../shots/18-note-fail.png' });
+  // B. 失敗(A1)を待つ間に同じセルへもう一度書く(A2 は成功)
+  await page.evaluate(() => { window.__mn1.serverSettings.minDelay = 1500; window.__mn1.serverSettings.maxDelay = 1600; window.__mn1.setFailMode('always'); });
+  n = await logLen(page);
+  await click(page, 'part-3', 'name');
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(200);
+  await page.keyboard.type('一回目');
+  await page.keyboard.press('Control+Enter');
+  await page.evaluate(() => window.__mn1.setFailMode('never'));
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(200);
+  console.log('B 開き直し', JSON.stringify(await dlgState(page)));
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('二回目');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(2500);
+  console.log('B 結果 UI', await noteOf(page, 'part-3', 'name'), 'セル', await cellDesc(page, 'part-3', 'name'), 'server', JSON.stringify(await page.evaluate(() => window.__mn1.serverLog.slice(-2).map((l) => [l.detail.type, l.detail.note?.text, l.ok]))));
+  console.log(await changes(page, n));
+  // C. 失敗の戻りが、同じセルのメモの画面を開いている間に来る
+  await page.evaluate(() => { window.__mn1.setFailMode('always'); });
+  n = await logLen(page);
+  await click(page, 'part-4', 'name');
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(200);
+  await page.keyboard.type('三回目');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Shift+F2');
+  await page.waitForTimeout(200);
+  console.log('C 開き直し', JSON.stringify(await dlgState(page)));
+  await page.keyboard.press('End');
+  await page.keyboard.type('+追記');
+  await page.waitForTimeout(2000); // 失敗して戻る
+  console.log('C 戻った後の画面', JSON.stringify(await dlgState(page)), 'notes', await noteOf(page, 'part-4', 'name'), 'セル', await cellDesc(page, 'part-4', 'name'));
+  await page.evaluate(() => window.__mn1.setFailMode('never'));
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(2200);
+  console.log('C 保存後', await noteOf(page, 'part-4', 'name'), 'セル', await cellDesc(page, 'part-4', 'name'));
+  console.log(await changes(page, n));
+  // D. 消したメモの保存が失敗 → 戻る
+  await page.evaluate(() => { window.__mn1.serverSettings.minDelay = 300; window.__mn1.serverSettings.maxDelay = 800; window.__mn1.setFailMode('always'); });
+  n = await logLen(page);
+  await rightClick(page, 'part-10', 'status');
+  await clickMenu(page, 'メモを削除');
+  await page.waitForTimeout(1200);
+  console.log('D 削除の失敗後', await noteOf(page, 'part-10', 'status'), await cellDesc(page, 'part-10', 'status'));
+  console.log(await changes(page, n));
+  console.log(consoleMsgs.filter(m => !m.includes('[vite]') && !m.includes('DevTools')).join('\n'));
+  await browser.close();
+})();

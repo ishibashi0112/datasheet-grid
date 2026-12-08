@@ -44,6 +44,55 @@ describe('isClearableSelection', () => {
 });
 
 describe('createEscapeClaimController', () => {
+  it('先に window の capture へ付いたリスナー(後からグリッドを描いた Mantine の Modal)にも、フォーカスのある要素の印が見える(1.18.0 の点検 MN1-01)', async () => {
+    const seen: (string | null)[] = [];
+    const early = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        seen.push((event.target as Element).getAttribute('data-mantine-stop-propagation'));
+      }
+    };
+    window.addEventListener('keydown', early, true);
+    disposers.push(() => window.removeEventListener('keydown', early, true));
+    let claimed = true;
+    const listeners = new Set<() => void>();
+    const root = document.createElement('div');
+    const inner = document.createElement('input');
+    root.appendChild(inner);
+    document.body.appendChild(root);
+    inner.focus();
+    const controller = createEscapeClaimController();
+    controller.update({
+      gridRootRef: { current: root },
+      isClaimedTarget: (target) => claimed && target === inner,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    });
+    disposers.push(() => controller.dispose());
+    await Promise.resolve();
+    pressEscape(inner);
+    expect(seen).toEqual(['true']);
+    // グリッドが使わなくなったら(状態の通知で)外す。
+    claimed = false;
+    for (const listener of listeners) {
+      listener();
+    }
+    await Promise.resolve();
+    expect(inner.hasAttribute('data-mantine-stop-propagation')).toBe(false);
+    pressEscape(inner);
+    expect(seen).toEqual(['true', null]);
+    // フォーカスが外へ移ったら外し、外したら付けたものを残さない。
+    claimed = true;
+    for (const listener of listeners) {
+      listener();
+    }
+    await Promise.resolve();
+    expect(inner.getAttribute('data-mantine-stop-propagation')).toBe('true');
+    controller.dispose();
+    expect(inner.hasAttribute('data-mantine-stop-propagation')).toBe(false);
+  });
+
   it('使う Escape は preventDefault し、Mantine 向けの印を次のタスクまで付ける', async () => {
     const { inner } = setup(() => true);
     const event = pressEscape(inner);

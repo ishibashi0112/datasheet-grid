@@ -1,0 +1,5 @@
+保存中: 元   先 スズキケンセツ
+失敗の後: 元 スズキケンセツ✕  先 ワタナベデンキ✕  cut overlay? false
+bar: [ '変更の保存に失敗しました(2 行)。値を元に戻しました×', '保存に失敗しました。値を戻しました' ]
+もう一度貼る: 元 スズキケンセツ  先 9 スズキケンセツ✓ [[9,["スズキケンセツ"]]]
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

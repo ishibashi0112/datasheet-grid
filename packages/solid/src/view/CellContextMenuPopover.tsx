@@ -7,6 +7,7 @@
 import { For, Match, Show, Switch, createMemo, createSignal, onCleanup } from 'solid-js';
 import { Portal } from '@solidjs/web';
 import type { CellContextMenuLayout } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/contextMenuController';
+import { toAriaKeyShortcuts } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/ariaKeyShortcuts';
 import type { GridContextMenuItem, GridResolvedSlots } from '../model/gridTypes';
 import { useGridPortal } from '../context/portal';
 import { createPortalTokens } from '../primitives/portalTokens';
@@ -124,6 +125,8 @@ function ActionItem(props: ActionItemProps) {
       type="button"
       role="menuitem"
       disabled={props.item.disabled}
+      // 追加(1.18.0 の見直し): キーは読み上げの名前に入れず、aria-keyshortcuts で渡します(React 版と同じ)。
+      aria-keyshortcuts={props.item.shortcut !== undefined ? toAriaKeyShortcuts(props.item.shortcut) : undefined}
       onClick={() => {
         // 利用者の onSelect は自分のフレームで呼ぶ(その中で action を始めても、メニューはすぐ閉じる。段階 4 の測り直し S4-21)。
         callInOwnFrame(props.item.onSelect);
@@ -142,6 +145,12 @@ function ActionItem(props: ActionItemProps) {
       {/* 左 14px のアイコンの枠(未指定でも空の枠で、ほかの項目と名前の左端をそろえる)。 */}
       <span class="ssg-menu-icon">{props.item.icon}</span>
       <span class="ssg-menu-label">{props.item.label}</span>
+      {/* 追加(1.18.0): キーの表示(右に寄せる。表示だけ = 読み上げの名前に入れない。React 版と同じ)。 */}
+      {props.item.shortcut !== undefined ? (
+        <span class="ssg-menu-shortcut" aria-hidden="true">
+          {props.item.shortcut}
+        </span>
+      ) : null}
     </button>
   );
 }

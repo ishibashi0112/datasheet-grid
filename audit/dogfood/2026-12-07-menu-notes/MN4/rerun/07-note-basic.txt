@@ -1,0 +1,20 @@
+1 dialog: {"name":"メモ(B1)","box":{"x":353,"y":149,"w":260,"h":191},"text":"","readOnly":false,"focusIsTextarea":true,"buttons":["保存"],"html":"<div role=\"dialog\" aria-label=\"メモ(B1)\" class=\"ssg-popover ssg-note-editor\" style=\"position: fixed; top: 149.188px; left: 353px; width: 260px; z-index: 1000;\"><div class=\"ssg-note-editor-header\"><span class=\"ssg-popover-title\">メモ</span><span class=\"ssg-note-editor-cell\" aria-hidden=\"true\">B1</span></div><textarea class=\"ssg-note-editor-input\" aria-label=\"メモの文\" aria-describedby=\"_r_2_\" rows=\"4\" spellcheck=\"false\"></textarea><div class=\"ssg-note-editor-actions\"><span id=\"_r_2_\" class=\"ssg-note-editor-hint\">Ctrl+Enter で保存 · Esc でやめる</span><button type=\"button\" class=\"ssg-filter-btn-primary\">保存</bu"}  cell box: {"right":349,"top":149}
+   保存後 dialog? false  note: {"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10"}  focus: ssg-shell  active: null
+   has-note class: ssg-body-cell ssg-body-cell--has-note  aria-description: 初回の打ち合わせ
+次回は 12/10
+   tooltip: "初回の打ち合わせ\n次回は 12/10"
+2 Shift+F2 dialog text: "初回の打ち合わせ\n次回は 12/10"
+   外を押した後 dialog? false  note: "初回の打ち合わせ\n次回は 12/10(追記)"  active: {"row":12,"col":5}
+3 Esc の後 dialog? false  note: "初回の打ち合わせ\n次回は 12/10(追記)"  focus: ssg-shell  件数 2
+4 同じ文 Ctrl+Enter 件数 2
+5 見るだけ: {"name":"メモ(G3)","box":{"x":923,"y":221,"w":260,"h":191},"text":"【システム】与信の審査中です","readOnly":true,"focusIsTextarea":true,"buttons":["閉じる"],"html":"<div role=\"dialog\" aria-label=\"メモ(G3)\" class=\"ssg-popover ssg-note-editor\" style=\"position: fixed; top: 221.188px; left: 923px; width: 260px; z-index: 1000;\"><div class=\"ssg-note-editor-header\"><span class=\"ssg-popover-title\">メモ</span><span class=\"ssg-note-editor-cell\" aria-hidden=\"true\">G3</span></div><textarea class=\"ssg-note-editor-input\" aria-label=\"メモの文\" aria-describedby=\"_r_6_\" rows=\"4\" readonly=\"\" spellcheck=\"false\">【システム】与信の審査中です</textarea><div class=\"ssg-note-editor-actions\"><span id=\"_r_6_\" class=\"ssg-note-editor-hint\">Esc で閉じる</span><button type=\"button\" class=\"ssg-filter-btn-second"}
+   打って Ctrl+Enter 後 dialog? false  note: {"rowKey":3,"columnKey":"creditLimit","text":"【システム】与信の審査中です","readOnly":true}
+6 削除: note null  last change {"type":"delete","rowKey":2,"columnKey":"name","note":null,"previous":{"rowKey":2,"columnKey":"name","text":"代表者が 4 月に交代。\n新しい代表: 山田 太郎"},"nextLength":1502}
+7 空で保存: note null  last change {"type":"delete","rowKey":1,"columnKey":"name","note":null,"previous":{"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10(追記)"},"nextLength":1501}
+8 cellNote のセルのメニュー: ["切り取りCtrl+X [Control+X]","コピーCtrl+C [Control+C]","貼り付けCtrl+V [Control+V]","---","内容を消すDelete [Delete]","---","メモを追加Shift+F2 [Shift+F2]","---","「0」で絞り込む","昇順で並び替え","降順で並び替え","---","顧客の詳細を開くEnter [Enter]"]
+   dialog text: ""
+   tooltip: "与信停止中(限度額 0 円)\n来月に再審査" aria-description: 与信停止中(限度額 0 円)
+来月に再審査
+changes: [{"type":"add","rowKey":1,"columnKey":"name","note":{"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10"},"previous":null,"nextLength":1503},{"type":"edit","rowKey":1,"columnKey":"name","note":{"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10(追記)"},"previous":{"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10"},"nextLength":1503},{"type":"delete","rowKey":2,"columnKey":"name","note":null,"previous":{"rowKey":2,"columnKey":"name","text":"代表者が 4 月に交代。\n新しい代表: 山田 太郎"},"nextLength":1502},{"type":"delete","rowKey":1,"columnKey":"name","note":null,"previous":{"rowKey":1,"columnKey":"name","text":"初回の打ち合わせ\n次回は 12/10(追記)"},"nextLength":1501},{"type":"add","rowKey":13,"columnKey":"creditLimit","note":{"rowKey":13,"columnKey":"creditLimit","text":"来月に再審査"},"previous":null,"nextLength":1502}]
+server saves: [["add",1,"name","ok"],["edit",1,"name","ok"],["delete",2,"name","ok"],["delete",1,"name","ok"],["add",13,"creditLimit","ok"]]
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

@@ -1,0 +1,157 @@
+---
+title: セルのメモ
+description: 利用者が画面でセルにメモを書く(cellNotes)・列の定義からメモを出す(cellNote)・保存する・Excel のメモへ出す
+---
+
+セルの右上に印を付け、マウスを乗せるとメモを出せます(Excel のメモと同じ)。メモには 2 種類あります。
+
+- **画面で書けるメモ**(`cellNotes` / `onCellNotesChange`。1.18.0 から): 利用者が右クリックや `Shift+F2` でセルにメモを書きます。メモの配列は利用側が持ちます。
+- **列の定義から決めるメモ**(列の `cellNote`): 「単価が 0 円」のように、行の値から決まる注意書きを出します。利用者は直せません。
+
+同じセルに両方あるときは、列の `cellNote` → 改行 → 書いたメモの順に出します。
+
+## デモ(作業の一覧)
+
+<CellNotesDemo />
+
+- 「担当」のセルを選んで `Shift+F2` を押すか、右クリックの「メモを追加」で、メモの画面が開きます。`Ctrl+Enter`(Mac は `⌘+Enter`)で保存、`Esc` でやめます。
+- メモのあるセルには右上に印が付き、マウスを乗せると出ます。右クリックの「メモを編集」「メモを削除」で直す・消すができます。
+- 「期限」の印は列の `cellNote`(期限を過ぎた作業に出す注意書き)で、画面では直せません。
+- 「進み具合」の 2 行目のメモは `readOnly: true` で、見るだけです。「見るだけの表」にすると、`onCellNotesChange` を外して全部のメモが見るだけになります。
+- 下に、最後の変更(`onCellNotesChange` の 2 つ目の引数)と、エクスポートの `notes` を出します。
+
+## 画面で書けるメモ(`cellNotes`)
+
+```tsx tab="React"
+import type { GridCellNote } from '@ishibashi0112/spreadsheet-grid';
+
+const [notes, setNotes] = useState<GridCellNote[]>([]);
+
+<SpreadsheetGrid
+  rows={rows}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // 右クリックの「メモを追加」「メモを編集」「メモを削除」
+  cellNotes={notes}
+  onCellNotesChange={(next) => setNotes(next)}
+/>
+```
+```tsx tab="Solid"
+import type { GridCellNote } from '@ishibashi0112/spreadsheet-grid-solid';
+
+const [notes, setNotes] = createSignal<GridCellNote[]>([]);
+
+<SpreadsheetGrid
+  rows={rows()}
+  columns={columns}
+  rowKeyGetter={(row) => row.id}
+  enableContextMenu="standard" // 右クリックの「メモを追加」「メモを編集」「メモを削除」
+  cellNotes={notes()}
+  onCellNotesChange={(next) => setNotes(next)}
+/>
+```
+
+メモは `{ rowKey, columnKey, text, readOnly? }` の配列で、行のキー(`rowKeyGetter`)と列のキーでセルに付きます。並べ替え・絞り込み・列の入れ替えをしても同じセルに付いていきます。`rowKeyGetter` が無い表ではメモは出ません(開発時に 1 回警告します)。
+
+### 開き方と書き方
+
+| 操作 | 動き |
+| --- | --- |
+| 右クリックの「メモを追加」「メモを編集」 | メモの画面を開く(`enableContextMenu="standard"` か、`getContextMenuItems` に `'note'`) |
+| `Shift+F2` | アクティブセルのメモの画面を開く(開くまでに打った文字もメモに入る) |
+| ハンドルの `openCellNote(viewRowIndex?, colIndex?)` | 指定のセル(省くとアクティブセル)のメモの画面を開き、アクティブセルもそのセルへ移す。開いたら `true`(メモを付けられないセル・見るだけの表のメモの無いセル・編集中・serverSide の読み込んでいない行は `false`) |
+| `Enter` | 改行 |
+| `Ctrl+Enter`(Mac は `⌘+Enter`)・「保存」 | 保存して閉じる |
+| `Esc` | 書かずに閉じる |
+| 画面の外を押す・表をスクロールする | 書き換えていれば保存して閉じる(打った文を失わない)。ページのスクロールでは閉じず、セルについていく |
+| 並べ替え・絞り込み・`applyState`・serverSide の取り直しでその行が動く・消える | 書き換えていれば保存して閉じる(別の行の位置に画面が残らないように) |
+| 文を空にして保存・「削除」・右クリックの「メモを削除」 | メモを消す |
+
+メモの画面はセルの右に開きます(収まらなければ左)。同じ文のまま閉じたときは `onCellNotesChange` を呼びません。メモの変更は元に戻す(`Ctrl+Z`)の履歴に入りません。メモの画面を開いたまま表を外す(別の画面へ移る)と、書きかけの文は保存されません。
+
+### 保存する
+
+`onCellNotesChange(next, change)` の `next` は変えた後の配列、`change` は 1 つの変更です。サーバーへ 1 つずつ送るときは `change` を使います。
+
+```tsx
+onCellNotesChange={(next, change) => {
+  setNotes(next);
+  // change = { type: 'add' | 'edit' | 'delete', rowKey, columnKey, note, previous }
+  void saveNote(change);
+}}
+```
+
+保存に失敗したら、その変更だけを戻します(待つ間に書いたほかのメモは残す)。`change.previous` は変える前のメモ(足したときは `null`)です。
+
+```tsx
+onCellNotesChange={(next, change) => {
+  setNotes(next);
+  saveNote(change).catch(() => {
+    setNotes((current) => {
+      const rest = current.filter((note) => !(note.rowKey === change.rowKey && note.columnKey === change.columnKey));
+      return change.previous === null ? rest : [...rest, change.previous];
+    });
+    showError('メモを保存できませんでした');
+  });
+}}
+```
+
+行を消しても、その行のメモは配列に残ります(元に戻すで行が戻れば、メモもまた出ます)。保存のときに要らないメモを外します。
+
+```tsx
+const save = async () => {
+  const rowKeys = new Set(rows.map((row) => row.id));
+  await api.save({ rows, notes: notes.filter((note) => rowKeys.has(note.rowKey)) });
+};
+```
+
+### 見るだけのメモ
+
+- `readOnly: true` のメモは見るだけです(メモの画面の入力欄は読み取り専用で、右クリックは「メモを見る」)。システムが付けたメモなどに使います。
+- `onCellNotesChange` を渡さない表では、すべてのメモが見るだけです。
+- `readOnly` の表(`readOnly` prop)でもメモは書けます(`readOnly` はセルの値を守る設定のため)。メモを書かせたくない表は `onCellNotesChange` を渡しません。
+
+### 書けるセル
+
+データの行 × 自分の列のセルです。グループ行・ラベル行・[入力行](/docs/guides/new-row)・[固定行](/docs/guides/pinned-rows)・合計行と、グリッドが足す列(行ドラッグのハンドルなど)には書けません。[結合したセル](/docs/guides/cell-span)は左上のセルのメモです。serverSide の表では読み込んだ行に書けます。
+
+## 列の定義から決めるメモ(`cellNote`)
+
+列の `cellNote` が文字を返したセルに印を出します。行の値で決まる注意書きに使います。
+
+```tsx
+const columns: GridColumn<Task>[] = [
+  {
+    key: 'due',
+    title: '期限',
+    width: 110,
+    cellNote: ({ row }) => (row.due < today && !row.done ? '期限を過ぎています' : undefined),
+  },
+];
+```
+
+詳しくは [API リファレンス](/docs/api/column#セルのメモcellnote)にあります。
+
+## Excel のメモへ出す
+
+`getExportData({ includeNotes: true })` の `notes`(`{ row, col, text }[]`)に、列の `cellNote` と書いたメモが入ります。ExcelJS ではセルの `note` に入れると Excel のメモになります([エクスポート](/docs/guides/export#セルのメモを含めるincludenotes))。CSV / TSV とコピーには入りません。
+
+```ts
+const { columns, rows, notes } = gridRef.current!.getExportData({ includeNotes: true });
+const ws = wb.addWorksheet('Sheet1');
+ws.addRow(columns.map((c) => c.title)); // 1 行目は見出し
+for (const r of rows) ws.addRow(r.map((cell) => cell.value));
+for (const note of notes ?? []) {
+  ws.getCell(note.row + 2, note.col + 1).note = note.text; // 見出しの 1 行のぶん + 2
+}
+```
+
+## 機能を選んで組み込むとき
+
+`/lite` では `cellNotesFeature` を足します(右クリックの項目も使うときは `contextMenuFeature` と `standardContextMenuFeature` も)。メモの画面は初めて開くときに読み込みます。列の `cellNote` と `includeNotes` は機能なしでも使えます。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, cellNotesFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, cellNotes: cellNotesFeature } });
+```

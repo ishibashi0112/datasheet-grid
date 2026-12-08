@@ -235,6 +235,31 @@ describe('syncPortalTokens', () => {
     expect(inlineTokens(portal)).toEqual({ '--ssg-panel-bg': 'black' });
   });
 
+  it('watchPortalTokens: グリッドが付ける Mantine の印(body の data-mantine-stop-propagation)では写し直さない', async () => {
+    rules = [{ matches: (el) => el.classList.contains('ssg-root'), vars: { '--ssg-accent': 'green' } }];
+    const { root, portal } = setup();
+    const stop = watchPortalTokens(() => root, portal);
+    const added: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        added.push(...record.addedNodes);
+      }
+    });
+    observer.observe(document.body, { childList: true });
+    document.body.setAttribute('data-mantine-stop-propagation', 'true');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    document.body.removeAttribute('data-mantine-stop-propagation');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(added).toEqual([]);
+    // ほかの属性の変化では今までどおり写し直す(読むための要素を足す)。
+    document.body.setAttribute('data-theme', 'dark');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(added.length).toBeGreaterThan(0);
+    document.body.removeAttribute('data-theme');
+    observer.disconnect();
+    stop();
+  });
+
   it('読むための見えない要素は後片付けする', () => {
     rules = [{ matches: (el) => el.classList.contains('ssg-root'), vars: { '--ssg-accent': 'green' } }];
     const { shell, portal } = setup();

@@ -80,6 +80,7 @@ import type { ToolPanelTab } from '../controllers/toolPanelController';
 import { createInertExportCommands, type GridCoreFeatures } from './features';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
+import type { CellNoteIndex } from '../logic/cellNotes';
 import { wrapRowModelForPage, type PageWindow } from '../logic/pagination';
 
 // 状態(getState)に入れるページと 1 ページの行の数(行が 0 の間は store に残しているページ)。
@@ -146,6 +147,10 @@ const warnDiffInactive = (warned: Set<string>, method: string): void => {
 export type GridApiArgs<T> = {
   // 追加(1.16.0 / セルの結合): エンジンの結合のコントローラ(エクスポートの cellSpans。機能が無ければ代役)。
   cellSpans?: CellSpanController<T> | undefined;
+  // 追加(1.18.0 / 画面で書けるメモ): 書いたメモの表(エクスポートの notes。機能が無い・効いていなければ undefined)と、メモの画面を
+  //   開く口(openCellNote。セルはページの中の番号。開いたら true)。
+  cellNotes?: CellNoteIndex | undefined;
+  openCellNote?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(英語対応): グリッドの文言(getInvalidCells のメッセージ・エクスポートの小計。未指定は日本語の既定)。
   localeTexts?: ResolvedGridLocaleText;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
@@ -348,6 +353,10 @@ export type GridApi<T> = {
   // 変更(1.9.0 の実アプリの点検 T3-02 / T6-09): transient = 打っている途中の検索の移動。前の transient の移動で開いた親を、その後に
   //   開閉が変わっていなければ閉じ直します(新しい行の親は除く)。打ち終わりの結果の親だけが開いて残る。
   revealCell: (rowKey: GridRowKey, colIndex: number, transient?: boolean | undefined) => void;
+  // 追加(1.18.0 / 右クリックの「上に / 下に行を挿入」): 足した行のセルを、行が変わった次の描画で選んで見える所へ(ページ送りなら
+  //   そのページへ替える)。今の行モデルでは探しません(行のキーが行の番号の表では、足す前の別の行と同じキーになるため)。次の行モデルに
+  //   無い(絞り込みで見えない・親が採らなかった)ときや 1 秒たったときは何もしません。
+  revealAfterRowsChange: (rowKey: GridRowKey, colIndex: number) => void;
   // 追加(1.9.0): 木の列のセルのキー(Alt+Shift+↓ / ↑)の開閉。木の列のセルなら true(子が無い行でもキーを使う)。
   toggleTreeCell: (cell: { row: number; col: number }, open: boolean) => boolean;
   // 追加(1.3.0 / S4-22): グリッドを外したとき(アンマウント。React は useControllerLifecycle、Solid は connectController が
@@ -561,6 +570,23 @@ export const createGridApi = <T,>(
     }
     const align = 'auto';
     applyScroll(verticalTargetFor(viewIndex, align), null, align);
+  };
+  // 行モデルが変わった後に、無かったキーの行をもう一度探して見せる(revealAfterRowsChange・ツリーの revealRow)。
+  const retryUnknownReveal = () => {
+    const s = args;
+    const retry = unknownReveal;
+    if (!s || retry === null || retry.rowModel === s.rowModel) {
+      return;
+    }
+    unknownReveal = null;
+    if (Date.now() <= retry.until) {
+      reveal(retry.rowKey, retry.colIndex);
+      // やり直しでも無いキーなら、もう待たない(reveal の中で控え直したもの。TS は reveal の中の代入を追わない)。
+      const again = unknownReveal as typeof retry | null;
+      if (again !== null && again.rowKey === retry.rowKey && again.rowModel === s.rowModel) {
+        unknownReveal = null;
+      }
+    }
   };
   // 親を開いて(閉じた中なら)その行(colIndex があればそのセルを選ぶ)を見える所へ。開いたときは次の描画で。
   //   ツリーデータでない表でも、見えている行ならスクロールします。絞り込みで外れた行・無いキーでは何もしません。
@@ -996,6 +1022,68 @@ export const createGridApi = <T,>(
     // ── フォーカス / 編集の開始(dogfood DU-02)──
     focus: () => {
       args?.focusGrid?.();
+    },
+    // 追加(1.18.0 / 画面で書けるメモ): アクティブセル(か渡したセル)のメモの画面を開きます(Shift+F2 と同じ)。開いたら true。
+    //   メモを書ける表か、そのセルにメモがあるときだけ。編集中は開きません。ほかのページのセルはページを替えて描いてから開きます
+    //   (そのときは true)。
+    openCellNote: (viewRowIndex?: number, colIndex?: number) => {
+      const s = args;
+      if (!s || !s.openCellNote) {
+        return false;
+      }
+      if ((viewRowIndex === undefined) !== (colIndex === undefined)) {
+        return false;
+      }
+      const ui = currentUi(s);
+      if (ui.editingCell !== null) {
+        return false;
+      }
+      const target =
+        viewRowIndex === undefined || colIndex === undefined
+          ? ui.activeCell && { row: absoluteRow(s, ui.activeCell.row), col: ui.activeCell.col }
+          : { row: viewRowIndex, col: colIndex };
+      if (
+        !target ||
+        !Number.isInteger(target.row) ||
+        !Number.isInteger(target.col) ||
+        target.row < 0 ||
+        target.row >= fullRowCount(s) ||
+        target.col < 0 ||
+        target.col >= s.orderedColumns.length
+      ) {
+        return false;
+      }
+      const located = localRow(s, target.row);
+      const local = { row: located.row, col: target.col };
+      // 追加(1.18.0 の点検 MN5-05 / MN4-08): 渡したセルがアクティブセルでなければ、開いたらアクティブセルをそのセルへ移します
+      //   (遠くの行で開くと、閉じた後の表は前のアクティブセルの所へ戻り、キーもそこで効いていた。startEditing と同じ)。
+      const moveActive = (latest: GridApiArgs<T>, cell: CellCoord) => {
+        const active = currentUi(latest).activeCell;
+        if (active !== null && active.row === cell.row && active.col === cell.col) {
+          return;
+        }
+        latest.dispatch(gridActions.startSelection(cell));
+        latest.dispatch(gridActions.endSelection());
+      };
+      if (located.switched) {
+        runAfterPage(s, () => {
+          const latest = args;
+          if (!latest) {
+            return;
+          }
+          const cell = toSpanAnchor(latest, local);
+          if (latest.openCellNote?.(cell)) {
+            moveActive(latest, cell);
+          }
+        });
+        return true;
+      }
+      const cell = toSpanAnchor(s, local);
+      if (!s.openCellNote(cell)) {
+        return false;
+      }
+      moveActive(s, cell);
+      return true;
     },
     startEditing: (viewRowIndex?: number, colIndex?: number) => {
       const s = args;
@@ -2057,7 +2145,8 @@ export const createGridApi = <T,>(
         name === 'focusNewRow' ||
         name === 'commitNewRow' ||
         name === 'goToNextChange' ||
-        name === 'goToPrevChange'
+        name === 'goToPrevChange' ||
+        name === 'openCellNote'
       ) {
         return false;
       }
@@ -2084,17 +2173,13 @@ export const createGridApi = <T,>(
       if (previousHeight !== next.physicalBodyHeight) {
         bottomPinHeightChanged = true;
       }
-      const retry = unknownReveal;
-      if (retry !== null && retry.rowModel !== next.rowModel) {
-        unknownReveal = null;
-        if (Date.now() <= retry.until) {
-          reveal(retry.rowKey, retry.colIndex);
-          // やり直しでも無いキーなら、もう待たない(reveal の中で控え直したもの。TS は reveal の中の代入を追わない)。
-          const again = unknownReveal as typeof retry | null;
-          if (again !== null && again.rowKey === retry.rowKey && again.rowModel === next.rowModel) {
-            unknownReveal = null;
-          }
-        }
+      // 変更(1.18.0 の点検 MN5-01): 行が変わった後の選び直し(revealAfterRowsChange)も、deferBottomPin のとき(Solid 版)は
+      //   effect の外(次のマイクロタスクか、呼び出し側の flushPendingReveal)で(update は effect の中で呼ばれ、選択の書き込みで
+      //   開発ビルドに EFFECT_WRITES_OWN_SOURCE が出ていた。右クリックの行の挿入の後)。
+      if (!next.deferBottomPin) {
+        retryUnknownReveal();
+      } else if (unknownReveal !== null && unknownReveal.rowModel !== next.rowModel) {
+        queueMicrotask(retryUnknownReveal);
       }
       if (!next.deferBottomPin) {
         // 追加(1.9.0 / ツリーデータ): revealRow で親を開いた後のスクロール(開いた後の行の数で描いた後)。deferBottomPin の
@@ -2110,7 +2195,13 @@ export const createGridApi = <T,>(
     horizontalTargetFor,
     scrollToCellInternal,
     settleBottomPin,
-    flushPendingReveal,
+    flushPendingReveal: () => {
+      retryUnknownReveal();
+      flushPendingReveal();
+    },
+    revealAfterRowsChange: (rowKey, colIndex) => {
+      deferUnknownReveal(rowKey, colIndex);
+    },
     revealCell: (rowKey, colIndex, transient) => {
       const s = args;
       const previous = transientOpened;

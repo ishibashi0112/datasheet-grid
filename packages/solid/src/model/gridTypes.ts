@@ -73,6 +73,8 @@ export type GridContextMenuActionItem = Core.GridContextMenuActionItem<SolidGrid
 export type GridContextMenuLabelItem = Core.GridContextMenuLabelItem<SolidGridTypes>;
 export type GridContextMenuCustomItem = Core.GridContextMenuCustomItem<SolidGridTypes>;
 export type GridContextMenuItem = Core.GridContextMenuItem<SolidGridTypes>;
+/** `getContextMenuItems` が返す配列の 1 つ(項目か標準の項目の名前。1.18.0 から)。 */
+export type GridContextMenuEntry = Core.GridContextMenuEntry<SolidGridTypes>;
 export type GridSlotProps = Core.GridSlotProps<SolidGridTypes>;
 export type GridResolvedSlot = Core.GridResolvedSlot<SolidGridTypes>;
 export type GridResolvedSlots = Core.GridResolvedSlots<SolidGridTypes>;

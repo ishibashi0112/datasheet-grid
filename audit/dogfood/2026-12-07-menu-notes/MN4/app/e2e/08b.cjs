@@ -1,0 +1,58 @@
+const { open, cellCenter, waitLoaded, menuItems } = require('./lib.cjs');
+const cellText = (page, rowKey, colKey) => page.evaluate(([r, c]) => document.querySelector(`[role="row"][data-row-key="${r}"] [data-ssg-col-key="${c}"]`)?.textContent, [String(rowKey), colKey]);
+const noteAt = (page, rowKey, col) => page.evaluate(([r, c]) => window.__app.getNotes().find((n) => String(n.rowKey) === r && n.columnKey === c)?.text ?? null, [String(rowKey), col]);
+(async () => {
+  const { browser, page, logs } = await open();
+  await waitLoaded(page);
+  await page.waitForTimeout(800);
+  // 値の保存中に右クリック
+  await page.evaluate(() => { window.__app.serverControls.writeDelay = 2500; });
+  let c = await cellCenter(page, 8, 'kana');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('F2');
+  await page.keyboard.press('End');
+  await page.keyboard.type('X');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  console.log('保存中 value:', await cellText(page, 8, 'kana'));
+  c = await cellCenter(page, 8, 'kana');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(200);
+  console.log('e) 保存中のセルのメニュー:', JSON.stringify(await menuItems(page)));
+  await page.screenshot({ path: '/tmp/dogfood-mn/MN4/shots/08b-saving-menu.png' });
+  await page.keyboard.press('Escape');
+  // 同じ行の別のセル
+  c = await cellCenter(page, 8, 'name');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(200);
+  console.log('   同じ行の別のセル:', JSON.stringify(await menuItems(page)));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(2800);
+  c = await cellCenter(page, 8, 'kana');
+  await page.mouse.click(c.x, c.y, { button: 'right' });
+  await page.waitForTimeout(200);
+  console.log('   保存の後:', JSON.stringify(await menuItems(page)), await cellText(page, 8, 'kana'));
+  await page.keyboard.press('Escape');
+  // c) やり直し: 値の保存の失敗とメモ
+  await page.evaluate(() => { window.__app.serverControls.noteDelay = 200; });
+  c = await cellCenter(page, 6, 'kana');
+  await page.mouse.click(c.x, c.y);
+  await page.keyboard.press('Shift+F2');
+  await page.waitForSelector('[role="dialog"] textarea');
+  await page.keyboard.type('kana check');
+  await page.keyboard.press('Control+Enter');
+  await page.waitForTimeout(500);
+  await page.evaluate(() => { window.__app.serverControls.forceFailNextWrite = 1; window.__app.serverControls.writeDelay = 800; });
+  const before = await cellText(page, 6, 'kana');
+  await page.keyboard.press('F2');
+  await page.keyboard.press('End');
+  await page.keyboard.type('KK');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  console.log('c) 保存中 value:', await cellText(page, 6, 'kana'), 'note:', await noteAt(page, 6, 'kana'));
+  await page.waitForTimeout(1200);
+  console.log('   失敗の後 value:', await cellText(page, 6, 'kana'), '(元', before, ') note:', await noteAt(page, 6, 'kana'), 'mark:', await page.evaluate(() => document.querySelector('[role="row"][data-row-key="6"] [data-ssg-col-key="kana"]').className));
+  await page.screenshot({ path: '/tmp/dogfood-mn/MN4/shots/08-value-fail.png' });
+  console.log(logs.join('\n'));
+  await browser.close();
+})();

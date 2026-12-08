@@ -1,0 +1,8 @@
+type 後: editing? { ae: 'DIV.ssg-shell', val: undefined }
+Enter 後: {
+  ae: 'INPUT.ssg-cell-editor-input',
+  val: 'ワタナベデンキ',
+  active: { row: 7, col: 2 }
+}
+右クリック: null INPUT.ssg-cell-editor-input
+[info] %cDownload the React DevTools for a better development experience: https://react.dev/link/react-devtools font-weight:bold

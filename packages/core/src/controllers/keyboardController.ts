@@ -78,6 +78,9 @@ export type KeyboardControllerArgs<T> = {
   //   ⌘+H は macOS のアプリを隠すキーなので使わない(Ctrl だけ)。
   openFindReplace?: (() => void) | undefined;
   handleCellDoubleClick: (cell: CellCoord) => void;
+  // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 でアクティブセルのメモの画面を開く(開いたら true)。メモを書けない表・メモの無い
+  //   セル(見るだけの表)は false で、今までどおり F2 と同じく編集を始めます。
+  onOpenCellNote?: ((cell: CellCoord) => boolean) | undefined;
   isWholeGridSelected: boolean;
   selectEntireGrid: () => void;
   onUndo: () => void;
@@ -697,6 +700,18 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
     }
     if (event.key === 'Enter' || event.key === 'F2') {
       event.preventDefault();
+      // 追加(1.18.0 / 画面で書けるメモ): Shift+F2 はメモ(Excel と同じキー)。
+      if (
+        event.key === 'F2' &&
+        event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        uiState.activeCell &&
+        args.onOpenCellNote?.(uiState.activeCell)
+      ) {
+        return;
+      }
       if (uiState.activeCell) {
         handleCellDoubleClick(uiState.activeCell);
         return;
