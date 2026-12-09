@@ -2137,7 +2137,8 @@ export type GridColumn<T, F extends GridFrameworkTypes = GridFrameworkTypes> = {
   /**
    * カスタムセル描画。`detailRow` prop 有効時は
    * `ctx.detail`(`{ expanded, expandable, toggle, setExpanded }`)
-   * で[展開行](https://datasheet-grid.vercel.app/docs/guides/detail-row)のトグルを自前配置できる。
+   * で[展開行](https://spreadsheet-grid.vercel.app/docs/guides/detail-row)
+   * のトグルを自前配置できる。
    *
    * @defaultValue プレーン `<span>`
    */
@@ -5797,7 +5798,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * dateSet フィルター条件の日付入力を利用側コンポーネント(Mantine `DatePickerInput` 等)
    * へ差し替えるスロット。既定は内製フィールド(自由入力 + ドリルアップカレンダー)。詳細は
    * GridColumn の「dateSet の日付入力(既定 UI)」「日付入力の差し替え(renderFilterDateInput)」
-   * 節と[ソートとフィルター](https://datasheet-grid.vercel.app/docs/guides/filter-sort)。
+   * 節と[ソートとフィルター](https://spreadsheet-grid.vercel.app/docs/guides/filter-sort)。
    *
    * @defaultValue 内製の日付フィールド
    */
@@ -6270,7 +6271,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * を描画する。指定時のみ有効で、未指定なら既存の描画・状態・イベント経路は一切変わらない。
    * `{ render, height?, isExpandable?, showToggleColumn?, className? }`。clientSide / serverSide
    * の両方で使える(serverSide の制約は節内)。詳細は「展開行(Master/Detail)」
-   * 節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/detail-row)を参照。
+   * 節と[ガイド](https://spreadsheet-grid.vercel.app/docs/guides/detail-row)を参照。
    *
    * @defaultValue —(無効)
    */
@@ -6292,7 +6293,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * `sticky: true` で現在セクションのラベルを列ヘッダー直下に固定。
    * `{ isLabelRow, getLabel, render?, height?, className?, sticky?, sortMode?, keepEmptySections?, exportText? }`。
    * 行グルーピング(`rowGroup`)とは別機能で併用不可。詳細は「ラベル行(見出し / 区切り行)」
-   * 節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/label-rows)。
+   * 節と[ガイド](https://spreadsheet-grid.vercel.app/docs/guides/label-rows)。
    *
    * @defaultValue —(無効)
    */
@@ -6431,7 +6432,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * を呼ぶ。clientSide(`rows` + `onRowsChange`)専用で、`dataSource`(serverSide)/ 行グルーピング中 /
    * `onRowsChange` 未指定ではハンドル列を出さない。ソート / フィルター適用中はハンドルを淡色 +
    * 理由ツールチップにして操作を無効化する(列は残る)。詳細は「行ドラッグ並び替え」
-   * 節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/row-drag)。
+   * 節と[ガイド](https://spreadsheet-grid.vercel.app/docs/guides/row-drag)。
    *
    * @defaultValue `false`
    */
@@ -6539,7 +6540,7 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * 表示は総行数とスクロール位置のみで駆動されるため **clientSide / SSRM の全構成で動作**。
    * オーバーレイは `pointer-events: none` で既存操作へ一切干渉しない。
    * 詳細は「スクロール位置インジケーター」
-   * 節と[ガイド](https://datasheet-grid.vercel.app/docs/guides/scroll-hint)を参照。
+   * 節と[ガイド](https://spreadsheet-grid.vercel.app/docs/guides/scroll-hint)を参照。
    *
    * @defaultValue —(無効)
    */

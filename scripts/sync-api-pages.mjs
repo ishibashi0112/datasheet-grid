@@ -4,14 +4,14 @@
 //   サイトが古いまま(またはその逆)の行が 10 か所以上たまっていました。正本は API_REFERENCE.md で、
 //   サイトのページはその ## 節(と一部の ### 節)を下の PAGES の割り当てどおりに並べたものです。
 //   サイトのページは手で編集しません(API_REFERENCE.md を直して再生成)。
-//   - 正本のドキュメントサイトへの絶対 URL(https://datasheet-grid.vercel.app/docs/…)は、サイトでは
+//   - 正本のドキュメントサイトへの絶対 URL(https://spreadsheet-grid.vercel.app/docs/…)は、サイトでは
 //     相対パス(/docs/…)に置き換えます。npm 同梱の API_REFERENCE.md からもガイドへ飛べるように、
 //     正本では絶対 URL で書きます。
 //   - 正本に ## 節を足したら、PAGES のどれかのページへ割り当てます(割り当てが無いと止まる)。
 //   追加(英語のドキュメントサイト 2026-12-05): 英語版の正本 packages/react/API_REFERENCE.en.md から、英語のページ
 //     (website/content/docs/api/*.en.mdx)も作ります。英語版は日本語版を行ごとに訳したもの(行の数・見出しの位置と
 //     段は同じ)なので、ページの割り当ては日本語版の見出しで決め、英語版は同じ番目の節を並べます。題と説明は PAGES の en。
-//     英語版のサイトへの絶対 URL(https://datasheet-grid.vercel.app/en/docs/…)は /en/docs/… に置き換えます。
+//     英語版のサイトへの絶対 URL(https://spreadsheet-grid.vercel.app/en/docs/…)は /en/docs/… に置き換えます。
 //   使い方(リポジトリ直下で):
 //     node scripts/sync-api-pages.mjs           … サイトのページを再生成して書き込む(pnpm run docs:api)
 //     node scripts/sync-api-pages.mjs --check   … ずれがあれば exit 1(書き込まない)
@@ -22,8 +22,8 @@ import { pathToFileURL } from 'node:url';
 export const REFERENCE_PATH = 'packages/react/API_REFERENCE.md';
 export const REFERENCE_EN_PATH = 'packages/react/API_REFERENCE.en.md';
 export const PAGES_DIR = 'website/content/docs/api';
-export const SITE_DOCS_URL = 'https://datasheet-grid.vercel.app/docs/';
-export const SITE_DOCS_URL_EN = 'https://datasheet-grid.vercel.app/en/docs/';
+export const SITE_DOCS_URL = 'https://spreadsheet-grid.vercel.app/docs/';
+export const SITE_DOCS_URL_EN = 'https://spreadsheet-grid.vercel.app/en/docs/';
 // 各ページの先頭に置く React / Solid の注記(website/components/mdx.tsx に登録した部品)
 export const FRAMEWORK_NOTE = '<ApiFrameworkNote />';
 

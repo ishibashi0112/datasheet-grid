@@ -7,9 +7,15 @@
 - **非推奨**: 今は使えますが、後の版で消す予定のものです。代わりに使うものと一緒に書きます。
 - **削除**: 前の版で非推奨にして、消したものです。1.0 からは major でだけ消します。
 
-版の上げ方と公開範囲は[バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning)にあります。
+版の上げ方と公開範囲は[バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning)にあります。
 
-詳しい使い方は[ドキュメントサイト](https://datasheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
+詳しい使い方は[ドキュメントサイト](https://spreadsheet-grid.vercel.app)と [API リファレンス](./packages/react/API_REFERENCE.md)を参照してください。
+
+## 未リリース
+
+### 変更
+
+- ドキュメントサイトの URL を、ライブラリの名前に揃えて https://spreadsheet-grid.vercel.app へ移しました。README・npm のページ・同梱の API リファレンスと Skill のリンクも新しい URL です。前の URL(datasheet-grid.vercel.app)は、同じページの新しい URL へ自動で転送します。
 
 ## 1.18.0 — 2026-12-08
 
@@ -80,7 +86,7 @@
 
 ### 追加
 
-- AI エージェントの道具。入口 `/ai` の `useGridAgentTools({ grid, columns, ... })`(React 版のフック)/ `createGridAgentTools`(Solid 版・コンポーネントの外・サーバー)で、AI エージェントがグリッドを操作する道具(ツール)を作れます。道具は名前・説明・入力の JSON Schema(strict の制約に合わせた形)と、グリッドのハンドルで動かす `execute` の組で、`registerGridAgentTools(agentTools, { signal })` でブラウザのエージェント(WebMCP の `document.modelContext.registerTool`)へ登録するか、`definitions` を自分のチャットの AI(Vercel AI SDK のクライアント側の道具・Claude / OpenAI のツール呼び出し)に渡して `execute(name, input)` で動かします。グリッドは AI を呼びません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/ai-agent))。
+- AI エージェントの道具。入口 `/ai` の `useGridAgentTools({ grid, columns, ... })`(React 版のフック)/ `createGridAgentTools`(Solid 版・コンポーネントの外・サーバー)で、AI エージェントがグリッドを操作する道具(ツール)を作れます。道具は名前・説明・入力の JSON Schema(strict の制約に合わせた形)と、グリッドのハンドルで動かす `execute` の組で、`registerGridAgentTools(agentTools, { signal })` でブラウザのエージェント(WebMCP の `document.modelContext.registerTool`)へ登録するか、`definitions` を自分のチャットの AI(Vercel AI SDK のクライアント側の道具・Claude / OpenAI のツール呼び出し)に渡して `execute(name, input)` で動かします。グリッドは AI を呼びません。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/ai-agent))。
   - 道具は `<name>_get_view`(列・今の条件・件数・選択。行のデータは返さない。道具で表せない条件 = 見せない列や道具の外の条件が掛かっていれば `otherConditions` で伝える)/ `<name>_set_view`(見え方。`/ai` の答えと同じ形と検査)/ `<name>_go_to_row`(その行へ移ってセルを選ぶ)の 3 つと、許したときだけの `<name>_read_rows`(`readRows`。今の並びの行を文字で読む、既定 50 行まで)/ `<name>_read_selection`(`readSelection`。選んだセルを読む、既定 500 セルまで)/ `<name>_set_cells`(`editCells`。セルに書く、既定 500 セルまで)。
   - 書く規則は貼り付けと同じで(読み取り専用・`canEditCell`・候補に無い値・`validationMode: 'reject'` の検査を守る)、書いたセルは 1 回の変更として `Ctrl/Cmd+Z` で戻せ、`trackChanges` なら未保存の印が付きます。serverSide の表は書き戻しで、保存の決着を待って結果を返します(失敗したら表は元の値)。書く前に聞くときは `confirm`(書けるセルだけを渡し、書けるセルが無ければ聞かない。`summary` は文言のキー `agentEditSummary`)。`columnHints` で `false` の列はどの道具にも見せず、見せない列がある表では `set_view` の検索(`search`)を使わせません(検索は見せない列の中身にも当たるため)。行の位置(`read_rows` の `start`・`go_to_row` の `index`)は今の並びのデータの行で数え、閉じたツリーの親・閉じたグループの中の行も数えます。serverSide で読み込み中のときは読み終わるまで待ちます。失敗は throw せず `{ ok: false, error }` を返します。
   - WebMCP の道具には `annotations`(`readOnlyHint`、書く道具は `consequentialHint`)が付きます。`registerGridAgentTools` は 1 つでも登録に失敗したら(同じ名前の表がもう登録しているなど)それまでに登録した道具も外して `false` を返します(`signal` で止めたときは警告しない)。
@@ -100,14 +106,14 @@
 
 ### 追加
 
-- 差分の表示。`trackChanges={{ baseline }}` に前の版の行(先月の表・サーバーの値・取り込む前のデータなど)を渡すと、今の `rows` と行のキーで比べ、変更のセルを黄、追加の行を緑で塗ります(既定の `trackChanges` は今までどおり)。保存済みの値が baseline の値になり、セルの左上の三角・行番号の点・ツールチップ(「変更(前: 120)」)・`getChanges()`(`added` / `removed` も入る)・右クリックメニューの `params.revertItems`・`revertChanges()`(baseline の値へ戻す)はそのまま使えます。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/diff-view))。
+- 差分の表示。`trackChanges={{ baseline }}` に前の版の行(先月の表・サーバーの値・取り込む前のデータなど)を渡すと、今の `rows` と行のキーで比べ、変更のセルを黄、追加の行を緑で塗ります(既定の `trackChanges` は今までどおり)。保存済みの値が baseline の値になり、セルの左上の三角・行番号の点・ツールチップ(「変更(前: 120)」)・`getChanges()`(`added` / `removed` も入る)・右クリックメニューの `params.revertItems`・`revertChanges()`(baseline の値へ戻す)はそのまま使えます。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/diff-view))。
   - `showRemoved: true` で、baseline にあって今は無い行を元の場所(baseline の並びですぐ前にあった今もある行の次)に赤の取り消し線で出します。表示だけで、アクティブセル・選択・編集・コピー・件数・集計・エクスポートは飛ばし、並べ替えと絞り込みは baseline の値で通します。行のグループ化・ラベル行・ツリーデータと一緒のときは出しません(開発時に警告)。
   - `changedOnly: true` で変更のある行だけ(行のグループ化とラベル行では当たりのあるグループ / 節、ツリーデータでは変更のある行と上の親)、`showOriginal: true` で変更のセルに前の値も並べます。`changedOnly` の表では `activeCellFollows` の既定が `'row'` です(編集で行が外れてもアクティブセルが同じ行に付いていく)。変更が無いときの空の表は「変更はありません」。
   - 下部バーに「追加 1 行・削除 2 行・変更 3 セル(2 行)」と、変更を順に回る ▲ ▼ のボタン。ハンドルの `goToNextChange()` / `goToPrevChange()` も同じ動きです(表示の順に変更のセル・追加の行・削除の行。端から反対の端へ。たたんだグループと閉じた木の中へは行きません)。回った先は読み上げます(`aria-live`)。
   - `onRowsChange` が無い表でも比べます(見比べるだけの表)。`markChangesSaved()` は何もせず、`applyRows` の `asSaved` は効きません(ふつうの `applyRows` として行を反映します。どちらも開発時に警告。保存したら、送った時点の行を新しい baseline にする)。大きな表は時間分割で比べます。
   - 公開の CSS: `.ssg-root--diff` / `.ssg-body-row--removed` / `.ssg-row-header-cell--removed` / `.ssg-body-row--change-target` / `.ssg-diff-original` / `.ssg-bar-chip--diff` / `.ssg-bar-diff-nav-btn`、トークン `--ssg-diff-changed` / `--ssg-diff-added` / `--ssg-diff-removed`(テーマの CSS では配分で決めます)。文言のキー 12 個(`diffChanges` / `diffComparing` / `diffPrevChange` / `diffNextChange` / `diffChangedCell` / `diffChangedRow` / `diffAddedRow` / `diffRemovedRow` / `diffNavCell` / `diffNavRow` / `diffNoChanges` / `dragRowDisabledRemoved`。英語の `localeTextEn` にも)。
   - `/lite` の機能の部品 `diffViewFeature`(`changeTrackingFeature` も要ります。Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では `baseline` は比べず(開発時に警告)、`trackChanges` は 1.8.0 の動きです。core の `GridCoreFeatures.diffView`。
-- 範囲の飾り。`rangeDecorations={[{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle? }]}` で、行のキー × 列のキーの範囲に色の枠と名札を描きます(型 `GridRangeDecoration`)。見せるだけで、ポインタを受けず、選択・編集・コピー・エクスポートには関わりません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/range-decorations))。
+- 範囲の飾り。`rangeDecorations={[{ id, rowKeys, columnKeys, color?, label?, labelColor?, fill?, lineStyle? }]}` で、行のキー × 列のキーの範囲に色の枠と名札を描きます(型 `GridRangeDecoration`)。見せるだけで、ポインタを受けず、選択・編集・コピー・エクスポートには関わりません。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/range-decorations))。
   - 並べ替え・絞り込み・列の入れ替えに付いていき、隣り合う行と列は 1 つの枠、離れたら分けます。固定列のペインごとに分けて境目に線を引かず、展開行の帯は避けます。絞り込みで消えた行・閉じた中の行・隠した列・読み込んでいない行は描かず、ラベル行・グループ行・合計行・固定行・入力行は対象外です。
   - 名札は見えている最初の枠にいつも出し、上の線にまたがせて上の行の文字を隠さない側へ寄せます(一番上の行・列見出しのすぐ下では枠の内側、範囲の上がスクロールで隠れたら見えている一番上の行へ)。名札の文字の色は `color` の上で読める白か濃い色を選びます(`labelColor` で決めることも)。同じ `id` の範囲が変わると枠が滑ります(`motion` の決まりに従う)。アクティブセルの読み上げの説明に名札を足します(エラー → メモ → 未保存 → 名札)。
   - 1,000 個を超えると開発時に警告します。飾りを変えても行やセルは描き直さず、描くたびに作り直す配列は中身で比べます。
@@ -122,14 +128,14 @@
 
 ### 追加
 
-- 検索と置換。`find={{ replace: true }}` で、検索バーに置換の段が付きます(既定は今までどおり検索だけ)。検索バーの左端の ▸ で開閉し、`Ctrl+H`(Mac も `Ctrl+H`。グリッドにフォーカスがあるときだけ)で置換の段を開いた形で開きます(`Ctrl/Cmd+F` は閉じた形)。**置換**は今の当たりのセルを置換後の文字で置き換えて次の当たりへ(置換後の欄の `Enter` も同じ)、**すべて置換**は今の当たりをすべて置き換えます(検索の 10,000 件の上限に関係なく全部の行を時間で分けて調べ、1 回の `onRowsChange` = 元に戻すも 1 回)。1 つのセルの当たりはすべて置き換え、大文字と小文字は検索の `caseSensitive` のまま、正規表現は使いません。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/find))。
+- 検索と置換。`find={{ replace: true }}` で、検索バーに置換の段が付きます(既定は今までどおり検索だけ)。検索バーの左端の ▸ で開閉し、`Ctrl+H`(Mac も `Ctrl+H`。グリッドにフォーカスがあるときだけ)で置換の段を開いた形で開きます(`Ctrl/Cmd+F` は閉じた形)。**置換**は今の当たりのセルを置換後の文字で置き換えて次の当たりへ(置換後の欄の `Enter` も同じ)、**すべて置換**は今の当たりをすべて置き換えます(検索の 10,000 件の上限に関係なく全部の行を時間で分けて調べ、1 回の `onRowsChange` = 元に戻すも 1 回)。1 つのセルの当たりはすべて置き換え、大文字と小文字は検索の `caseSensitive` のまま、正規表現は使いません。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/find))。
   - 置き換えるのは文字の列(値が文字で画面の文字が値と同じ列)と選択(`select`)の列(画面の名前を置き換え、結果が候補の名前か値になるときだけ書く。`allowFreeText` の列は文字を書く)。書く値は貼り付けと同じ規則(`parseClipboardValue`・`validationMode: 'reject'` の検査)です。変更できないセル・数値 / 日付 / 時刻 / 日時 / チェックボックス / 自作のエディタ / 複数選択の列・`valueFormatter` で表示を変えた列・計算の列・断られる値・候補に無い名前になる選択の列・置き換えても値が変わらないセルは飛ばし、「4 件を置換、1 件は置換できないため飛ばしました」のように数を出します(飛ばした当たりは同じ印のまま残ります。1 件ずつの置換は飛ばした理由を出します)。
   - 「選んだ範囲だけ」: チェックを入れた時点の選択(2 つ以上のセル)の中だけを探して置き換えます(件数・印・↑↓ も範囲の中だけ)。範囲を選んでから探す文字を打った後(当たりへ移って選択が 1 セルになった後)でも、打つ前の範囲を使います。範囲は行で覚え(置き換えた行が絞り込みから外れても、範囲の外の行は入らない)、薄い色(公開の CSS `.ssg-find-scope-overlay`)で見え、並べ替え・絞り込み・列などで見え方を変えると外れます。
   - 読み取り専用の表(`readOnly`・`onRowsChange` が無い)では置換の段を出さず、`serverSide` の表では使えません(開発時に警告)。
   - ハンドル: `openFind` が `{ query?, replace? }`(型 `GridFindOpenOptions`)も受け、`replaceNext(text)` / `replaceAll(text)`(戻り値 `GridFindReplaceResult` = `{ replaced, skipped }`。`replaceAll` は Promise)を足しました。
   - 文言のキー 20 個(`findReplaceShow` / `findReplaceHide` / `findReplaceToggleHint` / `findReplacePlaceholder` / `findReplaceInput` / `findReplace` / `findReplaceHint` / `findReplaceAll` / `findInSelection` / `findReplacing` / `findReplaced` / `findReplacedSkipped` / `findReplaceNothing` / `findReplaceCellSkipped` / `findReplaceCellUnsupported` / `findReplaceCellNotOption` / `findReplaceCellInvalid` / `findReplaceCellUnchanged` / `findInSelectionNeedsRange` / `findReplaceInterrupted`。英語の `localeTextEn` にも)。
   - `/lite` の機能の部品 `findReplaceFeature`(`findFeature` も要ります。Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では `find={{ replace: true }}` でも検索だけです(開発時に警告)。core の `GridCoreFeatures.findReplace`。
-- 書式つきのコピー。`copyFormat="rich"` で、コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)が TSV(text/plain)と一緒に罫線・寄せ・色の付いた表(text/html)もクリップボードへ書きます(既定 `'text'` は今までどおり TSV だけ)。Excel・Google スプレッドシート・Word・Gmail・Outlook に貼ると表の形になり、このグリッドへの貼り付けは今までどおり TSV を読みます。ガイドは[書式つきのコピー](https://datasheet-grid.vercel.app/docs/guides/rich-copy)。
+- 書式つきのコピー。`copyFormat="rich"` で、コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)が TSV(text/plain)と一緒に罫線・寄せ・色の付いた表(text/html)もクリップボードへ書きます(既定 `'text'` は今までどおり TSV だけ)。Excel・Google スプレッドシート・Word・Gmail・Outlook に貼ると表の形になり、このグリッドへの貼り付けは今までどおり TSV を読みます。ガイドは[書式つきのコピー](https://spreadsheet-grid.vercel.app/docs/guides/rich-copy)。
   - 行と列は文字のコピーと同じ(合成列なし・`isRowExportable`)。表のセルは画面と同じ文字(`valueFormatter` / エディタの種類で決まる文字)で、すべてのセルに罫線、見出しは太字で地の色、寄せは列の `align`。色は状態チップ(`conditionalFormat.chips`)とカラースケール(`colorScale`)だけを、コピーした時点の色(`#rrggbb`)で背景と文字の両方に書きます(表の地と文字の色は書かない)。表がダークのときもライトのときの色です。データバーと `renderCell` の列は文字だけ。数値・日付・時刻・日時・チェックボックス以外の列は、Excel が数や日付に読み替えないよう「文字列」の書式で書きます。
   - 20,000 セルを超える範囲は TSV だけ書きます。`navigator.clipboard.write`(`ClipboardItem`)が無いブラウザ(Firefox 126 まで)は `copy` イベントで書き、どちらも書けなければ TSV だけ(今までどおり)。
   - `copyHeaders`: コピーの先頭に列の名前の行を入れます(列のグループ `columnGroups` があればその段も。`copyFormat="text"` でも効きます)。切り取りと 1 セルだけのコピーには入れず、このグリッドでコピーした見出しつきの文字をそのままこのグリッドへ貼ったときは、見出しの行を飛ばします(点線が消えた後も)。
@@ -147,13 +153,13 @@
 ### 追加
 
 - 行ごとのエディタ。列の `editorForRow: (row) => GridColumnEditor | undefined` で、同じ列でも行ごとにエディタを変えられます(項目の種類ごとに値の型が違う設定値の表など)。返したエディタが `editor` に勝ち、`undefined` を返した行は `editor` です。開くエディタ・既定パーサ(確定・貼り付け・`Delete`)・number の組み込みの検査・チェックボックスのセルの描画と `Space`・`imeDirectInput`・select の `clipboard: 'label'`・フィルハンドルの既定・検索の対象・`Ctrl+;` を行のエディタで決めます。フィルハンドル・`Ctrl+D` / `Ctrl+R`・一括入力(`Ctrl+Enter`)で、写す元と写す先の行のエディタの種類が違うとき(数値の行の値をチェックボックスの行へ など)は、貼り付けと同じく文字にしてから写す先の行のパーサで読みます。行の無い所(列フィルターの `filterType: 'auto'` の推定など)は `editor` を使います。関数は描く途中で呼ばれるので純粋で軽くしてください。編集の間に外から行が変わってエディタの種類が替わったら、編集を取り消します。`editor` の型は今までと同じです(関数は入らないので、`column.editor?.type` を読むコードはそのまま通ります。行ごとのエディタも見たいときは `column.editorForRow?.(row) ?? column.editor`)。
-- 時刻・日時のエディタと、日付のカレンダー。`editor: { type: 'time' }`(値は `'HH:mm'`)/ `{ type: 'datetime' }`(値は `'YYYY-MM-DDTHH:mm'`。タイムゾーンなし・秒なし)/ `{ type: 'date', picker: 'calendar' }`。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日`・全角の数字も読みます(年が無ければ今年)。date と datetime は下にグリッドの見た目のカレンダー(日を押すと date は確定、datetime は日付だけ変えて編集を続ける)、time は `picker: 'list'` で下に `step` 分(既定 15 分)ごとの時刻の一覧、datetime は `timeInput: true` でカレンダーの下に時刻の入力欄。`↑` / `↓` で 1 日 / `step` 分ずつ動き(`↑` が後。時刻の一覧では一覧の向きで `↓` が後)、読めない文字は「時刻で入力してください(例: 9:30)」などを出して編集を続けます。datetime の日付だけの文字は `defaultTime`(既定 `'00:00'`)、時刻だけの文字はセルの日付のその時刻です。タッチが主の端末では、値から開いたときブラウザの入力欄で開きます。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/date-time-editors))。
+- 時刻・日時のエディタと、日付のカレンダー。`editor: { type: 'time' }`(値は `'HH:mm'`)/ `{ type: 'datetime' }`(値は `'YYYY-MM-DDTHH:mm'`。タイムゾーンなし・秒なし)/ `{ type: 'date', picker: 'calendar' }`。どれもセルがそのまま文字の入力欄になり、`930`・`9時30分`・`3pm`・`12/5`・`1205`・`2026年12月5日`・全角の数字も読みます(年が無ければ今年)。date と datetime は下にグリッドの見た目のカレンダー(日を押すと date は確定、datetime は日付だけ変えて編集を続ける)、time は `picker: 'list'` で下に `step` 分(既定 15 分)ごとの時刻の一覧、datetime は `timeInput: true` でカレンダーの下に時刻の入力欄。`↑` / `↓` で 1 日 / `step` 分ずつ動き(`↑` が後。時刻の一覧では一覧の向きで `↓` が後)、読めない文字は「時刻で入力してください(例: 9:30)」などを出して編集を続けます。datetime の日付だけの文字は `defaultTime`(既定 `'00:00'`)、時刻だけの文字はセルの日付のその時刻です。タッチが主の端末では、値から開いたときブラウザの入力欄で開きます。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/date-time-editors))。
   - date の既定(`picker` 無し = `'native'`)は今までどおりブラウザの `<input type="date">` です。
   - 貼り付けと既定のパーサ: time は `9:30`・`09:30:00`(秒は 0 だけ)・`9:30 PM`・`9時30分`、datetime は日付と時刻を `T` か空白でつないだ文字(日付だけなら `defaultTime`)を読み、読めない文字はそのまま入れます(`strict: true` で印。数字だけの「930」とタイムゾーン付きの文字は読まない)。datetime のセル・コピー・CSV の文字は `'YYYY-MM-DD HH:mm'`(`valueFormatter` が無いとき)。
   - 列フィルターの `filterType: 'auto'` は、datetime の列が日付の値の一覧(`dateSet`)、time の列は値から決めます。`excelShortcuts` の `Ctrl+;` は datetime の列に今日の日付と `defaultTime` を書き、time の列には書きません。フィルハンドルで引くと、時刻は 1 時間ずつ(2 つ以上なら分の間隔で)、日時は 1 日ずつ続きます。グローバルフィルターは datetime の列の画面の文字(`2026-12-05 09:30`)でも当たります。
   - 文言のキー `enterTime` / `enterDateTime` / `dateEditorCalendar` / `timeEditorList` / `dateTimeEditorTime`(英語の `localeTextEn` にも)。カレンダーの部品は開いたときに読み込みます(`preloadGridPopups()` でも先に読む)。
   - `/lite` の機能の部品 `dateTimeEditorsFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。無い構成では time / datetime は文字の入力欄、`picker: 'calendar'` の date はブラウザの日付の入力欄で開きます(開発時に警告)。
-- 複数選択。select エディタの `multiple: true` で、1 つのセルに候補をいくつでも選べます(担当者・タグ・スキルなど)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、`null` / `undefined` は `[]` と同じ)で、並びは候補の並びにそろえます。セルは選んだ候補の名前のチップ(切れるときはポインタを乗せると全部の名前)、エディタは下に候補の一覧(チェックつき)で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し、候補を押すと印が切り替わるだけ(確定しない)、フォーカスが外れたら確定します。`search: true` / `loadOptions` の列は打って絞れます(打った直後の `Space` は文字、`↑` / `↓` の後は印。文字を打ってあるときの `Enter` はハイライトの候補を足して打った文字を消し、もう一度 `Enter` で確定)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/multi-select))。
+- 複数選択。select エディタの `multiple: true` で、1 つのセルに候補をいくつでも選べます(担当者・タグ・スキルなど)。値は候補の `value` の配列(`string[]`。何も選んでいなければ `[]`、`null` / `undefined` は `[]` と同じ)で、並びは候補の並びにそろえます。セルは選んだ候補の名前のチップ(切れるときはポインタを乗せると全部の名前)、エディタは下に候補の一覧(チェックつき)で、`Space` で印を付け外し、`Enter` で確定、`Escape` で取り消し、候補を押すと印が切り替わるだけ(確定しない)、フォーカスが外れたら確定します。`search: true` / `loadOptions` の列は打って絞れます(打った直後の `Space` は文字、`↑` / `↓` の後は印。文字を打ってあるときの `Enter` はハイライトの候補を足して打った文字を消し、もう一度 `Enter` で確定)。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/multi-select))。
   - コピー・CSV・エクスポートの文字は値を「、」(英語の `localeTextEn` は「, 」。文言のキー `multiSelectSeparator`)でつなぎ、貼り付けた文字は区切りで分けて候補の名前か値に当てます。値の一覧の列フィルターは、選んだ値のどれかを含む行を残し、文字の条件(含む / 等しい など)は値ごとの名前と値で比べます。セル内検索は名前に(値どうしの区切りには当たりません)、グローバルフィルターは名前と値に当たります。並べ替えは候補の順に並べた名前をつないだ文字で比べ(何も選んでいない行は末尾)、`rowGroup` は値の集まりで分けます(並びの違う配列も同じグループ)。固定行(`pinnedTopRows` / `pinnedBottomRows`)のセルもチップで描きます。フィルハンドル・`Ctrl+D`・一括入力では行ごとに別の配列を書きます。何も変えない確定は書かず、変更の追跡と変更のハイライトは中身で比べます。
   - この版では `allowFreeText`・`fillRow`・選べる数の上限・値ごとの行のグループ化は使えません(書くと開発時に警告。`rowGroup` は値の組み合わせごとのグループ)。
   - 公開の CSS `.ssg-multi-select-chips` / `.ssg-multi-select-chip`・トークン `--ssg-multi-select-chip-bg` / `--ssg-multi-select-chip-text`(テーマでは今のセルの色から決まります)、文言のキー `multiSelectSeparator` / `multiSelectHint` / `multiSelectSearchHint` / `multiSelectLoading` / `multiSelectFailed` / `multiSelectNoMatch`(英語にも)。
@@ -170,7 +176,7 @@
 
 ### 追加
 
-- 入力行。`newRow` を付けると、表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増えます(Excel のテーブル・Airtable の最後の行と同じ)。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、下書きのエディタの `Enter`・最後の列の `Tab`・アクティブセルがほかの行へ移る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ 1 行足します(`onRowsChange` 1 回・元に戻す 1 回。下書きの間は `onRowsChange` を呼ばず、履歴にも積みません)。編集していない入力行の `Escape` は下書きを捨てます。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出ます(足りないとき・serverSide・行のグループ化の間は出さず、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/new-row))。
+- 入力行。`newRow` を付けると、表の最後に空の入力行(行番号は「＊」)を出し、そこに打つと行が増えます(Excel のテーブル・Airtable の最後の行と同じ)。入力行で編集を始めたときに `createRow` を 1 回呼んで行を作り、値を書くと下書き(行番号は「✎」)になって、下書きのエディタの `Enter`・最後の列の `Tab`・アクティブセルがほかの行へ移る・フォーカスがグリッドの外へ出る のどれかで `rows` の末尾へ 1 行足します(`onRowsChange` 1 回・元に戻す 1 回。下書きの間は `onRowsChange` を呼ばず、履歴にも積みません)。編集していない入力行の `Escape` は下書きを捨てます。clientSide(`rows` + `onRowsChange`)で `createRow` と `rowKeyGetter` があり `readOnly` でないときだけ出ます(足りないとき・serverSide・行のグループ化の間は出さず、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/new-row))。
   - 入力行は件数・選択範囲の集計・合計行・コピー・検索・エクスポート・範囲の選択・全選択・行のチェックボックス・フィルハンドル・行ドラッグに入りません(入力行に置けるのはアクティブセルだけ)。並べ替えと絞り込みの間もいつも最後の行で、足した行はふつうの行として並べ替えの順に並びます。
   - 入力行から貼り付けると、貼った行の数だけすぐ行になります(末尾より下へはみ出した貼り付けと同じ)。最後の列の `Tab` は、空の入力行ではグリッドの外へ出ます。
   - 下書きの変化は `newRow={{ onDraftChange }}`(下書きの行か `null` を描いた後に。下書きは未保存の件数に入らないので、保存ボタンを押せるようにする・ページを離れる前に確かめるのに使う)。
@@ -179,12 +185,12 @@
   - `excelShortcuts` の `Ctrl+D` / `Ctrl+R` / `Ctrl+;` は入力行でも効き、下書きに書きます(`Ctrl+D` は最後のデータの行から写す)。
   - 公開の CSS: `.ssg-body-row--new` と `[data-ssg-new-row]`(`"empty"` / `"draft"`)/ `.ssg-row-header-cell--new` / `.ssg-new-row-placeholder`。
   - 型 `GridNewRowOptions`、文言のキー `newRowPlaceholder` / `newRowHeader` / `newRowDraftHeader`(英語の `localeTextEn` にも)、`/lite` の機能の部品 `newRowFeature`(Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `newRow`(`fullCoreFeatures` に含む)。
-- 変更の追跡で行の追加と削除も追う `trackChanges={{ rows: true }}`。入力行で足した行・末尾より下へはみ出した貼り付けで足した行・ハンドルの `applyRows` で足した行と消した行(とその元に戻す / やり直す)を数えます。外から `rows` を差し替えて増えた行と減った行は数えません。`trackChanges` の `true` の表の動きと `getChanges()` の形は変わりません([ガイド](https://datasheet-grid.vercel.app/docs/guides/change-tracking#行の追加と削除も追う))。
+- 変更の追跡で行の追加と削除も追う `trackChanges={{ rows: true }}`。入力行で足した行・末尾より下へはみ出した貼り付けで足した行・ハンドルの `applyRows` で足した行と消した行(とその元に戻す / やり直す)を数えます。外から `rows` を差し替えて増えた行と減った行は数えません。`trackChanges` の `true` の表の動きと `getChanges()` の形は変わりません([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/change-tracking#行の追加と削除も追う))。
   - `getChanges()` に `added`(足した行。`{ rowKey, row }`)/ `removed`(消した行。消す前の保存済みの値の行)/ `addedCount` / `removedCount`、`onChangesChange` と `slotContext.unsavedChanges` に `addedCount` / `removedCount`。既定の下部バーは「未保存 2 行・3 セル・追加 1 行・削除 1 行」(セルが無ければ「未保存 追加 1 行」)。足した行のセルは未保存のセルに数えません(行ごと「追加」)。
   - 足した行は行番号の左に縦の線(色は `--ssg-unsaved-indicator`)、行番号の読み上げの説明は「追加した行(未保存)」。
   - `markChangesSaved(changes)` は送った `added` / `removed` も保存済みにし、`revertChanges()` は足した行を消して消した行を元の場所へ戻します(1 回の変更)。`applyRows(next, { asSaved: true })` は、届いた行に無い足した行(まだ保存していない行)と、届いた行にある消した行(まだ消したまま)を残します。
   - 公開の CSS `.ssg-body-row--added` / `.ssg-row-header-cell--added`、型 `GridTrackChangesOptions` / `GridAddedRow` / `GridRemovedRow`(`GridChanges` / `GridChangesSummary` / `GridChangesSavedTarget` に省略可の項目)、文言のキー `unsavedAddedRows` / `unsavedRemovedRows` / `unsavedRowChanges` / `unsavedSeparator` / `unsavedAddedRow`(英語の表にも)。
-- Excel と同じキー `excelShortcuts`。`Ctrl` / `⌘+X` の切り取りは既定で効きます(今までは何も起きなかったキー): 選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ったときに貼り付けと一緒に元のセルを空にします(1 回の変更・元に戻す 1 回。間に元のセルの値が変わっていたら、ふつうの貼り付けにして消しません)。`excelShortcuts` に書いた表だけで、`Ctrl+D`(下へコピー)/ `Ctrl+R`(右へコピー)/ エディタの `Ctrl` / `⌘+Enter`(選んだ範囲すべてへ同じ値)/ `Ctrl+;`(今日の日付)/ `Shift+Space`(行を選ぶ)/ `Ctrl+Space`(列を選ぶ。Mac も `Ctrl`)も効きます。`true` で 7 つすべて、`false` で切り取りも止め、オブジェクトは書かなかったキーが効いて `false` を書いたキーだけ外します(`{ fillDown: false }`)。書き込みは貼り付けと同じ規則(編集できないセル・reject・変わらない値は飛ばす。1 回のキー = 1 回の `onRowsChange` / `updateRows`)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/keyboard#excel-のキーexcelshortcuts))。
+- Excel と同じキー `excelShortcuts`。`Ctrl` / `⌘+X` の切り取りは既定で効きます(今までは何も起きなかったキー): 選んだ範囲をコピーして点線で囲み、このグリッドへ同じ文字を貼ったときに貼り付けと一緒に元のセルを空にします(1 回の変更・元に戻す 1 回。間に元のセルの値が変わっていたら、ふつうの貼り付けにして消しません)。`excelShortcuts` に書いた表だけで、`Ctrl+D`(下へコピー)/ `Ctrl+R`(右へコピー)/ エディタの `Ctrl` / `⌘+Enter`(選んだ範囲すべてへ同じ値)/ `Ctrl+;`(今日の日付)/ `Shift+Space`(行を選ぶ)/ `Ctrl+Space`(列を選ぶ。Mac も `Ctrl`)も効きます。`true` で 7 つすべて、`false` で切り取りも止め、オブジェクトは書かなかったキーが効いて `false` を書いたキーだけ外します(`{ fillDown: false }`)。書き込みは貼り付けと同じ規則(編集できないセル・reject・変わらない値は飛ばす。1 回のキー = 1 回の `onRowsChange` / `updateRows`)。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/keyboard#excel-のキーexcelshortcuts))。
   - 1.9 までに自分で `Ctrl+X` / `Ctrl+D` などを処理していた表は、グリッドと自分の処理の両方が動きます。グリッドが受けたキーは `event.defaultPrevented` が `true` なので、それを見て止めるか、自分の処理を外してください(切り取りだけ止めるなら `excelShortcuts={{ cut: false }}`)。
   - 切り取りの点線は `showCopyRange={false}` でも、`/lite` で `motionExtrasFeature` を入れていなくても出ます(コピーの点線は今までどおり)。
   - 型 `GridExcelShortcutsOptions`、`/lite` の機能の部品 `excelShortcutsFeature`(切り取りは本体。Solid 版は本体の入口から。`standardFeatures` には入れていません)。core は `GridCoreFeatures` に `excelShortcuts`(`fullCoreFeatures` に含む)。
@@ -197,7 +203,7 @@
 
 ### 追加
 
-- ツリーデータ。`treeData={{ getParentKey, column }}` で、平らな `rows` を `getParentKey(row)` が返す親の行のキー(`rowKeyGetter` の値)で木にし、開閉できる階層の表にします。`column` の列のセルを深さぶん字下げして開閉の印を出し、印・木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`)・ハンドルで開閉します。最初に開く深さは `defaultOpenDepth`(既定 `'all'`)。親のキーが `rows` に無い行と循環する行は一番上に置きます(開発時に警告)。clientSide で `rowKeyGetter` があるときだけ効き、`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えません(ツリーデータが勝ち、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/tree-data))。
+- ツリーデータ。`treeData={{ getParentKey, column }}` で、平らな `rows` を `getParentKey(row)` が返す親の行のキー(`rowKeyGetter` の値)で木にし、開閉できる階層の表にします。`column` の列のセルを深さぶん字下げして開閉の印を出し、印・木の列のセルの `Alt+Shift+↓` / `Alt+Shift+↑`(Mac は `Option`)・ハンドルで開閉します。最初に開く深さは `defaultOpenDepth`(既定 `'all'`)。親のキーが `rows` に無い行と循環する行は一番上に置きます(開発時に警告)。clientSide で `rowKeyGetter` があるときだけ効き、`rowGroup` / `labelRow` / `enableRowDrag` とは一緒に使えません(ツリーデータが勝ち、開発時に警告)。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/tree-data))。
   - 親の行の値: 既定は親も自分の値で、`aggFunc` を書いた列だけ、子を持つ行のセルに下にある末端の行の集計を出します(行グルーピングと同じ集計と書式。そのセルは読み取り専用で、コピーとエクスポートは集計値。木の列は `aggFunc` を書いても自分の値)。合計行(`totalRow`)は末端の行だけを集計します。
   - 並べ替えは同じ親の下のきょうだいの中で(集計のある列では子を持つ行を集計値で比べる)、列フィルターと全体フィルターは当たった行とその下の行すべてを当たった行として出し、そこまでの親も出します(部の名前で探すとその部の課もすべて出る = AG Grid の既定と同じ。当たっていない親は薄い文字 = 行に `.ssg-body-row--tree-unmatched`。件数と親の集計は当たった行だけ。絞り込みを外すと絞り込む前の開閉に戻る)。行選択の全選択は当たった行の全部(閉じた中の行も入れる)です。
   - 開閉の後もアクティブセルと選択は行に付いていき、閉じて隠れた行にあったものは閉じた親へ移ります。セル内検索(`find`)は閉じた中の行にも当たり、その結果へ移るときに親を開きます。木の列のセルの編集の入力欄は字下げと印の右から、列幅の自動調整は字下げと印の幅を足します。
@@ -240,7 +246,7 @@
 
 ### 追加
 
-- 検索できる選択エディタ。select エディタの `search: true` で、セルがそのまま入力欄になり、打った文字で下の候補の一覧を絞り込みます。探すのは候補の `label` / `description` / `searchText` / `value` で、全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ)。打った文字と同じ候補を一番上、先頭が一致する候補をその下、途中が一致する候補をさらに下に並べ、一致した所を太字にします(長音の「ー」とハイフン・ダッシュの類も同じとみなすので、IME をオンのまま打った「BLTーS」でも品番の「BLT-S」に当たります)。一覧は見えている分だけ描くので、候補が数千件でも重くなりません。ダブルクリック / `Enter` / `F2` では今の値の名前を全部選んだ状態で開き、印字キーと IME の確定(`imeDirectInput`)ではその文字で絞った一覧から開きます。`search` の無い列は今までどおりです。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/select-search))。
+- 検索できる選択エディタ。select エディタの `search: true` で、セルがそのまま入力欄になり、打った文字で下の候補の一覧を絞り込みます。探すのは候補の `label` / `description` / `searchText` / `value` で、全角と半角・大文字と小文字・ひらがなとカタカナ・空白を区別しません(「ﾎﾞﾙﾄ」「ぼると」「ボルト」は同じ)。打った文字と同じ候補を一番上、先頭が一致する候補をその下、途中が一致する候補をさらに下に並べ、一致した所を太字にします(長音の「ー」とハイフン・ダッシュの類も同じとみなすので、IME をオンのまま打った「BLTーS」でも品番の「BLT-S」に当たります)。一覧は見えている分だけ描くので、候補が数千件でも重くなりません。ダブルクリック / `Enter` / `F2` では今の値の名前を全部選んだ状態で開き、印字キーと IME の確定(`imeDirectInput`)ではその文字で絞った一覧から開きます。`search` の無い列は今までどおりです。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/select-search))。
   - 候補に無い文字も入れられる `allowFreeText`(打っている間はハイライトを付けず `↓` で候補へ入る。合う候補が無い文字では一覧を出さない。`Enter` / `Tab` とフォーカスが外れたときは打った文字を書き、全部消せば空を書く)。
   - 候補をサーバーから取る `loadOptions({ query, row, rowKey, column, signal })`(開いたときに 1 回、打つたびに約 200ms 待ってから。前の要求は `signal` で中断し、古い応答は捨てる)。読み込み中・失敗と再試行(`Enter` でも取り直す)・一致なしの知らせを一覧に出します。読み込み中の `Enter` / `Tab` は届いた一覧の 1 件目で確定し、その間に続けて打った文字は動いた先のセルの打ち始めになります(速い入力で文字を落としません)。
   - 候補を選んだときにほかの項目も同じ 1 回の編集で書く `fillRow(option, { row, rowKey })`(品番を選ぶと品名と単価も入る。`onRowsChange` は 1 回、serverSide は `updateRows` 1 回、元に戻すも 1 回。読み取り専用の列の項目も書き、`validationMode: 'reject'` の検査に通らない値と今の行と同じ値は書かない)。検索の無い select の列でも使えます。
@@ -260,7 +266,7 @@
 
 ### 追加
 
-- 列のグループ(多段の列見出し)`columnGroups`。列見出しの上に、いくつかの列をまとめた見出しの段を足します。グループは列の `key` で書き、`columns` はそのまま使えます。段の数は一番深いグループで決まり、グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)の見出しは上の段まで伸びます。左右の固定列の境目をまたぐグループはペインごとに分けて名前を出し、横にスクロールしても名前は見えている所に留まります(グループの `headerAlign` で中央 / 右にも寄せられます)。グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、右端を引くと中の列の幅を今の比のまま変えます。列を動かせるのは同じグループの中だけになり、グループの見出しの掴み手でグループごと動かせます(`onColumnsChange` を渡したとき)。React 版と Solid 版の両方です([ガイド](https://datasheet-grid.vercel.app/docs/guides/column-groups))。
+- 列のグループ(多段の列見出し)`columnGroups`。列見出しの上に、いくつかの列をまとめた見出しの段を足します。グループは列の `key` で書き、`columns` はそのまま使えます。段の数は一番深いグループで決まり、グループに入らない列・浅いグループの列・グリッドが足す列(行番号など)の見出しは上の段まで伸びます。左右の固定列の境目をまたぐグループはペインごとに分けて名前を出し、横にスクロールしても名前は見えている所に留まります(グループの `headerAlign` で中央 / 右にも寄せられます)。グループの見出しを押すと中の列をまとめて選び(`Shift` で広げる)、右端を引くと中の列の幅を今の比のまま変えます。列を動かせるのは同じグループの中だけになり、グループの見出しの掴み手でグループごと動かせます(`onColumnsChange` を渡したとき)。React 版と Solid 版の両方です([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/column-groups))。
   - 開閉できるグループ `collapsible`(`true` か、閉じても見せる列を書く `{ keep: [...] }`)、ハンドルの `setColumnGroupOpen(groupKey, open)`、開閉の通知 `onColumnGroupOpenChange`、状態の `closedColumnGroups`(`getState` / `applyState` / `initialState`。開閉でも `onStateChange` を呼びます)。列メニュー(`Alt+↓`)の一番上にもその列のグループの「… を閉じる」/「… を開く」を出すので、キーボードだけでも開閉できます。開閉してもアクティブセルと選択は列に付いていきます。
   - 同じ名前の列が並ぶ表では、並べ替えとフィルターのパネル・フィルターのチップ・上部バーの並べ替えの文・フィルターのポップオーバーの見出しで、見分けられるところまでグループの名前を前に付けます(「Q1 › 差」)。
   - 段 1 つの高さ `columnGroupHeaderHeight`(既定は `headerHeight`)、グループの `className` / `renderHeader`。
@@ -277,13 +283,13 @@
 
 ### 修正
 
-- Firefox で、行の多い表(行の高さ 36px で約 25 万行より多い)を下の方までスクロールすると、列見出しの行が上へ流れて消えていたのを直しました(Firefox 159 / 161 で確認)。Firefox は `position: sticky` の要素を約 895 万 px より先へ追わないので、Firefox だけ、縦のスクロールを縮めて写し始める高さを 15,000,000px から 8,000,000px に下げました(行の高さ 36px なら約 22 万行から)。Chrome と Safari は変わりません。Firefox で約 22 万〜41 万行の表は、これまでの 41 万行より多い表と同じく、ホイールで進む行が増え、展開行(`detailRow`)とラベル行の高さの指定(`labelRow` の `height`)は使えなくなります([大量データ](https://datasheet-grid.vercel.app/docs/guides/large-data))。
+- Firefox で、行の多い表(行の高さ 36px で約 25 万行より多い)を下の方までスクロールすると、列見出しの行が上へ流れて消えていたのを直しました(Firefox 159 / 161 で確認)。Firefox は `position: sticky` の要素を約 895 万 px より先へ追わないので、Firefox だけ、縦のスクロールを縮めて写し始める高さを 15,000,000px から 8,000,000px に下げました(行の高さ 36px なら約 22 万行から)。Chrome と Safari は変わりません。Firefox で約 22 万〜41 万行の表は、これまでの 41 万行より多い表と同じく、ホイールで進む行が増え、展開行(`detailRow`)とラベル行の高さの指定(`labelRow` の `height`)は使えなくなります([大量データ](https://spreadsheet-grid.vercel.app/docs/guides/large-data))。
 
 ## 1.5.0 — 2026-11-23
 
 ### 追加
 
-- サーバーサイドの行モデル(`dataSource`)の取り直しの間の見せ方 `serverSideRefetch`(`'skeleton'` / `'keep'`。既定 `'skeleton'` = これまでどおり)。`'keep'` にすると、並べ替え・絞り込み・`refreshServerSide()` / `serverSideRefreshToken` の後、新しい行が届くまで前の行を薄くして見せ続け、列見出しの下に流れる線を出します。見えている範囲の新しい行がそろったら一度に差し替えます(一部だけ新しい行が混ざりません)。前の行を見せている間は編集・貼り付け・削除・フィルハンドルをせず、表に `aria-busy="true"` を付けます。公開の契約にクラス `.ssg-root--refetching` / `.ssg-refetch-bar` とトークン `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track` を足しました([サーバーサイド行モデル](https://datasheet-grid.vercel.app/docs/guides/ssrm))。
+- サーバーサイドの行モデル(`dataSource`)の取り直しの間の見せ方 `serverSideRefetch`(`'skeleton'` / `'keep'`。既定 `'skeleton'` = これまでどおり)。`'keep'` にすると、並べ替え・絞り込み・`refreshServerSide()` / `serverSideRefreshToken` の後、新しい行が届くまで前の行を薄くして見せ続け、列見出しの下に流れる線を出します。見えている範囲の新しい行がそろったら一度に差し替えます(一部だけ新しい行が混ざりません)。前の行を見せている間は編集・貼り付け・削除・フィルハンドルをせず、表に `aria-busy="true"` を付けます。公開の契約にクラス `.ssg-root--refetching` / `.ssg-refetch-bar` とトークン `--ssg-refetch-row-opacity` / `--ssg-refetch-bar` / `--ssg-refetch-bar-track` を足しました([サーバーサイド行モデル](https://spreadsheet-grid.vercel.app/docs/guides/ssrm))。
 
 ### 修正
 
@@ -299,7 +305,7 @@
 
 ### 変更
 
-- Solid 版 `@ishibashi0112/spreadsheet-grid-solid` の版を React 版・core と揃えました(Solid 版は 0.1.2 の次が 1.4.0)。これからは 3 つを同じ版で出し、GitHub の Release も 1 つ(`vX.Y.Z`)にまとめます。Solid 版だけの変更は [Solid 版の変更履歴](./packages/solid/CHANGELOG.md)にあります([バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning))。
+- Solid 版 `@ishibashi0112/spreadsheet-grid-solid` の版を React 版・core と揃えました(Solid 版は 0.1.2 の次が 1.4.0)。これからは 3 つを同じ版で出し、GitHub の Release も 1 つ(`vX.Y.Z`)にまとめます。Solid 版だけの変更は [Solid 版の変更履歴](./packages/solid/CHANGELOG.md)にあります([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))。
 
 ## 1.3.0 — 2026-11-23
 
@@ -504,7 +510,7 @@
 
 ## 1.0.0 — 2026-11-09
 
-最初の安定版です。ここからは、壊す変更を major でだけ出します。消すものは、その前の minor で非推奨にしてから消します。版の上げ方と公開範囲は[バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning)にあります。
+最初の安定版です。ここからは、壊す変更を major でだけ出します。消すものは、その前の minor で非推奨にしてから消します。版の上げ方と公開範囲は[バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning)にあります。
 
 ### 削除
 
@@ -523,7 +529,7 @@
 - `/lite` の機能の部品(`findFeature` など)の型を、中身の見えない `GridFeature<K>` にしました。`GridFeatures` は `{ [K in GridFeatureName]?: GridFeature<K> }` です。機能の組み合わせを注釈せずに export しても、`declaration: true` で d.ts を出せます(これまではエラー TS2742 / TS2883 になり、`GridFeatures` の注釈が要りました。番号は TypeScript の版で違います)。部品を違うキーへ入れると型エラーになります。
 - React 版の上に作ったライブラリが、推論した型をそのまま export して d.ts を出したとき、core の内部のパス(`@ishibashi0112/spreadsheet-grid-core/internal/…`)が書かれないようにしました。列定義などの core の型は、core の入口 `@ishibashi0112/spreadsheet-grid-core` の名前で書かれます(`/ai` の `GridAskOptions` の `columns` も)。そうしたライブラリは、React 版と core を同じ版で `peerDependencies` に入れてください(pnpm では、core が直接の依存に無いと TS2742 / TS2883 になることがあります)。0.64.0 までで作った d.ts は作り直してください。
 - `numberFormatter` の戻り値と `restoreColumnsFromState` の型引数の制約を、内部の型ではなく公開している型(`CellValueFormatterParams` など)で書くようにしました。使い方と受け取れるものは同じですが、型の表示や `ReturnType` / `Parameters` で見える形が変わります。
-- 対応する TypeScript を 5.8 以上(`moduleResolution` は `bundler` か `nodenext`)と、README とドキュメント([バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning))に書きました。公開する型は、TypeScript の下限と最新、React 18 / 19 の型で検査してから出します。
+- 対応する TypeScript を 5.8 以上(`moduleResolution` は `bundler` か `nodenext`)と、README とドキュメント([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))に書きました。公開する型は、TypeScript の下限と最新、React 18 / 19 の型で検査してから出します。
 - 公開範囲の入口に、0.64.0 で足した `/locales/en` を書き足しました。
 
 ### 挙動の変化
@@ -729,7 +735,7 @@
 
 ### 変更
 
-- バージョンの方針(semver)と公開範囲を README とドキュメント([バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning))に書きました。0.x の間は壊す変更も minor で出し、この変更履歴の「挙動の変化」「core の破壊的変更」に書きます。1.0 からは壊す変更は major でだけ出し、消すものはその前の minor で非推奨にします。core の部品(`@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>`)は React 版が使う内部の部品で、semver の対象外です。
+- バージョンの方針(semver)と公開範囲を README とドキュメント([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))に書きました。0.x の間は壊す変更も minor で出し、この変更履歴の「挙動の変化」「core の破壊的変更」に書きます。1.0 からは壊す変更は major でだけ出し、消すものはその前の minor で非推奨にします。core の部品(`@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>`)は React 版が使う内部の部品で、semver の対象外です。
 - CSS の公開範囲を API リファレンスの「スタイリング用の状態クラス(公開契約)」と、新しい節「CSS トークン(`--ssg-*`)(公開契約)」にまとめました。これまでガイドや API リファレンスの各所で案内していたクラスと属性(`.ssg-find-mark` / `.ssg-row-drag-handle` / `.ssg-ask` / `[data-ssg-save]` など)と、`style.css` のトークン 120 個がすべて載っています。表に無い `ssg-*` クラスと DOM の形は内部です。クラスやトークンの名前と付き方は変えていません。
 - React 版の core への依存を、同じ版の固定にしました(`^X.Y.Z` → `X.Y.Z`)。React 版は core の内部の部品を使うので、版がずれると壊れることがあるためです。両パッケージは今までどおり同じ版で出します。core も直接使っている場合は、React 版と同じ版にそろえてください(違う版だと core が 2 つ入ります)。
 - core の部品を `@ishibashi0112/spreadsheet-grid-core/internal/<dir>/<module>` からも import できるようにし、React 版はこちらを使うようにしました。中身は同じです。こちらも内部の部品で semver の対象外です(旧サブパスの代わりには入口を使ってください。下の「非推奨」)。
@@ -742,7 +748,7 @@
 
 ### 変更
 
-- 対応ブラウザを README とドキュメント([インストール](https://datasheet-grid.vercel.app/docs/installation))に書きました: Chrome / Edge 111 以降、Firefox 121 以降、Safari 16.4 以降。下限は CSS(`color-mix()` / `:has()`)で決まります。これより古いブラウザでも読み込めますが、一部の色とキーボード操作のフォーカスの表示が出ないことがあります。
+- 対応ブラウザを README とドキュメント([インストール](https://spreadsheet-grid.vercel.app/docs/installation))に書きました: Chrome / Edge 111 以降、Firefox 121 以降、Safari 16.4 以降。下限は CSS(`color-mix()` / `:has()`)で決まります。これより古いブラウザでも読み込めますが、一部の色とキーボード操作のフォーカスの表示が出ないことがあります。
 
 ### 挙動の変化
 
@@ -765,8 +771,8 @@
 
 ### 追加
 
-- AI コーディングツール向けの [Agent Skill](https://agentskills.io) を React 版の npm パッケージに同梱しました(`skills/spreadsheet-grid/SKILL.md`)。Claude Code / Cursor / Codex / GitHub Copilot など `SKILL.md` を読むツールが、間違えやすいルールと、同梱の `API_REFERENCE.md` のどこを読めばよいかを読み込みます。Skill のフォルダへ写すか、`npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid` で入れます([AI アシスタントで使う](https://datasheet-grid.vercel.app/docs/ai-assistants))。JS は増えません。
-- ことばで絞り込み: 新しい入口 `@ishibashi0112/spreadsheet-grid/ai` の `GridAskBar` をグリッドの上に置くと、「東京の在庫が 10 個以下を高い順に」のような文から、AI がフィルター・並び・グローバル検索・列の表示(`allowColumnVisibility` のとき)を入れます(グリッドで列フィルター / 並び / 検索を止めているときは `allowFilter` / `allowSort` / `allowSearch` で AI にも変えさせません)。グリッドは AI を呼ばず、利用側の `ask`(自分のサーバー → 好きな AI。構造化出力の JSON Schema を `request.schema` で渡す)で聞きます。行のデータは送りません。AI が入れられる条件は列の `filterType` のフィルター画面と同じで、答えはすべて検査し(無い列・使えない条件・候補に無い値は捨てて「使えなかった部分」に出す)、すぐ反映してチップで見せ、「元に戻す」で戻せます。自前の UI 向けの `useGridAsk` と、React に依存しない `createGridAskRequest` / `readGridAskAnswer`(core からも公開)も入れました([ガイド](https://datasheet-grid.vercel.app/docs/guides/ai-filter))。`/ai` は別の入口(約 11.7KB gzip)なので、全部入りと `/lite` の JS は増えません。`style.css` にバーの見た目(約 0.7KB gzip)が入り、色のトークンの定義の対象に `.ssg-ask` が加わりました(`themes/*.css` も同じ)。
+- AI コーディングツール向けの [Agent Skill](https://agentskills.io) を React 版の npm パッケージに同梱しました(`skills/spreadsheet-grid/SKILL.md`)。Claude Code / Cursor / Codex / GitHub Copilot など `SKILL.md` を読むツールが、間違えやすいルールと、同梱の `API_REFERENCE.md` のどこを読めばよいかを読み込みます。Skill のフォルダへ写すか、`npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid` で入れます([AI アシスタントで使う](https://spreadsheet-grid.vercel.app/docs/ai-assistants))。JS は増えません。
+- ことばで絞り込み: 新しい入口 `@ishibashi0112/spreadsheet-grid/ai` の `GridAskBar` をグリッドの上に置くと、「東京の在庫が 10 個以下を高い順に」のような文から、AI がフィルター・並び・グローバル検索・列の表示(`allowColumnVisibility` のとき)を入れます(グリッドで列フィルター / 並び / 検索を止めているときは `allowFilter` / `allowSort` / `allowSearch` で AI にも変えさせません)。グリッドは AI を呼ばず、利用側の `ask`(自分のサーバー → 好きな AI。構造化出力の JSON Schema を `request.schema` で渡す)で聞きます。行のデータは送りません。AI が入れられる条件は列の `filterType` のフィルター画面と同じで、答えはすべて検査し(無い列・使えない条件・候補に無い値は捨てて「使えなかった部分」に出す)、すぐ反映してチップで見せ、「元に戻す」で戻せます。自前の UI 向けの `useGridAsk` と、React に依存しない `createGridAskRequest` / `readGridAskAnswer`(core からも公開)も入れました([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/ai-filter))。`/ai` は別の入口(約 11.7KB gzip)なので、全部入りと `/lite` の JS は増えません。`style.css` にバーの見た目(約 0.7KB gzip)が入り、色のトークンの定義の対象に `.ssg-ask` が加わりました(`themes/*.css` も同じ)。
 
 ## 0.56.0 — 2026-10-26
 
@@ -787,7 +793,7 @@
 
 ### 追加
 
-- デザインシステムのテーマ `themes/astryx.css` / `themes/mantine.css` / `themes/heroui.css` / `themes/shadcn.css`。`style.css` の後に読み込むと、グリッドの配色が [Astryx](https://astryx.atmeta.com) / [Mantine](https://mantine.dev) / [HeroUI](https://heroui.com)(v3)/ [shadcn/ui](https://ui.shadcn.com) のテーマとライト / ダークに揃います。JS は増えません([ガイド](https://datasheet-grid.vercel.app/docs/guides/design-systems))。
+- デザインシステムのテーマ `themes/astryx.css` / `themes/mantine.css` / `themes/heroui.css` / `themes/shadcn.css`。`style.css` の後に読み込むと、グリッドの配色が [Astryx](https://astryx.atmeta.com) / [Mantine](https://mantine.dev) / [HeroUI](https://heroui.com)(v3)/ [shadcn/ui](https://ui.shadcn.com) のテーマとライト / ダークに揃います。JS は増えません([ガイド](https://spreadsheet-grid.vercel.app/docs/guides/design-systems))。
 - トークン `--ssg-invalid-contrast` / `--ssg-save-ok-contrast`(既定 `#ffffff`)。セル編集のエラーの吹き出しと保存の印の文字色です(これまでは白で固定)。
 
 ### 修正

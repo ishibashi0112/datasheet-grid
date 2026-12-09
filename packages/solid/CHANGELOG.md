@@ -2,9 +2,9 @@
 
 `@ishibashi0112/spreadsheet-grid-solid`(Solid 2.0 向けの Solid 版)の変更履歴です。1.4.0 から React 版・core と同じ版で出し(0.1.2 の次が 1.4.0)、core にはいつも同じ版で依存します。リポジトリの [CHANGELOG.md](../../CHANGELOG.md)(React 版と core の変更履歴)の 1.4.0 からの変更は、「React 版だけ」と書いたもの以外は Solid 版にも同じく入ります(1.3.0 までの機能はすべて Solid 版 1.4.0 に入っています)。ここには Solid 版だけの変更を書きます(Solid 版だけの変更が無い版は、そう書いた短い節だけです)。
 
-1.4.0 からは React 版と同じく、壊す変更は major でだけ出します([バージョンと互換性](https://datasheet-grid.vercel.app/docs/versioning))。版を揃える前の 0.1.x は 1.0 より前の版で、minor でも壊す変更が入ることがありました(「挙動の変化」「削除」に書いています。0.1.x の各版の見出しの下に、依存する core の版を書いています)。
+1.4.0 からは React 版と同じく、壊す変更は major でだけ出します([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))。版を揃える前の 0.1.x は 1.0 より前の版で、minor でも壊す変更が入ることがありました(「挙動の変化」「削除」に書いています。0.1.x の各版の見出しの下に、依存する core の版を書いています)。
 
-使い方は [Solid で使う](https://datasheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
+使い方は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
 ## 1.18.0 — 2026-12-08
 
@@ -99,7 +99,7 @@ Solid 版だけの変更はありません(React 版と共通の変更は [CHANG
 
 ### 追加
 
-- ことばで絞り込み(入口 `@ishibashi0112/spreadsheet-grid-solid/ai`)。React 版の `/ai` と同じ `GridAskBar` と、バーを自分で作るときの `createGridAsk`(React 版の `useGridAsk`。Solid の慣例で `create…` の名前、型は `CreateGridAskOptions` / `CreateGridAskResult`)、core の `createGridAskRequest` / `readGridAskAnswer` などです。`grid` にはハンドルを返す関数(`let grid!` と `ref={grid}` なら `grid={() => grid}`)か signal(`ref={setGrid}` と `grid={grid}`)を渡します(React の ref オブジェクトはありません)。バーの見た目・文言・答えの扱い・元に戻す / 表を手で変えた後の印は React 版と同じです(同じ操作で DOM と通知を比べるテストで確かめています)。グリッドの入口とはファイルを共有しないので、使わなければバンドルに入りません(約 15KB gzip)。英語の文言は `/locales/en` の `gridAskLocaleTextEn`(React 版と同じもの)。使い方はガイド「[ことばで絞り込み(AI)](https://datasheet-grid.vercel.app/docs/guides/ai-filter)」の Solid のタブ。
+- ことばで絞り込み(入口 `@ishibashi0112/spreadsheet-grid-solid/ai`)。React 版の `/ai` と同じ `GridAskBar` と、バーを自分で作るときの `createGridAsk`(React 版の `useGridAsk`。Solid の慣例で `create…` の名前、型は `CreateGridAskOptions` / `CreateGridAskResult`)、core の `createGridAskRequest` / `readGridAskAnswer` などです。`grid` にはハンドルを返す関数(`let grid!` と `ref={grid}` なら `grid={() => grid}`)か signal(`ref={setGrid}` と `grid={grid}`)を渡します(React の ref オブジェクトはありません)。バーの見た目・文言・答えの扱い・元に戻す / 表を手で変えた後の印は React 版と同じです(同じ操作で DOM と通知を比べるテストで確かめています)。グリッドの入口とはファイルを共有しないので、使わなければバンドルに入りません(約 15KB gzip)。英語の文言は `/locales/en` の `gridAskLocaleTextEn`(React 版と同じもの)。使い方はガイド「[ことばで絞り込み(AI)](https://spreadsheet-grid.vercel.app/docs/guides/ai-filter)」の Solid のタブ。
 
 - 行を Solid の store(`createStore`)で持てるようにしました。`rows={state.rows}` で渡し、`onRowsChange` で受け取った配列を `setState((s) => { s.rows = next })` か `setState((s) => { reconcile(next, 'id')(s.rows) })` で戻すと、signal で持つときと同じく元に戻す / やり直しが効きます。store の中を直接変えたとき(`s.rows[0].name = …` / `push` / `splice`)もグリッドに映り、React 版で親が rows を差し替えたときと同じく、元に戻すの履歴は消えます。これまでは store に入れるとどの編集も外からの差し替えに見えて元に戻すが効かず、開発時に Solid の知らせ(`HUGE_FAN_IN` / `STRICT_READ_UNTRACKED`)が多く出ていました(開発時に signal を勧める警告を出していました)。store は中の変化に気づくため行ごとに追うので、行が多いと編集のたびに時間がかかります(10 万行で 1 回 0.1 秒ほど)。5 万行より多い store を渡したときは、開発時に 1 回 signal を勧めます。保存の `action` の中で store を書く形(`reconcile` で戻す・項目を変える)でも、保存の間はグリッドが今の中身で動きます(`createOptimistic` で持つときと同じ)。
 
@@ -201,4 +201,4 @@ core 1.2.1 に依存します(0.1.0 と同じ)。Solid 版の品質を React 版
 - 入口 `/locales/en`(`localeTextEn`)と `/testing`(`installJsdomLayoutStubs` ほか)、CSS の `style.css` / `style.layer.css` / `themes/*.css`(React 版と同じファイル)。
 - `solid` の export 条件で JSX のままのソース(利用側のバンドラが自分の Solid の設定でコンパイル)、それ以外は DOM 向けにコンパイル済みのビルド(ESM だけ)。
 
-React 版との違い(`ref` の受け取り方、描く関数を呼び直す時、ことばで絞り込み `/ai` が無いこと)と Solid で気をつけること(`rows` は store ではなく signal で持つ ほか)は [Solid で使う](https://datasheet-grid.vercel.app/docs/solid) にあります。
+React 版との違い(`ref` の受け取り方、描く関数を呼び直す時、ことばで絞り込み `/ai` が無いこと)と Solid で気をつけること(`rows` は store ではなく signal で持つ ほか)は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) にあります。

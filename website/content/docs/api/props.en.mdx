@@ -1815,7 +1815,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 - When `style.css` is in a layer (`layer(components)` / `style.layer.css`), put the theme in the same layer after `style.css` too (e.g. `@import '@ishibashi0112/spreadsheet-grid/themes/shadcn.css' layer(components);`). Token overrides in a layer lose to a theme that isn't in a layer.
 - HeroUI's and shadcn/ui's variables have no marker attribute, so those themes apply to every grid on the page that loads them. Loading them on a page without those variables drops the colors. HeroUI v2 (the form that puts HSL components in `--heroui-*`) and shadcn/ui's way of writing for Tailwind CSS v3 (values that are HSL components like `222.2 84% 4.9%`) aren't supported.
 - shadcn/ui has no success / warning color variables, so the saved mark and the note mark are Tailwind's green-600 / amber-500.
-- With Tailwind CSS alone there are no color variables, so write the tokens (`--ssg-*`) directly (they can be generated with the [theme builder](https://datasheet-grid.vercel.app/en/theme-builder)).
+- With Tailwind CSS alone there are no color variables, so write the tokens (`--ssg-*`) directly (they can be generated with the [theme builder](https://spreadsheet-grid.vercel.app/en/theme-builder)).
 - When your own StyleX output is in layers (`useLayers`) and you want to override the grid's base with those classes, use `style.layer.css`, as in the StyleX note above.
 - When a design system's variable names change, the themes follow on their side.
 
