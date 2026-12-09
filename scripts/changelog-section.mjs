@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const SOLID_TAG_PREFIX = 'solid-v';
 const ALIGNED_FROM = '1.4.0';
 const NO_SOLID_CHANGES = /^Solid 版だけの変更はありません/;
-const REPO = 'https://github.com/ishibashi0112/datasheet-grid/blob/main/';
+const REPO = 'https://github.com/ishibashi0112/spreadsheet-grid/blob/main/';
 const isSolid = (process.argv[2] ?? '').startsWith(SOLID_TAG_PREFIX);
 const readLines = (solid) =>
   readFileSync(fileURLToPath(new URL(solid ? '../packages/solid/CHANGELOG.md' : '../CHANGELOG.md', import.meta.url)), 'utf8').split('\n');

@@ -4,7 +4,7 @@
 
 1.4.0 からは React 版と同じく、壊す変更は major でだけ出します([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))。版を揃える前の 0.1.x は 1.0 より前の版で、minor でも壊す変更が入ることがありました(「挙動の変化」「削除」に書いています。0.1.x の各版の見出しの下に、依存する core の版を書いています)。
 
-使い方は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
+使い方は [Solid で使う](https://spreadsheet-grid.vercel.app/docs/solid) と、React 版の [API リファレンス](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)(props とメソッドは同じ)を参照してください。
 
 ## 1.18.0 — 2026-12-08
 

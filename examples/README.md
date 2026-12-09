@@ -4,10 +4,10 @@
 
 | サンプル | 内容 | 開く |
 | --- | --- | --- |
-| [basic](./basic) | 編集できる在庫表(10,000 行)。固定列 / エディタ(数値・選択・日付)/ バリデーション / ソート・フィルター / 条件付き書式 / 合計行 / フィルハンドル / セル内検索 / CSV | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) |
-| [server-side](./server-side) | サーバーサイド行モデル。100,000 件を見えている分だけ取得し、ソート / フィルター / 検索はサーバー側で処理、編集は保存(失敗すると元の値へ戻る) | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) |
-| [astryx](./astryx) | Astryx(Meta のデザインシステム)の中に置いたグリッド。`themes/astryx.css` で配色を揃え、セルに Astryx の部品を描く | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) |
-| [solid](./solid) | Solid 版(`@ishibashi0112/spreadsheet-grid-solid`)で書いた basic と同じ在庫表(10,000 行) | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) |
+| [basic](./basic) | 編集できる在庫表(10,000 行)。固定列 / エディタ(数値・選択・日付)/ バリデーション / ソート・フィルター / 条件付き書式 / 合計行 / フィルハンドル / セル内検索 / CSV | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) |
+| [server-side](./server-side) | サーバーサイド行モデル。100,000 件を見えている分だけ取得し、ソート / フィルター / 検索はサーバー側で処理、編集は保存(失敗すると元の値へ戻る) | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) |
+| [astryx](./astryx) | Astryx(Meta のデザインシステム)の中に置いたグリッド。`themes/astryx.css` で配色を揃え、セルに Astryx の部品を描く | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) |
+| [solid](./solid) | Solid 版(`@ishibashi0112/spreadsheet-grid-solid`)で書いた basic と同じ在庫表(10,000 行) | [StackBlitz で開く](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) |
 
 basic / server-side / astryx は Vite + React + TypeScript の単体のプロジェクトで、npm に公開されている `@ishibashi0112/spreadsheet-grid` を使います。solid は Vite + Solid 2 + TypeScript で、npm に公開されている `@ishibashi0112/spreadsheet-grid-solid` を使います。
 

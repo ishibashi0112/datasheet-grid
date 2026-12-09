@@ -1,5 +1,5 @@
 {
-  "name": "datasheet-grid-workspace",
+  "name": "spreadsheet-grid-workspace",
   "private": true,
   "version": "0.0.0",
   "description": "SpreadsheetGrid の monorepo ルート(デモ app + 共通ツールチェーン)。公開パッケージは packages/core と packages/react。",

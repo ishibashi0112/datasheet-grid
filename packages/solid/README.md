@@ -2,7 +2,7 @@
 
 A virtualized spreadsheet / data grid for Solid 2.0 (~1M rows, pinned columns, Excel-like editing / selection / clipboard, filters & sorting, client-side and server-side row models). It is the Solid version of [`@ishibashi0112/spreadsheet-grid`](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid) (React): the same props, column options, imperative handle, CSS and look, built on the same framework-independent core. 日本語は下にあります。
 
-**[Docs & live demo](https://spreadsheet-grid.vercel.app/en)** (pick Solid at the top of the sidebar and the getting-started pages, the code in the guides and the notes on the API reference switch to Solid. See [installation](https://spreadsheet-grid.vercel.app/en/docs/solid/installation) · [notes for Solid](https://spreadsheet-grid.vercel.app/en/docs/solid/notes)) · [Try on StackBlitz](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) · [GitHub](https://github.com/ishibashi0112/datasheet-grid) · [Changelog](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/solid/CHANGELOG.md)
+**[Docs & live demo](https://spreadsheet-grid.vercel.app/en)** (pick Solid at the top of the sidebar and the getting-started pages, the code in the guides and the notes on the API reference switch to Solid. See [installation](https://spreadsheet-grid.vercel.app/en/docs/solid/installation) · [notes for Solid](https://spreadsheet-grid.vercel.app/en/docs/solid/notes)) · [Try on StackBlitz](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) · [GitHub](https://github.com/ishibashi0112/spreadsheet-grid) · [Changelog](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)
 
 ## Install
 
@@ -46,7 +46,7 @@ export function App() {
 }
 ```
 
-A runnable example (an editable inventory table with 10,000 rows) is in [`examples/solid`](https://github.com/ishibashi0112/datasheet-grid/tree/main/examples/solid).
+A runnable example (an editable inventory table with 10,000 rows) is in [`examples/solid`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/examples/solid).
 
 **English UI:** the grid's own texts default to Japanese. Pass `localeText={localeTextEn}` (`import { localeTextEn } from '@ishibashi0112/spreadsheet-grid-solid/locales/en'`).
 
@@ -70,7 +70,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 - **Natural-language filter (`/ai`).** `GridAskBar` and `createGridAsk` (the React version's `useGridAsk`; Solid names it `create…`) come from `@ishibashi0112/spreadsheet-grid-solid/ai` (about 16KB gzip, separate from the grid's bundle). Pass the grid as a function that returns the handle, `grid={() => grid}` (with `let grid!` and `ref={grid}`), or as a signal (`ref={setGrid}` with `grid={grid}`); there are no ref objects. Everything else (your `ask` function, the answer format, `gridAskLocaleTextEn` from `/locales/en`) is the same as the React version ([AI filter guide](https://spreadsheet-grid.vercel.app/en/docs/guides/ai-filter)).
 - **Tools for AI agents (`/ai`, 1.14.0+).** `createGridAgentTools` and `registerGridAgentTools` come from the same entry and work as in the React version; pass the grid as `grid: () => grid` ([AI agent guide](https://spreadsheet-grid.vercel.app/en/docs/guides/ai-agent)).
 - **Speed.** Scrolling and editing feel about the same as the React version. In our measurement on 2026-11-28 (production build, Chromium), `Ctrl+End` in 1,000,000 rows takes about the same time as the React version, large vertical jumps in a table of about 200 columns take less JavaScript time (about 0.6 times), short scrolls about 1.2 times and large horizontal jumps about 1.5 times, and a table of about 200 columns uses about 3.5 MB more memory (each visible cell is a small set of Solid computations; when only the drawn range changes, row and cell elements are reused and only their contents are rewritten).
-- Everything else (props, column options, handle methods, callbacks, CSS classes and tokens) is the same as in the React version. The package ships `API_REFERENCE.md` (0.1.2+; the same document as the React version's, with a note at the top on reading it for Solid; also [on GitHub](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md)).
+- Everything else (props, column options, handle methods, callbacks, CSS classes and tokens) is the same as in the React version. The package ships `API_REFERENCE.md` (0.1.2+; the same document as the React version's, with a note at the top on reading it for Solid; also [on GitHub](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md)).
 
 ## Solid-specific notes
 
@@ -92,7 +92,7 @@ The feature names and what they enable are listed in the bundled `API_REFERENCE.
 
 This library is new, so AI coding assistants rarely know its API and tend to guess from other grids or from React code. Point them at the docs:
 
-- **Skill.** The package ships an [Agent Skill](https://agentskills.io) at `skills/spreadsheet-grid-solid/SKILL.md` (0.1.2+): a short guide with the Solid rules below and where to look in `API_REFERENCE.md`. Tools that read `SKILL.md` (Claude Code, Cursor, Codex, GitHub Copilot and others) use it once it is in their skills folder. Install it from GitHub with `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`, or copy the folder from `node_modules` (for Claude Code, into `.claude/skills/`).
+- **Skill.** The package ships an [Agent Skill](https://agentskills.io) at `skills/spreadsheet-grid-solid/SKILL.md` (0.1.2+): a short guide with the Solid rules below and where to look in `API_REFERENCE.md`. Tools that read `SKILL.md` (Claude Code, Cursor, Codex, GitHub Copilot and others) use it once it is in their skills folder. Install it from GitHub with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`, or copy the folder from `node_modules` (for Claude Code, into `.claude/skills/`).
 - **One line for `AGENTS.md` / `CLAUDE.md`:** "Before writing grid code, read `node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md` and use only the props and methods it lists."
 
 ## Rules that are easy to get wrong
@@ -105,7 +105,7 @@ This library is new, so AI coding assistants rarely know its API and tend to gue
 
 ## Versioning
 
-From 1.4.0, this package shares one version with the React version and the core (0.1.2 was followed by 1.4.0), and depends on the core of exactly the same version. Releases follow semver: since 1.4.0, breaking changes ship only in major releases, as in the React version (before, the 0.1.x releases could include them in minor releases). Changes shared with the React version are in the [changelog](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md), and Solid-only changes in the [Solid changelog](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/solid/CHANGELOG.md) ([Versioning](https://spreadsheet-grid.vercel.app/en/docs/versioning)). TypeScript 5.8 or later is supported (`moduleResolution` `bundler` or `nodenext`, `jsx: "preserve"`, `jsxImportSource: "@solidjs/web"`). A library built on this package that exports inferred types should list this package and the core (the version this package depends on) in `peerDependencies`.
+From 1.4.0, this package shares one version with the React version and the core (0.1.2 was followed by 1.4.0), and depends on the core of exactly the same version. Releases follow semver: since 1.4.0, breaking changes ship only in major releases, as in the React version (before, the 0.1.x releases could include them in minor releases). Changes shared with the React version are in the [changelog](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md), and Solid-only changes in the [Solid changelog](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md) ([Versioning](https://spreadsheet-grid.vercel.app/en/docs/versioning)). TypeScript 5.8 or later is supported (`moduleResolution` `bundler` or `nodenext`, `jsx: "preserve"`, `jsxImportSource: "@solidjs/web"`). A library built on this package that exports inferred types should list this package and the core (the version this package depends on) in `peerDependencies`.
 
 ## License
 
@@ -117,13 +117,13 @@ MIT
 
 Solid 2.0 向けの仮想化スプレッドシート / データグリッドです(約 100 万行・列固定・Excel ライクな編集 / 選択 / クリップボード・フィルター / ソート・クライアントサイド / サーバーサイド行モデル)。React 版の [`@ishibashi0112/spreadsheet-grid`](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid) と同じ props・列の定義・命令的なハンドル・CSS・見た目で、同じフレームワークに依らないコアの上に作っています。
 
-**[ドキュメントとライブデモ](https://spreadsheet-grid.vercel.app)**(サイドバーの一番上で Solid を選ぶと、はじめるのページ・ガイドのコード・API リファレンスの読み替えが Solid になります。Solid 版だけのことは [Solid で気をつけること](https://spreadsheet-grid.vercel.app/docs/solid/notes))· [StackBlitz で試す](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) · [GitHub](https://github.com/ishibashi0112/datasheet-grid) · [変更履歴](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/solid/CHANGELOG.md)
+**[ドキュメントとライブデモ](https://spreadsheet-grid.vercel.app)**(サイドバーの一番上で Solid を選ぶと、はじめるのページ・ガイドのコード・API リファレンスの読み替えが Solid になります。Solid 版だけのことは [Solid で気をつけること](https://spreadsheet-grid.vercel.app/docs/solid/notes))· [StackBlitz で試す](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) · [GitHub](https://github.com/ishibashi0112/spreadsheet-grid) · [変更履歴](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)
 
 `npm install @ishibashi0112/spreadsheet-grid-solid` で入れます(peer は `solid-js` / `@solidjs/web` の `^2.0.0`)。CSS は `import '@ishibashi0112/spreadsheet-grid-solid/style.css'` を 1 回読み込みます。`style.layer.css` とデザインシステムのテーマ(`themes/*.css`)は React 版と同じファイルです。
 
 パッケージは Solid のライブラリの慣例どおり、`solid` 条件で JSX のままのソース(`dist/source/`)を渡し、利用側のバンドラが自分の Solid の設定(DOM / SSR・開発 / 本番)でコンパイルします。Vite では `@solidjs/vite-plugin` 3(Vite 8 以上)を使ってください。SSR はこの形が要ります。`solid` 条件の無いツールは DOM 向けにコンパイル済みの `dist/index.js`(ESM だけ)を読みます。Node の中(Vitest と jsdom のテストなど)では `solid` か `browser` の条件で解決してください(`@solidjs/vite-plugin` が付けます)。Node の既定の条件では `@solidjs/web` がサーバー向けのビルドになり、DOM 向けのビルドは「Client-only API called on the server side」で止まります。
 
-使い方は上の Quick start のとおりです(`rows={rows()}` のように signal を呼んで渡し、編集は `onRowsChange` で受け取って signal へ戻す)。ブラウザで動かせるサンプル(編集できる在庫表 10,000 行)は [`examples/solid`](https://github.com/ishibashi0112/datasheet-grid/tree/main/examples/solid) にあります。英語の文言は `@ishibashi0112/spreadsheet-grid-solid/locales/en` の `localeTextEn` を `localeText` に渡します。
+使い方は上の Quick start のとおりです(`rows={rows()}` のように signal を呼んで渡し、編集は `onRowsChange` で受け取って signal へ戻す)。ブラウザで動かせるサンプル(編集できる在庫表 10,000 行)は [`examples/solid`](https://github.com/ishibashi0112/spreadsheet-grid/tree/main/examples/solid) にあります。英語の文言は `@ishibashi0112/spreadsheet-grid-solid/locales/en` の `localeTextEn` を `localeText` に渡します。
 
 対応ブラウザは Chrome / Edge 111 以降、Firefox 121 以降、Safari 16.4 以降です。
 
@@ -138,7 +138,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 - **ことばで絞り込み(`/ai`)。** `GridAskBar` と `createGridAsk`(React 版の `useGridAsk`。Solid の慣例で `create…` の名前)は `@ishibashi0112/spreadsheet-grid-solid/ai` から import します(約 16KB gzip。グリッドのバンドルとは別)。グリッドはハンドルを返す関数 `grid={() => grid}`(`let grid!` と `ref={grid}`)か signal(`ref={setGrid}` と `grid={grid}`)で渡します(ref オブジェクトはありません)。そのほか(利用側の `ask`・答えの形・`/locales/en` の `gridAskLocaleTextEn`)は React 版と同じです([ことばで絞り込み](https://spreadsheet-grid.vercel.app/docs/guides/ai-filter))。
 - **AI エージェントの道具(`/ai`、1.14.0 から)。** `createGridAgentTools` と `registerGridAgentTools` も同じ入口から import し、React 版と同じに使えます。グリッドは `grid: () => grid` で渡します([AI エージェントに表を操作させる](https://spreadsheet-grid.vercel.app/docs/guides/ai-agent))。
 - **速さ。** スクロールと編集は React 版とほぼ同じです。2026-11-28 に本番ビルドの Chromium で測ると、100 万行の `Ctrl+End` は React 版と同じくらい、約 200 列の表で縦に大きく飛ぶときの JS の時間は React 版より短く(約 0.6 倍)、少しずつのスクロールは約 1.2 倍、横に大きく飛ぶときは約 1.5 倍で、約 200 列の表ではメモリが約 3.5MB 多くなります(見えているセルごとに Solid の計算をいくつか持つため。描く範囲だけが変わったときは、行の要素とセルの部品を使い回して中身だけを書き換えます)。
-- そのほか(props・列の定義・ハンドルのメソッド・通知・CSS のクラスとトークン)は React 版と同じです。パッケージに `API_REFERENCE.md` を同梱しています(0.1.2 から。React 版と同じ文書で、先頭に Solid 版での読み替えがあります。[GitHub](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/react/API_REFERENCE.md) でも読めます)。
+- そのほか(props・列の定義・ハンドルのメソッド・通知・CSS のクラスとトークン)は React 版と同じです。パッケージに `API_REFERENCE.md` を同梱しています(0.1.2 から。React 版と同じ文書で、先頭に Solid 版での読み替えがあります。[GitHub](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/react/API_REFERENCE.md) でも読めます)。
 
 ### Solid で気をつけること
 
@@ -160,7 +160,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 このライブラリは新しく、AI コーディングツールはまだ API をほとんど知りません。ほかのグリッドや React のコードから推測しがちなので、資料を渡してください。
 
-- **Skill。** パッケージに [Agent Skill](https://agentskills.io) を同梱しています(`skills/spreadsheet-grid-solid/SKILL.md`。0.1.2 から)。下の Solid の決まりと、`API_REFERENCE.md` のどこを読めばよいかをまとめた短い手順書です。`SKILL.md` を読むツール(Claude Code / Cursor / Codex / GitHub Copilot など)の Skill のフォルダへ置くと使われます。GitHub から `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid` で入れるか、`node_modules` からフォルダを写してください(Claude Code なら `.claude/skills/` へ)。
+- **Skill。** パッケージに [Agent Skill](https://agentskills.io) を同梱しています(`skills/spreadsheet-grid-solid/SKILL.md`。0.1.2 から)。下の Solid の決まりと、`API_REFERENCE.md` のどこを読めばよいかをまとめた短い手順書です。`SKILL.md` を読むツール(Claude Code / Cursor / Codex / GitHub Copilot など)の Skill のフォルダへ置くと使われます。GitHub から `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid` で入れるか、`node_modules` からフォルダを写してください(Claude Code なら `.claude/skills/` へ)。
 - **`AGENTS.md` / `CLAUDE.md` に一文。** 「グリッドのコードを書く前に `node_modules/@ishibashi0112/spreadsheet-grid-solid/API_REFERENCE.md` を読み、そこにある props とメソッドだけを使う。」
 
 ### 間違えやすいルール
@@ -173,7 +173,7 @@ Solid 2.0 向けの仮想化スプレッドシート / データグリッドで�
 
 ### バージョンの方針
 
-1.4.0 から、このパッケージは React 版・コアと同じ版で出し(0.1.2 の次が 1.4.0)、コアには同じ版で依存します。版は semver に沿って上げ、1.4.0 からは React 版と同じく壊す変更は major でだけ出します(その前の 0.1.x では minor でも出していました)。React 版と共通の変更は [CHANGELOG](https://github.com/ishibashi0112/datasheet-grid/blob/main/CHANGELOG.md)、Solid 版だけの変更は [Solid 版の変更履歴](https://github.com/ishibashi0112/datasheet-grid/blob/main/packages/solid/CHANGELOG.md)にあります([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))。TypeScript は 5.8 以上(`moduleResolution` は `bundler` / `nodenext`、`jsx: "preserve"`・`jsxImportSource: "@solidjs/web"`)です。このパッケージの上に作ったライブラリが推論した型を export するときは、このパッケージと core(このパッケージが依存する版)を `peerDependencies` に入れてください。
+1.4.0 から、このパッケージは React 版・コアと同じ版で出し(0.1.2 の次が 1.4.0)、コアには同じ版で依存します。版は semver に沿って上げ、1.4.0 からは React 版と同じく壊す変更は major でだけ出します(その前の 0.1.x では minor でも出していました)。React 版と共通の変更は [CHANGELOG](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/CHANGELOG.md)、Solid 版だけの変更は [Solid 版の変更履歴](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/packages/solid/CHANGELOG.md)にあります([バージョンと互換性](https://spreadsheet-grid.vercel.app/docs/versioning))。TypeScript は 5.8 以上(`moduleResolution` は `bundler` / `nodenext`、`jsx: "preserve"`・`jsxImportSource: "@solidjs/web"`)です。このパッケージの上に作ったライブラリが推論した型を export するときは、このパッケージと core(このパッケージが依存する版)を `peerDependencies` に入れてください。
 
 ## License
 

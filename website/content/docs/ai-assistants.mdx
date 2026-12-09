@@ -12,7 +12,7 @@ npm パッケージに [Agent Skill](https://agentskills.io) を同梱してい�
 GitHub から入れる([skills](https://github.com/vercel-labs/skills) コマンド。入れるツールを選べます):
 
 ```sh
-npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid
+npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid
 ```
 
 GitHub から入れると main の最新の Skill が入ります。インストールした版に揃えるときは、npm のパッケージから写します(Claude Code の例):
@@ -24,7 +24,7 @@ cp -r node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid .clau
 
 インストール済みのパッケージにある Skill をまとめてつなぐ [skills-npm](https://github.com/antfu/skills-npm) でも見つかります(パッケージの `skills/` に置いています)。
 
-[Solid 版](/docs/solid/installation)には Solid の書き方の Skill を同梱しています(`skills/spreadsheet-grid-solid/SKILL.md`。0.1.2 から)。GitHub からは `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`、npm のパッケージからは `node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid` を写します。Solid 版の `API_REFERENCE.md` も同梱しています(React 版と同じ文書で、先頭に Solid 版での読み替えがあります)。
+[Solid 版](/docs/solid/installation)には Solid の書き方の Skill を同梱しています(`skills/spreadsheet-grid-solid/SKILL.md`。0.1.2 から)。GitHub からは `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`、npm のパッケージからは `node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid` を写します。Solid 版の `API_REFERENCE.md` も同梱しています(React 版と同じ文書で、先頭に Solid 版での読み替えがあります)。
 
 <Callout>
   Skill の中身は短い手順だけで、詳しい API は同梱の `API_REFERENCE.md` を読みに行かせます。パッケージを上げたら、写した Skill も写し直してください。
