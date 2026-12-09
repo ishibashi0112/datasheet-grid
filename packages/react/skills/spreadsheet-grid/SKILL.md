@@ -17,7 +17,7 @@ React 18.3 / 19 向けの仮想化データグリッドです。新しいライ�
   ```
 
 - **型の説明**: 主な型(`SpreadsheetGridProps` / `GridColumn` / `SpreadsheetGridHandle` など)のフィールドの説明は、型定義の JSDoc にもあります(API_REFERENCE.md の表と同じ内容。エディタのホバーや定義へ移動で読めます)。
-- **ガイドとデモ**: https://datasheet-grid.vercel.app 。AI 向けの目次は https://datasheet-grid.vercel.app/llms.txt です。各ページの URL の末尾に `.md` を付けると、そのページを Markdown で読めます(例: https://datasheet-grid.vercel.app/docs/react/installation.md )。
+- **ガイドとデモ**: https://spreadsheet-grid.vercel.app 。AI 向けの目次は https://spreadsheet-grid.vercel.app/llms.txt です。各ページの URL の末尾に `.md` を付けると、そのページを Markdown で読めます(例: https://spreadsheet-grid.vercel.app/docs/react/installation.md )。
 
 ## 2. 最小の形
 
@@ -125,4 +125,4 @@ export function Inventory() {
 
 - 型チェック(`tsc`)を通します。無い prop は型エラーになるので、`as any` で消さずに資料を確かめます。
 - 画面に何も出ないときは、親に高さがあるか、`style.css` を読み込んだかを先に見ます。
-- よくあるつまずき(編集が残らない・元に戻せない・Next.js で 500 など)と、今の版でできないことは https://datasheet-grid.vercel.app/docs/guides/troubleshooting にあります。
+- よくあるつまずき(編集が残らない・元に戻せない・Next.js で 500 など)と、今の版でできないことは https://spreadsheet-grid.vercel.app/docs/guides/troubleshooting にあります。
