@@ -80,7 +80,7 @@ describe('ドキュメントサイトの英語のページ', () => {
       for (const m of text.matchAll(/(?:\]\(|href=["'{`]+)(\/(?:docs|playground|theme-builder)\b[^)"'`\s]*)/g)) {
         links.push(`${relative(path)}: ${m[1]}`);
       }
-      for (const m of text.matchAll(/https:\/\/datasheet-grid\.vercel\.app\/(?:docs|playground|theme-builder)\b[^)\s]*/g)) {
+      for (const m of text.matchAll(/https:\/\/spreadsheet-grid\.vercel\.app\/(?:docs|playground|theme-builder)\b[^)\s]*/g)) {
         links.push(`${relative(path)}: ${m[0]}`);
       }
     }

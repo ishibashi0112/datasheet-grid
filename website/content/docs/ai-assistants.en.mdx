@@ -12,7 +12,7 @@ The npm package includes an [Agent Skill](https://agentskills.io) (`skills/sprea
 Install from GitHub (the [skills](https://github.com/vercel-labs/skills) command; you can pick which tools to install it for):
 
 ```sh
-npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid
+npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid
 ```
 
 Installing from GitHub gives you the latest Skill on main. To match the version you installed, copy it from the npm package (Claude Code example):
@@ -24,7 +24,7 @@ cp -r node_modules/@ishibashi0112/spreadsheet-grid/skills/spreadsheet-grid .clau
 
 [skills-npm](https://github.com/antfu/skills-npm), which links the Skills found in installed packages, finds it too (it is in the package's `skills/`).
 
-The [Solid version](/en/docs/solid/installation) includes a Skill written for Solid (`skills/spreadsheet-grid-solid/SKILL.md`, since 0.1.2). From GitHub, use `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`; from the npm package, copy `node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid`. The Solid version also includes `API_REFERENCE.md` (the same document as the React version, with a Solid translation guide at the top).
+The [Solid version](/en/docs/solid/installation) includes a Skill written for Solid (`skills/spreadsheet-grid-solid/SKILL.md`, since 0.1.2). From GitHub, use `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/solid/skills/spreadsheet-grid-solid`; from the npm package, copy `node_modules/@ishibashi0112/spreadsheet-grid-solid/skills/spreadsheet-grid-solid`. The Solid version also includes `API_REFERENCE.md` (the same document as the React version, with a Solid translation guide at the top).
 
 <Callout>
   The Skill contains only short instructions and sends the AI to the bundled `API_REFERENCE.md` for the detailed API. When you upgrade the package, copy the Skill again too.

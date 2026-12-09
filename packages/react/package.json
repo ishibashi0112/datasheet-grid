@@ -28,12 +28,12 @@
   "author": "Yuki Sakakibara",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ishibashi0112/datasheet-grid.git",
+    "url": "git+https://github.com/ishibashi0112/spreadsheet-grid.git",
     "directory": "packages/react"
   },
   "homepage": "https://spreadsheet-grid.vercel.app",
   "bugs": {
-    "url": "https://github.com/ishibashi0112/datasheet-grid/issues"
+    "url": "https://github.com/ishibashi0112/spreadsheet-grid/issues"
   },
   "type": "module",
   "sideEffects": [

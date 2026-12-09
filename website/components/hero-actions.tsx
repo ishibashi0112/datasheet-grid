@@ -10,8 +10,8 @@ import { withLang, type Lang } from '@/lib/i18n';
 
 // インストールなしで動かせるサンプル(リポジトリの examples/basic と examples/solid)を StackBlitz で開く。
 const STACKBLITZ_URL = {
-  react: 'https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev',
-  solid: 'https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev',
+  react: 'https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev',
+  solid: 'https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev',
 } as const;
 
 export function HeroActions({ lang }: { lang: Lang }) {

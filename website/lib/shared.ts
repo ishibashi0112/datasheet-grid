@@ -9,6 +9,6 @@ export const docsContentRoute = '/llms.mdx';
 
 export const gitConfig = {
   user: 'ishibashi0112',
-  repo: 'datasheet-grid',
+  repo: 'spreadsheet-grid',
   branch: 'main',
 };

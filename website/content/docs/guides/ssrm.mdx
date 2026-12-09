@@ -21,7 +21,7 @@ description: dataSource によるブロック取得・クエリ転送・書き�
 - **「保存を失敗させる」+ セル編集** — 値が**自動でロールバック**され、保存失敗バーが出ます。
 - ※ デモサーバはステートレスのため、編集値は保存されません(再取得で元に戻ります)。
 
-同じ形をブラウザの中の擬似サーバーで動かすサンプルを [StackBlitz で開けます](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev)(100,000 件。`getRows` / `updateRows` と、`query` をサーバー側で解釈する例)。
+同じ形をブラウザの中の擬似サーバーで動かすサンプルを [StackBlitz で開けます](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev)(100,000 件。`getRows` / `updateRows` と、`query` をサーバー側で解釈する例)。
 
 ## 最小実装
 
@@ -94,7 +94,7 @@ const dataSource: ServerSideDataSource<Row> = {
 
 ## クエリ転送(ServerSideQuery)
 
-`query` は `{ globalText?, columnFilters?, sort? }` です。`columnFilters` は `kind` 付きの記述子(`text` / `number` / `date` / `select` / `set` / `custom`)がそのまま届くので、サーバ側で WHERE 句に変換します。実装例は[このデモのソース](https://github.com/ishibashi0112/datasheet-grid/blob/main/website/lib/ssrm-data.ts)を参照してください。
+`query` は `{ globalText?, columnFilters?, sort? }` です。`columnFilters` は `kind` 付きの記述子(`text` / `number` / `date` / `select` / `set` / `custom`)がそのまま届くので、サーバ側で WHERE 句に変換します。実装例は[このデモのソース](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/website/lib/ssrm-data.ts)を参照してください。
 
 - set / select フィルターの**候補はクライアントが供給**します(全行を持たないため自動収集できません)。低カーディナリティ列は `filterOptions` を静的指定、サーバから取りたい列はグリッド prop `getFilterOptions`(popover を開くたびに非同期で候補を返す。[ソートとフィルター](/docs/guides/filter-sort) を参照)、高カーディナリティ列は `text` / `number` フィルターを使います。候補に `''` が無いと「(空白)」の項目が出ず、選んだ値だけを送る形(`filterOptions` のある列で値を外したときなど)では空白の行も消えるので、空白の行がある列は候補に `{ value: '', label: '(空白)' }` を入れます。
 - ソート / フィルターを塞ぎたい場合は `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` を `false` にします。

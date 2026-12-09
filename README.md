@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/@ishibashi0112/spreadsheet-grid.svg?label=react)](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid)
 [![npm version](https://img.shields.io/npm/v/@ishibashi0112/spreadsheet-grid-solid.svg?label=solid)](https://www.npmjs.com/package/@ishibashi0112/spreadsheet-grid-solid)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
-[![Open in StackBlitz](https://img.shields.io/badge/Open%20in-StackBlitz-1269d3?logo=stackblitz)](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev)
+[![Open in StackBlitz](https://img.shields.io/badge/Open%20in-StackBlitz-1269d3?logo=stackblitz)](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev)
 
 A high-performance, virtualized spreadsheet / data grid for **React 18.3 / 19** and **Solid 2.0**, written in TypeScript. Both versions have the same props, column options, imperative handle, CSS and look, built on one framework-independent core.
 
@@ -178,10 +178,10 @@ export function Example() {
 
 These examples open in StackBlitz, so you can run and edit them without installing anything (source: [`examples/`](./examples)):
 
-- [Editable inventory grid](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) — 10,000 rows with editors, validation, filters, conditional formatting, a total row, the fill handle, find and CSV export.
-- [Server-side row model](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) — 100,000 rows fetched as you scroll; sorting and filtering run on the (simulated) server, and edits are saved with a rollback on failure.
-- [Inside Astryx](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) — the grid themed by `themes/astryx.css`, with Astryx components in cells.
-- [Solid version](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) — the editable inventory grid written with the Solid version (Solid 2, Vite 8).
+- [Editable inventory grid](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) — 10,000 rows with editors, validation, filters, conditional formatting, a total row, the fill handle, find and CSV export.
+- [Server-side row model](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) — 100,000 rows fetched as you scroll; sorting and filtering run on the (simulated) server, and edits are saved with a rollback on failure.
+- [Inside Astryx](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) — the grid themed by `themes/astryx.css`, with Astryx components in cells.
+- [Solid version](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) — the editable inventory grid written with the Solid version (Solid 2, Vite 8).
 
 ### English UI
 
@@ -453,7 +453,7 @@ The full prop and type reference lives in [`packages/react/API_REFERENCE.en.md`]
 
 ### Using with AI coding assistants
 
-AI coding assistants rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+) for tools that read `SKILL.md` (install it with `npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://spreadsheet-grid.vercel.app/en/llms.txt). Details: [Using with AI assistants](https://spreadsheet-grid.vercel.app/en/docs/ai-assistants).
+AI coding assistants rarely know this new library and tend to guess from other grids. Give them the docs: the package ships an [Agent Skill](https://agentskills.io) ([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md), 0.57.0+) for tools that read `SKILL.md` (install it with `npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid`), `API_REFERENCE.md` is in the npm package, and the docs site serves [llms.txt](https://spreadsheet-grid.vercel.app/en/llms.txt). Details: [Using with AI assistants](https://spreadsheet-grid.vercel.app/en/docs/ai-assistants).
 
 ## Versioning
 
@@ -637,10 +637,10 @@ export function Example() {
 
 次のサンプルは StackBlitz で開くので、インストールなしで動かして書き換えられます(ソースは [`examples/`](./examples))。
 
-- [編集できる在庫表](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) — 10,000 行。エディタ / バリデーション / フィルター / 条件付き書式 / 合計行 / フィルハンドル / セル内検索 / CSV
-- [サーバーサイド行モデル](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) — 100,000 件をスクロールに合わせて取得。ソート・フィルターは(擬似的な)サーバー側で処理し、編集は保存(失敗すると元に戻る)
-- [Astryx の中のグリッド](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) — `themes/astryx.css` で配色を揃え、セルに Astryx の部品を描く
-- [Solid 版](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) — 同じ在庫表を Solid 版で書いたもの(Solid 2・Vite 8)
+- [編集できる在庫表](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/basic?file=src/App.tsx&terminal=dev) — 10,000 行。エディタ / バリデーション / フィルター / 条件付き書式 / 合計行 / フィルハンドル / セル内検索 / CSV
+- [サーバーサイド行モデル](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) — 100,000 件をスクロールに合わせて取得。ソート・フィルターは(擬似的な)サーバー側で処理し、編集は保存(失敗すると元に戻る)
+- [Astryx の中のグリッド](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/astryx?file=src/App.tsx&terminal=dev) — `themes/astryx.css` で配色を揃え、セルに Astryx の部品を描く
+- [Solid 版](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/solid?file=src/App.tsx&terminal=dev) — 同じ在庫表を Solid 版で書いたもの(Solid 2・Vite 8)
 
 #### 英語の UI
 
@@ -912,7 +912,7 @@ prop と型の完全なリファレンスは [`packages/react/API_REFERENCE.md`]
 
 #### AI アシスタントで使うとき
 
-AI コーディングツールは新しいこのライブラリをまだほとんど知らず、ほかのグリッドの書き方で推測しがちです。資料を渡してください。`SKILL.md` を読むツール向けに [Agent Skill](https://agentskills.io)([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md)。0.57.0 から)を npm パッケージに同梱しています(`npx skills add https://github.com/ishibashi0112/datasheet-grid/tree/main/packages/react/skills/spreadsheet-grid` でも入ります)。`API_REFERENCE.md` も npm に同梱、ドキュメントサイトには [llms.txt](https://spreadsheet-grid.vercel.app/llms.txt) があります。詳しくは [AI アシスタントで使う](https://spreadsheet-grid.vercel.app/docs/ai-assistants)。
+AI コーディングツールは新しいこのライブラリをまだほとんど知らず、ほかのグリッドの書き方で推測しがちです。資料を渡してください。`SKILL.md` を読むツール向けに [Agent Skill](https://agentskills.io)([`packages/react/skills/spreadsheet-grid`](./packages/react/skills/spreadsheet-grid/SKILL.md)。0.57.0 から)を npm パッケージに同梱しています(`npx skills add https://github.com/ishibashi0112/spreadsheet-grid/tree/main/packages/react/skills/spreadsheet-grid` でも入ります)。`API_REFERENCE.md` も npm に同梱、ドキュメントサイトには [llms.txt](https://spreadsheet-grid.vercel.app/llms.txt) があります。詳しくは [AI アシスタントで使う](https://spreadsheet-grid.vercel.app/docs/ai-assistants)。
 
 ### バージョンの方針
 

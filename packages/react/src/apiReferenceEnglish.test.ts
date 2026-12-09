@@ -95,6 +95,6 @@ describe('英語版の API リファレンス(API_REFERENCE.en.md)', () => {
   });
 
   it('英語版のサイトへのリンクは英語のページ(/en/…)', () => {
-    expect(referenceEn).not.toMatch(/https:\/\/datasheet-grid\.vercel\.app\/(docs|playground|theme-builder)/);
+    expect(referenceEn).not.toMatch(/https:\/\/spreadsheet-grid\.vercel\.app\/(docs|playground|theme-builder)/);
   });
 });

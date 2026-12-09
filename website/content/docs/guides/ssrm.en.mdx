@@ -21,7 +21,7 @@ Try:
 - **"Make saving fail" + editing a cell** — the value is **rolled back automatically**, and the save failure bar appears.
 - Note: the demo server is stateless, so edited values aren't saved (refetching restores them).
 
-A sample running the same shape with a fake server in the browser [opens on StackBlitz](https://stackblitz.com/fork/github/ishibashi0112/datasheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) (100,000 rows; `getRows` / `updateRows`, and an example of interpreting `query` on the server side).
+A sample running the same shape with a fake server in the browser [opens on StackBlitz](https://stackblitz.com/fork/github/ishibashi0112/spreadsheet-grid/tree/main/examples/server-side?file=src/App.tsx&terminal=dev) (100,000 rows; `getRows` / `updateRows`, and an example of interpreting `query` on the server side).
 
 ## Minimal implementation
 
@@ -94,7 +94,7 @@ const dataSource: ServerSideDataSource<Row> = {
 
 ## Query forwarding (ServerSideQuery)
 
-`query` is `{ globalText?, columnFilters?, sort? }`. `columnFilters` arrive as descriptors with a `kind` (`text` / `number` / `date` / `select` / `set` / `custom`) as is, so convert them to a WHERE clause on the server. For an implementation example, see [this demo's source](https://github.com/ishibashi0112/datasheet-grid/blob/main/website/lib/ssrm-data.ts).
+`query` is `{ globalText?, columnFilters?, sort? }`. `columnFilters` arrive as descriptors with a `kind` (`text` / `number` / `date` / `select` / `set` / `custom`) as is, so convert them to a WHERE clause on the server. For an implementation example, see [this demo's source](https://github.com/ishibashi0112/spreadsheet-grid/blob/main/website/lib/ssrm-data.ts).
 
 - **The client supplies the options** for set / select filters (it doesn't hold every row, so it can't collect them automatically). For low-cardinality columns, give `filterOptions` statically; for columns whose options come from the server, use the grid prop `getFilterOptions` (returns options asynchronously every time the popover opens; see [Sorting and filtering](/en/docs/guides/filter-sort)); for high-cardinality columns, use `text` / `number` filters. Without `''` in the options, no "(Blank)" item appears, and with forms that send only the chosen values (unchecking values in columns with `filterOptions` and so on), blank rows disappear too, so for columns with blank rows, include `{ value: '', label: '(Blank)' }` in the options.
 - To block sorting / filtering, set `enableSorting` / `enableColumnFilter` / `enableGlobalFilter` to `false`.
