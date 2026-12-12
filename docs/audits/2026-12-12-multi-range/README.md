@@ -12,7 +12,7 @@
 | 3 | Solid 版: 同じ部品と配線・比較テスト | 済み(段 3 のコミット。比較テスト `src/parity/multiRange.parity.test.tsx` 2 本) |
 | 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド(日英)とデモ・プレイグラウンド・型のテスト・`docs/next-major.md` | 済み(段 4 のコミット。API リファレンスに「複数の範囲(`multiRangeSelection`)」の節、ガイド `guides/multi-range-selection`(日英)とデモ、プレイグラウンドの切り替え(「業務アプリ」のプリセットで ON)、型のテスト `multiRange.tsx`(React 版・Solid 版)、`docs/next-major.md` の MR-1、README の機能の行) |
 | 5 | 別視点の見直しの修正 | 済み(段 5 のコミット。2 つの見直し(core と React 版 / Solid 版とドキュメント)の中 3・低 10 をすべて直した。下の「別視点の見直し」。テスト 4,205 件・Solid 版 534 + SSR 13) |
-| 6 | ハーネス `t-multi-range.mjs`・実アプリ 6 本の点検・修正 | まだ |
+| 6 | ハーネス `t-multi-range.mjs`・実アプリ 6 本の点検・修正 | ハーネスは済み(64 項目 = React 版・Solid 版 × Chromium 158 / Firefox 162(geckodriver)/ WebKitGTK 2.52 で 64 / 64)。実アプリの点検はまだ |
 | 7 | `audit:test` 全体・1.18.0 との回帰比較・全ゲート・大きさの数字・PR | まだ |
 
 ## 決めたこと
