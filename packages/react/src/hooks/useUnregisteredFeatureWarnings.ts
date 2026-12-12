@@ -109,6 +109,8 @@ const FEATURE_PROPS: { [K in FeatureName]-?: readonly FeaturePropCheck[] } = {
         ),
     },
   ],
+  // 追加(1.19.0 / 複数の範囲)
+  multiRangeSelection: [{ prop: 'multiRangeSelection', isUsed: (props) => props.multiRangeSelection === true }],
   totalRow: [{ prop: 'totalRow', isUsed: (props) => props.totalRow !== undefined && props.totalRow !== false }],
   pinnedRows: [
     { prop: 'pinnedTopRows', isUsed: (props) => (props.pinnedTopRows?.length ?? 0) > 0 },

@@ -5,12 +5,16 @@ import type {
   GridChangesSummary,
   GridColumn,
   GridPaginationContext,
+  GridSelection,
   GridSelectionAggregates,
   GridUiState,
   SpreadsheetGridSlotContext,
 } from '../model/gridTypes';
-import type { ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { FeatureLocaleText, ResolvedGridLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
+import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { buildGridDerivedSummary, createDataColumnNamer, createDataRowNumberer } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/gridBarSummary';
+import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
+import { toExcelColumnName } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/excelColumnName';
 
 // 追加: derivedSummary / setGlobalFilterText を載せる前の中間 slot context 型です。
 // 変更(DS-3-7): base から filteredRows(配列)を外します。サマリは件数のみ使用し、公開
@@ -70,6 +74,10 @@ type UseGridBarContextArgs<T> = {
   // 追加(1.6.0 の実アプリの点検 G2-03): 同じ名前の列を見分ける名前(列の key → 名前。列のグループの機能が作る)。要約の並べ替えの
   //   文だけに使います(slotContext.columns は columns のまま)。
   columnTitles?: ReadonlyMap<string, string> | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 = selection より前。範囲を足せない表は undefined)と、範囲が 2 つ以上の
+  //   ときの下部バーの文字と数(機能 multiRangeSelection の summarizeSelectionRangesForBar)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
+  summarizeRanges?: MultiRangeSelectionCore['summarizeSelectionRangesForBar'] | undefined;
 };
 
 const NO_COLUMN_FILTERS: Record<string, never> = {};
@@ -95,6 +103,8 @@ export const useGridBarContext = <T,>({
   loading = false,
   filtersApplied = true,
   columnTitles = null,
+  extraSelections,
+  summarizeRanges,
 }: UseGridBarContextArgs<T>) => {
   // 変更(11-B3): slotContextBase の依存を uiState 丸ごとから、bar が実際に参照する
   //   5 フィールドへ分解します。
@@ -145,6 +155,34 @@ export const useGridBarContext = <T,>({
     [orderedColumns, detailColumnName, rowDragColumnName],
   );
   const rowNumberer = useMemo(() => createDataRowNumberer(labelViewIndexes), [labelViewIndexes]);
+  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection。範囲が 1 つなら [selection]、無ければ [])。
+  const selectionRanges = useMemo<readonly NonNullable<GridSelection>[]>(
+    () =>
+      extraSelections === undefined
+        ? selection === null
+          ? []
+          : [selection]
+        : selection === null
+          ? extraSelections
+          : [...extraSelections, selection],
+    [extraSelections, selection],
+  );
+  // 追加(1.19.0 / 複数の範囲): 範囲が 2 つ以上のときの下部バーの範囲の文字(3 つ + 「ほか N」)と数(すべての範囲の和)。
+  const rangesSummary = useMemo(
+    () =>
+      summarizeRanges !== undefined && selectionRanges.length > 1
+        ? summarizeRanges(
+            selectionRanges,
+            orderedColumns ?? visibleColumns,
+            viewRowCount,
+            columnNamer ?? toExcelColumnName,
+            rowNumberer,
+            // 機能の文言(selectionMore)は機能があるときだけ localeTexts に入る(summarizeRanges も機能から来る)。
+            localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+          )
+        : null,
+    [summarizeRanges, selectionRanges, orderedColumns, visibleColumns, viewRowCount, columnNamer, rowNumberer, localeTexts],
+  );
   const derivedSummary = useMemo(
     // 変更(DS-3-7): 件数 viewRowCount を明示引数で渡します(filteredRows 配列は使いません)。
     // 変更(label-row ③): 分母 totalRowCount(未指定は rows.length)。
@@ -166,9 +204,10 @@ export const useGridBarContext = <T,>({
         columnNamer,
         rowNumberer,
         localeTexts,
+        rangesSummary,
       );
     },
-    [slotContextBase, filtersApplied, viewRowCount, totalRowCount, columnNamer, rowNumberer, localeTexts, columnTitles],
+    [slotContextBase, filtersApplied, viewRowCount, totalRowCount, columnNamer, rowNumberer, localeTexts, columnTitles, rangesSummary],
   );
 
   const slotContext = useMemo<SpreadsheetGridSlotContext<T>>(
@@ -190,6 +229,8 @@ export const useGridBarContext = <T,>({
       unsavedChanges,
       pagination,
       loading,
+      // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。
+      selectionRanges,
     }),
     [
       derivedSummary,
@@ -202,6 +243,7 @@ export const useGridBarContext = <T,>({
       unsavedChanges,
       pagination,
       loading,
+      selectionRanges,
     ],
   );
 

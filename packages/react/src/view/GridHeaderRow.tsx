@@ -77,6 +77,8 @@ type GridHeaderRowProps<T> = {
   hoveredColumnIndex: number | null;
   // 変更(11-A): 列選択判定用の正規化済みスナップショットです(uiState の置き換え)。
   selectionSnapshot: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表で、列の範囲に入る列の区間(すべての範囲の和)。あれば列の印はこれで決めます。
+  selectedColumnRuns?: readonly (readonly [number, number])[] | undefined;
   columnFilterValues: Record<string, ColumnFilterValue>;
   sortState: GridSortState;
 
@@ -216,6 +218,7 @@ function GridHeaderRowInner<T>({
   renderEntries,
   hoveredColumnIndex,
   selectionSnapshot,
+  selectedColumnRuns,
   columnFilterValues,
   sortState,
   onCornerPointerDown,
@@ -323,10 +326,13 @@ function GridHeaderRowInner<T>({
         );
         // 変更(11-A): selectIsColumnSelected(uiState, ...) と等価の判定を
         //             SelectionSnapshot のプリミティブ比較で行います。
+        // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、どれかの列の範囲に入る列。
         const isColumnSelected =
-          selectionSnapshot.kind === 'col' &&
-          colIndex >= selectionSnapshot.startCol &&
-          colIndex <= selectionSnapshot.endCol;
+          selectedColumnRuns !== undefined
+            ? selectedColumnRuns.some(([start, end]) => colIndex >= start && colIndex <= end)
+            : selectionSnapshot.kind === 'col' &&
+              colIndex >= selectionSnapshot.startCol &&
+              colIndex <= selectionSnapshot.endCol;
 
         // 追加(MS-1): 受動矢印はこの列の sort エントリ(配列)から方向を導出します。
         // 変更(MS-2): 順序番号バッジ用に findIndex 化し、index も引きます。未ソート列は

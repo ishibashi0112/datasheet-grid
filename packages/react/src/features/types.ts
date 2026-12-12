@@ -378,6 +378,8 @@ export type BodyContextMenuInput<T> = {
   orderedColumns: GridColumn<T>[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 selection より前。範囲を足せない表では省略)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems。trackChanges が効いていなければ省略 = 空)。
   resolveRevertItems?:
     | ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[])
@@ -551,6 +553,9 @@ export type ReactGridFeatures = {
     createCellSpanLayoutResolver: typeof createCellSpanLayoutResolver;
     resolveCellSpanPlacement: typeof resolveCellSpanPlacement;
   } | undefined;
+  // 複数の範囲(1.19.0 / multiRangeSelection): 足した範囲の見張り・つなぎ方・帯・下部バーの数・すべての範囲への書き込み・枠の矩形・
+  //   セルの印の引き方(core)+ 下部バーの「ほか N」とコピーできないときの案内の文言の既定。
+  multiRangeSelection?: NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉の適用(core。行の並びの段とエンジンの付け替え)+ 木の列の
   //   字下げと開閉の印・子を持つ行の集計のセルの部品。
   treeData?: NonNullable<GridCoreFeatures['treeData']> & FeatureLocaleDefaults & {

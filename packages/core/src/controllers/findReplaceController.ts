@@ -174,7 +174,8 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   // 追加(1.12.0 の実アプリの点検 RC4-03 / RC1-03): 検索バーを開いた・探す文字を変えた時点で 2 つ以上のセルを選んでいたら、その
   //   範囲(表のビューの行 × 列)と見え方。範囲を選んで Ctrl+H → 打つ、の順だと、打った時点で最初の当たりへ移って選択が 1 セルに
   //   なるので、「選んだ範囲だけ」を入れるときに今の選択がその当たりのセルならこの範囲を使います(Excel と同じ順で使える)。
-  let rangeBeforeFind: { rect: FindScope; signature: readonly unknown[] } | null = null;
+  // 変更(1.19.0 / 複数の範囲): 範囲が 2 つ以上なら、すべての範囲を覚えます。
+  let rangeBeforeFind: { rects: readonly FindScope[]; signature: readonly unknown[] } | null = null;
   let lastWrite: {
     from: readonly unknown[];
     rows: readonly unknown[];
@@ -195,15 +196,28 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
     store.setSnapshot({ ...s, ...next, noticeId: next.notice ? s.noticeId + 1 : s.noticeId });
   };
 
+  // 追加(1.19.0 / 複数の範囲): 今のすべての範囲の矩形(範囲が 1 つ以下なら空)。
+  const resolveSelectionRangeScopes = (current: FindReplaceArgs<T>): FindScope[] => {
+    const ranges = current.getSelectionRanges?.() ?? [];
+    return ranges.length > 1
+      ? ranges.flatMap((range) => resolveFindScopeFromSelection(range, current.viewRowCount, current.columns.length) ?? [])
+      : [];
+  };
+
   // 検索を閉じたら範囲と知らせを外し、探す文字を変えたら知らせを外します。
   const rememberRange = () => {
     const current = args;
     if (!current?.enabled) {
       return;
     }
+    const rects = resolveSelectionRangeScopes(current);
+    if (rects.length > 1) {
+      rangeBeforeFind = { rects, signature: current.viewSignature };
+      return;
+    }
     const rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
     if (rect !== null && (rect.endRow - rect.startRow + 1) * (rect.endCol - rect.startCol + 1) >= 2) {
-      rangeBeforeFind = { rect, signature: current.viewSignature };
+      rangeBeforeFind = { rects: [rect], signature: current.viewSignature };
     }
   };
   // 今の選択が検索のカレントのセル(当たりへ移って選択が 1 セルになった)か。
@@ -571,15 +585,11 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         return true;
       }
       // 追加(1.19.0 / 複数の範囲): 範囲が 2 つ以上なら、すべての範囲(範囲ごとに行のキーを覚える)。
-      const ranges = current.getSelectionRanges?.() ?? [];
-      const rects =
-        ranges.length > 1
-          ? ranges.flatMap((range) => resolveFindScopeFromSelection(range, current.viewRowCount, current.columns.length) ?? [])
-          : [];
+      const rects = resolveSelectionRangeScopes(current);
       if (rects.length > 1) {
         return enableScope(current, rects);
       }
-      let rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
+      const rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
       const cellCount = (scope: FindScope | null) =>
         scope === null ? 0 : (scope.endRow - scope.startRow + 1) * (scope.endCol - scope.startCol + 1);
       if (
@@ -588,7 +598,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         isSameSignature(rangeBeforeFind.signature, current.viewSignature) &&
         isSelectionAtCurrentMatch(current)
       ) {
-        rect = rangeBeforeFind.rect;
+        return enableScope(current, rangeBeforeFind.rects);
       }
       if (rect === null || cellCount(rect) < 2) {
         patch({ notice: { kind: 'scopeNeedsRange' } });

@@ -12,6 +12,7 @@ import {
   createSelectionAggregateTargetStabilizer,
   resolveSelectionAggregateTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionAggregates';
+import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
 import { useController } from './useController';
 
 export type UseSelectionAggregatesArgs<T> = {
@@ -20,6 +21,9 @@ export type UseSelectionAggregatesArgs<T> = {
   viewRowCount: number;
   orderedColumns: GridColumn<T>[];
   rowModel: RowModel<T>;
+  // 追加(1.19.0 / 複数の範囲): 前の範囲(最後の範囲は selection)と、和の帯を作る部品(機能が無い・効いていなければ省く)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
+  multiRange?: Pick<MultiRangeSelectionCore, 'toRangeRects' | 'splitRangesIntoBands' | 'toRangesAggregateTarget'> | undefined;
 };
 
 export const useSelectionAggregates = <T,>({
@@ -28,14 +32,32 @@ export const useSelectionAggregates = <T,>({
   viewRowCount,
   orderedColumns,
   rowModel,
+  extraSelections,
+  multiRange,
 }: UseSelectionAggregatesArgs<T>): GridSelectionAggregates | null => {
   // columns をインラインで渡されても(毎レンダー新しい参照)、同じ範囲・同じ列なら対象の参照を保ちます
   //   (対象が変わると大きな選択の時間分割の計算が最初からやり直しになるため)。
   const [stabilizeTarget] = useState(() => createSelectionAggregateTargetStabilizer<T>());
   const target = useMemo(
     () =>
-      stabilizeTarget(enabled ? resolveSelectionAggregateTarget(selection, viewRowCount, orderedColumns) : null),
-    [stabilizeTarget, enabled, selection, viewRowCount, orderedColumns],
+      stabilizeTarget(
+        !enabled
+          ? null
+          : multiRange !== undefined && extraSelections !== undefined && extraSelections.length > 0
+            ? // 複数の範囲: すべての範囲の和(重なったセルは 1 回)を数えます。
+              multiRange.toRangesAggregateTarget(
+                multiRange.splitRangesIntoBands(
+                  multiRange.toRangeRects(
+                    selection ? [...extraSelections, selection] : extraSelections,
+                    viewRowCount,
+                    orderedColumns.length,
+                  ),
+                ),
+                orderedColumns,
+              )
+            : resolveSelectionAggregateTarget(selection, viewRowCount, orderedColumns),
+      ),
+    [stabilizeTarget, enabled, selection, viewRowCount, orderedColumns, extraSelections, multiRange],
   );
   const key = useMemo(() => ({ rowModel, target }), [rowModel, target]);
   const syncResult = useMemo(() => resolveSyncSelectionAggregates(key), [key]);

@@ -26,8 +26,15 @@ const setup = () => {
     state = gridUiReducer(state, action);
   });
   const controller = createMultiRangeSelectionController<Row>();
-  const update = (rows: Row[], columnKeys: string[]) =>
-    controller.update({ extraSelections: state.extraSelections, rowModel: rowModelOf(rows), columnKeys, getUiState: () => state, dispatch });
+  const update = (rows: Row[], columnKeys: string[], enabled = true) =>
+    controller.update({
+      enabled,
+      extraSelections: state.extraSelections,
+      rowModel: rowModelOf(rows),
+      columnKeys,
+      getUiState: () => state,
+      dispatch,
+    });
   return { update, dispatch, getState: () => state };
 };
 
@@ -61,5 +68,13 @@ describe('足した範囲の見張り', () => {
     update(rows, ['x', 'y']);
     update([...rows.slice(0, 2), { id: 'c2' }, ...rows.slice(3)], ['x', 'y']);
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('multiRangeSelection を false にしたら足した範囲を外す', () => {
+    const { update, getState } = setup();
+    update(rows, ['x', 'y']);
+    update(rows, ['x', 'y'], false);
+    expect(getState().extraSelections).toBeUndefined();
+    expect(getState().selection).toEqual(cellRange(3, 1, 4, 1));
   });
 });

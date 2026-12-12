@@ -50,6 +50,8 @@ type GridColumnGroupHeaderProps = {
   // 閉じているグループ(開閉できるグループのキー)。
   closedKeys: ReadonlySet<string> | undefined;
   selectionSnapshot: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表で、列の範囲に入る列の区間(すべての範囲の和)。
+  selectedColumnRuns?: readonly (readonly [number, number])[] | undefined;
   isWholeGridSelected: boolean;
   // 中央のペインで名前を留める位置(左右の固定ペインの幅)。固定のペインでは null(留めない)。
   stickyInset: { left: number; right: number } | null;
@@ -110,6 +112,7 @@ function GridColumnGroupHeaderInner({
   renderEntries,
   closedKeys,
   selectionSnapshot,
+  selectedColumnRuns,
   isWholeGridSelected,
   stickyInset,
   enableColumnResize,
@@ -154,11 +157,14 @@ function GridColumnGroupHeaderInner({
               const definition = group.definition as GridColumnGroup;
               const open = !group.collapsible || !(closedKeys?.has(group.key) ?? false);
               const align = definition.headerAlign ?? 'left';
+              // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、グループの列がどれかの列の範囲(つないだ区間)に収まるか。
               const isSelected =
                 isWholeGridSelected ||
-                (selectionSnapshot.kind === 'col' &&
-                  cell.firstColIndex >= selectionSnapshot.startCol &&
-                  cell.lastColIndex <= selectionSnapshot.endCol);
+                (selectedColumnRuns !== undefined
+                  ? selectedColumnRuns.some(([start, end]) => cell.firstColIndex >= start && cell.lastColIndex <= end)
+                  : selectionSnapshot.kind === 'col' &&
+                    cell.firstColIndex >= selectionSnapshot.startCol &&
+                    cell.lastColIndex <= selectionSnapshot.endCol);
               const labelStyle: CSSProperties | undefined =
                 stickyInset === null || align === 'center'
                   ? undefined

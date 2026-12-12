@@ -25,6 +25,8 @@ type SelectionOverlayProps = {
   baseOffset?: number;
   // 追加(slot-props): classNames.selectionOverlay の解決済みスロット。
   slot?: GridResolvedSlot;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前。.ssg-selection-overlay--extra = 細い枠)。
+  extra?: boolean;
 };
 
 // 追加: 選択範囲をセル本体とは独立したレイヤーで描画するコンポーネントです。
@@ -35,6 +37,7 @@ export function SelectionOverlay({
   leadingWidth,
   baseOffset = 0,
   slot,
+  extra = false,
 }: SelectionOverlayProps) {
   if (!rect) {
     return null;
@@ -52,7 +55,7 @@ export function SelectionOverlay({
 
   return (
     <div
-      className={cx('ssg-selection-overlay', slot?.className)}
+      className={cx('ssg-selection-overlay', extra && 'ssg-selection-overlay--extra', slot?.className)}
       style={{ ...slot?.style, ...overlayStyle }}
     />
   );

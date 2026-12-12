@@ -67,6 +67,9 @@ export type GridCopiedRange = {
   // 追加(1.10.0 / Excel のキー): 切り取り(Ctrl / ⌘ + X)のとき、元のセルの控え。このグリッドへ同じ文字を貼ったときに元のセルを
   //   空にします(controllers/clipboardController)。コピーと readOnly の表の切り取りは無し。
   cut?: GridCutSource | undefined;
+  // 追加(1.19.0 / 複数の範囲): 複数の範囲をつないでコピーしたときのすべての範囲(足した順。最後が selection)。点線を範囲ごとに
+  //   描きます(切り取りは複数の範囲ではできないので cut と一緒には無い)。
+  ranges?: readonly NonNullable<GridSelection>[] | undefined;
 };
 export type GridCopiedRangeView = {
   sort: unknown;

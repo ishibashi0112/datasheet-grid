@@ -34,6 +34,7 @@ export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
+export { multiRangeSelectionFeature } from './features/multiRangeSelection';
 export { contextMenuFeature } from './features/contextMenu';
 export { standardContextMenuFeature } from './features/standardContextMenu';
 export { cellNotesFeature } from './features/cellNotes';

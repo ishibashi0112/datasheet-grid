@@ -1,6 +1,7 @@
 // 1.19.0 / 複数の範囲(multiRangeSelection): 帯・つなぎ方・下部バーの数のテストです。
 import { describe, expect, it } from 'vitest';
 import {
+  createSelectionRangesLookup,
   findRangeBand,
   formatSelectionRangesLabel,
   isInRuns,
@@ -139,5 +140,24 @@ describe('summarizeSelectionRangesForBar', () => {
       texts,
     );
     expect(many?.label).toBe('A1, A3, A5 ほか 2');
+  });
+});
+
+describe('createSelectionRangesLookup(セルの印の引き方)', () => {
+  it('行ごとの列の区間・行の範囲・列の範囲', () => {
+    const lookup = createSelectionRangesLookup(
+      [cellRange(0, 0, 1, 1), { type: 'row', startRow: 3, endRow: 3 }, { type: 'col', startCol: 4, endCol: 4 }, cellRange(1, 1, 2, 2)],
+      6,
+      6,
+    );
+    expect(lookup.colsAt(0)).toEqual([[0, 1], [4, 4]]);
+    expect(lookup.colsAt(1)).toEqual([[0, 2], [4, 4]]);
+    expect(lookup.colsAt(3)).toEqual([[0, 5]]);
+    expect(lookup.colsAt(5)).toEqual([[4, 4]]);
+    // 帯が同じなら同じ配列(描いた行を描き直さない)。
+    expect(lookup.colsAt(5)).toBe(lookup.colsAt(4));
+    expect(lookup.rowSelectedAt(3)).toBe(true);
+    expect(lookup.rowSelectedAt(2)).toBe(false);
+    expect(lookup.columnRuns).toEqual([[4, 4]]);
   });
 });

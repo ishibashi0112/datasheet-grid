@@ -183,6 +183,25 @@ describe('findReplaceController', () => {
     expect(t.rows()[1]?.name).toBe('北海道 じゃがいも');
   });
 
+  it('1.19.0: 検索を開いた時点の 2 つ以上の範囲を覚え、当たりへ移って 1 セルになっても「選んだ範囲だけ」はすべての範囲', async () => {
+    let ranges: NonNullable<GridSelection>[] = [
+      { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } } },
+      { type: 'cell', range: { start: { row: 2, col: 0 }, end: { row: 3, col: 0 } } },
+    ];
+    const t = setup({ selection: { startRow: 2, endRow: 3, startCol: 0, endCol: 0 }, ranges: () => ranges });
+    t.replace.open(true, '大阪');
+    await flush();
+    // 最初の当たり(1 行目の品名)へ移って、選択はそのセルだけになった。
+    const first = t.find.getSnapshot();
+    expect(first.matches[first.currentIndex ?? -1]).toMatchObject({ rowIndex: 0, columnKey: 'name' });
+    t.select({ startRow: 0, endRow: 0, startCol: 0, endCol: 0 });
+    ranges = [];
+    expect(t.replace.setScopeEnabled(true)).toBe(true);
+    await flush();
+    expect(t.replace.getSnapshot().scope?.parts).toHaveLength(2);
+    expect(t.find.getSnapshot().matches.map((m) => m.rowIndex)).toEqual([0, 2, 3, 3]);
+  });
+
   it('使えないとき(enabled: false)は何もしない。検索を閉じると範囲と知らせを外す', async () => {
     const t = setup();
     t.replace.open(true, '大阪');

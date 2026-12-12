@@ -7,8 +7,8 @@
 | 段 | 中身 | 状況 |
 | --- | --- | --- |
 | 1a | core: 状態(`GridUiState.extraSelections`)と reducer(足す / 残す / 外す・`selection/setRanges`・100 まで・Esc)・Ctrl / ⌘ の受け取り(ポインタ)・Shift と Esc・帯とつなぎ方(`logic/multiRangeSelection`)・足した範囲の見張り(`engine/multiRangeSelection`)・機能の表 `GridCoreFeatures.multiRangeSelection` | 済み(段 1 のコミット) |
-| 1b | core: コピー / 切り取り / 貼り付け・`Delete`・`Ctrl+Enter`・集計・下部バー・元に戻す・ハンドル(`getSelectionRanges` / `selectRanges` / `getSelectedRows`)・検索の「選んだ範囲だけ」・AI の道具・エクスポート・標準の右クリックメニュー・変更の取り消し・入力行・文言 | 済み(段 1 のコミット。React 版の `full.test.ts` の 1 件は段 2 で機能を足すまで落ちる) |
-| 2 | React 版: 機能の部品 `multiRangeSelectionFeature`・重ねの枠・セルの印・見出しの印・下部バー・`aria-multiselectable`・配線・`/lite`・CSS・テスト | まだ |
+| 1b | core: コピー / 切り取り / 貼り付け・`Delete`・`Ctrl+Enter`・集計・下部バー・元に戻す・ハンドル(`getSelectionRanges` / `selectRanges` / `getSelectedRows`)・検索の「選んだ範囲だけ」・AI の道具・エクスポート・標準の右クリックメニュー・変更の取り消し・入力行・文言 | 済み(段 1 のコミット) |
+| 2 | React 版: 機能の部品 `multiRangeSelectionFeature`・重ねの枠・セルの印・見出しの印・下部バー・集計・配線(ハンドル・置換・右クリック・変更の取り消し・コピーの点線・案内)・`/lite`・CSS・機能あり / なしのテスト | 済み(段 2 のコミット) |
 | 3 | Solid 版: 同じ部品と配線・比較テスト | まだ |
 | 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド(日英)とデモ・プレイグラウンド・型のテスト・`docs/next-major.md` | まだ |
 | 5 | 別視点の見直しの修正 | まだ |
@@ -29,3 +29,8 @@
 | 元に戻す | 履歴の項目に `extraSelections` を持たせ、戻すときに `selection/setRanges` ですべての範囲を戻す。行のキーで付け替えるとき、範囲が動いていなければ付け替えない(付け替えると足した範囲が外れるため)。動いていたら最後の範囲だけ付け替えて足した範囲は外す |
 | 検索の範囲 | `FindScope.parts`(範囲ごとの長方形)。範囲ごとに行のキーで覚える。範囲が 2 つ以上なら 1 セルの範囲も使える(「2 つ以上のセル」の決まりは範囲が 1 つのときだけ) |
 | 入力行 | 足した範囲は入力行の手前で切り、入力行から始まる範囲は外す(仕様の決めること 9) |
+| 機能の条件 | `multiRangeSelection` は `enableRangeSelection` も要る(範囲を選べない表では足せない)。`/lite` では機能セットに `multiRangeSelection: multiRangeSelectionFeature`。prop を外したら足した範囲も外す(`engine/multiRangeSelection` の `enabled`) |
+| 読み上げ | `aria-multiselectable` は今のまま(`enableRangeSelection` の表に付く。1 つの範囲でもすでに複数のセルを選べるため、足せる表だけに付け替えない)。足した範囲のセルも `aria-selected="true"` |
+| 見出しの印 | 範囲ごとに今と同じ規則(行の範囲は行番号、列の範囲は列見出し、セルの範囲はセルだけ)。セルと見出しの印は範囲の和の帯(`createSelectionRangesLookup`)で引く |
+| 足した範囲の枠 | 公開のクラス `.ssg-selection-overlay--extra`(1px の枠。塗りは同じなので重なった所は濃くなる) |
+| 検索の範囲(作りながら) | 範囲を足して `Ctrl+H` → 打つ、で最初の当たりへ移って 1 セルになっても、開いた時点のすべての範囲を覚えて「選んだ範囲だけ」に使う(1 つの範囲の RC4-03 と同じ考え) |

@@ -1469,6 +1469,12 @@
       height var(--ssg-motion-fast) var(--ssg-motion-ease);
   }
 
+  /* 追加(1.19.0 / 複数の範囲 multiRangeSelection): 足した範囲(最後の範囲より前)。枠は細く、塗りは同じ(重なった所は塗りが
+     重なって濃くなる)。最後の範囲(アクティブセルのある範囲)は上の 2px の枠のまま。 */
+  .ssg-selection-overlay--extra {
+    border-width: 1px;
+  }
+
   /* ── 追加(F-2): セル内検索(find)。右上に浮く検索バーと、既定セル内のヒットの <mark>。 ── */
   .ssg-find-bar {
     position: absolute;

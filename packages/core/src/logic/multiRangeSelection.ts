@@ -141,6 +141,33 @@ export const findRangeBand = (bands: readonly RangeBand[], row: number): RangeBa
 export const isInRuns = (runs: readonly RangeRun[], index: number): boolean =>
   runs.some(([start, end]) => index >= start && index <= end);
 
+// 描くセルの印の引き方(範囲が 2 つ以上のとき。描き方の層が行ごとに読む)。
+export type SelectionRangesLookup = {
+  // 行 row で選んだ列の区間(すべての範囲の和。どの範囲にも入らなければ undefined)。帯ごとに同じ配列(描いた行を描き直さない)。
+  colsAt: (row: number) => readonly RangeRun[] | undefined;
+  // 行の範囲(type 'row')に入る行か(行番号の色。今の 1 つの範囲と同じく行の範囲だけ)。
+  rowSelectedAt: (row: number) => boolean;
+  // 列の範囲(type 'col')に入る列の区間(列見出しの色。今の 1 つの範囲と同じく列の範囲だけ)。
+  columnRuns: readonly RangeRun[];
+};
+
+const runOf = (a: number, b: number): RangeRun => [Math.min(a, b), Math.max(a, b)];
+
+export const createSelectionRangesLookup = (
+  ranges: readonly NonNullable<GridSelection>[],
+  rowCount: number,
+  colCount: number,
+): SelectionRangesLookup => {
+  const bands = splitRangesIntoBands(toRangeRects(ranges, rowCount, colCount));
+  const rowRuns = mergeRuns(ranges.flatMap((range) => (range.type === 'row' ? [runOf(range.startRow, range.endRow)] : [])));
+  const columnRuns = mergeRuns(ranges.flatMap((range) => (range.type === 'col' ? [runOf(range.startCol, range.endCol)] : [])));
+  return {
+    colsAt: (row) => findRangeBand(bands, row)?.cols,
+    rowSelectedAt: (row) => isInRuns(rowRuns, row),
+    columnRuns,
+  };
+};
+
 // コピー・エクスポートのつなぎ方(つなげなければ null)。範囲が 1 つならその範囲。
 export const planRangeJoin = (
   ranges: readonly NonNullable<GridSelection>[],

@@ -9,6 +9,7 @@ import type { CSSProperties, PointerEvent, ReactNode } from 'react';
 //       値比較として機能するため、選択範囲が変わっても再レンダーされるのは
 //       実際に選択状態が変化した行だけになる。
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
+import type { SelectionRangesLookup } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiRangeSelection';
 import type {
   CellCoord,
   CellRenderState,
@@ -225,6 +226,9 @@ type GridBodyRowProps<T> = {
   editingColInRow: number;
   selectedColStart: number;
   selectedColEnd: number;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表で、この行で選んだ列の区間(すべての範囲の和。帯ごとに同じ配列 = memo 安全)。
+  //   あるときは selectedColStart / selectedColEnd の代わりにこれで決めます。
+  selectedColRuns?: readonly (readonly [number, number])[] | undefined;
   readOnly: boolean;
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
   onRowHeaderPointerDown: (
@@ -354,6 +358,7 @@ function GridBodyRowInner<T>({
   editingColInRow,
   selectedColStart,
   selectedColEnd,
+  selectedColRuns,
   readOnly,
   canEditCell,
   onRowHeaderPointerDown,
@@ -553,9 +558,9 @@ function GridBodyRowInner<T>({
         const isEditing = colIndex === editingColInRow;
         const isSelected =
           isRowSelected ||
-          (selectedColStart >= 0 &&
-            colIndex >= selectedColStart &&
-            colIndex <= selectedColEnd);
+          (selectedColRuns !== undefined
+            ? selectedColRuns.some(([start, end]) => colIndex >= start && colIndex <= end)
+            : selectedColStart >= 0 && colIndex >= selectedColStart && colIndex <= selectedColEnd);
         // 変更(1.10.0 / 入力行): 値を書いていない入力行は列とグリッドの読み取り専用だけで決めます(canEditCell は行が要る)。
         //   入力行の合成列(行ドラッグの掴み手・展開トグル)は空のセルです。
         const newRowSynthetic = newRowState !== undefined && isSyntheticColumnKey(column.key);
@@ -885,6 +890,9 @@ const areGridBodyRowPropsEqual = (
   prev: Readonly<GridBodyRowProps<unknown>>,
   next: Readonly<GridBodyRowProps<unknown>>,
 ): boolean => arePropsEqualWithStyleKeys(prev, next, GRID_BODY_ROW_STYLE_KEYS);
+// 追加(1.19.0 / 複数の範囲): どの範囲にも入らない行の列の区間(同じ配列 = memo 安全)。
+const NO_COL_RUNS: readonly (readonly [number, number])[] = [];
+
 const GridBodyRow = /* @__PURE__ */ memo(
   GridBodyRowInner,
   areGridBodyRowPropsEqual,
@@ -1143,6 +1151,8 @@ type GridBodyLayerProps<T> = {
   activeCell: CellCoord | null;
   editingCell: CellCoord | null;
   selectionSnapshot: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足した表のセルの印の引き方(core logic/multiRangeSelection。範囲が 1 つなら null)。
+  selectionLookup?: SelectionRangesLookup | null | undefined;
   readOnly: boolean;
   canEditCell: SpreadsheetGridProps<T>['canEditCell'];
   onRowHeaderPointerDown: (
@@ -1231,6 +1241,7 @@ export function GridBodyLayer<T>({
   activeCell,
   editingCell,
   selectionSnapshot,
+  selectionLookup = null,
   readOnly,
   canEditCell,
   onRowHeaderPointerDown,
@@ -1266,10 +1277,14 @@ export function GridBodyLayer<T>({
       : false;
 
     // 追加(11-A): この行に関係する選択状態だけをプリミティブへ分解します。
+    // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、どれかの行の範囲に入る行(列の印はすべての範囲の和の区間 = 帯ごとの配列)。
     const isRowSelected =
-      selectionSnapshot.kind === 'row' &&
-      rowIndex >= selectionSnapshot.startRow &&
-      rowIndex <= selectionSnapshot.endRow;
+      selectionLookup !== null
+        ? selectionLookup.rowSelectedAt(rowIndex)
+        : selectionSnapshot.kind === 'row' &&
+          rowIndex >= selectionSnapshot.startRow &&
+          rowIndex <= selectionSnapshot.endRow;
+    const selectedColRuns = selectionLookup !== null ? selectionLookup.colsAt(rowIndex) ?? NO_COL_RUNS : undefined;
 
     const isInCellSelectionRowRange =
       selectionSnapshot.kind === 'cell' &&
@@ -1353,6 +1368,7 @@ export function GridBodyLayer<T>({
         editingColInRow={editingColInRow}
         selectedColStart={selectedColStart}
         selectedColEnd={selectedColEnd}
+        selectedColRuns={selectedColRuns}
         readOnly={readOnly}
         canEditCell={canEditCell}
         onRowHeaderPointerDown={onRowHeaderPointerDown}

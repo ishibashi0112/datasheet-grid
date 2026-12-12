@@ -108,29 +108,26 @@ export const resolveSelectionBandSegments = (
 };
 
 
-// 追加(1.12.0 / 検索と置換): 行の塊(続いた行の範囲)× 同じ列の範囲の、ペインの矩形の並び(「選んだ範囲だけ」の色。置換で
-//   範囲の行が絞り込みから外れると、範囲が続かない行の集まりになる)。窓の外の塊は入れません。
-export const resolveRowRunsPaneRects = <T,>(
-  runs: ReadonlyArray<{ startRow: number; endRow: number }>,
-  startCol: number,
-  endCol: number,
-  frame: {
-    paneLayout: GridPaneLayout<T>;
-    viewRowCount: number;
-    windowFirstRow: number;
-    windowLastRow: number;
-    rowMetrics: RowMetrics;
-    detailActive: boolean;
-    detailExtras: readonly DetailRowExtra[];
-  },
+// 重ねの矩形を求める枠(表の並び・描画窓・行の高さ・展開行)。
+export type SelectionOverlayFrame<T> = {
+  paneLayout: GridPaneLayout<T>;
+  viewRowCount: number;
+  windowFirstRow: number;
+  windowLastRow: number;
+  rowMetrics: RowMetrics;
+  detailActive: boolean;
+  detailExtras: readonly DetailRowExtra[];
+};
+
+// 追加(1.19.0 / 複数の範囲): 範囲ごとのペインの矩形の並び(足した範囲の枠。展開行の帯は避ける)。窓の外の範囲は入れません。
+//   範囲ごとの矩形はペインの並びに範囲の順で続けて入ります。
+export const resolveSelectionsPaneRects = <T,>(
+  selections: readonly GridSelection[],
+  frame: SelectionOverlayFrame<T>,
 ): Record<ColumnPane, PaneRect[]> => {
   const rects: Record<ColumnPane, PaneRect[]> = { left: [], center: [], right: [] };
-  for (const run of runs) {
-    const extents = resolveSelectionExtents(
-      { type: 'cell', range: { start: { row: run.startRow, col: startCol }, end: { row: run.endRow, col: endCol } } },
-      frame.paneLayout,
-      frame.viewRowCount,
-    );
+  for (const selection of selections) {
+    const extents = resolveSelectionExtents(selection, frame.paneLayout, frame.viewRowCount);
     const segments = resolveSelectionBandSegments(
       frame.detailActive,
       extents,
@@ -153,3 +150,19 @@ export const resolveRowRunsPaneRects = <T,>(
   }
   return rects;
 };
+
+// 追加(1.12.0 / 検索と置換): 行の塊(続いた行の範囲)× 同じ列の範囲の、ペインの矩形の並び(「選んだ範囲だけ」の色。置換で
+//   範囲の行が絞り込みから外れると、範囲が続かない行の集まりになる)。窓の外の塊は入れません。
+export const resolveRowRunsPaneRects = <T,>(
+  runs: ReadonlyArray<{ startRow: number; endRow: number }>,
+  startCol: number,
+  endCol: number,
+  frame: SelectionOverlayFrame<T>,
+): Record<ColumnPane, PaneRect[]> =>
+  resolveSelectionsPaneRects(
+    runs.map((run) => ({
+      type: 'cell' as const,
+      range: { start: { row: run.startRow, col: startCol }, end: { row: run.endRow, col: endCol } },
+    })),
+    frame,
+  );

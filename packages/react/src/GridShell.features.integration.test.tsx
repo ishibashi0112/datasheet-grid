@@ -33,6 +33,7 @@ import { cellSpanFeature } from './features/cellSpan';
 import { contextMenuFeature } from './features/contextMenu';
 import { standardContextMenuFeature } from './features/standardContextMenu';
 import { cellNotesFeature } from './features/cellNotes';
+import { multiRangeSelectionFeature } from './features/multiRangeSelection';
 import { conditionalFormatFeature } from './features/conditionalFormat';
 import { selectionAggregatesFeature } from './features/selectionAggregates';
 import { motionExtrasFeature } from './features/motionExtras';
@@ -111,6 +112,7 @@ const CellNotesOnlyGrid = createSpreadsheetGrid({ features: { cellNotes: cellNot
 const CellNotesMenuGrid = createSpreadsheetGrid({
   features: { contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature, cellNotes: cellNotesFeature },
 });
+const MultiRangeOnlyGrid = createSpreadsheetGrid({ features: { multiRangeSelection: multiRangeSelectionFeature } });
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
 const MotionExtrasOnlyGrid = createSpreadsheetGrid({ features: { motionExtras: motionExtrasFeature } });
@@ -982,6 +984,81 @@ describe('差し込み式: cellSpan', () => {
     const FullGrid = createSpreadsheetGrid({ features: { cellSpan: cellSpanFeature, serverSide: serverSideFeature } });
     render(<FullGrid dataSource={dataSource} columns={spanColumns} rowKeyGetter={(r) => r.id} />);
     expect(warn.mock.calls.filter(([message]) => String(message).includes('spanRows / colSpan'))).toHaveLength(1);
+  });
+});
+
+describe('差し込み式: multiRangeSelection', () => {
+  type RangeRow = { id: number; a: number; b: number; c: number };
+  const rangeRows: RangeRow[] = [
+    { id: 1, a: 1, b: 2, c: 3 },
+    { id: 2, a: 4, b: 5, c: 6 },
+    { id: 3, a: 7, b: 8, c: 9 },
+  ];
+  const rangeColumns: GridColumn<RangeRow>[] = [
+    { key: 'a', title: 'A', width: 80 },
+    { key: 'b', title: 'B', width: 80 },
+    { key: 'c', title: 'C', width: 80 },
+  ];
+  const bottomChips = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll('.ssg-bar--bottom .ssg-bar-chip'))
+      .filter((chip) => chip.closest('.ssg-bar-aggregates') === null)
+      .map((chip) => chip.textContent);
+  const cellOf = (container: HTMLElement, row: number, key: string) =>
+    container.querySelector<HTMLElement>(`[data-row-index="${row}"] [data-ssg-col-key="${key}"]`)!;
+  const click = (cell: HTMLElement, init: { ctrlKey?: boolean; metaKey?: boolean } = {}) => {
+    fireEvent.pointerDown(cell, { button: 0, pointerType: 'mouse', pointerId: 1, ...init });
+    fireEvent.pointerUp(cell, { button: 0, pointerType: 'mouse', pointerId: 1, ...init });
+  };
+
+  it('機能セットに無ければ Ctrl + クリックは今までどおり選び直し、開発時に 1 回だけ警告する', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MinimalGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    click(cellOf(container, 0, 'a'));
+    click(cellOf(container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(1);
+    expect(container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('multiRangeSelection: multiRangeSelectionFeature'))).toHaveLength(1);
+  });
+
+  it('multiRangeSelection だけを入れた構成では Ctrl + クリックで範囲を足し、枠・セルの印・下部バーに出る', () => {
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    click(cellOf(container, 0, 'a'));
+    click(cellOf(container, 2, 'c'), { ctrlKey: true, metaKey: true });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(container.querySelectorAll('.ssg-selection-overlay--extra').length).toBeGreaterThan(0);
+    expect(cellOf(container, 0, 'a').getAttribute('aria-selected')).toBe('true');
+    expect(cellOf(container, 2, 'c').getAttribute('aria-selected')).toBe('true');
+    expect(cellOf(container, 1, 'b').getAttribute('aria-selected')).not.toBe('true');
+    expect(bottomChips(container).slice(2, 6)).toEqual(['セル C3', '範囲 A1, C3', '2 セル / 2 行', '2 列']);
+    // Ctrl を押さずに選び直すと 1 つの範囲に戻る。
+    click(cellOf(container, 1, 'b'));
+    expect(ref.current?.getSelectionRanges()).toHaveLength(1);
+    expect(container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+  });
+
+  it('multiRangeSelection を外したら足した範囲も外す', () => {
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const view = render(
+      <MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 1 } } },
+        { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    view.rerender(<MultiRangeOnlyGrid ref={ref} rows={rangeRows} columns={rangeColumns} rowKeyGetter={(r) => r.id} />);
+    expect(ref.current?.getSelectionRanges()).toEqual([
+      { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
+    ]);
+    expect(view.container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
   });
 });
 

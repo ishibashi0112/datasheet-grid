@@ -5,8 +5,13 @@
 //     行のキーを変えないので外れません。
 //   - つなぎ方・帯・下部バーの数は logic/multiRangeSelection(コピー・エクスポート・AI の道具・集計・描き方が読む)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
-import type { GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { CellCoord, GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import { showGridNotice } from '../controllers/gridNotice';
+import { findBodyCellElement } from '../utils/bodyCellElement';
+import type { FeatureLocaleText } from '../logic/localeText';
+import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import {
+  createSelectionRangesLookup,
   findRangeBand,
   isAddRangeEvent,
   isInRuns,
@@ -19,8 +24,11 @@ import {
   summarizeSelectionRangesForBar,
 } from '../logic/multiRangeSelection';
 import { fillRangesWithText } from '../logic/multiRangeWrites';
+import { resolveSelectionsPaneRects } from '../logic/selectionOverlayGeometry';
 
 export type MultiRangeSelectionArgs<T> = {
+  // 範囲を足せる表か(multiRangeSelection の prop。false にしたら足した範囲を外す)。
+  enabled: boolean;
   // 足した範囲(model の GridUiState.extraSelections)。
   extraSelections: readonly NonNullable<GridSelection>[] | undefined;
   rowModel: RowModel<T>;
@@ -60,6 +68,14 @@ export const createMultiRangeSelectionController = <T,>(): MultiRangeSelectionCo
   return {
     update: (args) => {
       const extras = args.extraSelections;
+      if (!args.enabled) {
+        previous = null;
+        if (extras !== undefined) {
+          const state = args.getUiState();
+          args.dispatch(gridActions.setSelectionRanges(state.selection === null ? [] : [state.selection], state.activeCell));
+        }
+        return;
+      }
       const before = previous;
       previous = extras === undefined ? null : { extras, rowModel: args.rowModel, columnKeys: args.columnKeys };
       if (extras === undefined || before === null || before.extras !== extras) {
@@ -81,6 +97,32 @@ export const createMultiRangeSelectionController = <T,>(): MultiRangeSelectionCo
   };
 };
 
+// 複数の範囲でコピー / 切り取り / 貼り付けができなかったときの案内(アクティブセルの下。描かれていなければ器の左上。
+//   クリップボードと点線は変えない)。React 版・Solid 版のシェルが clipboardController の onMultiRangeUnavailable で呼びます。
+export const showMultiRangeUnavailableNotice = <T,>(params: {
+  root: HTMLElement | null;
+  kind: 'copy' | 'cut' | 'paste';
+  activeCell: CellCoord | null;
+  rowModel: RowModel<T>;
+  columns: readonly { key: string }[];
+  texts: FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>;
+}): void => {
+  const { root, activeCell } = params;
+  if (root === null) {
+    return;
+  }
+  const rowKey = activeCell === null ? undefined : params.rowModel.getRowKey(activeCell.row);
+  const column = activeCell === null ? undefined : params.columns[activeCell.col];
+  const anchor = rowKey !== undefined && rowKey !== null && column ? findBodyCellElement(root, rowKey, column.key) : null;
+  const text =
+    params.kind === 'copy'
+      ? params.texts.copyMultipleRangesUnavailable
+      : params.kind === 'cut'
+        ? params.texts.cutMultipleRangesUnavailable
+        : params.texts.pasteMultipleRangesUnavailable;
+  showGridNotice(root, anchor, text);
+};
+
 // 機能の部品(core の GridCoreFeatures.multiRangeSelection。React 版・Solid 版の機能の部品もこれを持つ)。
 export const multiRangeSelectionCore = {
   createMultiRangeSelectionController,
@@ -95,6 +137,9 @@ export const multiRangeSelectionCore = {
   fillRangesWithText,
   toRangesAggregateTarget,
   summarizeSelectionRangesForBar,
+  createSelectionRangesLookup,
+  resolveSelectionsPaneRects,
+  showMultiRangeUnavailableNotice,
 };
 
 export type MultiRangeSelectionCore = typeof multiRangeSelectionCore;
