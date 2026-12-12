@@ -30,6 +30,7 @@ import type {
   GridRangeDecoration,
   GridPaginationContext,
   GridRowKey,
+  GridSelection,
   GridSelectEditorOption,
   CellTreeContext,
   RowSelectionModel,
@@ -67,7 +68,7 @@ import {
   resolveExcelShortcuts,
   usesExcelShortcutCommands,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/excelShortcuts';
-import { buildSelectionSnapshot, selectGlobalFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
+import { buildSelectionSnapshot, getSelectionRanges, selectGlobalFilter } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
 import {
   buildColumnMeasurements,
   computeSinglePaneColumnExtent,
@@ -82,7 +83,7 @@ import {
   resolveSelectionExtents,
   resolveRowRunsPaneRects,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionOverlayGeometry';
-import { findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
+import { findScopeParts, findScopeRowRuns } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/findController';
 import {
   isActiveCellRendered,
   placementRectInPane,
@@ -98,7 +99,10 @@ import { MOTION_OFF_CLASS_NAME, resolveGridMotion } from '@ishibashi0112/spreads
 import { systemColorSchemeStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/systemColorSchemeStore';
 import { reducedMotionStore } from '@ishibashi0112/spreadsheet-grid-core/internal/controllers/reducedMotionStore';
 import { createLocaleTextResolver, formatLocaleText, type FeatureLocaleText } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeText';
-import type { DEFAULT_COLUMN_GROUPS_LOCALE_TEXT } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
+import type {
+  DEFAULT_COLUMN_GROUPS_LOCALE_TEXT,
+  DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
+} from '@ishibashi0112/spreadsheet-grid-core/internal/logic/localeTextFeatures';
 import { EMPTY_TOTAL_ROW_CELLS } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/totalRow';
 import {
   resolveSlotFromSignature,
@@ -608,6 +612,13 @@ function GridShellBody<T extends object>(
   const store = engine.store;
   const dispatch = store.dispatch;
   const { state: ui, view } = createGridStoreSignals(store);
+  // ── 複数の範囲(1.19.0 / 機能 multiRangeSelection。範囲を選べる表だけ。React 版と同じ) ──
+  const multiRangeParts = features.multiRangeSelection;
+  const multiRangeActive = createMemo(
+    () => props.multiRangeSelection === true && multiRangeParts !== undefined && enableRangeSelection(),
+  );
+  // 足した範囲(最後の範囲より前。最後の範囲は ui().selection)。機能が効いていなければ undefined。
+  const extraSelections = createMemo(() => (multiRangeActive() ? ui().extraSelections : undefined));
   // view スライスの大きさとスクロールの位置は値ごとの memo で読みます(view() はホバーやスクロールのたびに新しいオブジェクトに
   //   なるので、そのまま読むとペインの幅の計算や縦のレイアウトがホバーのたびに走り直し、見えているすべてのセルの effect まで
   //   走っていた。React 版の useMemo の依存と同じ)。
@@ -1831,6 +1842,23 @@ function GridShellBody<T extends object>(
   const cellSpanIndex = createMemo(() => (rowDragging() ? INERT_CELL_SPAN_INDEX : cellSpanBaseIndex()));
   // 変更(1.16.0 の実アプリの点検 CS6-01): 表が替わったらアクティブセルと選択を寄せ直す(dispatch。React 版と同じ)。
   connectController(engine.cellSpan, () => ({ index: cellSpanIndex(), dispatch }), 'render', 'cellSpan');
+  // 追加(1.19.0 / 複数の範囲): 足した範囲の見張り(rows の差し替えで端の行が変わった・列の並びが変わった・prop を外した、なら外す。
+  //   core engine/multiRangeSelection。機能が無ければ代役 = 何もしない。React 版と同じ)。
+  const rawExtraSelections = createMemo(() => ui().extraSelections);
+  const orderedColumnKeyList = createMemo(() => orderedColumns().map((column) => column.key));
+  connectController(
+    engine.multiRange,
+    () => ({
+      enabled: multiRangeActive(),
+      extraSelections: rawExtraSelections(),
+      rowModel: rowModel(),
+      columnKeys: orderedColumnKeyList(),
+      getUiState: store.getState,
+      dispatch,
+    }),
+    'render',
+    'multiRange',
+  );
   // 行のドラッグの間は結合を外します(始めるときはその場で描き直す = コントローラが行の位置を控える前に)。
   const handleRowDraggingChange = (dragging: boolean) => {
     setRowDragging(dragging);
@@ -2029,6 +2057,41 @@ function GridShellBody<T extends object>(
     // セルの左の余白 + 字下げ + 印(18px)の右から(中の文字は余白なしで、セルの文字と同じ位置。React 版と同じ。点検 T1-05)。
     return level !== undefined ? `calc(var(--ssg-cell-pad-x) + var(--ssg-tree-indent) * ${level} + 18px)` : undefined;
   });
+  // 追加(1.19.0 / 複数の範囲): 範囲ごとの枠の置き場所を求める枠組み(ペインの並び・窓・行の高さ・展開行。React 版と同じ)。
+  const overlayFrame = createMemo(() => {
+    const v = vertical();
+    return {
+      paneLayout: paneLayout(),
+      viewRowCount: viewRowCount(),
+      windowFirstRow: v.windowFirstRow,
+      windowLastRow: v.windowLastRow,
+      rowMetrics: v.rowMetrics,
+      detailActive: v.detailActive,
+      detailExtras: v.detailExtras,
+    };
+  });
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲より前)の枠。細い枠と同じ塗り(重なった所は塗りが重なって濃くなる)。
+  const extraSelectionRects = createMemo(() => {
+    const extras = extraSelections();
+    return extras !== undefined && multiRangeParts !== undefined
+      ? multiRangeParts.resolveSelectionsPaneRects(extras, overlayFrame())
+      : null;
+  });
+  const extraSelectionRectsForPane = (pane: ColumnPane): OverlayRect[] => extraSelectionRects()?.[pane] ?? [];
+  // 追加(1.19.0 / 複数の範囲): セル・行番号・列見出しの選択の印を、すべての範囲の和の帯で引く(足していなければ null。React 版と同じ)。
+  const selectionLookup = createMemo(() => {
+    const extras = extraSelections();
+    if (extras === undefined || multiRangeParts === undefined) {
+      return null;
+    }
+    const selection = ui().selection;
+    return multiRangeParts.createSelectionRangesLookup(
+      selection === null ? extras : [...extras, selection],
+      viewRowCount(),
+      orderedColumns().length,
+    );
+  });
+  const selectedColumnRuns = () => selectionLookup()?.columnRuns;
   const selectionExtents = createMemo(() => resolveSelectionExtents(ui().selection, paneLayout(), viewRowCount()));
   const selectionBand = createMemo(() =>
     resolveSelectionBand(selectionExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
@@ -2069,6 +2132,13 @@ function GridShellBody<T extends object>(
       ? copied.selection
       : null;
   });
+  // 追加(1.19.0 / 複数の範囲): 複数の範囲をつないでコピーしたときは、範囲ごとに点線を描きます(React 版と同じ)。
+  const copiedRangesRects = createMemo(() => {
+    const ranges = copiedSelection() !== null ? view().copiedRange?.ranges : undefined;
+    return ranges !== undefined && multiRangeParts !== undefined
+      ? multiRangeParts.resolveSelectionsPaneRects(ranges, overlayFrame())
+      : null;
+  });
   const copiedExtents = createMemo(() => resolveSelectionExtents(copiedSelection(), paneLayout(), viewRowCount()));
   const copiedBand = createMemo(() =>
     resolveSelectionBand(copiedExtents(), vertical().windowFirstRow, vertical().windowLastRow, vertical().rowMetrics),
@@ -2084,6 +2154,10 @@ function GridShellBody<T extends object>(
     ),
   );
   const copyRectsForPane = (pane: ColumnPane): OverlayRect[] => {
+    const rangesRects = copiedRangesRects();
+    if (rangesRects) {
+      return rangesRects[pane];
+    }
     if (copiedBandSegments()) {
       return resolvePaneSegmentRects(copiedExtents(), copiedBandSegments(), pane) ?? [];
     }
@@ -2442,6 +2516,8 @@ function GridShellBody<T extends object>(
     getUiState: store.getState,
     dispatch,
     enableRangeSelection: enableRangeSelection(),
+    // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ)。
+    addsSelectionRange: multiRangeActive() ? multiRangeParts?.isAddRangeEvent : undefined,
     enableSorting: enableSorting(),
     orderedColumns: orderedColumns(),
     resolveFirstDataCell: () => resolveFirstDataCell(rowModel(), visibleColumns()),
@@ -2639,6 +2715,8 @@ function GridShellBody<T extends object>(
         target,
         isTargetSelected,
         selection: state.selection,
+        // 追加(1.19.0 / 複数の範囲): 足した範囲の変更も取り消します(React 版と同じ)。
+        extraSelections: untrack(extraSelections),
         rowModel: model,
         orderedColumns: ordered,
         getUnsavedCells: changeTracker.getUnsavedCells,
@@ -2768,11 +2846,17 @@ function GridShellBody<T extends object>(
     canEditCell: canEditCell(),
     rowKeyGetter: resolvedRowKeyGetter(),
     // 変更(1.10.0 / Excel のキー): 切り取りのときは元のセルの控え(cut)も入れます。
-    onCopied: (selection: NonNullable<ReturnType<typeof store.getState>['selection']>, cut?: GridCutSource) => {
+    onCopied: (
+      selection: NonNullable<ReturnType<typeof store.getState>['selection']>,
+      cut?: GridCutSource,
+      ranges?: readonly NonNullable<ReturnType<typeof store.getState>['selection']>[],
+    ) => {
       const state = store.getState();
       store.setViewState({
         copiedRange: {
           selection,
+          // 追加(1.19.0 / 複数の範囲): つないでコピーしたすべての範囲(点線を範囲ごとに描く。React 版と同じ)。
+          ...(ranges === undefined ? {} : { ranges }),
           view: {
             sort: state.sort,
             filters: state.filters,
@@ -2820,6 +2904,19 @@ function GridShellBody<T extends object>(
     onColumnsChange: inOwnTick(props.onColumnsChange),
     applyServerSideCellEdits: applyServerSideCellEdits(),
     isRowExportable: props.isRowExportable,
+    // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方・すべての範囲への貼り付け(範囲を足せる表だけ)と、できないときの案内(React 版と同じ)。
+    multiRange: multiRangeActive() ? multiRangeParts : undefined,
+    onMultiRangeUnavailable: multiRangeParts
+      ? (kind: 'copy' | 'cut' | 'paste') =>
+          multiRangeParts.showMultiRangeUnavailableNotice({
+            root: gridRootRef.current,
+            kind,
+            activeCell: store.getState().activeCell,
+            rowModel: untrack(rowModel),
+            columns: untrack(orderedColumns),
+            texts: untrack(localeTexts) as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+          })
+      : undefined,
     dispatch,
   }), 'render', 'clipboard');
   // 変更(1.10.0 / 入力行): 入力行は範囲で選べないので、表の全体 = 入力行の手前まで(React 版と同じ)。
@@ -2969,6 +3066,15 @@ function GridShellBody<T extends object>(
         const selection = store.getState().selection;
         return offset === 0 ? selection : shiftSelectionRows({ activeCell: null, selection }, offset).selection;
       },
+      // 追加(1.19.0 / 複数の範囲): すべての範囲(通し番号)。範囲を足せない表では渡さない(React 版と同じ)。
+      getSelectionRanges: multiRangeActive()
+        ? () => {
+            const offset = untrack(pageStart);
+            return getSelectionRanges(store.getState()).map((range) =>
+              offset === 0 ? range : (shiftSelectionRows({ activeCell: null, selection: range }, offset).selection ?? range),
+            );
+          }
+        : undefined,
       viewRowCount: fullRowModel().getRowCount(),
       viewSignature: [state.sort, state.filters, state.collapsedGroupKeys, orderedColumnKeys()],
     };
@@ -2993,17 +3099,22 @@ function GridShellBody<T extends object>(
     if (scope === null) {
       return null;
     }
-    const v = vertical();
     // 変更(1.15.0 / ページ送り): 範囲は通し番号なので、今のページの中の番号へ寄せます(ページの外は描かない)。
-    return resolveRowRunsPaneRects(shiftRowRunsToPage(findScopeRowRuns(scope), pageStart(), viewRowCount()), scope.startCol, scope.endCol, {
-      paneLayout: paneLayout(),
-      viewRowCount: viewRowCount(),
-      windowFirstRow: v.windowFirstRow,
-      windowLastRow: v.windowLastRow,
-      rowMetrics: v.rowMetrics,
-      detailActive: v.detailActive,
-      detailExtras: v.detailExtras,
-    });
+    // 変更(1.19.0 / 複数の範囲): 範囲を足した表では範囲ごと(findScopeParts。範囲が 1 つならそれだけ。React 版と同じ)。
+    const frame = overlayFrame();
+    const rects: Record<ColumnPane, OverlayRect[]> = { left: [], center: [], right: [] };
+    for (const part of findScopeParts(scope)) {
+      const partRects = resolveRowRunsPaneRects(
+        shiftRowRunsToPage(findScopeRowRuns(part), pageStart(), viewRowCount()),
+        part.startCol,
+        part.endCol,
+        frame,
+      );
+      rects.left.push(...partRects.left);
+      rects.center.push(...partRects.center);
+      rects.right.push(...partRects.right);
+    }
+    return rects;
   });
   const findScopeRectsForPane = (pane: ColumnPane): OverlayRect[] => findScopeRects()?.[pane] ?? [];
 
@@ -3295,7 +3406,12 @@ function GridShellBody<T extends object>(
       ? undefined
       : (name: GridContextMenuItemName) => {
           const live = store.getState();
-          return standardContextMenu.expand(name, params, { selection: live.selection, activeCell: live.activeCell });
+          return standardContextMenu.expand(name, params, {
+            selection: live.selection,
+            activeCell: live.activeCell,
+            // 追加(1.19.0 / 複数の範囲): 足した範囲も対象にします(React 版と同じ)。
+            extraSelections: untrack(multiRangeActive) ? live.extraSelections : undefined,
+          });
         };
   // 変更(1.18.0 / 右クリックの標準の項目): `enableContextMenu="standard"` は getContextMenuItems が無くても標準の項目で開きます。
   const contextMenuActive = () =>
@@ -3334,6 +3450,8 @@ function GridShellBody<T extends object>(
       orderedColumns: columnsNow,
       selection: state.selection,
       activeCell: state.activeCell,
+      // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
+      extraSelections: untrack(extraSelections),
       resolveRevertItems: resolveRevertItems(),
       resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
     });
@@ -3410,6 +3528,8 @@ function GridShellBody<T extends object>(
       orderedColumns: untrack(orderedColumns),
       selection: state.selection,
       activeCell: state.activeCell,
+      // 追加(1.19.0 / 複数の範囲): 足した範囲の中の右クリックも「範囲の中」(React 版と同じ)。
+      extraSelections: untrack(extraSelections),
       resolveRevertItems: resolveRevertItems(),
       resolveDefaultItems: standardContextMenu?.resolveDefaultItems,
     });
@@ -4118,6 +4238,8 @@ function GridShellBody<T extends object>(
   connectController(engine.gridApi, () => ({
     scrollContainerRef,
     dispatch,
+    // 追加(1.19.0 / 複数の範囲): selectRanges が 2 つ以上を選べる表か(React 版と同じ)。
+    multiRangeSelection: multiRangeActive(),
     // 追加(1.16.0 / セルの結合): エクスポートの cellSpans。
     cellSpans: engine.cellSpan,
     // 追加(1.18.0 / 画面で書けるメモ): エクスポートの notes(書いたメモの表)と openCellNote の開く口(React 版と同じ)。
@@ -4365,6 +4487,45 @@ function GridShellBody<T extends object>(
     const selection = ui().selection;
     return offset === 0 ? { activeCell, selection } : shiftSelectionRows({ activeCell, selection }, offset);
   });
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(通し番号)と、すべての範囲(足した順。最後が selection。React 版の useGridBarContext と同じ)。
+  const barExtraSelections = createMemo(() => {
+    const extras = extraSelections();
+    const offset = pageStart();
+    return extras === undefined || offset === 0
+      ? extras
+      : extras.map(
+          (range) =>
+            shiftSelectionRows({ activeCell: null, selection: range }, offset).selection as NonNullable<GridSelection>,
+        );
+  });
+  const selectionRanges = createMemo((): readonly NonNullable<GridSelection>[] => {
+    const extras = barExtraSelections();
+    const selection = barSelection().selection;
+    return extras === undefined
+      ? selection === null
+        ? []
+        : [selection]
+      : selection === null
+        ? extras
+        : [...extras, selection];
+  });
+  // 範囲が 2 つ以上のときの下部バーの範囲の文字(3 つ + 「ほか N」)と数(すべての範囲の和)。
+  const rangesSummary = createMemo(() => {
+    const ranges = selectionRanges();
+    const summarize = multiRangeActive() ? multiRangeParts?.summarizeSelectionRangesForBar : undefined;
+    return summarize !== undefined && ranges.length > 1
+      ? summarize(
+          ranges,
+          orderedColumns(),
+          // 通し番号の範囲を数えるので、区切る前の行の数で端を切ります(ページの中の数だと 2 ページ目以降の範囲を切ってしまう)。
+          pageStart() + viewRowCount(),
+          columnNamer(),
+          rowNumberer(),
+          // 機能の文言(selectionMore)は機能があるときだけ localeTexts に入る(summarize も機能から来る)。
+          localeTexts() as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+        )
+      : null;
+  });
   const slotContextBase = createMemo(() => ({
     rows: rows(),
     columns: props.columns as GridColumn<T>[],
@@ -4399,6 +4560,7 @@ function GridShellBody<T extends object>(
       columnNamer(),
       rowNumberer(),
       localeTexts(),
+      rangesSummary(),
     );
     // サーバーで描くときとハイドレーションの間は行を空にしているので、件数(「行 0 / 0」)は出さない(上の hydrated)。
     return hydrated() ? summary : { ...summary, rowSummaryText: '' };
@@ -4417,6 +4579,9 @@ function GridShellBody<T extends object>(
         viewRowCount: viewRowCount(),
         orderedColumns: orderedColumns(),
         rowModel: rowModel(),
+        // 追加(1.19.0 / 複数の範囲): すべての範囲の和を数えます(React 版と同じ)。
+        extraSelections: extraSelections(),
+        multiRange: multiRangeParts,
       }))
     : () => null;
   const liveDerivedSummary = createLiveObject(DERIVED_SUMMARY_KEYS, derivedSummary);
@@ -4455,6 +4620,8 @@ function GridShellBody<T extends object>(
       // 追加(1.15.0): ページ送り(効いていなければ null)と読み込み中。
       pagination: paginationContext(),
       loading: loading(),
+      // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。
+      selectionRanges: selectionRanges(),
     };
   });
   // 利用側のバー(renderTopBar / renderBottomBar)へ渡す文脈。値は読んだときに引く形にして、状態が変わるたびにはバーの関数を
@@ -5201,6 +5368,7 @@ function GridShellBody<T extends object>(
                 renderEntries={pane === 'center' ? centerRenderEntries() : undefined}
                 closedKeys={ui().closedColumnGroupKeys}
                 selection={selectionSnapshot()}
+                selectedColumnRuns={selectedColumnRuns()}
                 isWholeGridSelected={isWholeGridSelected()}
                 stickyInset={pane === 'center' ? columnGroupStickyInset() : null}
                 enableColumnResize={enableColumnResize()}
@@ -5233,6 +5401,7 @@ function GridShellBody<T extends object>(
           entries={entries()}
           hoveredColumnIndex={view().hoveredColumnIndex}
           selection={selectionSnapshot()}
+          selectedColumnRuns={selectedColumnRuns()}
           // フィルターの機能が無い構成ではフィルターが行に効かないので、見出しのフィルター中の印も出さない(React 版と同じ)。
           columnFilterValues={filteringAvailable ? columnFilters() : NO_COLUMN_FILTERS}
           sort={ui().sort}
@@ -5332,6 +5501,19 @@ function GridShellBody<T extends object>(
                 );
               })()
             : null}
+          {/* 追加(1.19.0 / 複数の範囲): 足した範囲の細い枠(最後の範囲の枠より下。React 版と同じ)。 */}
+          <For each={extraSelectionRectsForPane(pane)} keyed={false}>
+            {(rect) => (
+              <Overlay
+                class="ssg-selection-overlay ssg-selection-overlay--extra"
+                slot={slots().selectionOverlay}
+                rect={rect()}
+                headerHeight={headerHeight()}
+                leadingWidth={leadingWidth()}
+                baseOffset={vertical().overlayBaseOffset}
+              />
+            )}
+          </For>
           <For each={selectionRectsForPane(pane)} keyed={false}>
             {(rect) => (
               <Overlay
@@ -5454,6 +5636,7 @@ function GridShellBody<T extends object>(
             activeCell={ui().activeCell}
             editingCell={ui().editingCell}
             selection={selectionSnapshot()}
+            selectionLookup={selectionLookup()}
             isWholeGridSelected={isWholeGridSelected()}
             hoveredRowIndex={resolvedHoveredRowIndex()}
             enableRowSelection={enableRowSelection()}

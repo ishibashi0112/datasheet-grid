@@ -78,6 +78,8 @@ type UseGridBarContextArgs<T> = {
   //   ときの下部バーの文字と数(機能 multiRangeSelection の summarizeSelectionRangesForBar)。
   extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   summarizeRanges?: MultiRangeSelectionCore['summarizeSelectionRangesForBar'] | undefined;
+  // 範囲の端を詰める行の数(通し番号の範囲なので、ページの先頭の番号 + ページの中の表示行の数。グループ行・ラベル行も数える)。
+  rangeRowCount?: number | undefined;
 };
 
 const NO_COLUMN_FILTERS: Record<string, never> = {};
@@ -105,6 +107,7 @@ export const useGridBarContext = <T,>({
   columnTitles = null,
   extraSelections,
   summarizeRanges,
+  rangeRowCount,
 }: UseGridBarContextArgs<T>) => {
   // 変更(11-B3): slotContextBase の依存を uiState 丸ごとから、bar が実際に参照する
   //   5 フィールドへ分解します。
@@ -174,14 +177,14 @@ export const useGridBarContext = <T,>({
         ? summarizeRanges(
             selectionRanges,
             orderedColumns ?? visibleColumns,
-            viewRowCount,
+            rangeRowCount ?? viewRowCount,
             columnNamer ?? toExcelColumnName,
             rowNumberer,
             // 機能の文言(selectionMore)は機能があるときだけ localeTexts に入る(summarizeRanges も機能から来る)。
             localeTexts as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
           )
         : null,
-    [summarizeRanges, selectionRanges, orderedColumns, visibleColumns, viewRowCount, columnNamer, rowNumberer, localeTexts],
+    [summarizeRanges, selectionRanges, orderedColumns, visibleColumns, rangeRowCount, viewRowCount, columnNamer, rowNumberer, localeTexts],
   );
   const derivedSummary = useMemo(
     // 変更(DS-3-7): 件数 viewRowCount を明示引数で渡します(filteredRows 配列は使いません)。

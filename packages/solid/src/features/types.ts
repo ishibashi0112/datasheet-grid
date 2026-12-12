@@ -218,6 +218,9 @@ export type SolidGridFeatures = {
         hasCellSpanColumns: typeof hasCellSpanColumns;
       })
     | undefined;
+  // 追加(1.19.0 / 複数の範囲 multiRangeSelection): Ctrl / ⌘ で範囲を足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの
+  //   数・枠の置き場所・できないときの案内。すべて core。React 版と同じ)。
+  multiRangeSelection?: (NonNullable<GridCoreFeatures['multiRangeSelection']> & FeatureLocaleDefaults) | undefined;
   // ツリーデータ(1.9.0 / treeData): 木の形・見せる行・親の集計・開閉(core)+ 木の列の字下げと開閉の印・子を持つ行の集計の
   //   セルの部品(React 版と同じ)。
   treeData?:

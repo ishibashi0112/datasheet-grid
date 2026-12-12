@@ -13,6 +13,7 @@ import {
   createSelectionAggregateTargetStabilizer,
   resolveSelectionAggregateTarget,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/selectionAggregates';
+import type { MultiRangeSelectionCore } from '@ishibashi0112/spreadsheet-grid-core/internal/engine/multiRangeSelection';
 import { connectController } from './controller';
 import { createExternalStoreSignal } from './externalStore';
 
@@ -22,6 +23,9 @@ export type SelectionAggregatesArgs<T> = {
   viewRowCount: number;
   orderedColumns: readonly GridColumn<T>[];
   rowModel: RowModel<T>;
+  // 追加(1.19.0 / 複数の範囲): 前の範囲(最後の範囲は selection)と、和の帯を作る部品(機能が無い・効いていなければ省く。React 版と同じ)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
+  multiRange?: Pick<MultiRangeSelectionCore, 'toRangeRects' | 'splitRangesIntoBands' | 'toRangesAggregateTarget'> | undefined;
 };
 
 export function createSelectionAggregates<T>(args: () => SelectionAggregatesArgs<T>): () => GridSelectionAggregates | null {
@@ -30,10 +34,23 @@ export function createSelectionAggregates<T>(args: () => SelectionAggregatesArgs
   const stabilizeTarget = createSelectionAggregateTargetStabilizer<T>();
   const target = createMemo(() => {
     const current = args();
+    const { multiRange, extraSelections, selection } = current;
     return stabilizeTarget(
-      current.enabled
-        ? resolveSelectionAggregateTarget(current.selection, current.viewRowCount, current.orderedColumns as GridColumn<T>[])
-        : null,
+      !current.enabled
+        ? null
+        : multiRange !== undefined && extraSelections !== undefined && extraSelections.length > 0
+          ? // 複数の範囲: すべての範囲の和(重なったセルは 1 回)を数えます。
+            multiRange.toRangesAggregateTarget(
+              multiRange.splitRangesIntoBands(
+                multiRange.toRangeRects(
+                  selection ? [...extraSelections, selection] : extraSelections,
+                  current.viewRowCount,
+                  current.orderedColumns.length,
+                ),
+              ),
+              current.orderedColumns as GridColumn<T>[],
+            )
+          : resolveSelectionAggregateTarget(selection, current.viewRowCount, current.orderedColumns as GridColumn<T>[]),
     );
   });
   const rowModel = createMemo(() => args().rowModel);

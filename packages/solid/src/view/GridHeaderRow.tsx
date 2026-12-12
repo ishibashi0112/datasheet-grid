@@ -45,6 +45,8 @@ type GridHeaderRowProps<T> = {
   entries: readonly PaneColumnEntry<T>[];
   hoveredColumnIndex: number | null;
   selection: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足しているときの、列の範囲の和の区間(足していなければ undefined = selection だけ)。
+  selectedColumnRuns?: readonly (readonly [number, number])[] | undefined;
   columnFilterValues: Record<string, ColumnFilterValue>;
   sort: GridSortState;
   enableColumnResize: boolean;
@@ -146,10 +148,15 @@ export function GridHeaderRow<T>(props: GridHeaderRowProps<T>) {
           const colIndex = createMemo(() => entry().logicalIndex);
           const size = createMemo(() => entry().paneLocalSize);
           const isFiltered = () => isActiveColumnFilterValue(props.columnFilterValues[column().key]);
-          const isColumnSelected = () =>
-            props.selection.kind === 'col' &&
-            colIndex() >= props.selection.startCol &&
-            colIndex() <= props.selection.endCol;
+          // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、どれかの列の範囲に入る列(React 版と同じ)。
+          const isColumnSelected = () => {
+            const runs = props.selectedColumnRuns;
+            return runs !== undefined
+              ? runs.some(([start, end]) => colIndex() >= start && colIndex() <= end)
+              : props.selection.kind === 'col' &&
+                  colIndex() >= props.selection.startCol &&
+                  colIndex() <= props.selection.endCol;
+          };
           const sortIndex = () => props.sort.findIndex((item) => item.columnKey === column().key);
           const sortEntry = () => props.sort[sortIndex()];
           const isSynthetic = () => isSyntheticColumnKey(column().key);

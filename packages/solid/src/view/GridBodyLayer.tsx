@@ -27,6 +27,7 @@ import type {
   RowCellSpans,
 } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/cellSpanLayout';
 import type { SelectionSnapshot } from '@ishibashi0112/spreadsheet-grid-core/internal/model/gridSelectors';
+import type { SelectionRangesLookup } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/multiRangeSelection';
 import { getCellValue, isCellEditable, isColumnEditable } from '@ishibashi0112/spreadsheet-grid-core/internal/utils/permissions';
 import { resolveIsRowSelected } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/rowSelection';
 import { resolveDataRowNumber } from '@ishibashi0112/spreadsheet-grid-core/internal/logic/labelRows';
@@ -148,7 +149,7 @@ export type GridCellContentContext = CellRenderState & {
   readonly treeRow: GridTreeRow | undefined;
 };
 
-const NO_SELECTED_COLUMNS: readonly [number, number] = [-1, -1];
+const NO_SELECTED_COLUMNS: readonly (readonly [number, number])[] = [];
 const EMPTY_SLOT = resolveSlotProps<JSX.CSSProperties>(undefined);
 // 飾りの無い列のセルで使わない値(セルごとに関数を作らない)。
 const NO_VALUE = (): null => null;
@@ -301,6 +302,8 @@ type GridBodyLayerProps<T> = {
   activeCell: CellCoord | null;
   editingCell: CellCoord | null;
   selection: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足しているときの、すべての範囲の和の引き方(足していなければ null = selection だけ)。
+  selectionLookup?: SelectionRangesLookup | null | undefined;
   isWholeGridSelected: boolean;
   hoveredRowIndex: number | null;
   enableRowSelection: boolean;
@@ -627,30 +630,40 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                     ? resolveIsRowSelected(props.rowSelectionState, rowKey())
                     : false,
                 );
-                const isRowSelected = createMemo(
-                  () =>
-                    !isEntry &&
-                    !isRemoved &&
-                    props.selection.kind === 'row' &&
-                    rowIndex() >= props.selection.startRow &&
-                    rowIndex() <= props.selection.endRow,
-                );
-                // この行で選ばれている列の範囲(React 版の selectedColStart / selectedColEnd。無ければ -1)。
-                const selectedColRange = createMemo((): readonly [number, number] => {
+                // 変更(1.19.0 / 複数の範囲): 範囲を足した表(selectionLookup)では、どれかの行の範囲に入る行。入力行は今までどおり
+                //   最後の範囲だけ(足した範囲は入力行に入らない。React 版と同じ)。
+                const isRowSelected = createMemo(() => {
+                  if (isEntry || isRemoved) {
+                    return false;
+                  }
+                  const lookup = props.selectionLookup;
+                  return lookup != null
+                    ? lookup.rowSelectedAt(rowIndex())
+                    : props.selection.kind === 'row' &&
+                        rowIndex() >= props.selection.startRow &&
+                        rowIndex() <= props.selection.endRow;
+                });
+                // この行で選ばれている列の区間(React 版の selectedColStart / selectedColEnd。無ければ空)。
+                // 変更(1.19.0 / 複数の範囲): 区間の配列に(範囲を足した表では、すべての範囲の和の帯の列の区間 = 帯ごとに同じ配列)。
+                const selectedColRuns = createMemo((): readonly (readonly [number, number])[] => {
                   const selection = props.selection;
                   if (isRemoved) {
                     return NO_SELECTED_COLUMNS;
                   }
+                  const lookup = props.selectionLookup;
+                  if (lookup != null && !isEntry) {
+                    return lookup.colsAt(rowIndex()) ?? NO_SELECTED_COLUMNS;
+                  }
                   if (selection.kind === 'col' && !isEntry) {
-                    return [selection.startCol, selection.endCol];
+                    return [[selection.startCol, selection.endCol]];
                   }
                   if (selection.kind === 'cell' && rowIndex() >= selection.startRow && rowIndex() <= selection.endRow) {
-                    return [selection.startCol, selection.endCol];
+                    return [[selection.startCol, selection.endCol]];
                   }
                   return NO_SELECTED_COLUMNS;
                 });
-                const selectedColStart = () => selectedColRange()[0];
-                const selectedColEnd = () => selectedColRange()[1];
+                const isColSelected = (col: number): boolean =>
+                  selectedColRuns().some(([start, end]) => col >= start && col <= end);
                 const activeCol = createMemo(() =>
                   !isRemoved && props.activeCell?.row === rowIndex() ? props.activeCell.col : -1,
                 );
@@ -826,7 +839,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                   const isActive = () => activeCol() === colIndex();
                   const isSelected = () =>
                     isRowSelected() ||
-                    (selectedColStart() >= 0 && colIndex() >= selectedColStart() && colIndex() <= selectedColEnd());
+                    isColSelected(colIndex());
                   // グリッドの readOnly と列で決まるときは、行や位置を読まない(下の一般のセルと同じ)。
                   const readOnlyCell = (): boolean => {
                     const env = editPermission();
@@ -939,7 +952,7 @@ export function GridBodyLayer<T>(props: GridBodyLayerProps<T>) {
                       const isEditing = () => editingCol() === colIndex();
                       const isSelected = () =>
                         isRowSelected() ||
-                        (selectedColStart() >= 0 && colIndex() >= selectedColStart() && colIndex() <= selectedColEnd());
+                        isColSelected(colIndex());
                       // 編集できないセルか。memo にしません(読むのは箱の属性の計算と、中身が ctx.readOnly を読んだ式だけ。
                       //   セルを作るたびの memo の手間を減らす。段 3-4)。変更(Solid 版の速さ): グリッドの readOnly と列で
                       //   決まるとき(canEditCell が無いときも)は、行や位置を読まない(読むと、行の値や位置が変わるたびに箱の

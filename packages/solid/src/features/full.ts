@@ -9,6 +9,7 @@ import { conditionalFormatFeature } from './conditionalFormat';
 import { contextMenuFeature } from './contextMenu';
 import { standardContextMenuFeature } from './standardContextMenu';
 import { cellNotesFeature } from './cellNotes';
+import { multiRangeSelectionFeature } from './multiRangeSelection';
 import { exportFeature } from './export';
 import { fillHandleFeature } from './fillHandle';
 import { filteringFeature } from './filtering';
@@ -62,6 +63,7 @@ export const fullGridFeatures = {
   rangeDecorations: rangeDecorationsFeature,
   pagination: paginationFeature,
   cellSpan: cellSpanFeature,
+  multiRangeSelection: multiRangeSelectionFeature,
   excelShortcuts: excelShortcutsFeature,
   newRow: newRowFeature,
   treeData: treeDataFeature,

@@ -9,7 +9,7 @@
 | 1a | core: 状態(`GridUiState.extraSelections`)と reducer(足す / 残す / 外す・`selection/setRanges`・100 まで・Esc)・Ctrl / ⌘ の受け取り(ポインタ)・Shift と Esc・帯とつなぎ方(`logic/multiRangeSelection`)・足した範囲の見張り(`engine/multiRangeSelection`)・機能の表 `GridCoreFeatures.multiRangeSelection` | 済み(段 1 のコミット) |
 | 1b | core: コピー / 切り取り / 貼り付け・`Delete`・`Ctrl+Enter`・集計・下部バー・元に戻す・ハンドル(`getSelectionRanges` / `selectRanges` / `getSelectedRows`)・検索の「選んだ範囲だけ」・AI の道具・エクスポート・標準の右クリックメニュー・変更の取り消し・入力行・文言 | 済み(段 1 のコミット) |
 | 2 | React 版: 機能の部品 `multiRangeSelectionFeature`・重ねの枠・セルの印・見出しの印・下部バー・集計・配線(ハンドル・置換・右クリック・変更の取り消し・コピーの点線・案内)・`/lite`・CSS・機能あり / なしのテスト | 済み(段 2 のコミット) |
-| 3 | Solid 版: 同じ部品と配線・比較テスト | まだ |
+| 3 | Solid 版: 同じ部品と配線・比較テスト | 済み(段 3 のコミット。比較テスト `src/parity/multiRange.parity.test.tsx` 2 本) |
 | 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド(日英)とデモ・プレイグラウンド・型のテスト・`docs/next-major.md` | まだ |
 | 5 | 別視点の見直しの修正 | まだ |
 | 6 | ハーネス `t-multi-range.mjs`・実アプリ 6 本の点検・修正 | まだ |
@@ -33,4 +33,5 @@
 | 読み上げ | `aria-multiselectable` は今のまま(`enableRangeSelection` の表に付く。1 つの範囲でもすでに複数のセルを選べるため、足せる表だけに付け替えない)。足した範囲のセルも `aria-selected="true"` |
 | 見出しの印 | 範囲ごとに今と同じ規則(行の範囲は行番号、列の範囲は列見出し、セルの範囲はセルだけ)。セルと見出しの印は範囲の和の帯(`createSelectionRangesLookup`)で引く |
 | 足した範囲の枠 | 公開のクラス `.ssg-selection-overlay--extra`(1px の枠。塗りは同じなので重なった所は濃くなる) |
+| 下部バーの範囲の端 | 範囲が 2 つ以上のときの番地と数は、通し番号の範囲をページの先頭 + ページの中の表示行の数で詰める(件数の数 = グループ行を数えない行の数で詰めると、グループのある表で下の方の範囲が切れていた。段 3 で React 版も直した) |
 | 検索の範囲(作りながら) | 範囲を足して `Ctrl+H` → 打つ、で最初の当たりへ移って 1 セルになっても、開いた時点のすべての範囲を覚えて「選んだ範囲だけ」に使う(1 つの範囲の RC4-03 と同じ考え) |

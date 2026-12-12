@@ -31,6 +31,7 @@ export { diffViewFeature } from './features/diffView';
 export { rangeDecorationsFeature } from './features/rangeDecorations';
 export { paginationFeature } from './features/pagination';
 export { cellSpanFeature } from './features/cellSpan';
+export { multiRangeSelectionFeature } from './features/multiRangeSelection';
 export { excelShortcutsFeature } from './features/excelShortcuts';
 export { newRowFeature } from './features/newRow';
 export { treeDataFeature } from './features/treeData';

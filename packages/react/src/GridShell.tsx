@@ -5757,6 +5757,8 @@ export function useGridShell<T extends object>({
     // 追加(1.19.0 / 複数の範囲): 足した範囲と、番地の「B3:D5, F2:F8 ほか 2」を作る部品。
     extraSelections: barExtraSelections,
     summarizeRanges: multiRangeActive ? multiRangeParts?.summarizeSelectionRangesForBar : undefined,
+    // 範囲は通し番号なので、端はページの先頭 + ページの中の表示行の数で詰めます(件数の leafRowCount はグループ行を数えない)。
+    rangeRowCount: pageStart + viewRowCount,
   });
   // 追加(作り直しの確認 lite-1): 同じく、見出しの「フィルター適用中」の印(漏斗とアクセント色)も出しません
   //   (applyState で渡したフィルターは状態に残るが、行には効いていない)。

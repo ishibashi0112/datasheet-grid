@@ -48,6 +48,8 @@ type GridColumnGroupHeaderProps = {
   // 閉じているグループ(開閉できるグループのキー)。
   closedKeys: ReadonlySet<string> | undefined;
   selection: SelectionSnapshot;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足しているときの、列の範囲の和の区間(足していなければ undefined = selection だけ)。
+  selectedColumnRuns?: readonly (readonly [number, number])[] | undefined;
   isWholeGridSelected: boolean;
   // 中央のペインで名前を留める位置(左右の固定ペインの幅)。固定のペインでは null(留めない)。
   stickyInset: { left: number; right: number } | null;
@@ -130,11 +132,18 @@ export function GridColumnGroupHeader(props: GridColumnGroupHeaderProps) {
                 const definition = createMemo(() => group().definition as unknown as GridColumnGroup);
                 const open = () => !group().collapsible || !(props.closedKeys?.has(group().key) ?? false);
                 const align = () => definition().headerAlign ?? 'left';
-                const isSelected = () =>
-                  props.isWholeGridSelected ||
-                  (props.selection.kind === 'col' &&
-                    cell().firstColIndex >= props.selection.startCol &&
-                    cell().lastColIndex <= props.selection.endCol);
+                // 変更(1.19.0 / 複数の範囲): 範囲を足した表では、どれかの列の範囲がグループの列をすべて含むとき(React 版と同じ)。
+                const isSelected = () => {
+                  const runs = props.selectedColumnRuns;
+                  return (
+                    props.isWholeGridSelected ||
+                    (runs !== undefined
+                      ? runs.some(([start, end]) => cell().firstColIndex >= start && cell().lastColIndex <= end)
+                      : props.selection.kind === 'col' &&
+                        cell().firstColIndex >= props.selection.startCol &&
+                        cell().lastColIndex <= props.selection.endCol)
+                  );
+                };
                 const labelStyle = (): JSX.CSSProperties | undefined => {
                   const inset = props.stickyInset;
                   if (inset === null || align() === 'center') return undefined;
