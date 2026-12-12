@@ -27,6 +27,7 @@ import { PaginationDemo } from '@/components/demo/pagination-demo';
 import { CellSpanDemo } from '@/components/demo/cell-span-demo';
 import { StandardContextMenuDemo } from '@/components/demo/standard-context-menu-demo';
 import { CellNotesDemo } from '@/components/demo/cell-notes-demo';
+import { MultiRangeSelectionDemo } from '@/components/demo/multi-range-selection-demo';
 import { HeaderFiltersDemo } from '@/components/demo/header-filters-demo';
 import { FillHandleDemo } from '@/components/demo/fill-handle-demo';
 import { SelectSearchDemo } from '@/components/demo/select-search-demo';
@@ -94,6 +95,7 @@ export function getMDXComponents(components?: MDXComponents) {
     CellSpanDemo,
     StandardContextMenuDemo,
     CellNotesDemo,
+    MultiRangeSelectionDemo,
     HeaderFiltersDemo,
     FillHandleDemo,
     SelectSearchDemo,

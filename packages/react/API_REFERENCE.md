@@ -606,6 +606,10 @@ import { localeTextEn } from '@ishibashi0112/spreadsheet-grid/locales/en';
 | `noteEditorSave` | `保存` | `Save` | メモの画面のボタン。 |
 | `noteEditorDelete` | `削除` | `Delete` | 同上(メモがあるとき)。 |
 | `noteEditorClose` | `閉じる` | `Close` | 同上(見るだけのメモ)。 |
+| `selectionMore` | `ほか {count}` | `+{count} more` | 複数の範囲(`multiRangeSelection`)で範囲が 4 つ以上のときの下部バーの番地の後ろ(「範囲 B3:D5, F2:F8, A10 ほか 2」。1.19.0 から)。 |
+| `copyMultipleRangesUnavailable` | `複数の範囲ではコピーできません` | `Can't copy these ranges together` | 範囲の行も列もそろわないときの `Ctrl+C` の案内(アクティブセルの下に出す)。 |
+| `cutMultipleRangesUnavailable` | `複数の範囲では切り取りできません` | `Can't cut multiple ranges` | 範囲が 2 つ以上のときの `Ctrl+X` の案内。 |
+| `pasteMultipleRangesUnavailable` | `複数の範囲には 1 つのセルだけ貼り付けられます` | `Only a single cell can be pasted into multiple ranges` | 範囲が 2 つ以上のときに 2 つ以上のセルを貼ろうとしたときの案内。 |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | 閉じた列のグループ(`columnGroups` の `collapsible`)の見出しの開くボタンの読み上げの名前とツールチップ(1.6.0 から)。`{group}` はグループの `title`。 |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | 同上(開いたグループの閉じるボタン)。 |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | ツリーデータ(`treeData`)の閉じた行の開閉の印の読み上げの名前とツールチップ(1.9.0 から)。`{row}` は木の列の値(`valueFormatter` を通した文字の前後の空白を除いたもの。空なら `treeRowNumber` の「行 3」)。 |
@@ -670,6 +674,35 @@ renderBottomBar={(ctx) => {
   );
 }}
 ```
+
+### 複数の範囲(`multiRangeSelection`)
+
+`multiRangeSelection` を指定すると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出し・列のグループの見出しを押す(引く)と、今の範囲を残したまま範囲を足せる(Excel と同じ。1.19.0 から)。`enableRangeSelection` の表だけで効き、範囲は 100 まで(超えたら古い方から外す)。Mac の `Ctrl+クリック` は今までどおり右クリックで、タッチでは足せない。
+
+```tsx
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+<SpreadsheetGrid ref={gridRef} rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />;
+
+// すべての範囲(足した順。最後が getSelection())
+const ranges = gridRef.current?.getSelectionRanges() ?? [];
+// まとめて選ぶ(1 行目から 5 行目の 1〜2 列目と 5 列目)
+gridRef.current?.selectRanges([
+  { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 4, col: 1 } } },
+  { type: 'cell', range: { start: { row: 0, col: 4 }, end: { row: 4, col: 4 } } },
+]);
+```
+
+- **見た目**: 最後に足した範囲は今までどおりの枠、前に足した範囲は 1px の枠(`.ssg-selection-overlay--extra`)。塗りは範囲ごとに重ねるので、重なった所は濃くなる。アクティブセルとフィルハンドルは最後の範囲にある。範囲に入るセルには `aria-selected="true"`。
+- **広げ方と戻り方**: `Shift`+クリック・`Shift`+矢印・`Shift+Space` / `Ctrl+Space`(`excelShortcuts`)は最後の範囲だけを広げる。選んだ範囲の上で `Ctrl` を押しながら押しても、もう 1 つ範囲を足す(外さない)。普通のクリック・矢印キー・`Tab`・`Enter`・`Ctrl+A`・並べ替え・絞り込み・列の移動や隠し方・ページ替え・`rows` の差し替え(範囲の端の行が変わったとき)で最後の範囲だけに戻り、`Esc` ですべての範囲を外す。元に戻す / やり直すは値と一緒に範囲も戻す。
+- **すべての範囲に効くもの**: `Delete`・1 つのセルの貼り付け(どの範囲もいっぱいに埋める)・`Ctrl+Enter`(`excelShortcuts`)・右クリックの「内容を消す」(元に戻す 1 回)、選択範囲の集計と下部バーの数(重なったセルは 1 回)、検索と置換の「選んだ範囲だけ」、右クリックの標準の項目(範囲の中で開いたとき。行の挿入と削除は範囲にかかる行)、`getSelectedRows()`、AI の道具の `read_selection` / `get_view`(`ranges`)。
+- **最後の範囲だけに効くもの**: フィルハンドル・`Ctrl+D` / `Ctrl+R`・`Shift` での広げ方・ハンドルの `getSelection()` と `onStateChange` の `selection`。
+- **コピー**: 範囲の行がすべてそろう(または列がすべてそろう)ときだけ、表の並びの順に 1 つの表へつないでコピーする(重なった行と列は 1 回。行の範囲はすべての列の、列の範囲はすべての行のセルの範囲として数える)。そろわないとき・切り取り(`Ctrl+X`)・2 つ以上のセルの貼り付けは、アクティブセルの下に案内(文言 `copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`)を出して何もしない。
+- **下部バー**: 「範囲 B3:D5, F2:F8, A10 ほか 2」(4 つ以上は `selectionMore`)と、すべての範囲の和のセル・行・列の数。自前のバーは `slotContext.selectionRanges`。
+- **エクスポート**: `getExportData({ scope: 'selection' })` はコピーと同じ規則でつなぎ(つなげなければ最後の範囲)、`rangeIndex` で 1 つの範囲だけを出す。
+- **入力行・ページ送り**: 前に足した範囲は入力行(`newRow`)の手前で切る。ページ送りの表では今のページの中だけで、ページを替えると最後の範囲だけに戻る。
+- 状態の保存(`getState()` / `onStateChange`)には前に足した範囲を入れない(今までどおり `selection` だけ)。
+- `/lite` では機能セットに `multiRangeSelectionFeature` が要る(無いと範囲は 1 つのままで、開発時に 1 回警告)。既定で `Ctrl` で足せるようにするのは 2.0 の候補。
 
 ### フィルハンドル(`fillHandle`)
 
@@ -1352,7 +1385,7 @@ Excel と同じキーで、切り取り・下 / 右へのコピー・一括入�
 端の行 / 列はラベル行を飛ばし、先頭の列は操作用の合成列(行ドラッグのハンドル列・展開トグル列)を飛ばした最初の列(`←` ではこれらの列へも移れる。自動グループ列には止まる)。`Shift` で範囲を広げるときは今の範囲の終わりから動かす(ドラッグや `Shift`+クリックで選んだ範囲もそのまま広がる。キー操作だけで広げた範囲はこれまでどおり)。アクティブセルが無いとき(`Tab` でグリッドに入った直後など)の最初の矢印 / `Tab` / `Enter` / `PageUp` / `PageDown` は、先頭のセル(ラベル行を飛ばした最初の行 × 上の先頭の列)に止まる(編集は始めない。`Shift+Tab` はグリッドの外へ。`Ctrl/Cmd+End` などは無くても端へ)。キーボードでアクティブセルを動かしたときは、グリッドの中に加えて、グリッドを囲むスクロールする親やページも最小限スクロールしてアクティブセルを見せる(グリッドの下側がウィンドウの外にあるときなど。1.0.2 から。マウスで押したときと、フォーカスがグリッドの外にあるときの命令的な API では動かさない)。
 ページ送り(`pagination`)の表では、キー操作と範囲の選択は今のページの中だけ(`Ctrl/Cmd+End` はそのページの末尾のセル、`Ctrl/Cmd+A` はそのページの行。1.15.0 から)。ページを替えるキーは無い(ページ送りのボタンかハンドルの `setPage`)。
 
-マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。
+マウス: セルを押すとアクティブセル、そのままドラッグで範囲選択。`Shift` を押しながらセルを押すと、今の範囲の起点(範囲が無ければアクティブセル)から押したセルまでを選ぶ(アクティブセルは起点のまま。`Shift`+矢印と同じ起点。`enableRangeSelection={false}` では押したセルだけ)。行番号も同じで、`Shift` を押しながら行番号を押すと、今の行の範囲の起点(無ければアクティブセルの行)から押した行までを選ぶ(`enableRowSelection` の表ではチェックボックスの行選択の範囲)。列見出しを押すとその列を選ぶが、`Shift` を押しながら列見出しを押すと、範囲を広げるのではなくその列を並べ替えに足す(押すたびに昇順 → 降順 → 外す。ほかの列の並べ替えは残る。`enableSorting={false}` のときは押した列を選ぶ)。 `multiRangeSelection` の表では、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押すと、今の範囲を残したまま範囲を足す(1.19.0 から。「複数の範囲(`multiRangeSelection`)」節)。
 
 編集エディタ内: `Enter` = 確定して下へ(移動先は `editorEnterMove` で変更可。既定 `'down'`)、`Tab` / `Shift+Tab` = 確定して右 / 左へ、`Escape` = キャンセル、フォーカスアウト = 確定。複数行の text エディタ(`editor: { type: 'text', multiline: true }`)は `Alt+Enter` と `Ctrl` / `⌘+Enter` で改行(`enterKey: 'newline'` の列は `Enter` で改行し、`Ctrl` / `⌘+Enter` で確定)。`PageUp` / `PageDown` はグリッドをスクロールしない(select エディタでは候補を 8 件ずつ移る。複数行の text エディタの中は、ホイールか矢印キー / `Ctrl+Home` / `Ctrl+End` で動く)。`Home` / `End` は text / number ではカーソルの移動、select では先頭 / 末尾の候補、date では何もしない(どれもグリッドをスクロールしない)。`excelShortcuts` で一括入力が効く表では、`Ctrl` / `⌘+Enter` で選んだ範囲すべてへ書く(1.10.0 から。「Excel のキー(`excelShortcuts`)」節)。値を変えずに確定したとき(F2 → `Enter` など)は書き込まない(`onRowsChange` / `dataSource.updateRows` を呼ばず、undo 履歴にも積まない。確定後の移動はふつうどおり)。IME 変換中(`isComposing`。Safari が変換の確定で送る `keyCode` 229 の keydown も含む)の `Enter` / `Escape` / `Tab` は IME の操作としてのみ扱われ、セル編集の確定 / キャンセルには使われない。
 
@@ -3300,6 +3333,7 @@ export const OrdersTable = () => <Grid columns={columns} dataSource={dataSource}
 | `pagination` | `paginationFeature` | ページ送り(`pagination` / `onPageChange`、ハンドルの `setPage` / `setPageSize` / `getPageInfo`。`loading` は本体にある) | +3.4KB |
 | `cellSpan` | `cellSpanFeature` | セルの結合(列の `spanRows` / `colSpan`、`getExportData` の `includeCellSpans`) | +5.9KB |
 | `cellNotes` | `cellNotesFeature` | 画面で書けるメモ(`cellNotes` / `onCellNotesChange`・`Shift+F2`・ハンドルの `openCellNote`。メモの画面は遅延読み込み。列の `cellNote` と `getExportData` の `includeNotes` は本体にある) | +4.6KB(+ 遅延 0.9KB) |
+| `multiRangeSelection` | `multiRangeSelectionFeature` | 複数の範囲(`multiRangeSelection`。`Ctrl` / `⌘` で範囲を足す・足した範囲の枠・下部バーの「ほか N」と和の数・コピーのつなぎ方・すべての範囲への `Delete` と貼り付け。ハンドルの `getSelectionRanges` / `selectRanges` は本体にあり、無ければ範囲は 1 つ) | +3.1KB |
 | `conditionalFormat` | `conditionalFormatFeature` | 条件付き書式とチップ(`columns[].conditionalFormat`) | +1.4KB |
 | `autoHeight` | `autoHeightFeature` | 行の高さの実測(`autoHeight` / `columns[].autoHeight`) | +1.2KB |
 
@@ -3663,11 +3697,11 @@ return streamText({ model, messages: await convertToModelMessages(body.messages)
 
 | 道具 | すること | 入力 | 結果 |
 | --- | --- | --- | --- |
-| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, editableColumns?, otherConditions? }` |
+| `<name>_get_view` | 列(使える条件・候補)・今の条件・件数・選択を読む。行のデータは返さない | なし | `{ today, columns, allowed, view, rowCounts, activeCell, selection, ranges?, editableColumns?, otherConditions? }`(`ranges` は範囲が 2 つ以上のときの足した順のすべての範囲。1.19.0 から) |
 | `<name>_set_view` | 見え方(フィルター・並び・検索・列の表示)を変える。`/ai` の答えと同じ形で、同じ検査(使えない条件は捨てて `dropped` に理由) | `/ai` の答えの形(`unsupported` を除く。strict のスキーマなので、欄はすべて書く = 使わない欄は `null`) | `{ changed, dropped, rowCounts }` |
 | `<name>_go_to_row` | その行へスクロールしてセルを選ぶ(閉じたツリーの親・閉じたグループは開く = `revealRow`) | `{ rowKey, index, column }`(行キーか位置の片方、もう片方は `null`。`column` は列キーか `null` = 今の列) | `{ rowKey?, column }`(`rowKey` は読む / 書く道具を許したときだけ) |
 | `<name>_read_rows`(`readRows`) | 今の並びの行を文字で読む(1 回 `maxRows` 行まで、既定 50) | `{ start, count, columns }`(`columns` は列キーの配列か `null` = 表示しているすべて) | `{ rowCounts, start, columns, rows: { key, cells }[], more, notLoaded? }` |
-| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, notLoaded?, note? }` |
+| `<name>_read_selection`(`readSelection`) | 選んだセルを文字で読む(`maxCells` セルまで、既定 500。超えたら `truncated`) | なし | `{ activeCell, selection, columns, rows, truncated, ranges?, notLoaded?, note? }`(範囲が 2 つ以上なら `selection` / `columns` / `rows` は最後の範囲で、`ranges` に足した順のすべての範囲を `rangeIndex` つきで。`maxCells` は最後の範囲が先に使い、残りを足した順に分け合う。1.19.0 から) |
 | `<name>_set_cells`(`editCells`) | セルに書く(`setCellValues`。貼り付けと同じ規則・元に戻す 1 回。1 回 `maxCells` セルまで、既定 500) | `{ edits: { rowKey, column, value }[] }` | `{ written, marked, skipped, rowCounts, undoable?, saved? }` |
 
 - **`get_view` の結果**: `columns` は列ごとの説明の文の配列(`- key "見出し": 種類. ops: …` の形。`/ai` の頼みの文と同じ。オブジェクトではない)、`allowed` は変えてよいものの文、`view` は今の条件(AI が変えられるものだけ)。`editableColumns` は `editCells` のときだけで、書ける列と値の書き方の文。`otherConditions` は、AI が見られない・変えられない条件と並び(`columnHints` で `false` の列・絞り込めない列・許していない種類)があるときだけの `{ filters, sorts, search, note }`(数だけで中身は渡さない。件数がそれで絞られていることを AI が知るため)。
@@ -3913,6 +3947,7 @@ function Grid(props: SpreadsheetGridProps<Row>) {
 | `.ssg-row-checkbox` | 行選択 / checkbox 列のチェックボックス。 |
 | `.ssg-cell-editor` | セルエディタの枠。 |
 | `.ssg-copy-range-overlay` | コピー範囲の動く点線(`showCopyRange`)。 |
+| `.ssg-selection-overlay--extra` | 複数の範囲(`multiRangeSelection`)で、最後の範囲より前に足した範囲の枠(1px。塗りは最後の範囲と同じなので、重なった所は濃くなる。最後の範囲には付かない。1.19.0 から)。 |
 | `.ssg-save-indicator` | SSRM の書き戻しの保存状態の印(状態はセルの `data-ssg-save`)。 |
 | `.ssg-detail-card` | 展開行(`detailRow`)のカード。 |
 | `.ssg-label-row-content` | ラベル行(`labelRow`)の中身の器(行は `.ssg-body-row[data-ssg-label-row]`)。 |

@@ -4,6 +4,7 @@
     "---Basics---",
     "keyboard",
     "selection-clipboard",
+    "multi-range-selection",
     "rich-copy",
     "context-menu",
     "state",

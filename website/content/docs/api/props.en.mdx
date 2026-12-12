@@ -608,6 +608,10 @@ List of keys (default and English):
 | `noteEditorSave` | `保存` | `Save` | A note editor button. |
 | `noteEditorDelete` | `削除` | `Delete` | Same as above (when the cell has a note). |
 | `noteEditorClose` | `閉じる` | `Close` | Same as above (view-only notes). |
+| `selectionMore` | `ほか {count}` | `+{count} more` | With multiple ranges (`multiRangeSelection`), the tail of the bottom bar's address when there are 4 or more ranges ("Range B3:D5, F2:F8, A10 +2 more"; since 1.19.0). |
+| `copyMultipleRangesUnavailable` | `複数の範囲ではコピーできません` | `Can't copy these ranges together` | The notice for `Ctrl+C` when neither the rows nor the columns of the ranges line up (shown below the active cell). |
+| `cutMultipleRangesUnavailable` | `複数の範囲では切り取りできません` | `Can't cut multiple ranges` | The notice for `Ctrl+X` with 2 or more ranges. |
+| `pasteMultipleRangesUnavailable` | `複数の範囲には 1 つのセルだけ貼り付けられます` | `Only a single cell can be pasted into multiple ranges` | The notice when pasting 2 or more cells into 2 or more ranges. |
 | `expandColumnGroup` | `{group} を開く` | `Expand {group}` | The screen reader name and tooltip of the open button in the header of a closed column group (`columnGroups`' `collapsible`) (since 1.6.0). `{group}` is the group's `title`. |
 | `collapseColumnGroup` | `{group} を閉じる` | `Collapse {group}` | Same as above (the close button of an open group). |
 | `expandTreeRow` | `{row} を開く` | `Expand {row}` | The screen reader name and tooltip of the open / close marker of a closed tree data (`treeData`) row (since 1.9.0). `{row}` is the value of the tree column (the text after `valueFormatter`, with surrounding whitespace trimmed; when empty, `treeRowNumber`'s "Row 3"). |
@@ -672,6 +676,35 @@ renderBottomBar={(ctx) => {
   );
 }}
 ```
+
+### Multiple ranges (`multiRangeSelection`)
+
+With `multiRangeSelection`, holding `Ctrl` (`⌘` on Mac) while clicking (or dragging) cells, row numbers, column headers or column-group headers adds a range and keeps the current ones (like Excel. Since 1.19.0). It works only in tables with `enableRangeSelection`, and up to 100 ranges (the oldest is dropped beyond that). `Ctrl+click` on Mac still opens the context menu, and touch can't add ranges.
+
+```tsx
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+<SpreadsheetGrid ref={gridRef} rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />;
+
+// Every range (in the order added; the last one is getSelection())
+const ranges = gridRef.current?.getSelectionRanges() ?? [];
+// Select several at once (rows 1-5 of columns 1-2 and column 5)
+gridRef.current?.selectRanges([
+  { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 4, col: 1 } } },
+  { type: 'cell', range: { start: { row: 0, col: 4 }, end: { row: 4, col: 4 } } },
+]);
+```
+
+- **Look**: the last range added has the usual frame; earlier ranges have a 1px frame (`.ssg-selection-overlay--extra`). Fills are stacked per range, so overlaps look darker. The active cell and the fill handle are on the last range. Cells in any range get `aria-selected="true"`.
+- **Extending and resetting**: `Shift`+click, `Shift`+arrows and `Shift+Space` / `Ctrl+Space` (`excelShortcuts`) extend only the last range. `Ctrl`+clicking inside a selected range adds another range (it doesn't deselect). A plain click, arrow keys, `Tab`, `Enter`, `Ctrl+A`, sorting, filtering, moving or hiding columns, changing pages and replacing `rows` (when a range's edge rows change) go back to the last range only, and `Esc` clears every range. Undo / redo restores the ranges with the values.
+- **Applies to every range**: `Delete`, pasting a single cell (fills every range), `Ctrl+Enter` (`excelShortcuts`), the context menu's "Clear contents" (one undo step), selection aggregates and the bottom bar counts (overlapping cells counted once), find-and-replace "Selection only", the standard context-menu items (when opened inside a range; inserting and deleting rows use the rows the ranges cover), `getSelectedRows()`, and the AI tools `read_selection` / `get_view` (`ranges`).
+- **Applies to the last range only**: the fill handle, `Ctrl+D` / `Ctrl+R`, extending with `Shift`, the handle's `getSelection()` and `selection` in `onStateChange`.
+- **Copy**: only when all ranges share the same rows (or all share the same columns) are they joined into one table in the table's order (overlapping rows and columns once; a row range counts as a cell range over every column, a column range over every row). Otherwise, and for cut (`Ctrl+X`) and pasting more than one cell, a notice appears below the active cell (texts `copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`) and nothing happens.
+- **Bottom bar**: "Range B3:D5, F2:F8, A10 +2 more" (`selectionMore` from 4 ranges) and the cell / row / column counts of the union of all ranges. Custom bars use `slotContext.selectionRanges`.
+- **Export**: `getExportData({ scope: 'selection' })` joins the ranges with the copy rules (the last range if they can't be joined), and `rangeIndex` exports one range.
+- **Entry row and pagination**: earlier ranges are cut before the entry row (`newRow`). With pagination, ranges stay within the current page and changing pages goes back to the last range.
+- Saved state (`getState()` / `onStateChange`) doesn't include the earlier ranges (only `selection`, as before).
+- In `/lite`, the feature set needs `multiRangeSelectionFeature` (without it there is one range, with a one-time warning in development). Adding ranges with `Ctrl` by default is a 2.0 candidate.
 
 ### Fill handle (`fillHandle`)
 
@@ -1617,7 +1650,7 @@ Operations while the grid body has focus (not editing). They don't work while a 
 Edge rows / columns skip label rows, and the first column is the first column after the operational synthetic columns (the row drag handle column, the expand toggle column) (`←` can still move onto them; it stops on the auto group column). When extending the range with `Shift`, it moves from the end of the current range (ranges selected by dragging or `Shift`+click extend as is too; ranges extended only with keys behave as before). When there is no active cell (right after entering the grid with `Tab` and so on), the first arrow / `Tab` / `Enter` / `PageUp` / `PageDown` stops on the first cell (the first row after label rows × the first column above) (it doesn't start editing; `Shift+Tab` leaves the grid; `Ctrl/Cmd+End` and the like go to the edge even without one). When the active cell is moved with the keyboard, besides the grid, scrolling parents around the grid and the page also scroll as little as needed to show the active cell (when the bottom of the grid is outside the window and so on; since 1.0.2. Not when pressing with the mouse, or for imperative API calls while focus is outside the grid).
 In tables with pagination (`pagination`), key navigation and range selection stay within the current page (`Ctrl/Cmd+End` goes to the last cell of that page, `Ctrl/Cmd+A` selects that page's rows; since 1.15.0). There is no key to change pages (use the pager buttons or the handle's `setPage`).
 
-Mouse: pressing a cell makes it the active cell, and dragging from there selects a range. `Shift`+pressing a cell selects from the anchor of the current range (the active cell if there is no range) to the pressed cell (the active cell stays at the anchor; the same anchor as `Shift`+arrow; with `enableRangeSelection={false}` only the pressed cell). Row numbers work the same: `Shift`+pressing a row number selects from the anchor of the current row range (the active cell's row if none) to the pressed row (in tables with `enableRowSelection`, a range of checkbox row selection). Pressing a column header selects that column, but `Shift`+pressing a column header adds that column to the sort instead of extending the range (each press cycles ascending → descending → off; other columns' sorts stay. With `enableSorting={false}` it selects the pressed column).
+Mouse: pressing a cell makes it the active cell, and dragging from there selects a range. `Shift`+pressing a cell selects from the anchor of the current range (the active cell if there is no range) to the pressed cell (the active cell stays at the anchor; the same anchor as `Shift`+arrow; with `enableRangeSelection={false}` only the pressed cell). Row numbers work the same: `Shift`+pressing a row number selects from the anchor of the current row range (the active cell's row if none) to the pressed row (in tables with `enableRowSelection`, a range of checkbox row selection). Pressing a column header selects that column, but `Shift`+pressing a column header adds that column to the sort instead of extending the range (each press cycles ascending → descending → off; other columns' sorts stay. With `enableSorting={false}` it selects the pressed column). In tables with `multiRangeSelection`, holding `Ctrl` (`⌘` on Mac) while pressing cells, row numbers or column headers adds a range and keeps the current ones (since 1.19.0. See "Multiple ranges (`multiRangeSelection`)").
 
 Inside an editor: `Enter` = commit and move down (the direction can be changed with `editorEnterMove`; default `'down'`), `Tab` / `Shift+Tab` = commit and move right / left, `Escape` = cancel, focus out = commit. In the multiline text editor (`editor: { type: 'text', multiline: true }`), `Alt+Enter` and `Ctrl` / `⌘+Enter` insert a line break (columns with `enterKey: 'newline'` insert a line break with `Enter` and commit with `Ctrl` / `⌘+Enter`). `PageUp` / `PageDown` don't scroll the grid (select editors move 8 candidates at a time; inside the multiline text editor, move with the wheel or arrow keys / `Ctrl+Home` / `Ctrl+End`). `Home` / `End` move the caret in text / number, go to the first / last candidate in select, and do nothing in date (none of them scroll the grid). In tables where fill selection is on with `excelShortcuts`, `Ctrl` / `⌘+Enter` writes to every cell of the selected range (since 1.10.0; see "Excel keys (`excelShortcuts`)"). Committing without changing the value (F2 → `Enter` and so on) writes nothing (`onRowsChange` / `dataSource.updateRows` aren't called and nothing is added to the undo history; moving after the commit works as usual). During IME conversion (`isComposing`, including keydown with `keyCode` 229 that Safari sends on confirming a conversion), `Enter` / `Escape` / `Tab` are handled only as IME operations and aren't used to commit / cancel the cell edit.
 
@@ -1897,6 +1930,7 @@ Classes returned by `cellClassName` / `getRowClassName` can be combined with the
 | `.ssg-row-checkbox` | Checkboxes of row selection / checkbox columns. |
 | `.ssg-cell-editor` | The frame of cell editors. |
 | `.ssg-copy-range-overlay` | The marching dotted line of the copied range (`showCopyRange`). |
+| `.ssg-selection-overlay--extra` | With multiple ranges (`multiRangeSelection`), the frame of each range added before the last one (1px. The fill is the same as the last range, so overlaps look darker. The last range does not get it; since 1.19.0). |
 | `.ssg-save-indicator` | The save status mark of SSRM write-back (the state is the cell's `data-ssg-save`). |
 | `.ssg-detail-card` | The card of expandable rows (`detailRow`). |
 | `.ssg-label-row-content` | The content container of label rows (`labelRow`) (the row is `.ssg-body-row[data-ssg-label-row]`). |

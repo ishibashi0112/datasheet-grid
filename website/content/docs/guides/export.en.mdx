@@ -39,7 +39,7 @@ const csv = grid.exportCsv({ delimiter: '\t' }); // TSV works too
 | `'selection'` | Rows in the selected cell range |
 | `'rendered'` | Only rows currently rendered by virtualization (depends on scrolling) |
 
-`'selection'` outputs the selection at the time of the call (right after `selectRange` is fine; since 1.3.0). Exports right after changing sorting, filtering or columns with `applyState` and so on (in the same code) come out in the order before the table re-renders; to output in the new order, call after re-rendering (after the next render).
+`'selection'` outputs the selection at the time of the call (right after `selectRange` is fine; since 1.3.0). With [multiple ranges](/en/docs/guides/multi-range-selection) (`multiRangeSelection`), ranges that can be joined (their rows or columns line up) come out as one table like copying, and `rangeIndex` exports just that range (since 1.19.0). Exports right after changing sorting, filtering or columns with `applyState` and so on (in the same code) come out in the order before the table re-renders; to output in the new order, call after re-rendering (after the next render).
 
 Columns are output as **the visible columns, in display order**. Values are **raw values** not passed through `valueFormatter` (`String(value ?? '')`; `1234.5` is `1234.5`, not `1,234.5`), the same rule as copy (`Ctrl/Cmd+C`). If there's a `formatClipboardValue`, that's used, so for columns you want output as on screen, write the same formatting as `valueFormatter` in `formatClipboardValue`.
 

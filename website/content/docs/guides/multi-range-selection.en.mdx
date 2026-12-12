@@ -1,0 +1,125 @@
+---
+title: Multiple ranges
+description: Select several separate ranges with the Ctrl key held down (multiRangeSelection), and read or select every range from code
+---
+
+With `multiRangeSelection`, each time you hold `Ctrl` (`⌘` on Mac) and press (or drag over) cells, row numbers or column headers, a range is added and the current ones stay (like Excel. Since 1.19.0). Use it to see the sum of separate columns, clear scattered rows at once, or copy just two month columns.
+
+## Demo (sales per store)
+
+<MultiRangeSelectionDemo />
+
+- Hold `Ctrl` (`⌘` on Mac) and press the "Apr" and "Jun" column headers to select the two columns. The bottom bar shows "Range B:B, D:D" and the sum of both columns.
+- Copy with `Ctrl/Cmd+C` and the two columns are copied as one table (because their rows line up).
+- Select ranges whose rows don't line up (such as "Tokyo in Apr" and "Osaka in May–Jun") and copy, and a notice "Can't copy these ranges together" appears below the active cell; nothing is copied.
+- Select ranges and press `Delete` to clear every range. One `Ctrl/Cmd+Z` brings back the values and the ranges.
+- "Read the ranges" reads them with `getSelectionRanges()` and exports each range with `getExportData`'s `rangeIndex`.
+
+## Usage
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection />
+```
+
+It works only in tables that can select ranges (`enableRangeSelection`; on by default). Up to 100 ranges; beyond that the oldest is dropped. `Ctrl+click` on Mac still opens the context menu, and ranges can't be added on touch devices.
+
+## Adding and resetting
+
+| Action | What happens |
+| --- | --- |
+| Hold `Ctrl` (`⌘`) and press or drag over cells | Keeps the current ranges and adds a range from the pressed cell (a single cell if you just press and release) |
+| Hold `Ctrl` (`⌘`) and press a row number, a column header or a column-group header | Adds that row or column range |
+| Hold `Ctrl` (`⌘`) and press inside a selected range | Adds another range (it doesn't deselect. Same as Excel) |
+| `Shift`+click / `Shift+Arrow` | Extends only the last range added |
+| A plain click, arrow keys, `Tab`, `Enter`, `Ctrl/Cmd+A` | Goes back to the last range only (a plain click selects just the pressed cell) |
+| Sorting, filtering, moving or hiding columns, changing pages | Goes back to the last range only (no ranges left pointing at shifted positions) |
+| `Esc` | Clears every range |
+
+The last range added has the usual frame; earlier ranges have a thin frame. Fills are stacked per range, so overlaps look darker. The active cell and the fill handle are on the last range.
+
+## Which ranges an action uses
+
+| Action | Ranges used |
+| --- | --- |
+| `Delete` / "Clear contents" in the context menu | Every range (one undo brings back the values and the ranges) |
+| Pasting a single cell / `Ctrl+Enter` ([Excel keys](/en/docs/guides/keyboard#excel-keys-excelshortcuts)) | Fills every range with that value |
+| The bottom bar counts / [selection aggregates](/en/docs/guides/selection-clipboard#selection-aggregates) | The union of every range (overlapping cells counted once) |
+| "Selection only" in [find and replace](/en/docs/guides/find) | Every range |
+| The [standard context-menu items](/en/docs/guides/context-menu) (opened inside a range) | Every range (inserting and deleting rows use the rows the ranges cover) |
+| `read_selection` / `get_view` of the [AI agent tools](/en/docs/guides/ai-agent) | Every range (`ranges`) |
+| The fill handle / `Ctrl+D` / `Ctrl+R` | The last range |
+| The handle's `getSelection()` / `selection` in the state | The last range |
+
+### Copy and paste
+
+- **Copy** joins the ranges into one table in the table's order only when all ranges share the same rows (or all share the same columns). Overlapping rows and columns appear once. A row range counts as cells over every column, and a column range as cells over every row.
+- When neither rows nor columns line up, and for **cut** (`Ctrl/Cmd+X`) and **pasting** more than one cell, a notice appears below the active cell and nothing happens (Excel can't do these either).
+- Copying one cell and pasting fills every range with that value. Cells that can't be written (`readOnly` columns, `canEditCell` returning `false`) are skipped.
+
+## Reading and selecting from code
+
+```tsx tab="React"
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+// Every range (in the order added; the last one is getSelection())
+const ranges = gridRef.current?.getSelectionRanges() ?? [];
+
+// Select several at once (the 2nd and the 4th column)
+gridRef.current?.selectRanges([
+  { type: 'col', startCol: 1, endCol: 1 },
+  { type: 'col', startCol: 3, endCol: 3 },
+]);
+
+// Export one range (rangeIndex is the index in getSelectionRanges())
+const first = gridRef.current?.getExportData({ scope: 'selection', rangeIndex: 0 });
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Row>;
+
+// Every range (in the order added; the last one is getSelection())
+const ranges = grid.getSelectionRanges();
+
+// Select several at once (the 2nd and the 4th column)
+grid.selectRanges([
+  { type: 'col', startCol: 1, endCol: 1 },
+  { type: 'col', startCol: 3, endCol: 3 },
+]);
+
+// Export one range (rangeIndex is the index in getSelectionRanges())
+const first = grid.getExportData({ scope: 'selection', rangeIndex: 0 });
+```
+
+- A range has the same shape as `getSelection()` (`{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }`), and positions are display positions after sorting and filtering. You can pass what `getSelectionRanges()` returns straight to `selectRanges`.
+- `selectRanges` puts the active cell at the start of the last range, and `{ scrollIntoView: true }` scrolls to it. It doesn't move focus, so also call `focus()` if you want the following key presses to reach the grid. In tables without `multiRangeSelection`, only the last range is selected (with a warning in development).
+- `getSelectedRows()` returns the rows any range covers (overlaps once), and `getExportData({ scope: 'selection' })` without `rangeIndex` joins the ranges with the copy rules (the last range if they can't be joined).
+- `ctx.selectionRanges` in custom bars (`renderTopBar` / `renderBottomBar`) and `params.selectionRanges` in the context menu also hold every range (`params.isTargetSelected` tells whether the target is inside any range).
+- Earlier ranges aren't part of the saved state (`getState()` / `onStateChange`).
+
+## Changing the look
+
+The frames of earlier ranges get `.ssg-selection-overlay--extra` (the last range doesn't). The color is the same selection token as the last range.
+
+```css
+.my-grid .ssg-selection-overlay--extra {
+  border-style: dashed;
+}
+```
+
+## Texts
+
+"+2 more" in the bottom bar (`selectionMore`) and the notices when copying isn't possible (`copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`) can be changed with `localeText` ([texts and English](/en/docs/guides/localization)).
+
+## When choosing features
+
+With `/lite`, add `multiRangeSelectionFeature`. Without it, passing `multiRangeSelection` keeps a single range, with a one-time warning in development. The handle's `getSelectionRanges` / `selectRanges` work without the feature (with one range).
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, multiRangeSelectionFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, multiRangeSelection: multiRangeSelectionFeature } });
+```
+
+See the [API reference](/en/docs/api/props#multiple-ranges-multirangeselection) for details.

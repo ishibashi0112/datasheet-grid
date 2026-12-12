@@ -506,6 +506,8 @@ type Settings = {
   // 追加(1.18.0): 画面で書けるメモ(cellNotes / onCellNotesChange)。ON で右クリックの「メモを追加」と Shift+F2 でセルにメモを書ける
   //   (最初から 1 つのメモ)。
   cellNotes: boolean;
+  // 追加(1.19.0): 複数の範囲(multiRangeSelection)。ON で Ctrl / ⌘ を押しながら押すと範囲を足せる(範囲選択が ON のときだけ)。
+  multiRangeSelection: boolean;
 };
 
 const DEFAULTS: Settings = {
@@ -592,6 +594,7 @@ const DEFAULTS: Settings = {
   multiSelect: false,
   standardContextMenu: false,
   cellNotes: false,
+  multiRangeSelection: false,
 };
 
 // 追加(2026-12-04 デモの見直し): プリセット。押すと Settings をまとめて書き換え、そこからスイッチを 1 つずつ変えられる。
@@ -609,6 +612,7 @@ const BUSINESS_SETTINGS: Settings = {
   find: true,
   trackChanges: true,
   standardContextMenu: true,
+  multiRangeSelection: true,
   multiSelect: true,
   dateTimeEditors: true,
   scrollHint: true,
@@ -720,6 +724,7 @@ function buildSnippet(s: Settings, lang: Lang): string {
     ...(s.globalFilterMatch === 'value' ? [] : [`  globalFilterMatch="${s.globalFilterMatch}"`]),
     `  enableColumnMenu={${s.enableColumnMenu}}`,
     `  enableRangeSelection={${s.enableRangeSelection}}`,
+    ...(s.multiRangeSelection && s.enableRangeSelection ? ['  multiRangeSelection'] : []),
     `  enableUndoRedo={${s.enableUndoRedo}}`,
     `  enableClearOnDelete={${s.enableClearOnDelete}}`,
     `  readOnly={${s.readOnly}}`,
@@ -1252,6 +1257,7 @@ function PlaygroundGrid({ settings, lang }: { settings: Settings; lang: Lang }) 
       globalFilterMatch={settings.globalFilterMatch}
       enableColumnMenu={settings.enableColumnMenu}
       enableRangeSelection={settings.enableRangeSelection}
+      multiRangeSelection={settings.multiRangeSelection}
       enableUndoRedo={settings.enableUndoRedo}
       enableClearOnDelete={settings.enableClearOnDelete}
       readOnly={settings.readOnly}
@@ -1807,6 +1813,13 @@ export function Playground() {
           <Toggle name={t('候補を非同期に取る', 'Load filter options async')} prop="getFilterOptions" checked={settings.asyncFilterOptions} onChange={(v) => set('asyncFilterOptions', v)} />
           <Toggle name={t('列のメニュー', 'Column menu')} prop="enableColumnMenu" checked={settings.enableColumnMenu} onChange={(v) => set('enableColumnMenu', v)} />
           <Toggle name={t('範囲選択', 'Range selection')} prop="enableRangeSelection" checked={settings.enableRangeSelection} onChange={(v) => set('enableRangeSelection', v)} />
+          <Toggle
+            name={t('複数の範囲(Ctrl で足す)', 'Multiple ranges (add with Ctrl)')}
+            prop="multiRangeSelection"
+            checked={settings.multiRangeSelection}
+            disabled={!settings.enableRangeSelection}
+            onChange={(v) => set('multiRangeSelection', v)}
+          />
           <Toggle name={t('元に戻す / やり直す', 'Undo / redo')} prop="enableUndoRedo" checked={settings.enableUndoRedo} onChange={(v) => set('enableUndoRedo', v)} />
           <Toggle name={t('Delete で消す', 'Clear with Delete')} prop="enableClearOnDelete" checked={settings.enableClearOnDelete} onChange={(v) => set('enableClearOnDelete', v)} />
           <Toggle name={t('展開行', 'Detail rows')} prop="detailRow" checked={settings.detailRow} onChange={(v) => set('detailRow', v)} />

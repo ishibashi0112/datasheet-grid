@@ -123,8 +123,28 @@ export const showMultiRangeUnavailableNotice = <T,>(params: {
   showGridNotice(root, anchor, text);
 };
 
-// 機能の部品(core の GridCoreFeatures.multiRangeSelection。React 版・Solid 版の機能の部品もこれを持つ)。
-export const multiRangeSelectionCore = {
+// 機能の部品の型(core の GridCoreFeatures.multiRangeSelection。React 版・Solid 版の機能の部品もこれを持つ)。
+//   typeof で書いた型にするのは、推論のままだと d.ts に `import("..")`(core の入口のフォルダ)が出て、利用側の
+//   moduleResolution: nodenext で読めなかったため(types:check)。
+export type MultiRangeSelectionCore = {
+  createMultiRangeSelectionController: typeof createMultiRangeSelectionController;
+  isAddRangeEvent: typeof isAddRangeEvent;
+  toRangeRects: typeof toRangeRects;
+  splitRangesIntoBands: typeof splitRangesIntoBands;
+  findRangeBand: typeof findRangeBand;
+  isInRuns: typeof isInRuns;
+  planRangeJoin: typeof planRangeJoin;
+  summarizeSelectionRanges: typeof summarizeSelectionRanges;
+  formatSelectionRangesLabel: typeof formatSelectionRangesLabel;
+  fillRangesWithText: typeof fillRangesWithText;
+  toRangesAggregateTarget: typeof toRangesAggregateTarget;
+  summarizeSelectionRangesForBar: typeof summarizeSelectionRangesForBar;
+  createSelectionRangesLookup: typeof createSelectionRangesLookup;
+  resolveSelectionsPaneRects: typeof resolveSelectionsPaneRects;
+  showMultiRangeUnavailableNotice: typeof showMultiRangeUnavailableNotice;
+};
+
+export const multiRangeSelectionCore: MultiRangeSelectionCore = {
   createMultiRangeSelectionController,
   isAddRangeEvent,
   toRangeRects,
@@ -141,5 +161,3 @@ export const multiRangeSelectionCore = {
   resolveSelectionsPaneRects,
   showMultiRangeUnavailableNotice,
 };
-
-export type MultiRangeSelectionCore = typeof multiRangeSelectionCore;

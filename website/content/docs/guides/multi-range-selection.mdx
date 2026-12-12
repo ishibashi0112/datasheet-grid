@@ -1,0 +1,125 @@
+---
+title: 複数の範囲
+description: Ctrl キーを押しながら離れた範囲をいくつも選ぶ(multiRangeSelection)・すべての範囲を読む / まとめて選ぶ
+---
+
+`multiRangeSelection` を付けると、`Ctrl`(Mac は `⌘`)を押しながらセル・行番号・列見出しを押す(引く)たびに、今の範囲を残したまま範囲を足せます(Excel と同じ。1.19.0 から)。離れた列の合計を見る・飛び飛びの行をまとめて消す・2 つの月の列だけをコピーする、といった操作に使います。
+
+## デモ(店舗ごとの売上)
+
+<MultiRangeSelectionDemo />
+
+- `Ctrl`(Mac は `⌘`)を押しながら「4 月」と「6 月」の列見出しを押すと、2 つの列を選べます。下部バーに「範囲 B:B, D:D」と、2 つの列の合計が出ます。
+- そのまま `Ctrl/Cmd+C` でコピーすると、2 つの列が 1 つの表になってコピーされます(行がそろっているため)。
+- 行がそろわない範囲(「東京の 4 月」と「大阪の 5〜6 月」など)を選んでコピーすると、アクティブセルの下に「複数の範囲ではコピーできません」と出て、何もコピーしません。
+- 範囲を選んで `Delete` を押すと、すべての範囲を空にします。`Ctrl/Cmd+Z` 1 回で値と範囲が戻ります。
+- 「範囲を読む」は `getSelectionRanges()` で範囲を読み、範囲ごとに `getExportData` の `rangeIndex` で中身を出します。
+
+## 使い方
+
+```tsx tab="React"
+<SpreadsheetGrid rows={rows} onRowsChange={setRows} columns={columns} multiRangeSelection />
+```
+```tsx tab="Solid"
+<SpreadsheetGrid rows={rows()} onRowsChange={setRows} columns={columns} multiRangeSelection />
+```
+
+範囲を選べる表(`enableRangeSelection`。既定で有効)だけで効きます。範囲は 100 までで、超えると古い方から外します。Mac の `Ctrl+クリック` は今までどおり右クリックで、タッチの端末では範囲を足せません。
+
+## 足し方と戻り方
+
+| 操作 | 動き |
+| --- | --- |
+| `Ctrl`(`⌘`)を押しながらセルを押す・引く | 今の範囲を残し、押した所から範囲を足す(押して離しただけなら 1 つのセル) |
+| `Ctrl`(`⌘`)を押しながら行番号・列見出し・列のグループの見出しを押す | その行・列の範囲を足す |
+| 選んだ範囲の上で `Ctrl`(`⌘`)を押しながら押す | もう 1 つ範囲を足す(範囲から外すのではない。Excel と同じ) |
+| `Shift`+クリック・`Shift`+矢印 | 最後に足した範囲だけを広げる |
+| 普通のクリック・矢印キー・`Tab`・`Enter`・`Ctrl/Cmd+A` | 最後の範囲だけに戻る(普通のクリックは押したセルだけ) |
+| 並べ替え・絞り込み・列の移動や隠し方・ページ替え | 最後の範囲だけに戻る(番号のずれた範囲を残さない) |
+| `Esc` | すべての範囲を外す |
+
+最後に足した範囲は今までどおりの枠、前に足した範囲は細い枠で描きます。塗りは範囲ごとに重ねるので、重なった所は濃く見えます。アクティブセルとフィルハンドルは最後の範囲にあります。
+
+## どの範囲に効くか
+
+| 操作 | 効く範囲 |
+| --- | --- |
+| `Delete`・右クリックの「内容を消す」 | すべての範囲(元に戻す 1 回で値と範囲が戻る) |
+| 1 つのセルの貼り付け・`Ctrl+Enter`([Excel のキー](/docs/guides/keyboard#excel-のキーexcelshortcuts)) | すべての範囲をその値で埋める |
+| 下部バーの数・[選択範囲の集計](/docs/guides/selection-clipboard#選択範囲の集計) | すべての範囲の和(重なったセルは 1 回) |
+| [検索と置換](/docs/guides/find)の「選んだ範囲だけ」 | すべての範囲 |
+| [右クリックの標準の項目](/docs/guides/context-menu)(範囲の中で開いたとき) | すべての範囲(行の挿入と削除は範囲にかかる行) |
+| [AI エージェントの道具](/docs/guides/ai-agent)の `read_selection` / `get_view` | すべての範囲(`ranges`) |
+| フィルハンドル・`Ctrl+D` / `Ctrl+R` | 最後の範囲 |
+| ハンドルの `getSelection()`・状態の `selection` | 最後の範囲 |
+
+### コピーと貼り付け
+
+- **コピー**は、すべての範囲の行がそろう(または列がそろう)ときだけ、表の並びの順に 1 つの表へつなぎます。重なった行と列は 1 回です。行の範囲はすべての列、列の範囲はすべての行のセルとして数えます。
+- 行も列もそろわないとき、**切り取り**(`Ctrl/Cmd+X`)、2 つ以上のセルの**貼り付け**は、アクティブセルの下に案内を出して何もしません(Excel も同じ操作はできません)。
+- 1 つのセルをコピーして貼り付けると、すべての範囲をその値で埋めます。書けないセル(`readOnly` の列・`canEditCell` が `false`)は飛ばします。
+
+## コードから読む・選ぶ
+
+```tsx tab="React"
+const gridRef = useRef<SpreadsheetGridHandle<Row>>(null);
+
+// すべての範囲(足した順。最後が getSelection())
+const ranges = gridRef.current?.getSelectionRanges() ?? [];
+
+// まとめて選ぶ(2 つ目の列と 4 つ目の列)
+gridRef.current?.selectRanges([
+  { type: 'col', startCol: 1, endCol: 1 },
+  { type: 'col', startCol: 3, endCol: 3 },
+]);
+
+// 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
+const first = gridRef.current?.getExportData({ scope: 'selection', rangeIndex: 0 });
+```
+```tsx tab="Solid"
+let grid!: SpreadsheetGridHandle<Row>;
+
+// すべての範囲(足した順。最後が getSelection())
+const ranges = grid.getSelectionRanges();
+
+// まとめて選ぶ(2 つ目の列と 4 つ目の列)
+grid.selectRanges([
+  { type: 'col', startCol: 1, endCol: 1 },
+  { type: 'col', startCol: 3, endCol: 3 },
+]);
+
+// 範囲ごとに中身を出す(rangeIndex は getSelectionRanges() の番号)
+const first = grid.getExportData({ scope: 'selection', rangeIndex: 0 });
+```
+
+- 範囲の形は `getSelection()` と同じ(`{ type: 'cell', range }` / `{ type: 'row', startRow, endRow }` / `{ type: 'col', startCol, endCol }`)で、位置は並べ替え・絞り込みの後の表示の位置です。`selectRanges` には `getSelectionRanges()` の戻りをそのまま渡せます。
+- `selectRanges` は最後の範囲の始まりにアクティブセルを置き、`{ scrollIntoView: true }` でそこまでスクロールします。フォーカスは移さないので、続けてキー操作を受けたいときは `focus()` も呼びます。`multiRangeSelection` の無い表では最後の範囲だけを選びます(開発時に警告)。
+- `getSelectedRows()` はすべての範囲にかかる行(重なりは 1 回)、`getExportData({ scope: 'selection' })` は `rangeIndex` を省くとコピーと同じ規則でつなぎます(つなげなければ最後の範囲)。
+- 自前のバー(`renderTopBar` / `renderBottomBar`)の `ctx.selectionRanges`、右クリックメニューの `params.selectionRanges` にもすべての範囲が入ります(`params.isTargetSelected` はどれかの範囲の中か)。
+- 前に足した範囲は状態の保存(`getState()` / `onStateChange`)に入りません。
+
+## 見た目を変える
+
+前に足した範囲の枠には `.ssg-selection-overlay--extra` が付きます(最後の範囲には付きません)。色は最後の範囲と同じ選択の色のトークンです。
+
+```css
+.my-grid .ssg-selection-overlay--extra {
+  border-style: dashed;
+}
+```
+
+## 文言
+
+下部バーの「ほか 2」(`selectionMore`)と、コピーできないときの案内(`copyMultipleRangesUnavailable` / `cutMultipleRangesUnavailable` / `pasteMultipleRangesUnavailable`)は `localeText` で変えられます([文言と英語](/docs/guides/localization))。
+
+## 機能を選んで組み込むとき
+
+`/lite` では `multiRangeSelectionFeature` を足します。無いときは `multiRangeSelection` を渡しても範囲は 1 つのままで、開発時に 1 回警告します。ハンドルの `getSelectionRanges` / `selectRanges` は機能なしでも使えます(範囲は 1 つ)。
+
+```tsx
+import { createSpreadsheetGrid, standardFeatures, multiRangeSelectionFeature } from '@ishibashi0112/spreadsheet-grid/lite';
+
+const Grid = createSpreadsheetGrid({ features: { ...standardFeatures, multiRangeSelection: multiRangeSelectionFeature } });
+```
+
+詳しくは [API リファレンス](/docs/api/props#複数の範囲multirangeselection)にあります。
