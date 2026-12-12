@@ -12,8 +12,9 @@ import type { GridSelectionAggregates, RowModel } from '../model/gridTypes.unbou
 import { runChunked } from '../logic/chunkedLoop';
 import { createValueStore } from '../logic/valueStore';
 import {
-  accumulateSelectionAggregateRow,
+  accumulateSelectionAggregateAt,
   computeSelectionAggregates,
+  countSelectionAggregateRows,
   createComputingSelectionAggregates,
   createSelectionAggregateAccumulator,
   estimateSelectionAggregateCells,
@@ -92,7 +93,7 @@ export const createSelectionAggregatesRunner = <T,>(): SelectionAggregatesRunner
 
   const start = (key: SelectionAggregatesKey<T>, target: SelectionAggregateTarget<T>) => {
     const accumulator = createSelectionAggregateAccumulator();
-    const rowCount = target.endRow - target.startRow + 1;
+    const rowCount = countSelectionAggregateRows(target);
     let cancelled = false;
     let publishedStep = -1;
     const run = {
@@ -105,7 +106,7 @@ export const createSelectionAggregatesRunner = <T,>(): SelectionAggregatesRunner
     void runChunked(
       rowCount,
       (offset) => {
-        accumulateSelectionAggregateRow(accumulator, key.rowModel, target.startRow + offset, target.columns);
+        accumulateSelectionAggregateAt(accumulator, key.rowModel, target, offset);
       },
       {
         isCancelled: () => cancelled,

@@ -48,6 +48,9 @@ export type GridPointerEventLike = {
   clientX: number;
   clientY: number;
   shiftKey: boolean;
+  // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ。addsSelectionRange が読む)。
+  ctrlKey?: boolean | undefined;
+  metaKey?: boolean | undefined;
   preventDefault: () => void;
 };
 
@@ -112,6 +115,9 @@ export type PointerInteractionsArgs<T> = {
   // 追加(1.4.1 / 2026-11-09 実アプリの総点検 AP-11): セル・行番号・列見出しを押してフォーカスをルートへ移した直後に呼びます
   //   (core editController の endEditLeftOpen。開いたままの custom エディタの編集を終える)。省略は何もしない。
   endEditLeftOpen?: (() => void) | undefined;
+  // 追加(1.19.0 / 複数の範囲): 押したイベントが範囲を足す操作か(Windows / Linux は Ctrl、Mac は ⌘)。multiRangeSelection の表だけ
+  //   渡します(無い = 範囲は 1 つ = 今までどおり)。渡したときは Shift で広げても足した範囲を残します。
+  addsSelectionRange?: ((event: GridPointerEventLike) => boolean) | undefined;
 };
 
 export type PointerInteractionsController<T> = {
@@ -597,6 +603,12 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
     return true;
   };
 
+  // 追加(1.19.0 / 複数の範囲): 範囲を足すか('add')・Shift で最後の範囲を広げるときに足した範囲を残すか('keep')。範囲を足せない表
+  //   (addsSelectionRange が無い)では undefined = 今までどおり。
+  const addsRange = (event: GridPointerEventLike): 'add' | undefined =>
+    args?.addsSelectionRange?.(event) === true ? 'add' : undefined;
+  const keepsRanges = (): 'keep' | undefined => (args?.addsSelectionRange ? 'keep' : undefined);
+
   const handleCellPointerDown = (cell: CellCoord, event: GridPointerEventLike) => {
     if (!beginPointerDown(event, { kind: 'cell', cell }) || args === null) {
       return;
@@ -608,14 +620,14 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       const { selection, activeCell } = readLiveUiState(args);
       const anchor = selection?.type === 'cell' ? selection.range.start : activeCell;
       if (anchor) {
-        args.dispatch(gridActions.startSelection(anchor));
+        args.dispatch(gridActions.startSelection(anchor, keepsRanges()));
         args.dispatch(gridActions.updateSelection(cell));
         return;
       }
     }
     args.dispatch(gridActions.activateCell(cell));
     if (args.enableRangeSelection) {
-      args.dispatch(gridActions.startSelection(cell));
+      args.dispatch(gridActions.startSelection(cell, addsRange(event)));
     }
   };
 
@@ -657,12 +669,12 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       const { selection, activeCell } = readLiveUiState(args);
       const anchorRow = selection?.type === 'row' ? selection.startRow : activeCell?.row;
       if (anchorRow !== undefined) {
-        args.dispatch(gridActions.startRowSelection(anchorRow, args.resolveFirstDataCell?.().col));
+        args.dispatch(gridActions.startRowSelection(anchorRow, args.resolveFirstDataCell?.().col, keepsRanges()));
         args.dispatch(gridActions.updateRowSelection(rowIndex));
         return;
       }
     }
-    args.dispatch(gridActions.startRowSelection(rowIndex, args.resolveFirstDataCell?.().col));
+    args.dispatch(gridActions.startRowSelection(rowIndex, args.resolveFirstDataCell?.().col, addsRange(event)));
   };
 
   const handleRowHeaderPointerEnter = (rowIndex: number, event: GridPointerEventLike) => {
@@ -701,7 +713,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       }
       return;
     }
-    args.dispatch(gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row));
+    args.dispatch(gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row, addsRange(event)));
   };
 
   const handleColumnGroupHeaderPointerDown = (firstCol: number, lastCol: number, event: GridPointerEventLike) => {
@@ -738,13 +750,13 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       const start = leftward ? Math.max(anchorHi, lastCol) : Math.min(anchorLo, firstCol);
       const end = leftward ? firstCol : Math.max(anchorHi, lastCol);
       columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: start, fixedAnchor: start };
-      args.dispatch(gridActions.startColumnSelection(start, args.resolveFirstDataCell?.().row));
+      args.dispatch(gridActions.startColumnSelection(start, args.resolveFirstDataCell?.().row, keepsRanges()));
       args.dispatch(gridActions.updateColumnSelection(end));
       return;
     }
     columnGroupAnchorBlock = { lo: firstCol, hi: lastCol };
     columnGroupSpan = { lo: firstCol, hi: lastCol, anchor: firstCol, fixedAnchor: null };
-    args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row));
+    args.dispatch(gridActions.startColumnSelection(firstCol, args.resolveFirstDataCell?.().row, addsRange(event)));
     args.dispatch(gridActions.updateColumnSelection(lastCol));
   };
 

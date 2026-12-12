@@ -35,6 +35,8 @@ export type GridHistoryEntry<T> = {
   after: T[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 = selection より前。無ければ undefined)。元に戻す / やり直しで範囲も戻します。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   // 追加(1.9.0 の点検 T1-03 / T4-01): アクティブセルと選択の行のキー(rowLocator があるときだけ)。元に戻す / やり直しの後、
   //   記録した表示の位置ではなく行のキーで今の並びへ付け替えます(閉じた親の中の行を直して閉じてから戻すと、閉じた後に
   //   その位置へ来た別の行へアクティブセルが飛んでいた)。
@@ -107,6 +109,8 @@ export type HistoryControllerArgs<T> = {
   rows: T[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(GridUiState.extraSelections)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   onRowsChange?: (nextRows: T[]) => void;
   dispatch: (action: GridUiAction) => void;
   enabled: boolean;
@@ -255,7 +259,15 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     const selection = entry.selection;
     const start = viewOf(keys.start);
     const end = viewOf(keys.end);
-    if (selection?.type === 'cell' && start >= 0 && end >= 0) {
+    // 追加(1.19.0 / 複数の範囲): 足した範囲があり、最後の範囲が記録の位置のままなら入れ直さない(入れ直すと足した範囲が外れる)。
+    //   動いていたら最後の範囲だけを付け替える(足した範囲は外れる = 並びが変わったときと同じ)。
+    const unmoved =
+      selection?.type === 'cell'
+        ? start === selection.range.start.row && end === selection.range.end.row
+        : selection?.type === 'row' && start === selection.startRow && end === selection.endRow;
+    if (entry.extraSelections !== undefined && unmoved) {
+      // 何もしない。
+    } else if (selection?.type === 'cell' && start >= 0 && end >= 0) {
       dispatch(gridActions.startSelection({ row: start, col: selection.range.start.col }));
       dispatch(gridActions.updateSelection({ row: end, col: selection.range.end.col }));
       dispatch(gridActions.endSelection());
@@ -292,6 +304,10 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
     } else {
       dispatch(gridActions.clearSelection());
     }
+    // 追加(1.19.0 / 複数の範囲): 足した範囲も戻します(最後の範囲は上で入れたもの)。
+    if (entry.extraSelections !== undefined && entrySelection) {
+      dispatch(gridActions.setSelectionRanges([...entry.extraSelections, entrySelection], entry.activeCell));
+    }
     dispatch(gridActions.activateCell(entry.activeCell));
   };
 
@@ -307,6 +323,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
           after: nextRows,
           selection: args.selection,
           activeCell: args.activeCell,
+          extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
           rowKeys: captureRowKeys(args.selection, args.activeCell),
         },
         args.limit,
@@ -418,6 +435,7 @@ export const createHistoryController = <T,>(): HistoryController<T> => {
           after,
           selection: args.selection,
           activeCell: args.activeCell,
+          extraSelections: args.extraSelections?.length ? args.extraSelections : undefined,
           rowKeys: captureRowKeys(args.selection, args.activeCell),
         };
 

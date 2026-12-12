@@ -219,6 +219,15 @@ export const DEFAULT_CELL_NOTES_LOCALE_TEXT = {
   noteEditorClose: '閉じる',
 } satisfies Partial<GridLocaleText>;
 
+// 追加(1.19.0): 複数の範囲の選択(multiRangeSelection の機能)。下部バーの「ほか N」と、コピー・切り取り・貼り付けが
+//   できないときにセルの近くに出す案内。
+export const DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT = {
+  selectionMore: 'ほか {count}',
+  copyMultipleRangesUnavailable: '複数の範囲ではコピーできません',
+  cutMultipleRangesUnavailable: '複数の範囲では切り取りできません',
+  pasteMultipleRangesUnavailable: '複数の範囲には 1 つのセルだけ貼り付けられます',
+} satisfies Partial<GridLocaleText>;
+
 // スクロールの吹き出しとものさし(scrollHint の機能)
 export const DEFAULT_SCROLL_HINT_LOCALE_TEXT = {
   scrollHintRow: '行 {row}',

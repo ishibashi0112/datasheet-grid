@@ -23,7 +23,14 @@ export const GRID_POPUP_SELECTOR =
   '.ssg-menu-panel, .ssg-filter-popover, .ssg-toolpanel, .ssg-select-editor-popover, .ssg-note-editor';
 
 // Escape で外す選択があるか(1 セルだけの選択はアクティブセルと同じで、外しても見た目が変わらない)。
-export const isClearableSelection = (selection: GridSelection): boolean => {
+// 変更(1.19.0 / 複数の範囲): 足した範囲があれば外す選択がある。
+export const isClearableSelection = (
+  selection: GridSelection,
+  extraSelections?: readonly unknown[] | undefined,
+): boolean => {
+  if (extraSelections !== undefined) {
+    return true;
+  }
   if (selection === null) {
     return false;
   }

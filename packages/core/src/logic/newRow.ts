@@ -3,7 +3,7 @@
 //   - 入力行は最後のビュー行で、getRow は undefined(データの行としては数えない = 件数・集計・コピー・検索・エクスポートに
 //     入らない)。編集の経路だけが resolveEditRow で下書きの行を読みます。
 //   - 範囲の選択・全選択・行の選択は入力行を含めません(入力行にはアクティブセルだけが入る)。
-import type { CellCoord, GridColumn, GridRowKey, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { CellCoord, GridColumn, GridRowKey, GridSelection, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { isColumnEditable } from '../utils/permissions';
 import { isSyntheticColumnKey } from './detailRow';
 import { resolveStaticColumnEditor } from './columnEditor';
@@ -52,9 +52,59 @@ export const getSelectableRowCount = <T,>(rowModel: Pick<RowModel<T>, 'getRowCou
 //   - データの行から入力行まで広げた範囲は、最後のデータの行までにします。
 //   - 入力行でない範囲を選んでいる間は、アクティブセルを入力行に置きません(最後のデータの行へ)。列の選択はそのまま。
 const sameCell = (a: CellCoord | null, b: CellCoord): boolean => a !== null && a.row === b.row && a.col === b.col;
-export const confineSelectionToDataRows = (state: GridUiState, entry: number): GridUiState => {
+
+// 追加(1.19.0 / 複数の範囲): 足した範囲は入力行の手前で切り、入力行から始まる範囲は外します(列の範囲はそのまま)。
+const confineExtraSelections = (
+  extras: readonly NonNullable<GridSelection>[],
+  entry: number,
+): readonly NonNullable<GridSelection>[] => {
+  let changed = false;
+  const out: NonNullable<GridSelection>[] = [];
+  for (const range of extras) {
+    if (range.type === 'cell') {
+      const top = Math.min(range.range.start.row, range.range.end.row);
+      const bottom = Math.max(range.range.start.row, range.range.end.row);
+      if (top >= entry) {
+        changed = true;
+        continue;
+      }
+      if (bottom >= entry) {
+        changed = true;
+        const left = Math.min(range.range.start.col, range.range.end.col);
+        const right = Math.max(range.range.start.col, range.range.end.col);
+        out.push({ type: 'cell', range: { start: { row: top, col: left }, end: { row: entry - 1, col: right } } });
+        continue;
+      }
+    } else if (range.type === 'row') {
+      const top = Math.min(range.startRow, range.endRow);
+      const bottom = Math.max(range.startRow, range.endRow);
+      if (top >= entry) {
+        changed = true;
+        continue;
+      }
+      if (bottom >= entry) {
+        changed = true;
+        out.push({ type: 'row', startRow: top, endRow: entry - 1 });
+        continue;
+      }
+    }
+    out.push(range);
+  }
+  return changed ? out : extras;
+};
+
+export const confineSelectionToDataRows = (input: GridUiState, entry: number): GridUiState => {
+  if (entry < 0 || input.selection === null) {
+    return input;
+  }
+  const extras = input.extraSelections;
+  const confinedExtras = extras === undefined || extras.length === 0 ? extras : confineExtraSelections(extras, entry);
+  const state =
+    confinedExtras === extras
+      ? input
+      : { ...input, extraSelections: confinedExtras !== undefined && confinedExtras.length > 0 ? confinedExtras : undefined };
   const { selection, activeCell } = state;
-  if (entry < 0 || selection === null) {
+  if (selection === null) {
     return state;
   }
   const collapse = (cell: CellCoord): GridUiState =>

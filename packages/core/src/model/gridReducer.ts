@@ -215,6 +215,121 @@ const dropRemovedColumnFiltersAndSort = (
   return next;
 };
 
+// 追加(1.19.0 / 複数の範囲): 範囲の数の上限(足した範囲 + 最後の範囲)。超えたら一番古い範囲を外します(描く重ねの数を抑える)。
+export const MAX_SELECTION_RANGES = 100;
+
+// 範囲の始まり(アクティブセルを置く所)。行の範囲は今のアクティブセルの列、列の範囲は今のアクティブセルの行。
+const selectionStartCell = (range: NonNullable<GridSelection>, activeCell: CellCoord | null): CellCoord =>
+  range.type === 'cell'
+    ? range.range.start
+    : range.type === 'row'
+      ? { row: range.startRow, col: activeCell?.col ?? 0 }
+      : { row: activeCell?.row ?? 0, col: range.startCol };
+
+const withoutExtraSelections = (state: GridUiState): GridUiState => {
+  const next = { ...state };
+  delete next.extraSelections;
+  return next;
+};
+
+// 範囲を maxRow / maxCol へ詰めます(始まりからはみ出した範囲は null。はみ出しが無ければ同じ参照)。
+const clampRangeTo = (
+  range: NonNullable<GridSelection>,
+  maxRow: number,
+  maxCol: number,
+): NonNullable<GridSelection> | null => {
+  if (range.type === 'cell') {
+    const { start, end } = range.range;
+    if (Math.min(start.row, end.row) > maxRow || Math.min(start.col, end.col) > maxCol) {
+      return null;
+    }
+    return Math.max(start.row, end.row) <= maxRow && Math.max(start.col, end.col) <= maxCol
+      ? range
+      : {
+          type: 'cell',
+          range: {
+            start: { row: Math.min(start.row, maxRow), col: Math.min(start.col, maxCol) },
+            end: { row: Math.min(end.row, maxRow), col: Math.min(end.col, maxCol) },
+          },
+        };
+  }
+  const [a, b, max] =
+    range.type === 'row' ? [range.startRow, range.endRow, maxRow] : [range.startCol, range.endCol, maxCol];
+  if (Math.min(a, b) > max) {
+    return null;
+  }
+  if (Math.max(a, b) <= max) {
+    return range;
+  }
+  return range.type === 'row'
+    ? { type: 'row', startRow: Math.min(a, max), endRow: Math.min(b, max) }
+    : { type: 'col', startCol: Math.min(a, max), endCol: Math.min(b, max) };
+};
+
+// 足した範囲を行・列の数へ詰めます(列の数を渡さなければ列は詰めない)。
+const clampExtraSelections = (state: GridUiState, rowCount: number, colCount: number | undefined): GridUiState => {
+  const extras = state.extraSelections;
+  if (extras === undefined) {
+    return state;
+  }
+  const kept: NonNullable<GridSelection>[] = [];
+  let changed = false;
+  for (const range of extras) {
+    const clamped = clampRangeTo(range, rowCount - 1, colCount === undefined ? Infinity : colCount - 1);
+    changed ||= clamped !== range;
+    if (clamped !== null) {
+      kept.push(clamped);
+    }
+  }
+  if (!changed) {
+    return state;
+  }
+  return kept.length > 0 ? { ...state, extraSelections: kept } : withoutExtraSelections(state);
+};
+
+// 範囲を始める action の足した範囲の扱い('add' は今の範囲を足した範囲へ移す。選択が無ければ普通のクリックと同じ)。
+const startWithExtras = (
+  state: GridUiState,
+  extra: 'add' | 'keep' | undefined,
+  next: GridUiState,
+): GridUiState => {
+  if (extra !== 'add' || state.selection === null) {
+    return next;
+  }
+  const extras = [...(state.extraSelections ?? []), state.selection].slice(1 - MAX_SELECTION_RANGES);
+  const drag = next.dragState;
+  return {
+    ...next,
+    extraSelections: extras,
+    dragState: drag?.type === 'selection' ? { ...drag, adding: true } : drag,
+  };
+};
+
+// 足した範囲を残す action(ほかの action は足した範囲を外す = 並べ替え・絞り込み・ページ替え・ほかの選択の操作)。
+const KEEPS_EXTRA_SELECTIONS: ReadonlySet<string> = /* @__PURE__ */ new Set([
+  'cell/activate',
+  'selection/update',
+  'rowSelection/update',
+  'columnSelection/update',
+  'selection/end',
+  'selection/clear',
+  'selection/clampToRowCount',
+  'selection/setRanges',
+  'edit/start',
+  'edit/stop',
+  'column/resizeStart',
+  'column/resizeUpdate',
+  'column/resizeEnd',
+  'columnWidths/sync',
+  'columnWidths/reset',
+  'columnWidths/reconcile',
+  'rowSelect/set',
+  'detail/toggle',
+  'detail/setExpanded',
+  'detail/setKeys',
+  'cellSpan/follow',
+]);
+
 // 追加: reducer 初期 state を生成します。
 // 変更(監査 RD-5 / M-03): 列幅 state を空で始めるため columns 引数は不要になりました。
 export const createInitialGridUiState = (): GridUiState => ({
@@ -241,7 +356,22 @@ export const createInitialGridUiState = (): GridUiState => ({
 });
 
 // 追加: Grid の UI state reducer 本体です。
+// 変更(1.19.0 / 複数の範囲): 足した範囲(extraSelections)は、残す action(KEEPS_EXTRA_SELECTIONS と、足す / 残すと書いた範囲の
+//   始まり)のほかは外します。何も変えない action は同じ参照のまま(足した範囲も残る)。
 export const gridUiReducer = (
+  state: GridUiState,
+  action: GridUiAction,
+): GridUiState => {
+  const next = reduceGridUiState(state, action);
+  return next === state ||
+    next.extraSelections === undefined ||
+    KEEPS_EXTRA_SELECTIONS.has(action.type) ||
+    ('extra' in action && action.extra !== undefined)
+    ? next
+    : withoutExtraSelections(next);
+};
+
+const reduceGridUiState = (
   state: GridUiState,
   action: GridUiAction,
 ): GridUiState => {
@@ -266,7 +396,7 @@ export const gridUiReducer = (
       };
 
     case 'selection/start':
-      return {
+      return startWithExtras(state, action.extra, {
         ...state,
         activeCell: action.cell,
         selection: {
@@ -281,10 +411,10 @@ export const gridUiReducer = (
           selectionKind: 'cell',
           anchor: action.cell,
         },
-      };
+      });
 
     case 'rowSelection/start':
-      return {
+      return startWithExtras(state, action.extra, {
         ...state,
         activeCell: {
           row: action.row,
@@ -301,7 +431,7 @@ export const gridUiReducer = (
           selectionKind: 'row',
           anchorRow: action.row,
         },
-      };
+      });
 
     case 'rowSelection/update':
       if (
@@ -362,7 +492,7 @@ export const gridUiReducer = (
       };
 
     case 'columnSelection/start':
-      return {
+      return startWithExtras(state, action.extra, {
         ...state,
         activeCell: {
           // 変更(段階 2 の確かめ直し S-N3): アクティブセルが無ければ渡された行(最初のデータ行)。
@@ -379,7 +509,7 @@ export const gridUiReducer = (
           selectionKind: 'col',
           anchorCol: action.col,
         },
-      };
+      });
 
     case 'columnSelection/update':
       if (
@@ -421,16 +551,44 @@ export const gridUiReducer = (
         dragState: null,
       };
 
-    case 'selection/clear':
+    case 'selection/clear': {
+      // 追加(1.19.0 / 複数の範囲): 範囲を足しているドラッグの間は、足していた範囲だけを外します(ほかの範囲は残す)。
+      const extras = state.extraSelections;
+      if (state.dragState?.type === 'selection' && state.dragState.adding === true && extras !== undefined) {
+        const last = extras[extras.length - 1]!;
+        const restored: GridUiState = {
+          ...state,
+          activeCell: selectionStartCell(last, state.activeCell),
+          selection: last,
+          dragState: null,
+          extraSelections: extras.slice(0, -1),
+        };
+        return extras.length > 1 ? restored : withoutExtraSelections(restored);
+      }
       // 追加(監査 B-11): 選択もドラッグも無ければ no-op。
-      if (state.selection === null && state.dragState === null) {
+      if (state.selection === null && state.dragState === null && extras === undefined) {
         return state;
       }
-      return {
+      return withoutExtraSelections({
         ...state,
         selection: null,
         dragState: null,
+      });
+    }
+
+    case 'selection/setRanges': {
+      const ranges = action.ranges.slice(-MAX_SELECTION_RANGES);
+      const last = ranges[ranges.length - 1] ?? null;
+      const next: GridUiState = {
+        ...state,
+        activeCell:
+          action.active !== undefined ? action.active : last === null ? state.activeCell : selectionStartCell(last, state.activeCell),
+        selection: last,
+        dragState: state.dragState?.type === 'selection' ? null : state.dragState,
+        extraSelections: ranges.slice(0, -1),
       };
+      return ranges.length > 1 ? next : withoutExtraSelections(next);
+    }
 
     case 'selection/followActiveRow':
       return state.activeCell === null
@@ -454,7 +612,11 @@ export const gridUiReducer = (
 
     case 'selection/clampToRowCount': {
       const rowClamped = clampUiStateToRowCount(state, action.rowCount);
-      return action.colCount === undefined ? rowClamped : clampUiStateToColCount(rowClamped, action.colCount);
+      return clampExtraSelections(
+        action.colCount === undefined ? rowClamped : clampUiStateToColCount(rowClamped, action.colCount),
+        action.rowCount,
+        action.colCount,
+      );
     }
 
     case 'edit/start':

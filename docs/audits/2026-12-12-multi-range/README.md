@@ -1,0 +1,31 @@
+# 複数の範囲の選択(1.19.0)
+
+仕様はユーザーがアップロードした引き継ぎ `1_19_0-handoff-spec.md`(別の Claude との相談でまとめたもの。プロジェクトのフォルダの `multi-range-1.19.0/handoff-spec.md` に写し)。見本の 8 つの選択はおすすめのまま(2026-12-12 にユーザーへ「番号を言われなければおすすめで進める」と伝えた): 1 足した範囲は細い 1px の枠 / 2 重なりは塗りを重ねて濃く / 3 アクティブセルの枠は今のまま / 4 選んだ所の Ctrl + クリックはもう 1 つ足す / 5 下部バーは「B3:D5, F2:F8 ほか 2」/ 6 集計は重なりを 1 回 / 7 コピーできないときはセルの下に案内 / 8 フィルハンドルは最後の範囲。計画は「足りない 12 の機能の計画と方針」https://claude.ai/artifact/BDbEThVXGRoUxnDWaJK5VF の 1.19.0。
+
+## 進み具合
+
+| 段 | 中身 | 状況 |
+| --- | --- | --- |
+| 1a | core: 状態(`GridUiState.extraSelections`)と reducer(足す / 残す / 外す・`selection/setRanges`・100 まで・Esc)・Ctrl / ⌘ の受け取り(ポインタ)・Shift と Esc・帯とつなぎ方(`logic/multiRangeSelection`)・足した範囲の見張り(`engine/multiRangeSelection`)・機能の表 `GridCoreFeatures.multiRangeSelection` | 済み(段 1 のコミット) |
+| 1b | core: コピー / 切り取り / 貼り付け・`Delete`・`Ctrl+Enter`・集計・下部バー・元に戻す・ハンドル(`getSelectionRanges` / `selectRanges` / `getSelectedRows`)・検索の「選んだ範囲だけ」・AI の道具・エクスポート・標準の右クリックメニュー・変更の取り消し・入力行・文言 | 済み(段 1 のコミット。React 版の `full.test.ts` の 1 件は段 2 で機能を足すまで落ちる) |
+| 2 | React 版: 機能の部品 `multiRangeSelectionFeature`・重ねの枠・セルの印・見出しの印・下部バー・`aria-multiselectable`・配線・`/lite`・CSS・テスト | まだ |
+| 3 | Solid 版: 同じ部品と配線・比較テスト | まだ |
+| 4 | API リファレンス(日英)・CHANGELOG・Skill・ガイド(日英)とデモ・プレイグラウンド・型のテスト・`docs/next-major.md` | まだ |
+| 5 | 別視点の見直しの修正 | まだ |
+| 6 | ハーネス `t-multi-range.mjs`・実アプリ 6 本の点検・修正 | まだ |
+| 7 | `audit:test` 全体・1.18.0 との回帰比較・全ゲート・大きさの数字・PR | まだ |
+
+## 決めたこと
+
+仕様の「決めたこと」のまま。作りながら決めたこと:
+
+| 場面 | 決まり |
+| --- | --- |
+| 状態 | 足した範囲は `GridUiState.extraSelections`(省略可。足した順、最後の範囲は今までどおり `selection`)。範囲を始める action に `extra: 'add' \| 'keep'`(`add` = 今の範囲を足した範囲へ移す、`keep` = 足した範囲を残す)。ほかの action は足した範囲を外す(残す action の表 `KEEPS_EXTRA_SELECTIONS` = アクティブセル・範囲の更新と終わり・Esc・編集の始まりと終わり・列の幅・行の選択のチェック・展開行・結合の付け替え) |
+| 行の差し替え | rows を差し替えて、範囲の端の行のキーが変わったら足した範囲を外す(列の並び・隠し方が変わったときも)。グリッドの書き込み(`Delete` など)は行のキーを変えないので残る(`engine/multiRangeSelection` の見張り) |
+| 右クリック | どれかの範囲の中で開いたら、切り取り・コピー・貼り付け・内容を消すはすべての範囲(キーと同じ規則)、行を削除は範囲の行の和(列の範囲は押した行)、行の挿入は押せない形。外で開いたときは 1.18.0 と同じくそのセルだけで、選択は動かさない(仕様の表の「外では今と同じくそのセルを選び」は 1.18.0 の動きと違うので、「今と同じ」= 選択を動かさないを採った)。`params.isTargetSelected` はどれかの範囲の中か、`params.selectionRanges` にすべての範囲(公開。`slotContext.selectionRanges` と同じ形) |
+| エクスポート | `getExportData({ scope: 'selection', rangeIndex })` を公開(仕様の決めること 12。AI の `read_selection` が使い、利用側も 1 つの範囲ずつ書き出せる)。`rangeIndex` を省くとコピーと同じ規則でつなぐ(つないだときは `cellSpans` を出さない)。`exportCsv` には足さない(つなぐだけ) |
+| AI の道具 | `read_selection` は最後の範囲を今の形(`columns` / `rows`)で先に読み、`ranges` に足した順のすべての範囲(`rangeIndex` つき。最後の範囲は上と同じ中身)。セルの上限は最後の範囲が先に使い、残りを足した順に分け合う。使い切った範囲は読まずに `truncated: true`。`get_view` の選択の説明にも `ranges`。`GridAgentTarget.getSelectionRanges` は省略可(1.18 までのハンドルや自前の対象を壊さない) |
+| 元に戻す | 履歴の項目に `extraSelections` を持たせ、戻すときに `selection/setRanges` ですべての範囲を戻す。行のキーで付け替えるとき、範囲が動いていなければ付け替えない(付け替えると足した範囲が外れるため)。動いていたら最後の範囲だけ付け替えて足した範囲は外す |
+| 検索の範囲 | `FindScope.parts`(範囲ごとの長方形)。範囲ごとに行のキーで覚える。範囲が 2 つ以上なら 1 セルの範囲も使える(「2 つ以上のセル」の決まりは範囲が 1 つのときだけ) |
+| 入力行 | 足した範囲は入力行の手前で切り、入力行から始まる範囲は外す(仕様の決めること 9) |

@@ -17,7 +17,7 @@ import type {
   RowModel,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
-import { normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../model/gridSelectors';
+import { getSelectionRanges, normalizeCellRange, normalizeColumnRange, normalizeRowRange } from '../model/gridSelectors';
 import type { GridCopiedRange, GridCutSource } from '../model/gridStore';
 import { formatCellClipboardText } from '../logic/selectLabels';
 import { isMultiSelectCell, isSameMultiSelectValue } from '../logic/multiSelect';
@@ -53,6 +53,8 @@ import { getSelectableRowCount } from '../logic/newRow';
 import { expandPasteMatrixToSelection } from '../logic/pasteFill';
 import { buildClearCellEdits, clearCellsInSelection, resolveClearTarget } from '../logic/clearCells';
 import { isSyntheticColumnKey } from '../logic/detailRow';
+import type { RangeJoinPlan, RangeRun } from '../logic/multiRangeSelection';
+import type { RangeFillParams } from '../logic/multiRangeWrites';
 import { isEditingAtEvent, readLiveUiState } from './liveUiState';
 
 export type ClipboardEventLike = {
@@ -95,7 +97,12 @@ export type ClipboardControllerArgs<T extends object> = {
   // 追加(motion-4 / M-3): コピーが成功したとき(クリップボードへ書けたとき)に、コピー元の選択を通知します。
   //   シェルはこれで view スライスの copiedRange(動く点線)を立てます。
   //   変更(1.10.0 / Excel のキー): 切り取りのときは元のセルの控え(cut)を添えます(copiedRange.cut へ入れる)。
-  onCopied?: (selection: NonNullable<GridSelection>, cut?: GridCutSource) => void;
+  // 変更(1.19.0 / 複数の範囲): 複数の範囲をつないでコピーしたときは、すべての範囲(ranges。最後が selection)も添えます。
+  onCopied?: (
+    selection: NonNullable<GridSelection>,
+    cut?: GridCutSource,
+    ranges?: readonly NonNullable<GridSelection>[],
+  ) => void;
   // 追加(1.10.0 / Excel のキー): 今のコピー範囲(view スライスの copiedRange)。切り取りが生きている(今の見え方のまま =
   //   model/gridStore の isCopiedRangeCurrent)ときだけ返します。省略 = 切り取りの後の貼り付けもふつうの貼り付け。
   getLiveCopiedRange?: (() => GridCopiedRange | null) | undefined;
@@ -116,6 +123,18 @@ export type ClipboardControllerArgs<T extends object> = {
   //   文字のコピー(TSV)は結合に関係なく行ごとの値です。
   // 変更(1.16.0 の実アプリの点検 CS3-01): 貼り付けの書き込みの範囲(scopeWrites)も。
   cellSpans?: { current: () => CellSpanIndex; scopeWrites?: (<R,>(area: CellSpanRect | null, run: () => R) => R) | undefined } | undefined;
+  // 追加(1.19.0 / 複数の範囲): 機能 multiRangeSelection があるときだけ、その部品(つなぎ方・1 つの値をすべての範囲へ書く)。
+  //   無ければ足した範囲があっても最後の範囲だけ(足した範囲は機能の無い表では作られない)。
+  multiRange?: MultiRangeClipboardParts | undefined;
+  // 追加(1.19.0 / 複数の範囲): 複数の範囲でコピー / 切り取り / 貼り付けができなかったとき(シェルがセルの下に案内を出す。
+  //   クリップボードと点線は変えない)。
+  onMultiRangeUnavailable?: ((kind: 'copy' | 'cut' | 'paste') => void) | undefined;
+};
+
+// 追加(1.19.0 / 複数の範囲): クリップボードが使う機能の部品(engine/multiRangeSelection の multiRangeSelectionCore)。
+export type MultiRangeClipboardParts = {
+  planRangeJoin: (ranges: readonly NonNullable<GridSelection>[], rowCount: number, colCount: number) => RangeJoinPlan | null;
+  fillRangesWithText: <T>(params: RangeFillParams<T>) => boolean;
 };
 
 // 追加(1.16.0 の実アプリの点検 CS3-01): 範囲の選択が 1 つの結合(2 セル以上)そのものか。1 つの結合のコピーは 1 つのセルの
@@ -142,10 +161,20 @@ const isSingleSpanSelection = (index: CellSpanIndex | undefined, selection: Grid
 export type ClipboardScope = {
   selection: GridSelection;
   activeCell: CellCoord;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(右クリックしたのがどれかの範囲の中のとき。すべての範囲に効く)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
 };
 
+// 変更(1.19.0 / 複数の範囲): 範囲を渡したら、その範囲(と渡した足した範囲)だけを見ます。
 const withClipboardScope = (uiState: GridUiState, scope: ClipboardScope | undefined): GridUiState =>
-  scope === undefined ? uiState : { ...uiState, selection: scope.selection, activeCell: scope.activeCell };
+  scope === undefined
+    ? uiState
+    : {
+        ...uiState,
+        selection: scope.selection,
+        activeCell: scope.activeCell,
+        extraSelections: scope.extraSelections !== undefined && scope.extraSelections.length > 0 ? scope.extraSelections : undefined,
+      };
 
 export type ClipboardController<T extends object> = {
   update: (args: ClipboardControllerArgs<T>) => void;
@@ -354,10 +383,15 @@ export const createClipboardController = <T extends object>(): ClipboardControll
       });
   };
 
-  const serializeWholeGridToTsv = (current: ClipboardControllerArgs<T>): string => {
+  // 変更(1.19.0 / 複数の範囲): 列と行の区間を渡すと、その列と行だけ(複数の範囲のつないだコピー)。省略は表の全体。
+  const serializeWholeGridToTsv = (
+    current: ClipboardControllerArgs<T>,
+    columns: readonly GridColumn<T>[] = current.visibleColumns,
+    rowRuns?: readonly RangeRun[],
+  ): string => {
     const { rowModel } = current;
     // 変更(FC-03): 合成列(行ドラッグハンドル / 展開トグル / 自動グループ列)は出しません。
-    const copyColumns = filterClipboardColumns(current.visibleColumns);
+    const copyColumns = filterClipboardColumns(columns as GridColumn<T>[]);
     const rowCount = rowModel.getRowCount();
     if (rowCount === 0 || copyColumns.length === 0) {
       return '';
@@ -365,25 +399,27 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const isRowIncluded = rowIncludedFilter(current);
     const separator = current.localeTexts?.multiSelectSeparator;
     const lines: string[] = [];
-    for (let viewIndex = 0; viewIndex < rowCount; viewIndex += 1) {
-      const row = rowModel.getRow(viewIndex);
-      if (!row) {
-        continue;
-      }
-      if (isRowIncluded && !isRowIncluded(row, viewIndex)) {
-        continue;
-      }
-      // 変更(1.9.0 / ツリーデータ): 子を持つ行の集計のある列は集計値(画面と同じ)。
-      const aggregates = rowModel.getTreeRow?.(viewIndex)?.aggregates;
-      lines.push(
-        joinTsvRow(
-          copyColumns.map((column) =>
-            aggregates !== undefined && column.key in aggregates
-              ? formatCellClipboardText(column, aggregates[column.key], row, separator)
-              : formatClipboardCell(row, column, separator),
+    for (const [runStart, runEnd] of rowRuns ?? [[0, rowCount - 1]]) {
+      for (let viewIndex = runStart; viewIndex <= Math.min(runEnd, rowCount - 1); viewIndex += 1) {
+        const row = rowModel.getRow(viewIndex);
+        if (!row) {
+          continue;
+        }
+        if (isRowIncluded && !isRowIncluded(row, viewIndex)) {
+          continue;
+        }
+        // 変更(1.9.0 / ツリーデータ): 子を持つ行の集計のある列は集計値(画面と同じ)。
+        const aggregates = rowModel.getTreeRow?.(viewIndex)?.aggregates;
+        lines.push(
+          joinTsvRow(
+            copyColumns.map((column) =>
+              aggregates !== undefined && column.key in aggregates
+                ? formatCellClipboardText(column, aggregates[column.key], row, separator)
+                : formatClipboardCell(row, column, separator),
+            ),
           ),
-        ),
-      );
+        );
+      }
     }
     // 変更(1.0.2 / レビュー QA-10): 範囲のコピーと同じく、最後の行がすべて空なら末尾に改行を足します(RV-C1。1 列の表で
     //   全体を選んでコピーすると、貼り付けで最後の空の行が消えていた)。
@@ -498,23 +534,30 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     richCopy: RichCopyParts,
     selection: GridSelection,
     withHeaders: boolean,
+    // 追加(1.19.0 / 複数の範囲): つないだコピーの列と行の区間(渡したら selection の代わり。結合は書かない)。
+    joined?: { columns: GridColumn<T>[]; rowRuns: readonly RangeRun[] },
   ): string | null => {
-    const region = resolveCopyRegion(current, selection);
-    if (region === null || region.columns.length === 0 || region.endRow < region.startRow) {
+    const single = joined === undefined ? resolveCopyRegion(current, selection) : null;
+    const region: { columns: GridColumn<T>[]; rowRuns: readonly RangeRun[] } | null =
+      joined ?? (single === null ? null : { columns: single.columns, rowRuns: [[single.startRow, single.endRow]] });
+    if (region === null || region.columns.length === 0) {
       return null;
     }
-    if ((region.endRow - region.startRow + 1) * region.columns.length > RICH_COPY_MAX_CELLS) {
+    const rowTotal = region.rowRuns.reduce((sum, [start, end]) => sum + Math.max(end - start + 1, 0), 0);
+    if (rowTotal === 0 || rowTotal * region.columns.length > RICH_COPY_MAX_CELLS) {
       return null;
     }
     const { rowModel, visibleColumns } = current;
     const isRowIncluded = rowIncludedFilter(current);
     const rows: ClipboardHtmlRow<T>[] = [];
-    for (let viewIndex = region.startRow; viewIndex <= region.endRow; viewIndex += 1) {
-      const row = rowModel.getRow(viewIndex);
-      if (!row || (isRowIncluded && !isRowIncluded(row, viewIndex))) {
-        continue;
+    for (const [runStart, runEnd] of region.rowRuns) {
+      for (let viewIndex = runStart; viewIndex <= runEnd; viewIndex += 1) {
+        const row = rowModel.getRow(viewIndex);
+        if (!row || (isRowIncluded && !isRowIncluded(row, viewIndex))) {
+          continue;
+        }
+        rows.push({ row, viewIndex, aggregates: rowModel.getTreeRow?.(viewIndex)?.aggregates });
       }
-      rows.push({ row, viewIndex, aggregates: rowModel.getTreeRow?.(viewIndex)?.aggregates });
     }
     if (rows.length === 0) {
       return null;
@@ -523,7 +566,7 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     const stats = current.getConditionalFormatStats?.();
     // 結合(コピーする表の中で切ったもの)。左上のセルは rowspan / colspan、隠れたセルは書かない。
     let spans: ((rowIndex: number, colIndex: number) => ClipboardHtmlSpan) | undefined;
-    const spanIndex = current.cellSpans?.current();
+    const spanIndex = joined === undefined ? current.cellSpans?.current() : undefined;
     if (spanIndex?.active) {
       const placements = spanIndex.spansIn(
         rows.map((entry) => entry.viewIndex),
@@ -603,6 +646,11 @@ export const createClipboardController = <T extends object>(): ClipboardControll
     // 変更(Solid 版 段階 0-1): 状態はイベントの時点の store から読みます(getUiState が無いときは update で受けた値)。
     // 変更(1.18.0): 右クリックの標準の項目は範囲(scope)を渡します。
     const uiState = withClipboardScope(readLiveUiState(current), scope);
+    // 追加(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲をつないでコピーします(切り取りはできない)。
+    if (current.multiRange !== undefined && uiState.extraSelections !== undefined) {
+      await copyRanges(current, current.multiRange, getSelectionRanges(uiState), cut);
+      return;
+    }
     // 変更(1.3.0 / Solid 版の品質の段 2 S9-02): 範囲の選択が無いとき(1 セルを選んで Escape を押した後など。見た目は
     //   1 セルを選んでいるときと同じ)は、アクティブセルの 1 セルをコピーします(これまでは何もコピーせず、Delete だけ効いた)。
     const selection: GridSelection =
@@ -662,6 +710,60 @@ export const createClipboardController = <T extends object>(): ClipboardControll
         current.onCopied?.(selection, cutSource);
       }
     }
+  };
+
+  // 追加(1.19.0 / 複数の範囲): すべての範囲の行が同じなら左から列を、列が同じなら上から行をつなぎます(範囲の間の列・行は
+  //   出さない。行・列の範囲は表の全体の長方形)。つなげない範囲と切り取りは案内だけ(クリップボードと点線は変えない)。
+  //   見出し(copyHeaders)と書式つきのコピーは 1 つの範囲と同じ。書式つきの表に結合は書きません。
+  const copyRanges = async (
+    current: ClipboardControllerArgs<T>,
+    multiRange: MultiRangeClipboardParts,
+    ranges: readonly NonNullable<GridSelection>[],
+    cut: boolean,
+  ) => {
+    const { rowModel, visibleColumns } = current;
+    const plan = cut ? null : multiRange.planRangeJoin(ranges, getSelectableRowCount(rowModel), visibleColumns.length);
+    if (plan === null) {
+      current.onMultiRangeUnavailable?.(cut ? 'cut' : 'copy');
+      return;
+    }
+    const columns: GridColumn<T>[] = [];
+    for (const [start, end] of plan.colRuns) {
+      columns.push(...visibleColumns.slice(start, end + 1));
+    }
+    const copyColumns = filterClipboardColumns(columns);
+    const body = serializeWholeGridToTsv(current, copyColumns, plan.rowRuns);
+    if (!body) {
+      return;
+    }
+    const header =
+      current.copyHeaders === true && copyColumns.length > 0
+        ? buildClipboardHeaderText(resolveClipboardHeaderLayout(current.columnGroupTree, copyColumns), copyColumns)
+        : null;
+    const text = header === null ? body : `${header}\n${body}`;
+    let html: string | null = null;
+    if (current.richCopy) {
+      try {
+        html = buildRichHtml(current, current.richCopy, null, header !== null, { columns: copyColumns, rowRuns: plan.rowRuns });
+      } catch {
+        html = null;
+      }
+    }
+    const written = current.richCopy && html !== null
+      ? await current.richCopy.writeRichToClipboard(text, html)
+      : await writeTextToClipboard(text);
+    if (!written) {
+      return;
+    }
+    const last = ranges[ranges.length - 1]!;
+    if (header === null) {
+      ownCopyHeader = null;
+    } else {
+      const normalizedText = normalizeClipboardTextForCompare(text);
+      ownCopyHeader = { selection: last, header, length: normalizedText.length, fingerprint: textFingerprint(normalizedText) };
+    }
+    ownCopySpan = null;
+    current.onCopied?.(last, undefined, ranges);
   };
 
   const handleCopy = (scope?: ClipboardScope) => copySelection(false, scope);
@@ -834,6 +936,43 @@ export const createClipboardController = <T extends object>(): ClipboardControll
 
     const parsedMatrix = collapseOwnSpanCopy(text, parseClipboardText(text));
     if (parsedMatrix.length === 0) {
+      return true;
+    }
+    // 追加(1.19.0 / 複数の範囲): 範囲を足していれば、1 つのセルのコピーだけをすべての範囲へ書きます(pasteFillsSelection)。
+    //   ほか(2 セル以上・切り取りの貼り付け・範囲いっぱいにしない表)は案内だけ。選択はそのまま(書いた範囲を選び直さない)。
+    if (current.multiRange !== undefined && uiState.extraSelections !== undefined) {
+      const single = parsedMatrix.length === 1 && parsedMatrix[0]!.length === 1;
+      if (!single || !pasteFillsSelection || resolveLiveCut(current, text) !== null) {
+        current.onMultiRangeUnavailable?.('paste');
+        return true;
+      }
+      const skippedCells: GridPasteSkippedCell<T>[] = [];
+      const spanIndex = current.cellSpans?.current();
+      current.multiRange.fillRangesWithText<T>({
+        ranges: getSelectionRanges(uiState),
+        text: parsedMatrix[0]![0]!,
+        rows,
+        rowModel,
+        columns: visibleColumns,
+        canWriteCell: (viewIndex, colIndex, row, column) =>
+          isViewCellEditable({ readOnly, canEditCell }, rowModel, viewIndex, colIndex, row, column),
+        isCoveredCell: spanIndex?.active
+          ? (viewIndex, colIndex) => {
+              const span = spanIndex.getSpan(viewIndex, colIndex);
+              return span !== null && (span.top !== viewIndex || span.left !== colIndex);
+            }
+          : undefined,
+        validationTexts: localeTexts,
+        onSkip: onPasteSkipped
+          ? (skip) => skippedCells.push(toSkippedCell(skip, skip.rowIndex, rowModel.getRowKey(skip.rowIndex) ?? skip.rowIndex, rowModel.pageStart))
+          : undefined,
+        onRowsChange,
+        applyServerSideCellEdits,
+      });
+      const cells = skippedCells.filter((cell) => !(cell.reason === 'readOnly' && cell.text === ''));
+      if (cells.length > 0) {
+        onPasteSkipped?.({ cells });
+      }
       return true;
     }
     // 追加(1.10.0 / Excel のキー): このグリッドで切り取った文字なら、貼った後に元のセルを空にします(貼り付けと同じ 1 回の

@@ -18,6 +18,7 @@ import type {
   GridFindReplaceResult,
   GridColumn,
   GridRowKey,
+  GridSelection,
   GridTreeOpenState,
   GridUiState,
   RowModel,
@@ -28,6 +29,7 @@ import type {
 } from '../model/gridTypes.unbound';
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import { normalizeCellRange, normalizeRowRange } from '../model/gridSelectors';
+import { MAX_SELECTION_RANGES } from '../model/gridReducer';
 import { computeSinglePaneColumnExtent, type GridPaneLayout } from '../logic/geometry';
 import { logicalToPhysicalScrollTop, physicalToLogicalScrollTop, type RowMetrics } from '../logic/verticalGeometry';
 import {
@@ -128,6 +130,25 @@ const warnChangeTrackingInactive = (warned: Set<string>, method: string): void =
   );
 };
 
+// 追加(1.19.0 / 複数の範囲): selectRanges で範囲を外したとき(開発時だけ・理由ごとに 1 回)。
+//   'inactive' = multiRangeSelection が効いていない表に 2 つ以上を渡した(最後の範囲だけ選ぶ)。
+//   'page' = ページ送りの表で、最後の範囲のページに入らない範囲を渡した(外す)。
+const warnSelectRangesDropped = (warned: Set<string>, reason: 'inactive' | 'page'): void => {
+  if (process.env.NODE_ENV === 'production' || warned.has(reason)) {
+    return;
+  }
+  warned.add(reason);
+  console.warn(
+    reason === 'inactive'
+      ? '[spreadsheet-grid] selectRanges: multiRangeSelection が効いていないので、最後の範囲だけを選びました' +
+          '(/lite では機能セットに multiRangeSelection: multiRangeSelectionFeature も要ります)。\n' +
+          '[spreadsheet-grid] selectRanges: selected only the last range because multiRangeSelection is not active ' +
+          '(with /lite, also add multiRangeSelection: multiRangeSelectionFeature to the features).'
+      : '[spreadsheet-grid] selectRanges: 最後の範囲のページに入らない範囲を外しました(範囲は 1 つのページの中だけです)。\n' +
+          '[spreadsheet-grid] selectRanges: dropped ranges outside the page of the last range (ranges stay within one page).',
+  );
+};
+
 // 追加(1.13.0 / 差分の表示): goToNextChange / goToPrevChange が baseline の無い表で呼ばれたとき(1 回だけ)。
 const warnDiffInactive = (warned: Set<string>, method: string): void => {
   if (process.env.NODE_ENV === 'production' || warned.has(method)) {
@@ -153,6 +174,8 @@ export type GridApiArgs<T> = {
   openCellNote?: ((cell: CellCoord) => boolean) | undefined;
   // 追加(英語対応): グリッドの文言(getInvalidCells のメッセージ・エクスポートの小計。未指定は日本語の既定)。
   localeTexts?: ResolvedGridLocaleText;
+  // 追加(1.19.0 / 複数の範囲): 範囲を足せる表か(multiRangeSelection の prop と機能。selectRanges が 2 つ以上を選ぶ)。
+  multiRangeSelection?: boolean | undefined;
   scrollContainerRef: ReadonlyRef<HTMLElement | null>;
   dispatch: (action: GridUiAction) => void;
   rowModel: RowModel<T>;
@@ -380,7 +403,7 @@ const toSpanAnchor = <T,>(s: { cellSpans?: CellSpanController<T> | undefined }, 
 };
 
 export const createGridApi = <T,>(
-  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView'> = {},
+  features: Pick<GridCoreFeatures, 'export' | 'grouping' | 'treeData' | 'diffView' | 'multiRangeSelection'> = {},
   // 追加(1.14.0 / 別視点のレビュー M-4): serverSide の条件の変化を debounce で待っている間か(エンジンの serverSideQueryStore)。
   isServerSideQueryPending: () => boolean = () => false,
 ): GridApi<T> => {
@@ -401,6 +424,7 @@ export const createGridApi = <T,>(
   const exportCommands = (features.export?.createExportCommands ?? createInertExportCommands)<T>(
     () => args,
     features.grouping,
+    features.multiRangeSelection,
   );
   // 追加(1.9.0 / ツリーデータ): revealRow で開いた後、次の描画でその行までスクロールする(開いた直後は行の数がまだ前のまま)。
   //   colIndex があればそのセルを選ぶ(検索の移動)。
@@ -876,6 +900,26 @@ export const createGridApi = <T,>(
   // 追加(dogfood DU-03): getViewRowIndex の行キー → view index のキャッシュ(行モデルごと)。
   let rowKeyIndexCache: { model: RowModel<T> | null; map: Map<GridRowKey, number> } = { model: null, map: new Map() };
 
+  // 追加(1.19.0 / 複数の範囲): ページの中の番号の範囲 → 通し番号の範囲(ページ送りが無ければそのまま)。
+  const toAbsoluteSelection = (s: GridApiArgs<T>, selection: NonNullable<GridSelection>): NonNullable<GridSelection> => {
+    if (!paged(s)) {
+      return selection;
+    }
+    const offset = absoluteRow(s, 0);
+    if (selection.type === 'cell') {
+      const { start, end } = selection.range;
+      return {
+        type: 'cell',
+        range: { start: { row: start.row + offset, col: start.col }, end: { row: end.row + offset, col: end.col } },
+      };
+    }
+    if (selection.type === 'row') {
+      return { ...selection, startRow: selection.startRow + offset, endRow: selection.endRow + offset };
+    }
+    return selection;
+  };
+  const warnedSelectRanges = new Set<string>();
+
   const handle: SpreadsheetGridHandle<T> = {
     // 変更(1.15.0 / ページ送り): 行は通し番号。ほかのページの行ならページを替え、描いてからスクロールします。
     scrollToRow: (viewRowIndex, scrollOptions) => {
@@ -1002,21 +1046,19 @@ export const createGridApi = <T,>(
     getSelection: () => {
       const s = args;
       const selection = s ? currentUi(s).selection : null;
-      if (!s || selection === null || !paged(s)) {
-        return selection;
+      return !s || selection === null ? selection : toAbsoluteSelection(s, selection);
+    },
+    // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が getSelection())。行は通し番号。
+    getSelectionRanges: () => {
+      const s = args;
+      if (!s) {
+        return [];
       }
-      const offset = absoluteRow(s, 0);
-      if (selection.type === 'cell') {
-        const { start, end } = selection.range;
-        return {
-          type: 'cell',
-          range: { start: { row: start.row + offset, col: start.col }, end: { row: end.row + offset, col: end.col } },
-        };
+      const ui = currentUi(s);
+      if (ui.selection === null) {
+        return [];
       }
-      if (selection.type === 'row') {
-        return { ...selection, startRow: selection.startRow + offset, endRow: selection.endRow + offset };
-      }
-      return selection;
+      return [...(ui.extraSelections ?? []), ui.selection].map((range) => toAbsoluteSelection(s, range));
     },
 
     // ── フォーカス / 編集の開始(dogfood DU-02)──
@@ -1368,6 +1410,113 @@ export const createGridApi = <T,>(
       }
     },
 
+    // 追加(1.19.0 / 複数の範囲): 範囲をまとめて選びます(足した順。最後の範囲の始まりにアクティブセル)。[] は選択を外す
+    //   (アクティブセルは残す)。はみ出しは詰め、重なりはそのまま。multiRangeSelection が効いていなければ最後の範囲だけ(開発時に
+    //   警告)。ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外します(開発時に警告)。
+    selectRanges: (ranges, rangeOptions) => {
+      const s = args;
+      if (!s || hasNoCells(s)) {
+        return;
+      }
+      if (ranges.length === 0) {
+        s.dispatch(gridActions.setSelectionRanges([]));
+        return;
+      }
+      if (!s.multiRangeSelection && ranges.length > 1) {
+        warnSelectRangesDropped(warnedSelectRanges, 'inactive');
+      }
+      const list = s.multiRangeSelection ? ranges.slice(-MAX_SELECTION_RANGES) : ranges.slice(-1);
+      const last = list[list.length - 1];
+      if (list.length === 1 && last.type === 'cell') {
+        handle.selectRange(last.range, rangeOptions);
+        return;
+      }
+      const rowMax = Math.max(fullRowCount(s) - 1, 0);
+      const colMax = Math.max(s.orderedColumns.length - 1, 0);
+      const clampRow = (row: number) => Math.min(Math.max(row, 0), rowMax);
+      const clampCol = (col: number) => Math.min(Math.max(col, 0), colMax);
+      // 通し番号で詰めた範囲(行の区間 r0..r1 は通し番号)。
+      const clamped = list.map((range): NonNullable<GridSelection> =>
+        range.type === 'cell'
+          ? { type: 'cell', range: { start: clampCellCoord(range.range.start), end: clampCellCoord(range.range.end) } }
+          : range.type === 'row'
+            ? { type: 'row', startRow: clampRow(range.startRow), endRow: clampRow(range.endRow) }
+            : { type: 'col', startCol: clampCol(range.startCol), endCol: clampCol(range.endCol) },
+      );
+      const lastClamped = clamped[clamped.length - 1];
+      // ページ送り: 最後の範囲の始まりの行のページへ替え、ページの中の番号へ直します(入らない範囲は外す)。
+      let firstRow = 0;
+      let pageRows = s.viewRowCount;
+      let switched = false;
+      const p = paged(s);
+      if (p) {
+        const anchor =
+          lastClamped.type === 'cell'
+            ? lastClamped.range.start.row
+            : lastClamped.type === 'row'
+              ? lastClamped.startRow
+              : absoluteRow(s, 0);
+        const located = localRow(s, toDataRow(s, anchor, 1, p.fullRowModel, fullRowCount(s)));
+        switched = located.switched;
+        const window = p.controller.currentWindow();
+        firstRow = window === null ? 0 : window.firstRow;
+        pageRows = window === null ? 1 : window.count + (p.hasNewRow && window.page === window.pageCount - 1 ? 1 : 0);
+      }
+      const pageLast = firstRow + Math.max(pageRows, 1) - 1;
+      const toLocal = (row: number) => Math.min(Math.max(row, firstRow), pageLast) - firstRow;
+      const inPage = (a: number, b: number) => Math.max(a, b) >= firstRow && Math.min(a, b) <= pageLast;
+      const local: NonNullable<GridSelection>[] = [];
+      let dropped = false;
+      clamped.forEach((range, index) => {
+        const isLast = index === clamped.length - 1;
+        if (range.type === 'col') {
+          local.push(range);
+        } else if (range.type === 'row') {
+          if (isLast || inPage(range.startRow, range.endRow)) {
+            local.push({ type: 'row', startRow: toLocal(range.startRow), endRow: toLocal(range.endRow) });
+          } else {
+            dropped = true;
+          }
+        } else if (isLast || inPage(range.range.start.row, range.range.end.row)) {
+          local.push({
+            type: 'cell',
+            range: {
+              start: { row: toLocal(range.range.start.row), col: range.range.start.col },
+              end: { row: toLocal(range.range.end.row), col: range.range.end.col },
+            },
+          });
+        } else {
+          dropped = true;
+        }
+      });
+      if (dropped) {
+        warnSelectRangesDropped(warnedSelectRanges, 'page');
+      }
+      // アクティブセルは最後の範囲の始まり(ラベル行なら範囲の向きのデータ行へ寄せる = selectRange と同じ)。
+      const lastLocal = local[local.length - 1];
+      let active: CellCoord | undefined;
+      if (lastLocal.type === 'cell') {
+        const { start, end } = lastLocal.range;
+        active = { row: toDataRow(s, start.row, end.row < start.row ? -1 : 1, s.rowModel, s.viewRowCount), col: start.col };
+      } else if (lastLocal.type === 'row') {
+        const ui = currentUi(s);
+        active = {
+          row: toDataRow(s, lastLocal.startRow, lastLocal.endRow < lastLocal.startRow ? -1 : 1, s.rowModel, s.viewRowCount),
+          col: ui.activeCell?.col ?? 0,
+        };
+      }
+      s.dispatch(gridActions.setSelectionRanges(local, active));
+      if (rangeOptions?.scrollIntoView || switched) {
+        const target =
+          lastLocal.type === 'cell'
+            ? lastLocal.range.end
+            : lastLocal.type === 'row'
+              ? { row: lastLocal.endRow, col: active?.col ?? 0 }
+              : { row: currentUi(s).activeCell?.row ?? 0, col: lastLocal.endCol };
+        onPage(s, switched, () => scrollToCellInternal(target.row, target.col, 'auto'));
+      }
+    },
+
     clearSelection: () => {
       args?.dispatch(gridActions.clearSelection());
     },
@@ -1377,7 +1526,8 @@ export const createGridApi = <T,>(
       if (!s) {
         return [];
       }
-      const sel = currentUi(s).selection;
+      const ui = currentUi(s);
+      const sel = ui.selection;
       if (!sel) {
         return [];
       }
@@ -1389,21 +1539,27 @@ export const createGridApi = <T,>(
           result.push(row);
         }
       };
-      if (sel.type === 'cell') {
-        const r = normalizeCellRange(sel.range);
-        for (let i = r.start.row; i <= r.end.row; i += 1) {
+      // 変更(1.19.0 / 複数の範囲): すべての範囲に交差する行(重なりは 1 回、表の並び順)。行の区間をつないでから読みます。
+      const runs: [number, number][] = [];
+      for (const range of [...(ui.extraSelections ?? []), sel]) {
+        if (range.type === 'cell') {
+          const r = normalizeCellRange(range.range);
+          runs.push([r.start.row, r.end.row]);
+        } else if (range.type === 'row') {
+          const r = normalizeRowRange(range.startRow, range.endRow);
+          runs.push([r.startRow, r.endRow]);
+        } else {
+          // 列選択は全ビュー行が対象(コピーと同義)。
+          runs.push([0, s.viewRowCount - 1]);
+        }
+      }
+      runs.sort((a, b) => a[0] - b[0]);
+      let next = 0;
+      for (const [start, end] of runs) {
+        for (let i = Math.max(start, next); i <= Math.min(end, s.viewRowCount - 1); i += 1) {
           pushRow(i);
         }
-      } else if (sel.type === 'row') {
-        const r = normalizeRowRange(sel.startRow, sel.endRow);
-        for (let i = r.startRow; i <= r.endRow; i += 1) {
-          pushRow(i);
-        }
-      } else {
-        // 列選択は全ビュー行が対象(コピーと同義)。
-        for (let i = 0; i < s.viewRowCount; i += 1) {
-          pushRow(i);
-        }
+        next = Math.max(next, end + 1);
       }
       return result;
     },

@@ -74,6 +74,8 @@ export type FindReplaceArgs<T> = {
   commitRows: (nextRows: T[]) => void;
   // 今の選択(イベントの時点の値。「選んだ範囲だけ」を入れたときに読む)と表のビューの行の数。
   getSelection: () => GridSelection;
+  // 追加(1.19.0 / 複数の範囲): 今のすべての範囲(足した順。最後が getSelection())。2 つ以上なら「選んだ範囲だけ」はすべての範囲。
+  getSelectionRanges?: (() => readonly NonNullable<GridSelection>[]) | undefined;
   viewRowCount: number;
   // 表の見え方(並び・絞り込み・グループの開閉・列)。どれかが変わったら範囲を外します(Object.is で比べる)。行の数は入れない
   //   (範囲の行は行のキーで追う)。
@@ -147,6 +149,9 @@ const isReplaceableCell = <T,>(current: FindReplaceArgs<T>, rowIndex: number, co
   );
 };
 
+// 「選んだ範囲だけ」の 1 つの範囲の行のキーと列。
+type ScopeAnchorPart = { rowKeys: ReadonlySet<GridRowKey>; startCol: number; endCol: number };
+
 const isSameSignature = (a: readonly unknown[], b: readonly unknown[]): boolean =>
   a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
 
@@ -158,7 +163,9 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   let lastFindQuery = '';
   let lastFindOpen = false;
   // 「選んだ範囲だけ」の行のキーと列(入れたときの選択)。範囲(snapshot.scope)はこれと今の行モデルから決めます。
-  let anchor: { rowKeys: ReadonlySet<GridRowKey>; startCol: number; endCol: number } | null = null;
+  // 変更(1.19.0 / 複数の範囲): 範囲ごと(足した範囲があれば 2 つ以上)。keyParts は行のキー → その行のある範囲の番号。
+  let anchor: readonly ScopeAnchorPart[] | null = null;
+  let keyParts: Map<GridRowKey, number[]> | null = null;
   let anchorRowModel: RowModel<unknown> | null = null;
   let anchorToViewRow: ((rowIndex: number) => number) | undefined;
   // 置換 1 件で最後に渡した行と、そのときの rows。親が描き直す前に次の置換が来たら(同じ処理の中で続けて呼ばれた)、渡した行の
@@ -320,44 +327,64 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
 
   // 覚えた行のキーが今いる表のビューの行(続いていなければ rows に集まり)。1 行も見えていなければ空の範囲
   //   (置換した行が絞り込みから外れて範囲の行が無くなっても、範囲を外して表全体へ広げない。1.12.0 の実アプリの点検 RC3-09)。
+  // 変更(1.19.0 / 複数の範囲): 範囲ごとに決め(行は 1 回だけ読む)、2 つ以上なら囲む長方形 + parts。
   const deriveScope = (current: FindReplaceArgs<T>): FindScope | null => {
     if (anchor === null) {
       return null;
     }
+    const parts = anchor;
     const { rowModel, toViewRow } = current;
     const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
-    const rows = new Set<number>();
-    let startRow = Number.POSITIVE_INFINITY;
-    let endRow = -1;
+    const found = parts.map(() => ({ rows: new Set<number>(), startRow: Number.POSITIVE_INFINITY, endRow: -1 }));
     for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
-      if (!anchor.rowKeys.has(rowModel.getRowKey(rowIndex))) {
+      const key = rowModel.getRowKey(rowIndex);
+      const indexes = keyParts !== null ? keyParts.get(key) : parts[0].rowKeys.has(key) ? [0] : undefined;
+      if (indexes === undefined) {
         continue;
       }
       const viewRow = toViewRow ? toViewRow(rowIndex) : rowIndex;
       if (viewRow < 0) {
         continue;
       }
-      rows.add(viewRow);
-      startRow = Math.min(startRow, viewRow);
-      endRow = Math.max(endRow, viewRow);
+      for (const index of indexes) {
+        const part = found[index];
+        part.rows.add(viewRow);
+        part.startRow = Math.min(part.startRow, viewRow);
+        part.endRow = Math.max(part.endRow, viewRow);
+      }
     }
-    if (endRow < 0) {
-      return { startRow: 0, endRow: -1, startCol: anchor.startCol, endCol: anchor.endCol, rows };
+    const scopes = parts.map((part, index): FindScope => {
+      const { rows, startRow, endRow } = found[index];
+      if (endRow < 0) {
+        return { startRow: 0, endRow: -1, startCol: part.startCol, endCol: part.endCol, rows };
+      }
+      return {
+        startRow,
+        endRow,
+        startCol: part.startCol,
+        endCol: part.endCol,
+        rows: rows.size === endRow - startRow + 1 ? undefined : rows,
+      };
+    });
+    if (scopes.length === 1) {
+      return scopes[0];
     }
+    const live = scopes.filter((scope) => scope.endRow >= 0);
     return {
-      startRow,
-      endRow,
-      startCol: anchor.startCol,
-      endCol: anchor.endCol,
-      rows: rows.size === endRow - startRow + 1 ? undefined : rows,
+      startRow: live.length === 0 ? 0 : Math.min(...live.map((scope) => scope.startRow)),
+      endRow: live.length === 0 ? -1 : Math.max(...live.map((scope) => scope.endRow)),
+      startCol: Math.min(...scopes.map((scope) => scope.startCol)),
+      endCol: Math.max(...scopes.map((scope) => scope.endCol)),
+      parts: scopes,
     };
   };
   // 範囲の行が前と同じ行のままか(続いた範囲で、外枠の行がすべて覚えた行のキー)。大きな表で編集のたびに全部の行を調べない。
   const isScopeStillAt = (current: FindReplaceArgs<T>, scope: FindScope | null): boolean => {
-    if (anchor === null || scope === null || scope.rows !== undefined || current.toViewRow !== undefined) {
+    if (anchor === null || anchor.length !== 1 || scope === null || scope.rows !== undefined || current.toViewRow !== undefined) {
       return false;
     }
-    if (scope.endRow - scope.startRow + 1 !== anchor.rowKeys.size) {
+    const part = anchor[0];
+    if (scope.endRow - scope.startRow + 1 !== part.rowKeys.size) {
       return false;
     }
     const { rowModel } = current;
@@ -366,7 +393,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
       return false;
     }
     for (let rowIndex = scope.startRow; rowIndex <= scope.endRow; rowIndex += 1) {
-      if (!anchor.rowKeys.has(rowModel.getRowKey(rowIndex))) {
+      if (!part.rowKeys.has(rowModel.getRowKey(rowIndex))) {
         return false;
       }
     }
@@ -379,6 +406,14 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
     if (a.startRow !== b.startRow || a.endRow !== b.endRow || a.startCol !== b.startCol || a.endCol !== b.endCol) {
       return false;
     }
+    if (a.parts !== undefined || b.parts !== undefined) {
+      return (
+        a.parts !== undefined &&
+        b.parts !== undefined &&
+        a.parts.length === b.parts.length &&
+        a.parts.every((part, index) => isSameScope(part, b.parts?.[index] ?? null))
+      );
+    }
     if (a.rows === undefined || b.rows === undefined) {
       return a.rows === b.rows;
     }
@@ -386,8 +421,59 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
   };
   const clearScope = () => {
     anchor = null;
+    keyParts = null;
     anchorRowModel = null;
     anchorToViewRow = undefined;
+  };
+
+  // 範囲(表のビューの行 × 列)の行のキーを覚えて「選んだ範囲だけ」を入れます(ツリーデータは検索の行モデル = 全部開いた木の行を、
+  //   表のビューの行へ写して選ぶ)。
+  const enableScope = (current: FindReplaceArgs<T>, rects: readonly FindScope[]): boolean => {
+    const { rowModel, toViewRow } = current;
+    const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
+    const parts = rects.map((rect): ScopeAnchorPart => {
+      const rowKeys = new Set<GridRowKey>();
+      if (toViewRow) {
+        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+          const viewRow = toViewRow(rowIndex);
+          if (viewRow >= rect.startRow && viewRow <= rect.endRow) {
+            rowKeys.add(rowModel.getRowKey(rowIndex));
+          }
+        }
+      } else {
+        for (let rowIndex = rect.startRow; rowIndex <= Math.min(rect.endRow, rowCount - 1); rowIndex += 1) {
+          rowKeys.add(rowModel.getRowKey(rowIndex));
+        }
+      }
+      return { rowKeys, startCol: rect.startCol, endCol: rect.endCol };
+    });
+    anchor = parts;
+    keyParts = null;
+    if (parts.length > 1) {
+      keyParts = new Map();
+      parts.forEach((part, index) => {
+        for (const key of part.rowKeys) {
+          const list = keyParts?.get(key);
+          if (list) {
+            list.push(index);
+          } else {
+            keyParts?.set(key, [index]);
+          }
+        }
+      });
+    }
+    anchorRowModel = rowModel as RowModel<unknown>;
+    anchorToViewRow = toViewRow;
+    const scope = deriveScope(current);
+    if (scope === null) {
+      clearScope();
+      patch({ notice: { kind: 'scopeNeedsRange' } });
+      return false;
+    }
+    // 探し直した後に範囲の中の今の当たりへ移ります(アクティブセルが範囲の外に残っていた。RC6-03)。
+    current.find.navigateAfterRescan();
+    patch({ scope, notice: null });
+    return true;
   };
 
   return {
@@ -484,6 +570,15 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         patch({ scope: null, notice: null });
         return true;
       }
+      // 追加(1.19.0 / 複数の範囲): 範囲が 2 つ以上なら、すべての範囲(範囲ごとに行のキーを覚える)。
+      const ranges = current.getSelectionRanges?.() ?? [];
+      const rects =
+        ranges.length > 1
+          ? ranges.flatMap((range) => resolveFindScopeFromSelection(range, current.viewRowCount, current.columns.length) ?? [])
+          : [];
+      if (rects.length > 1) {
+        return enableScope(current, rects);
+      }
       let rect = resolveFindScopeFromSelection(current.getSelection(), current.viewRowCount, current.columns.length);
       const cellCount = (scope: FindScope | null) =>
         scope === null ? 0 : (scope.endRow - scope.startRow + 1) * (scope.endCol - scope.startCol + 1);
@@ -499,35 +594,7 @@ export const createFindReplaceController = <T,>(): FindReplaceController<T> => {
         patch({ notice: { kind: 'scopeNeedsRange' } });
         return false;
       }
-      // 範囲の行のキーを覚えます(ツリーデータは検索の行モデル = 全部開いた木の行を、表のビューの行へ写して選ぶ)。
-      const { rowModel, toViewRow } = current;
-      const rowCount = rowModel.newRow !== undefined ? rowModel.newRow.index : rowModel.getRowCount();
-      const rowKeys = new Set<GridRowKey>();
-      if (toViewRow) {
-        for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
-          const viewRow = toViewRow(rowIndex);
-          if (viewRow >= rect.startRow && viewRow <= rect.endRow) {
-            rowKeys.add(rowModel.getRowKey(rowIndex));
-          }
-        }
-      } else {
-        for (let rowIndex = rect.startRow; rowIndex <= Math.min(rect.endRow, rowCount - 1); rowIndex += 1) {
-          rowKeys.add(rowModel.getRowKey(rowIndex));
-        }
-      }
-      anchor = { rowKeys, startCol: rect.startCol, endCol: rect.endCol };
-      anchorRowModel = rowModel as RowModel<unknown>;
-      anchorToViewRow = toViewRow;
-      const scope = deriveScope(current);
-      if (scope === null) {
-        clearScope();
-        patch({ notice: { kind: 'scopeNeedsRange' } });
-        return false;
-      }
-      // 探し直した後に範囲の中の今の当たりへ移ります(アクティブセルが範囲の外に残っていた。RC6-03)。
-      current.find.navigateAfterRescan();
-      patch({ scope, notice: null });
-      return true;
+      return enableScope(current, [rect]);
     },
     replaceCurrent: (text) => {
       const current = args;

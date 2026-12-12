@@ -567,6 +567,8 @@ export type RevertMenuInput<T> = {
   target: GridContextMenuTarget<T>;
   isTargetSelected: boolean;
   selection: GridSelection;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲。「選択範囲の変更を取り消す」はすべての範囲の和が対象(重なったセルは 1 回)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   rowModel: RowModel<T>;
   orderedColumns: readonly GridColumn<T>[];
   getUnsavedCells: (rowKey: GridRowKey) => UnsavedCells | undefined;
@@ -581,11 +583,37 @@ export type RevertMenuInput<T> = {
 const REVERT_ID = { cell: 'ssg-revert-cell', row: 'ssg-revert-row', selection: 'ssg-revert-selection' } as const;
 
 // 選択範囲の中の未保存のセル(行の順。対象のほかに無ければ空)。
+// 変更(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲の和(足した順に範囲ごと。重なったセルは 1 回)。
 const collectSelectionUnsaved = <T,>(input: RevertMenuInput<T>): RevertTargetInput[] => {
-  const { selection, rowModel, orderedColumns, getUnsavedCells, trackedColumns } = input;
+  const { selection, extraSelections } = input;
   if (!selection) {
     return [];
   }
+  if (extraSelections === undefined || extraSelections.length === 0) {
+    return collectRangeUnsaved(input, selection);
+  }
+  const seen = new Map<GridRowKey, Set<string>>();
+  const targets: RevertTargetInput[] = [];
+  for (const range of [...extraSelections, selection]) {
+    for (const entry of collectRangeUnsaved(input, range)) {
+      const columnKey = entry.columnKey ?? '';
+      let keys = seen.get(entry.rowKey);
+      if (keys === undefined) {
+        keys = new Set();
+        seen.set(entry.rowKey, keys);
+      }
+      if (!keys.has(columnKey)) {
+        keys.add(columnKey);
+        targets.push(entry);
+      }
+    }
+  }
+  return targets;
+};
+
+// 1 つの範囲の中の未保存のセル(行の順)。
+const collectRangeUnsaved = <T,>(input: RevertMenuInput<T>, selection: NonNullable<GridSelection>): RevertTargetInput[] => {
+  const { rowModel, orderedColumns, getUnsavedCells, trackedColumns } = input;
   const rowCount = rowModel.getRowCount();
   let startRow = 0;
   let endRow = rowCount - 1;

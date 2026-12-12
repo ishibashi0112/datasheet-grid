@@ -3576,6 +3576,8 @@ export function useGridShell<T extends object>({
     //   「その編集をしていた場所」へ選択とアクティブセルを戻します。
     selection: uiState.selection,
     activeCell: uiState.activeCell,
+    // 追加(1.19.0 / 複数の範囲): 足した範囲も履歴に入れて戻します。
+    extraSelections: uiState.extraSelections,
     onRowsChange,
     dispatch,
     enabled: undoRedoEnabled,
@@ -6119,7 +6121,7 @@ export function useGridShell<T extends object>({
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 変更(1.0.1 の確かめ直し J): コピー範囲の点線を出している間の Escape も、点線を消すのに使う(1 セルのコピーでも)。
-        return state.editingCell !== null || isClearableSelection(state.selection) || copiedSelection !== null;
+        return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || copiedSelection !== null;
       }
       return false;
     },

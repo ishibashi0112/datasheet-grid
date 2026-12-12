@@ -26,6 +26,7 @@ import { buildTotalRowExportLine } from '../logic/totalRow';
 import { buildColumnGroupExportRows, type ColumnGroupExportCell } from '../logic/columnGroupCells';
 import type { GridApiArgs } from './gridApi';
 import type { GroupingFeature } from './features';
+import type { MultiRangeSelectionCore } from './multiRangeSelection';
 import { joinCellNoteTexts, normalizeCellNote } from '../logic/cellNote';
 import { getCellValue } from '../utils/permissions';
 
@@ -65,6 +66,21 @@ type ExportResolution<T> = {
   getRowKey: (rowIndex: number) => GridRowKey | null;
   // 追加(1.16.0 / セルの結合): getRow と同じ index 空間の行モデル(結合を求める元)。無ければ getRow から組む。
   spanModel?: RowModel<T> | undefined;
+  // 追加(1.19.0 / 複数の範囲): 範囲をつないだ 'selection'(getRow の番号 → 今のページの行モデルの番号)。結合は出さない。
+  joinedViewRow?: ((index: number) => number) | undefined;
+};
+
+// 追加(1.19.0 / 複数の範囲): つなげない範囲を 'selection' で出したとき(開発時だけ 1 回)。
+let warnedUnjoinableSelection = false;
+const warnUnjoinableSelection = (): void => {
+  if (process.env.NODE_ENV === 'production' || warnedUnjoinableSelection) {
+    return;
+  }
+  warnedUnjoinableSelection = true;
+  console.warn(
+    "[spreadsheet-grid] エクスポートの scope 'selection': 範囲の行か列がそろっていないのでつなげません。最後の範囲だけを出しました。\n" +
+      "[spreadsheet-grid] Export scope 'selection': the ranges do not share their rows or columns, so only the last range was exported.",
+  );
 };
 
 // エクスポート用の「全展開」開閉状態(行グルーピングの 'view' 出力で使用)。
@@ -98,6 +114,8 @@ export const createExportCommands = <T,>(
   //   機能が無い構成ではグループツリー自体が無いので使わない。エクスポートの部品へ直接 import すると、行グルーピングを
   //   使わない構成にも集計の処理が入るため、機能セットから受け取ります)。
   grouping?: GroupingFeature,
+  // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方(機能 multiRangeSelection。無ければ最後の範囲だけ)。
+  multiRange?: Pick<MultiRangeSelectionCore, 'planRangeJoin'>,
 ): ExportCommands<T> => {
   // scope('view' / 'raw' / 'rendered' / 'selection')から、出力対象の行アクセサ /
   //   行レンジ [startRow, endRow) / 列集合を解決します(exportCsv と getExportData で共有)。
@@ -106,6 +124,8 @@ export const createExportCommands = <T,>(
     scope: CsvExportScope,
     includeLabelRows = false,
     includeGroupRows = false,
+    // 追加(1.19.0 / 複数の範囲): scope 'selection' で出す範囲の番号(getSelectionRanges() の番号)。
+    rangeIndex?: number,
   ): ExportResolution<T> | null => {
     const s = getArgs();
     if (!s) {
@@ -235,9 +255,46 @@ export const createExportCommands = <T,>(
     if (scope === 'selection') {
       // 変更(1.3.0 / Solid 版の品質の段 2 S4-03): 選択は store の今の値で読みます(selectRange の直後の
       //   exportCsv({ scope: 'selection' }) が、描き直す前の古い選択 = 空で出ていた。getSelection() と同じ)。
-      const sel = (s.getUiState?.() ?? s.uiState).selection;
+      const ui = s.getUiState?.() ?? s.uiState;
+      const last = ui.selection;
+      if (!last) {
+        return null;
+      }
+      // 追加(1.19.0 / 複数の範囲): rangeIndex があればその範囲だけ。無ければ、範囲が 2 つ以上ならコピーと同じ規則でつなぎます
+      //   (つなげなければ最後の範囲だけ。開発時に警告)。
+      const extras = ui.extraSelections;
+      const sel = rangeIndex === undefined ? last : rangeIndex === (extras?.length ?? 0) ? last : extras?.[rangeIndex];
       if (!sel) {
         return null;
+      }
+      if (rangeIndex === undefined && extras !== undefined && extras.length > 0) {
+        const plan = multiRange?.planRangeJoin([...extras, sel], s.viewRowCount, s.orderedColumns.length) ?? null;
+        if (plan !== null) {
+          const viewRows: number[] = [];
+          for (const [start, end] of plan.rowRuns) {
+            for (let row = start; row <= end; row += 1) {
+              viewRows.push(row);
+            }
+          }
+          const columns: GridColumn<T>[] = [];
+          for (const [start, end] of plan.colRuns) {
+            columns.push(...s.orderedColumns.slice(start, end + 1));
+          }
+          const at = (index: number) => viewRows[index] ?? -1;
+          const { getTreeCell, getLabelLine, isRowIncluded } = page;
+          return {
+            getRow: (index) => page.getRow(at(index)),
+            getRowKey: (index) => page.getRowKey(at(index)),
+            getTreeCell: getTreeCell && ((index) => getTreeCell(at(index))),
+            getLabelLine: getLabelLine && ((index) => getLabelLine(at(index))),
+            isRowIncluded: isRowIncluded && ((row, index) => isRowIncluded(row, at(index))),
+            startRow: 0,
+            endRow: viewRows.length,
+            columns,
+            joinedViewRow: at,
+          };
+        }
+        warnUnjoinableSelection();
       }
       if (sel.type === 'cell') {
         const r = normalizeCellRange(sel.range);
@@ -477,19 +534,29 @@ export const createExportCommands = <T,>(
   };
 
   // 追加(1.14.0 / 実アプリの点検 AT2-02): serverSide の表の位置の行を読み込んでいないか('raw' も serverSide では表の行を読む)。
-  const resolveUnloaded = (scope: CsvExportScope): ((rowIndex: number) => boolean) | undefined => {
+  const resolveUnloaded = (
+    scope: CsvExportScope,
+    joinedViewRow?: (index: number) => number,
+  ): ((rowIndex: number) => boolean) | undefined => {
     const s = getArgs();
     if (!s?.isServerSide || scope === 'rendered') {
       return undefined;
     }
     // 変更(1.15.0 / ページ送り): 'view' / 'raw' は全ページの行モデルの番号、'page' / 'selection' は今のページの番号。
     const model = s.pagination && (scope === 'view' || scope === 'raw') ? s.pagination.fullRowModel : s.rowModel;
-    return (rowIndex) => model.getRow(rowIndex) == null && model.getLabelRow?.(rowIndex) === undefined;
+    // 追加(1.19.0 / 複数の範囲): つないだ範囲は getRow の番号を今のページの番号へ直して読みます。
+    const toRow = joinedViewRow ?? ((index: number) => index);
+    return (rowIndex) => model.getRow(toRow(rowIndex)) == null && model.getLabelRow?.(toRow(rowIndex)) === undefined;
   };
 
   const buildExportData = (options?: GridExportOptions): GridExportData => {
     const scope = toKnownExportScope(options?.scope);
-    const resolved = resolveExportScope(scope, options?.includeLabelRows === true, options?.includeGroupRows === true);
+    const resolved = resolveExportScope(
+      scope,
+      options?.includeLabelRows === true,
+      options?.includeGroupRows === true,
+      options?.rangeIndex,
+    );
     if (!resolved) {
       return { columns: [], rows: [] };
     }
@@ -500,7 +567,8 @@ export const createExportCommands = <T,>(
     const groupRows = resolveColumnGroupRows(options?.includeColumnGroups, exportColumns);
     // 追加(1.16.0 / セルの結合): データの行の getRow の番号と rows の中の位置(includeCellSpans のとき)。
     // 変更(1.18.0 / 画面で書けるメモ): includeNotes のときも(メモの行と列の番号は結合と同じ数え方)。
-    const wantSpans = options?.includeCellSpans === true;
+    // 変更(1.19.0 / 複数の範囲): つないだ範囲は結合を出しません(間の行・列を飛ばしているため)。
+    const wantSpans = options?.includeCellSpans === true && resolved.joinedViewRow === undefined;
     const wantNotes = options?.includeNotes === true;
     const dataRows: number[] | null = wantSpans || wantNotes ? [] : null;
     const dataOutputs: number[] = [];
@@ -526,7 +594,7 @@ export const createExportCommands = <T,>(
       separator: getArgs()?.localeTexts?.multiSelectSeparator,
       getRowKey: options?.includeRowKeys === true ? resolved.getRowKey : undefined,
       rowSlice,
-      isRowUnloaded: resolveUnloaded(scope),
+      isRowUnloaded: resolveUnloaded(scope, resolved.joinedViewRow),
     });
     const withGroups = groupRows ? { ...data, columnGroups: groupRows } : data;
     const withSpans =

@@ -215,3 +215,14 @@ export const isSameCellCoord = (
 
   return left.row === right.row && left.col === right.col;
 };
+
+// 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection = アクティブセルのある範囲)。選択が無ければ []。
+export const getSelectionRanges = (
+  state: Pick<GridUiState, 'selection' | 'extraSelections'>,
+): NonNullable<GridUiState['selection']>[] => {
+  const { selection, extraSelections } = state;
+  if (extraSelections === undefined) {
+    return selection === null ? [] : [selection];
+  }
+  return selection === null ? [...extraSelections] : [...extraSelections, selection];
+};

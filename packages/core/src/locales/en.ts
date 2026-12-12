@@ -149,6 +149,10 @@ const GRID_LOCALE_TEXT_EN = {
   noteEditorSave: 'Save',
   noteEditorDelete: 'Delete',
   noteEditorClose: 'Close',
+  selectionMore: '+{count} more',
+  copyMultipleRangesUnavailable: 'Can\'t copy these ranges together',
+  cutMultipleRangesUnavailable: 'Can\'t cut multiple ranges',
+  pasteMultipleRangesUnavailable: 'Only a single cell can be pasted into multiple ranges',
   unsavedChanges: ({ rows, cells }) =>
     `Unsaved: ${rows} ${rows === 1 ? 'row' : 'rows'}, ${cells} ${cells === 1 ? 'cell' : 'cells'}`,
   unsavedCell: 'Unsaved (was {value})',

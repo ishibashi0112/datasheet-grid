@@ -23,6 +23,7 @@ import { createExcelShortcutCommands } from './excelShortcutCommands';
 import { createNewRowController } from './newRowController';
 import { createPaginationController } from './paginationController';
 import { createCellSpanController } from './cellSpanController';
+import { multiRangeSelectionCore } from './multiRangeSelection';
 import { buildGroupTree, flattenGroupTree } from '../logic/grouping';
 import {
   collectTreeAncestors,
@@ -77,4 +78,5 @@ export const fullCoreFeatures: Required<GridCoreFeatures> = {
   newRow: { createNewRowController },
   pagination: { createPaginationController },
   cellSpan: { createCellSpanController },
+  multiRangeSelection: multiRangeSelectionCore,
 };

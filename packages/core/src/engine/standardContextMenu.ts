@@ -10,6 +10,9 @@
 //   - 出す / 押せない: 表として使えない項目は defaultItems に入れない(logic/contextMenuItems)。この対象・今の状態(読み込み中・
 //     取り直し中)で使えない項目は押せない形にします。
 //   - 行の番号: params の行は全ページの通し番号です。ここでは行モデル(今のページ)の番号へ戻して使います。
+//   - 追加(1.19.0 / 複数の範囲): 範囲を足していて、どれかの範囲の中で開いたら、切り取り・コピー・貼り付け・内容を消すは
+//     すべての範囲に(クリップボードの規則のまま)、行を削除は範囲の行の和に効き、行の挿入は押せない形です。外で開いたときは
+//     今までどおりそのセルだけ(選択は変えない)。
 import { gridActions, type GridUiAction } from '../model/gridActions';
 import type {
   CellCoord,
@@ -117,12 +120,19 @@ export type StandardContextMenu<T> = {
   update: (args: StandardContextMenuArgs<T>) => void;
   // この表とこの対象の既定の並び(params.defaultItems)。
   resolveDefaultItems: (targetType: 'cell' | 'rowHeader') => GridContextMenuItemName[];
-  // 名前を項目へ広げます(selection / activeCell はグリッドの中の番号 = ページの中)。
+  // 名前を項目へ広げます(selection / activeCell / extraSelections はグリッドの中の番号 = ページの中)。
   expand: (
     name: GridContextMenuItemName,
     params: GridContextMenuParams<T>,
-    state: { selection: GridSelection; activeCell: CellCoord | null },
+    state: StandardContextMenuState,
   ) => GridContextMenuItem[];
+};
+
+export type StandardContextMenuState = {
+  selection: GridSelection;
+  activeCell: CellCoord | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 selection より前)。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
 };
 
 // 選んだ範囲の行(グリッドの中の番号)。列の選択は行を決めないので null(対象の行だけ)。
@@ -147,6 +157,27 @@ type ResolvedTarget = {
   rows: [number, number];
   // 選んだ範囲の中で開いた(範囲に効く)。外なら scope は対象だけで、選択は今のまま。
   inSelection: boolean;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲の中で開いたときの、行を削除の行(重ならない行の区間の和。上から)。
+  //   このときは行の挿入を押せない形にします(行が 1 つの区間にならないため)。
+  rowRuns?: [number, number][] | undefined;
+};
+
+// 追加(1.19.0 / 複数の範囲): 範囲の行の区間の和(上から。重なり・隣り合いはつなぐ)。列の範囲は対象の行だけ(1 つの範囲の
+//   ときと同じ)。
+const unionSelectionRows = (ranges: readonly NonNullable<GridSelection>[], targetRow: number): [number, number][] => {
+  const spans = ranges
+    .map((range) => selectionRows(range) ?? ([targetRow, targetRow] as [number, number]))
+    .sort((a, b) => a[0] - b[0]);
+  const out: [number, number][] = [];
+  for (const [start, end] of spans) {
+    const last = out[out.length - 1];
+    if (last !== undefined && start <= last[1] + 1) {
+      last[1] = Math.max(last[1], end);
+    } else {
+      out.push([start, end]);
+    }
+  }
+  return out;
 };
 
 // 切り取り・内容を消すを押せる形にするか決めるときに、書けるセルを探すセルの数の上限(超える範囲は押せる形)。
@@ -170,11 +201,28 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
   const resolveTarget = (
     current: StandardContextMenuArgs<T>,
     params: GridContextMenuParams<T>,
-    state: { selection: GridSelection; activeCell: CellCoord | null },
+    state: StandardContextMenuState,
   ): ResolvedTarget => {
     const offset = current.rowModel.pageStart ?? 0;
     const target = params.target;
     const row = target.rowIndex - offset;
+    // 追加(1.19.0 / 複数の範囲): 範囲を足していて、どれかの範囲の中で開いたら、すべての範囲に効かせます。
+    const extras = state.extraSelections;
+    if (params.isTargetSelected && state.selection !== null && extras !== undefined && extras.length > 0) {
+      const rowHeader = target.type === 'rowHeader';
+      const raw = rowHeader ? { row, col: resolveFirstDataColIndex(current.orderedColumns) } : { row, col: target.colIndex };
+      const span = rowHeader ? null : (current.getSpan?.(raw.row, raw.col) ?? null);
+      const cell = span === null ? raw : { row: span.top, col: span.left };
+      const rowRuns = unionSelectionRows([...extras, state.selection], row);
+      return {
+        cell,
+        rowHeader,
+        scope: { selection: state.selection, activeCell: state.activeCell ?? cell, extraSelections: extras },
+        rows: [rowRuns[0]?.[0] ?? row, rowRuns[rowRuns.length - 1]?.[1] ?? row],
+        inSelection: true,
+        rowRuns,
+      };
+    }
     if (target.type === 'rowHeader') {
       const firstCol = resolveFirstDataColIndex(current.orderedColumns);
       const selected = params.isTargetSelected ? selectionRows(state.selection) : null;
@@ -237,7 +285,18 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
   };
 
   // 対象に書けるセルがあるか(大きな範囲は見積もらずに「ある」とする。数えるのは WRITABLE_SCAN_LIMIT セルまで)。
+  // 変更(1.19.0 / 複数の範囲): 足した範囲があれば、どれかの範囲に書けるセルがあるか。
   const hasWritableCell = (current: StandardContextMenuArgs<T>, scope: ClipboardScope): boolean => {
+    const extras = scope.extraSelections;
+    if (extras !== undefined && extras.length > 0) {
+      return [...extras, scope.selection].some((selection) =>
+        hasWritableCellIn(current, { selection, activeCell: scope.activeCell }),
+      );
+    }
+    return hasWritableCellIn(current, scope);
+  };
+
+  const hasWritableCellIn = (current: StandardContextMenuArgs<T>, scope: ClipboardScope): boolean => {
     const isWritable = current.isCellWritable;
     if (!isWritable) {
       return true;
@@ -312,8 +371,14 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         : formatLocaleText(direction === 'above' ? texts.contextMenuInsertRowsAbove : texts.contextMenuInsertRowsBelow, {
             count,
           });
+    // 追加(1.19.0 / 複数の範囲): 足した範囲の中で開いたときは押せない形(行が 1 つの区間にならない)。
     const disabled =
-      current.busy || count === 0 || count > MAX_INSERT_ROWS || !current.createRow || !current.onRowsChange;
+      target.rowRuns !== undefined ||
+      current.busy ||
+      count === 0 ||
+      count > MAX_INSERT_ROWS ||
+      !current.createRow ||
+      !current.onRowsChange;
     return [
       action({
         id: direction === 'above' ? 'ssg-insert-row-above' : 'ssg-insert-row-below',
@@ -321,7 +386,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
         disabled,
         onSelect: () => {
           const latest = args;
-          if (latest === null || latest.busy || !latest.createRow || !latest.onRowsChange) {
+          if (latest === null || latest.busy || !latest.createRow || !latest.onRowsChange || target.rowRuns !== undefined) {
             return;
           }
           const plan = resolveRowInsertPlan(latest.rowModel, latest.rows.length, target.rows[0], target.rows[1], direction);
@@ -343,7 +408,12 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
 
   const expandDelete = (current: StandardContextMenuArgs<T>, target: ResolvedTarget): GridContextMenuItem[] => {
     const { texts, rowModel } = current;
-    const count = countDataRowsInRange(rowModel, target.rows[0], target.rows[1]);
+    // 変更(1.19.0 / 複数の範囲): 足した範囲の中で開いたら、範囲の行の和。
+    const runs = target.rowRuns ?? [target.rows];
+    let count = 0;
+    for (const [start, end] of runs) {
+      count += countDataRowsInRange(rowModel, start, end);
+    }
     return [
       action({
         id: 'ssg-delete-rows',
@@ -355,7 +425,7 @@ export const createStandardContextMenu = <T,>(): StandardContextMenu<T> => {
           if (latest === null || latest.busy || !latest.onRowsChange) {
             return;
           }
-          const sources = resolveRowDeleteSources(latest.rowModel, target.rows[0], target.rows[1]);
+          const sources = runs.flatMap(([start, end]) => resolveRowDeleteSources(latest.rowModel, start, end));
           if (sources.length === 0) {
             return;
           }

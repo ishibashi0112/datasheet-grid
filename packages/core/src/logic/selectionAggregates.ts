@@ -18,7 +18,12 @@ export type SelectionAggregateTarget<T> = {
   endRow: number;
   // 範囲内のデータ列(合成列を除く)。
   columns: GridColumn<T>[];
+  // 追加(1.19.0 / 複数の範囲): 範囲を足したときの重ならない帯(行の区間ごとのデータ列。offset = それより前の帯の行の数)。
+  //   あれば startRow / endRow / columns の代わりに帯を順に数えます(重なったセルは 1 回)。
+  parts?: readonly SelectionAggregatePart<T>[] | undefined;
 };
+
+export type SelectionAggregatePart<T> = { startRow: number; endRow: number; columns: GridColumn<T>[]; offset: number };
 
 // 選択から集計対象を求めます。選択のデータ列のセルが 2 つ未満(データ列が無いときを含む)は null(集計しない)。
 export const resolveSelectionAggregateTarget = <T,>(
@@ -43,15 +48,10 @@ export const resolveSelectionAggregateTarget = <T,>(
 
 // 2 つの集計対象が同じ範囲・同じ列か。集計が列から読むのは key と getValue と selectionAggregate だけなので、
 //   それ以外の列定義の違い(幅 / title など)は同じとみなします。
-export const isSameSelectionAggregateTarget = <T,>(
-  a: SelectionAggregateTarget<T>,
-  b: SelectionAggregateTarget<T>,
-): boolean =>
-  a.startRow === b.startRow &&
-  a.endRow === b.endRow &&
-  a.columns.length === b.columns.length &&
-  a.columns.every((column, index) => {
-    const other = b.columns[index];
+const isSameAggregateColumns = <T,>(a: GridColumn<T>[], b: GridColumn<T>[]): boolean =>
+  a.length === b.length &&
+  a.every((column, index) => {
+    const other = b[index];
     return (
       other !== undefined &&
       column.key === other.key &&
@@ -59,6 +59,23 @@ export const isSameSelectionAggregateTarget = <T,>(
       column.selectionAggregate === other.selectionAggregate
     );
   });
+
+export const isSameSelectionAggregateTarget = <T,>(
+  a: SelectionAggregateTarget<T>,
+  b: SelectionAggregateTarget<T>,
+): boolean =>
+  a.startRow === b.startRow &&
+  a.endRow === b.endRow &&
+  isSameAggregateColumns(a.columns, b.columns) &&
+  // 変更(1.19.0 / 複数の範囲): 帯も同じか。
+  (a.parts === b.parts ||
+    (a.parts !== undefined &&
+      b.parts !== undefined &&
+      a.parts.length === b.parts.length &&
+      a.parts.every((part, index) => {
+        const other = b.parts![index]!;
+        return part.startRow === other.startRow && part.endRow === other.endRow && isSameAggregateColumns(part.columns, other.columns);
+      })));
 
 // 追加(見直し): 同じ範囲・同じ列なら前回の対象(参照)を返す関数を作ります。columns を毎回新しい配列で渡す
 //   (インライン指定)と対象の参照が毎レンダー変わり、大きな選択の時間分割の計算が最初からやり直しになって
@@ -76,7 +93,45 @@ export const createSelectionAggregateTargetStabilizer = <T,>() => {
 
 // 走査するセル数の見積もり(同期で計算するか時間分割にするかの判定用)。
 export const estimateSelectionAggregateCells = <T,>(target: SelectionAggregateTarget<T>): number =>
-  (target.endRow - target.startRow + 1) * target.columns.length;
+  target.parts === undefined
+    ? (target.endRow - target.startRow + 1) * target.columns.length
+    : target.parts.reduce((sum, part) => sum + (part.endRow - part.startRow + 1) * part.columns.length, 0);
+
+// 追加(1.19.0 / 複数の範囲): 数える行の数(帯があれば帯の行の和)。
+export const countSelectionAggregateRows = <T,>(target: SelectionAggregateTarget<T>): number => {
+  const parts = target.parts;
+  if (parts === undefined) {
+    return target.endRow - target.startRow + 1;
+  }
+  const last = parts[parts.length - 1];
+  return last === undefined ? 0 : last.offset + last.endRow - last.startRow + 1;
+};
+
+// 追加(1.19.0 / 複数の範囲): offset 番目(0 から)の行を加算します(帯があれば帯を二分探索)。
+export const accumulateSelectionAggregateAt = <T,>(
+  accumulator: SelectionAggregateAccumulator,
+  rowModel: RowModel<T>,
+  target: SelectionAggregateTarget<T>,
+  offset: number,
+): void => {
+  const parts = target.parts;
+  if (parts === undefined) {
+    accumulateSelectionAggregateRow(accumulator, rowModel, target.startRow + offset, target.columns);
+    return;
+  }
+  let lo = 0;
+  let hi = parts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (parts[mid]!.offset <= offset) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const part = parts[lo]!;
+  accumulateSelectionAggregateRow(accumulator, rowModel, part.startRow + offset - part.offset, part.columns);
+};
 
 export type SelectionAggregateAccumulator = {
   cellCount: number;
@@ -183,8 +238,9 @@ export const computeSelectionAggregates = <T,>(
   target: SelectionAggregateTarget<T>,
 ): GridSelectionAggregates => {
   const accumulator = createSelectionAggregateAccumulator();
-  for (let viewIndex = target.startRow; viewIndex <= target.endRow; viewIndex += 1) {
-    accumulateSelectionAggregateRow(accumulator, rowModel, viewIndex, target.columns);
+  const rowCount = countSelectionAggregateRows(target);
+  for (let offset = 0; offset < rowCount; offset += 1) {
+    accumulateSelectionAggregateAt(accumulator, rowModel, target, offset);
   }
   return finalizeSelectionAggregates(accumulator);
 };

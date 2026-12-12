@@ -23,7 +23,7 @@ import type {
   RowModel,
   SpreadsheetGridProps,
 } from '../model/gridTypes.unbound';
-import { normalizeCellRange } from '../model/gridSelectors';
+import { getSelectionRanges, normalizeCellRange } from '../model/gridSelectors';
 import type { ServerSideCellEditInput } from '../logic/serverSideEdits';
 import { isSyntheticColumnKey } from '../logic/detailRow';
 import { isUnchangedEditorCommit, parseCommittedValue, resolveCellParser } from '../logic/editorValues';
@@ -461,7 +461,8 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       endRow = rowCount - 1;
     }
     const { dispatch } = current;
-    dispatch(gridActions.startRowSelection(Math.max(startRow, 0), activeCell.col));
+    // 変更(1.19.0 / 複数の範囲): 最後の範囲だけを行へ広げ、足した範囲は残します(Ctrl + Space も同じ)。
+    dispatch(gridActions.startRowSelection(Math.max(startRow, 0), activeCell.col, uiState.extraSelections ? 'keep' : undefined));
     dispatch(gridActions.updateRowSelection(Math.min(endRow, rowCount - 1)));
     dispatch(gridActions.endSelection());
     dispatch(gridActions.activateCell(activeCell));
@@ -488,7 +489,7 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
       endCol = colCount - 1;
     }
     const { dispatch } = current;
-    dispatch(gridActions.startColumnSelection(Math.max(startCol, 0), activeCell.row));
+    dispatch(gridActions.startColumnSelection(Math.max(startCol, 0), activeCell.row, uiState.extraSelections ? 'keep' : undefined));
     dispatch(gridActions.updateColumnSelection(Math.min(endCol, colCount - 1)));
     dispatch(gridActions.endSelection());
     dispatch(gridActions.activateCell(activeCell));
@@ -542,20 +543,29 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     if (editing === null) {
       return { status: 'noop' };
     }
-    const region = resolveClearTarget(uiState.selection, null, rowModel.getRowCount(), orderedColumns.length);
-    const inRegion =
-      region !== null &&
-      editing.row >= region.startRow &&
-      editing.row <= region.endRow &&
-      editing.col >= region.startCol &&
-      editing.col <= region.endCol;
+    // 変更(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲へ入れます(重なったセルは 1 回)。
+    const regions: NonNullable<ReturnType<typeof resolveClearTarget>>[] = [];
+    for (const range of getSelectionRanges(uiState)) {
+      const region = resolveClearTarget(range, null, rowModel.getRowCount(), orderedColumns.length);
+      if (region !== null) {
+        regions.push(region);
+      }
+    }
+    const inRegion = regions.some(
+      (region) =>
+        editing.row >= region.startRow &&
+        editing.row <= region.endRow &&
+        editing.col >= region.startCol &&
+        editing.col <= region.endCol,
+    );
+    const first = regions[0];
     // 範囲が無い / 1 セル / 編集中のセルが範囲の外: ふつうの確定(方向なし = 動かない)。入力行もここ(範囲に入らない)。
     // 変更(RA-11): serverSide で範囲にまだ読み込んでいない行があるときも、ふつうの確定(編集中のセルだけ)。
     if (
-      region === null ||
+      first === undefined ||
       !inRegion ||
-      (region.startRow === region.endRow && region.startCol === region.endCol) ||
-      hasUnloadedRows(current, region.startRow, region.endRow)
+      (regions.length === 1 && first.startRow === first.endRow && first.startCol === first.endCol) ||
+      regions.some((region) => hasUnloadedRows(current, region.startRow, region.endRow))
     ) {
       return current.commitEdit(committedValue);
     }
@@ -578,19 +588,27 @@ export const createExcelShortcutCommands = <T>(): ExcelShortcutCommands<T> => {
     const separator = current.localeTexts?.multiSelectSeparator;
     const text = formatCellClipboardText(editingColumn, editingValue, editingRow, separator);
     const writes: ShortcutCellWrite<T>[] = [];
-    for (const viewIndex of dataRowsIn(rowModel, region.startRow, region.endRow)) {
-      const row = rowModel.getRow(viewIndex);
-      for (const colIndex of dataColumnsIn(orderedColumns, region.startCol, region.endCol)) {
-        const column = orderedColumns[colIndex];
-        // 変更(1.11.0 の実アプリの点検 ED4-01): 同じ列でも editorForRow で行のエディタの種類が違えば、ほかの列と同じく文字から。
-        const value =
-          viewIndex === editing.row && colIndex === editing.col
-            ? editingValue
-            : column.key === editingColumn.key &&
-                !isEditorKindChange({ column: editingColumn, row: editingRow }, { column, row: row as T | undefined })
-              ? copyCellValue(parseCommittedValue(column, committedValue, row, separator))
-              : resolveCellParser(column, separator)(text, row);
-        writes.push({ viewIndex, colIndex, column, value });
+    const seen = new Set<string>();
+    for (const region of regions) {
+      for (const viewIndex of dataRowsIn(rowModel, region.startRow, region.endRow)) {
+        const row = rowModel.getRow(viewIndex);
+        for (const colIndex of dataColumnsIn(orderedColumns, region.startCol, region.endCol)) {
+          const id = `${viewIndex}:${colIndex}`;
+          if (seen.has(id)) {
+            continue;
+          }
+          seen.add(id);
+          const column = orderedColumns[colIndex];
+          // 変更(1.11.0 の実アプリの点検 ED4-01): 同じ列でも editorForRow で行のエディタの種類が違えば、ほかの列と同じく文字から。
+          const value =
+            viewIndex === editing.row && colIndex === editing.col
+              ? editingValue
+              : column.key === editingColumn.key &&
+                  !isEditorKindChange({ column: editingColumn, row: editingRow }, { column, row: row as T | undefined })
+                ? copyCellValue(parseCommittedValue(column, committedValue, row, separator))
+                : resolveCellParser(column, separator)(text, row);
+          writes.push({ viewIndex, colIndex, column, value });
+        }
       }
     }
     writeCells(current, writes);

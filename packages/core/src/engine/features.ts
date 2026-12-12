@@ -48,6 +48,7 @@ import type { ExcelShortcutCommands } from './excelShortcutCommands';
 import type { NewRowController } from './newRowController';
 import type { PaginationController } from './paginationController';
 import type { CellSpanController } from './cellSpanController';
+import type { MultiRangeSelectionController, MultiRangeSelectionCore } from './multiRangeSelection';
 import type { CellSpanIndex } from '../logic/cellSpans';
 import type { GridApiArgs } from './gridApi';
 
@@ -85,6 +86,8 @@ export type GridCoreFeatures = {
     createExportCommands: <T>(
       getArgs: () => GridApiArgs<T> | null,
       grouping?: GroupingFeature,
+      // 追加(1.19.0 / 複数の範囲): 範囲のつなぎ方(scope 'selection' で範囲が 2 つ以上のとき。機能 multiRangeSelection)。
+      multiRange?: Pick<MultiRangeSelectionCore, 'planRangeJoin'>,
     ) => ExportCommands<T>;
   };
   // 行の高さの実測(autoHeight): 描画済みセルの実測 + ResizeObserver のコントローラと、実測高さの行高ストア
@@ -142,6 +145,9 @@ export type GridCoreFeatures = {
   cellSpan?: {
     createCellSpanController: <T>() => CellSpanController<T>;
   };
+  // 追加(1.19.0 / 複数の範囲 multiRangeSelection): 範囲を Ctrl / ⌘ で足す表の部品(足した範囲の見張り・つなぎ方・帯・下部バーの数)。
+  //   無ければ範囲は 1 つ(multiRangeSelection を書いても足せない)。
+  multiRangeSelection?: MultiRangeSelectionCore;
 };
 
 export type GroupingFeature = {
@@ -375,5 +381,11 @@ export const createInertCellSpanController = <T,>(): CellSpanController<T> => ({
   rawStart: (start) => start,
   rawEnd: (end) => end,
   warnings: () => [],
+  dispose: noop,
+});
+
+// 追加(1.19.0 / 複数の範囲): multiRangeSelection が無いときの代役: 何も見張らない(足した範囲は作られない)。
+export const createInertMultiRangeSelectionController = <T,>(): MultiRangeSelectionController<T> => ({
+  update: noop,
   dispose: noop,
 });

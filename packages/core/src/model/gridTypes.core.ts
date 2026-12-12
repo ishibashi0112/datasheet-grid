@@ -2388,6 +2388,8 @@ export type CellSelectionDragState = {
   type: 'selection';
   selectionKind: 'cell';
   anchor: CellCoord;
+  // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足しているドラッグ(Esc で足していた範囲だけ外す)。
+  adding?: true | undefined;
 };
 
 // 追加: 行選択用のドラッグ状態です。
@@ -2396,6 +2398,8 @@ export type RowSelectionDragState = {
   type: 'selection';
   selectionKind: 'row';
   anchorRow: number;
+  // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足しているドラッグ(Esc で足していた範囲だけ外す)。
+  adding?: true | undefined;
 };
 
 // 追加: 列選択用のドラッグ状態です。
@@ -2404,6 +2408,8 @@ export type ColumnSelectionDragState = {
   type: 'selection';
   selectionKind: 'col';
   anchorCol: number;
+  // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足しているドラッグ(Esc で足していた範囲だけ外す)。
+  adding?: true | undefined;
 };
 
 // 追加: Grid 内部 UI state です。rows は外部 controlled とし、ここには持ちません。
@@ -2444,6 +2450,10 @@ export type GridUiState = {
   //   座標は全ページの通し番号へ足して出す)。省略可なのは closedColumnGroupKeys と同じ理由です。undo/redo の履歴対象外です。
   page?: number | undefined;
   pageSize?: number | undefined;
+  // 追加(1.19.0 / 複数の範囲 multiRangeSelection): 先に足した範囲(足した順。selection が最後の範囲 = アクティブセルのある範囲)。
+  //   無い = 範囲は selection の 1 つだけ。足した範囲は selection と同じくページの中の番号です。並べ替え・絞り込み・ページ替え・
+  //   ほかの選択の操作で外れます(model/gridReducer)。undo/redo の履歴は範囲も戻します。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
 };
 
 // 追加: 選択統計の派生 summary です。
@@ -3166,6 +3176,14 @@ export type GridLocaleText = {
   noteEditorDelete: string;
   /** 同上の「閉じる」のボタン(見るだけのメモ)。既定 `閉じる`、英語 `Close`。 */
   noteEditorClose: string;
+  /** 複数の範囲(`multiRangeSelection`。1.19.0 から)の下部バーで、4 つ目からの範囲の数(`{count}`)。既定 `ほか {count}`、英語 `+{count} more`。 */
+  selectionMore: GridLocaleTextTemplate<{ count: number }>;
+  /** 同上で、つなげない範囲をコピーしたときにセルの近くに出す案内。既定 `複数の範囲ではコピーできません`、英語 `Can't copy these ranges together`。 */
+  copyMultipleRangesUnavailable: string;
+  /** 同上で、切り取ったときの案内。既定 `複数の範囲では切り取りできません`、英語 `Can't cut multiple ranges`。 */
+  cutMultipleRangesUnavailable: string;
+  /** 同上で、1 つのセルでないものを貼り付けたときの案内。既定 `複数の範囲には 1 つのセルだけ貼り付けられます`、英語 `Only a single cell can be pasted into multiple ranges`。 */
+  pasteMultipleRangesUnavailable: string;
   /** 変更の追跡(`trackChanges`)の下部バーの件数。既定 `未保存 {rows} 行・{cells} セル`、英語は数で変わる(関数)。 */
   unsavedChanges: GridLocaleTextTemplate<{ rows: number; cells: number }>;
   /** 同上の未保存のセルのツールチップと読み上げの説明。`{value}` は変更前の値の文字。既定 `未保存(変更前: {value})`、英語 `Unsaved (was {value})`。 */
@@ -3334,6 +3352,9 @@ export type SpreadsheetGridSlotContext<T, F extends GridFrameworkTypes = GridFra
   pagination?: GridPaginationContext | null | undefined;
   // 追加(1.15.0 / 読み込み中の表示): loading prop の値(既定バーは件数の所に「読み込み中」を出す)。任意(?)なのは上と同じ理由。
   loading?: boolean | undefined;
+  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。範囲が 1 つなら [selection]、無ければ []。
+  //   任意(?)なのは上と同じ理由。
+  selectionRanges?: readonly NonNullable<GridSelection>[] | undefined;
 };
 
 // ── 追加(1.15.0 / ページ送り): pagination の公開型 ──
@@ -3437,10 +3458,17 @@ export type GridContextMenuParams<T, F extends GridFrameworkTypes = GridFramewor
   clientY: number;
   /** 現在のセル範囲選択。チェックボックス行選択は `handle.getRowSelection()` で別途取得。 */
   selection: GridSelection;
+  // 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection)。グリッドはいつも入れます。任意(?)なのは revertItems と同じ理由。
+  /**
+   * すべての範囲(1.19.0 から。足した順で、最後が `selection`。`multiRangeSelection`
+   * で範囲を足していなければ `[selection]`、選択が無ければ `[]`。グリッドはいつも入れる)。
+   */
+  selectionRanges?: NonNullable<GridSelection>[] | undefined;
   /** 現在のアクティブセル。 */
   activeCell: CellCoord | null;
   /**
-   * 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか。「選択範囲への操作」
+   * 対象(cell はそのセル / rowHeader はその行)が `selection` に含まれるか(`multiRangeSelection`
+   * で範囲を足していれば、どれかの範囲に含まれるか。1.19.0 から)。「選択範囲への操作」
    * か「単一対象への操作」かを分岐する簡便値。
    */
   isTargetSelected: boolean;
@@ -3926,6 +3954,9 @@ export type GridExportOptions = {
   includeCellSpans?: boolean | undefined;
   // 追加(1.18.0 / 画面で書けるメモ): GridExportData.notes にセルのメモ(列の cellNote と書いたメモ)を入れるか(既定 false)。
   includeNotes?: boolean | undefined;
+  // 追加(1.19.0 / 複数の範囲): scope 'selection' で 1 つの範囲だけを出す(getSelectionRanges() の番号。0 = 最初に足した範囲)。
+  //   無い番号なら何も出しません。省くと、範囲が 2 つ以上ならコピーと同じ規則でつなぎます(つなげなければ最後の範囲)。
+  rangeIndex?: number | undefined;
 };
 
 // 追加(imperative API: getExportData): エクスポート 1 セルの内容です。
@@ -4141,7 +4172,10 @@ export type SpreadsheetGridHandle<T> = {
     options?: { scrollIntoView?: boolean | undefined },
   ) => void;
   // 現在の選択状態。
-  /** 現在の選択状態(`GridSelection`)。 */
+  /**
+   * 現在の選択状態(`GridSelection`)。範囲を足した表(`multiRangeSelection`)
+   * では最後の範囲(アクティブセルのある範囲)。
+   */
   getSelection: () => GridSelection;
   // 単一セルを選択(クリック相当)。scrollIntoView:true で可視化も行います。
   /**
@@ -4165,8 +4199,30 @@ export type SpreadsheetGridHandle<T> = {
   /** 選択解除。 */
   clearSelection: () => void;
   // 選択に交差する行(distinct)を返します。SSRM はロード済み行のみ。
-  /** 選択に交差する行(distinct)を返す。serverSide はロード済み行のみ。 */
+  /**
+   * 選択に交差する行(distinct)を返す。範囲を足した表(`multiRangeSelection`)
+   * ではすべての範囲に交差する行(重なりは 1 回、表の並び順)。serverSide はロード済み行のみ。
+   */
   getSelectedRows: () => T[];
+  // 追加(1.19.0 / 複数の範囲): すべての範囲を読む / まとめて選ぶ。
+  /**
+   * すべての範囲(`NonNullable<GridSelection>[]`。1.19.0 から)。足した順で、最後が
+   * `getSelection()`(アクティブセルのある範囲)。選択が無ければ `[]`。行の番号は `getSelection()`
+   * と同じ(ページ送りがあっても通し番号)。
+   */
+  getSelectionRanges: () => NonNullable<GridSelection>[];
+  /**
+   * 範囲をまとめて選ぶ(1.19.0 から。`getSelectionRanges()` の戻りをそのまま渡せる)。
+   * 最後の範囲の始まりにアクティブセルを置く(ラベル行なら `selectRange` と同じく寄せる)。
+   * はみ出しは詰め、重なりはそのまま持つ。`[]` は選択を外す(アクティブセルは残す)。
+   * `multiRangeSelection` が効いていない表では最後の範囲だけを選ぶ(開発時に 1 回警告)。
+   * ページ送りの表は最後の範囲のページへ替え、そのページに入らない範囲は外す(開発時に警告)。範囲は
+   * 100 まで(古い方から外す)。
+   */
+  selectRanges: (
+    ranges: readonly NonNullable<GridSelection>[],
+    options?: { scrollIntoView?: boolean | undefined },
+  ) => void;
   // 追加(dogfood DU-03): 行キー / 列キーから今の位置を引きます(ソート中に足した行を選ぶとき、rows.findIndex は
   //   表示位置ではないため別の行を選んでいた)。
   /**
@@ -5211,6 +5267,21 @@ export type SpreadsheetGridProps<T, F extends GridFrameworkTypes = GridFramework
    * @defaultValue `true`
    */
   pasteFillsSelection?: boolean | undefined;
+  // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ + クリック・ドラッグで範囲を足せる(機能 multiRangeSelection)。
+  /**
+   * **複数の範囲**(1.19.0 から)。`Ctrl`(Mac は `⌘`)
+   * を押しながらセル・行番号・列見出しをクリック・ドラッグすると、
+   * 今の範囲を残したまま範囲を足す(Mac の `Ctrl+クリック` は今までどおり右クリック)。`Delete`・1
+   * つのセルの貼り付け・`Ctrl+Enter`・選択範囲の集計・下部バーの数・検索の「選んだ範囲だけ」
+   * はすべての範囲、フィルハンドルと `Ctrl+D` は最後の範囲に効く。
+   * コピーは範囲の行か列がそろうときだけ(ほかはセルの近くに案内)。
+   * 普通のクリック・矢印キー・`Ctrl+A`・並べ替え・絞り込みなどで最後の範囲だけに戻る。範囲は 100
+   * まで。ハンドルの `getSelectionRanges()` / `selectRanges()`。`/lite` では機能セットに
+   * `multiRangeSelectionFeature` が要る。
+   *
+   * @defaultValue `false`
+   */
+  multiRangeSelection?: boolean | undefined;
   // 追加(1.12.0 / 書式つきコピー): コピーと切り取りで書く形('rich' = TSV と一緒に text/html の表も。機能 richCopy)。
   /**
    * コピー(`Ctrl/Cmd+C`)と切り取り(`Ctrl/Cmd+X`)でクリップボードへ書く形(1.12.0 から)。`'text'`

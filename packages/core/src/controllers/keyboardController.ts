@@ -181,7 +181,8 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
         uiState.selection?.type === 'cell'
           ? uiState.selection.range.start
           : currentCell;
-      dispatch(gridActions.startSelection(anchor));
+      // 変更(1.19.0 / 複数の範囲): Shift + 矢印は最後の範囲だけを広げ、足した範囲は残します。
+      dispatch(gridActions.startSelection(anchor, uiState.extraSelections ? 'keep' : undefined));
       dispatch(gridActions.updateSelection(nextCell));
       dispatch(gridActions.endSelection());
       dispatch(gridActions.activateCell(nextCell));
@@ -665,7 +666,7 @@ export const createKeyboardController = <T,>(): KeyboardController<T> => {
       }
       // 変更(1.0.1 / AP-17): 外す選択があるときだけ既定の動作を止めます(1 セルを選んでいるだけの Escape は、グリッドを入れた
       //   <dialog> などが閉じるのに使えるように)。
-      if (isClearableSelection(uiState.selection)) {
+      if (isClearableSelection(uiState.selection, uiState.extraSelections)) {
         event.preventDefault();
       }
       dispatch(gridActions.clearSelection());

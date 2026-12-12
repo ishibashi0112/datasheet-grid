@@ -4,22 +4,30 @@ import type {
   GridColumn,
   GridFilterState,
   GridRowKey,
+  GridSelection,
   GridSortEntry,
   RowSelectionState,
 } from './gridTypes.unbound';
 
+// 追加(1.19.0 / 複数の範囲): 選択を始めるときの足した範囲の扱い。'add' = 今の範囲を残して新しい範囲を足す(Ctrl / ⌘)、
+//   'keep' = 足した範囲を残して最後の範囲を選び直す(Shift で最後の範囲を広げる)。無い = 足した範囲を外す(今までどおり)。
+export type GridSelectionExtra = 'add' | 'keep';
+
 // 追加: Grid UI action の union 型です。
 export type GridUiAction =
   | { type: 'cell/activate'; cell: CellCoord | null }
-  | { type: 'selection/start'; cell: CellCoord }
+  | { type: 'selection/start'; cell: CellCoord; extra?: GridSelectionExtra }
   | { type: 'selection/update'; cell: CellCoord }
   // 変更(段階 2 の確かめ直し S-N3): col / row はアクティブセルが無いときの列 / 行(未指定は 0)。
-  | { type: 'rowSelection/start'; row: number; col?: number }
+  | { type: 'rowSelection/start'; row: number; col?: number; extra?: GridSelectionExtra }
   | { type: 'rowSelection/update'; row: number }
-  | { type: 'columnSelection/start'; col: number; row?: number }
+  | { type: 'columnSelection/start'; col: number; row?: number; extra?: GridSelectionExtra }
   | { type: 'columnSelection/update'; col: number }
   | { type: 'selection/end' }
   | { type: 'selection/clear' }
+  // 追加(1.19.0 / 複数の範囲): 範囲をまとめて置きます(足した順。最後がアクティブセルのある範囲)。active が無ければ最後の範囲の
+  //   始まり(範囲が無ければアクティブセルはそのまま)。selectRanges・元に戻す・足した範囲を外すときに使います。
+  | { type: 'selection/setRanges'; ranges: readonly NonNullable<GridSelection>[]; active?: CellCoord | null | undefined }
   // 追加(監査 B-05 補足): 表示行数の変化に合わせて activeCell / selection を範囲内へ詰めます。
   // 変更(1.0.2 / 2026-11-09 実アプリの総点検 C-02): 列の数(colCount)も渡せます(省略 = 列は詰めない)。
   | { type: 'selection/clampToRowCount'; rowCount: number; colCount?: number }
@@ -112,22 +120,36 @@ export const gridActions = {
     type: 'cell/activate',
     cell,
   }),
-  startSelection: (cell: CellCoord): GridUiAction => ({
-    type: 'selection/start',
-    cell,
-  }),
+  startSelection: (cell: CellCoord, extra?: GridSelectionExtra): GridUiAction =>
+    extra === undefined ? { type: 'selection/start', cell } : { type: 'selection/start', cell, extra },
   updateSelection: (cell: CellCoord): GridUiAction => ({
     type: 'selection/update',
     cell,
   }),
-  startRowSelection: (row: number, col?: number): GridUiAction =>
-    col === undefined ? { type: 'rowSelection/start', row } : { type: 'rowSelection/start', row, col },
+  startRowSelection: (row: number, col?: number, extra?: GridSelectionExtra): GridUiAction => {
+    const action: Extract<GridUiAction, { type: 'rowSelection/start' }> = { type: 'rowSelection/start', row };
+    if (col !== undefined) {
+      action.col = col;
+    }
+    if (extra !== undefined) {
+      action.extra = extra;
+    }
+    return action;
+  },
   updateRowSelection: (row: number): GridUiAction => ({
     type: 'rowSelection/update',
     row,
   }),
-  startColumnSelection: (col: number, row?: number): GridUiAction =>
-    row === undefined ? { type: 'columnSelection/start', col } : { type: 'columnSelection/start', col, row },
+  startColumnSelection: (col: number, row?: number, extra?: GridSelectionExtra): GridUiAction => {
+    const action: Extract<GridUiAction, { type: 'columnSelection/start' }> = { type: 'columnSelection/start', col };
+    if (row !== undefined) {
+      action.row = row;
+    }
+    if (extra !== undefined) {
+      action.extra = extra;
+    }
+    return action;
+  },
   updateColumnSelection: (col: number): GridUiAction => ({
     type: 'columnSelection/update',
     col,
@@ -138,6 +160,12 @@ export const gridActions = {
   clearSelection: (): GridUiAction => ({
     type: 'selection/clear',
   }),
+  // 追加(1.19.0 / 複数の範囲)。
+  setSelectionRanges: (
+    ranges: readonly NonNullable<GridSelection>[],
+    active?: CellCoord | null,
+  ): GridUiAction =>
+    active === undefined ? { type: 'selection/setRanges', ranges } : { type: 'selection/setRanges', ranges, active },
   startEdit: (cell: CellCoord): GridUiAction => ({
     type: 'edit/start',
     cell,

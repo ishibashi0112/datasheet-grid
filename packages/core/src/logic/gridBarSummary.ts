@@ -412,8 +412,11 @@ export const buildGridDerivedSummary = <T>(
   rowNumberer: GridRowNumberer = PLAIN_ROW_NUMBERER,
   // 追加(段階 2 DU-18): 文言(未指定は既定の日本語)。
   texts: ResolvedGridLocaleText = DEFAULT_GRID_LOCALE_TEXT,
+  // 追加(1.19.0 / 複数の範囲): 範囲が 2 つ以上のときの範囲の文字と数(multiRangeSelection の機能の
+  //   summarizeSelectionRangesForBar)。渡すと選択の文字・数をこれに替えます(未指定 / null は 1 つの範囲 = 今までどおり)。
+  ranges?: { label: string; stats: SpreadsheetGridSelectionStats } | null,
 ): SpreadsheetGridDerivedSummary => {
-  const selectionStats = getGridSelectionStats(context, filteredRowCount, rowNumberer);
+  const selectionStats = ranges ? ranges.stats : getGridSelectionStats(context, filteredRowCount, rowNumberer);
   const hasGlobalFilter = context.globalFilterText.trim().length > 0;
   const globalFilterPreview = hasGlobalFilter
     ? truncateSummaryText(context.globalFilterText.trim())
@@ -436,8 +439,11 @@ export const buildGridDerivedSummary = <T>(
     filterSummaryText: formatGridFilterSummary(context, texts),
     sortSummaryText: formatGridSortSummary(context, texts),
     activeCellLabel: formatGridCellLabel(context.activeCell, toColumnName, rowNumberer, texts),
-    selectionLabel: formatGridSelectionLabel(context.selection, toColumnName, rowNumberer, texts),
-    selectionStatsText: formatGridSelectionStatsLabel(context, filteredRowCount, rowNumberer, texts),
+    selectionLabel: ranges ? ranges.label : formatGridSelectionLabel(context.selection, toColumnName, rowNumberer, texts),
+    selectionStatsText: formatLocaleText(texts.selectionSize, {
+      cells: selectionStats.selectedCellCount,
+      rows: selectionStats.selectedRowCount,
+    }),
     selectedColumnsText: formatLocaleText(texts.selectedColumns, { count: selectionStats.selectedColumnCount }),
     selectionStats,
     hasGlobalFilter,

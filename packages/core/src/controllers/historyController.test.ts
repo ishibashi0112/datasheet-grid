@@ -53,6 +53,20 @@ describe('historyController', () => {
     expect(t.onRowsChange).toHaveBeenLastCalledWith(rows2);
   });
 
+  it('1.19.0: 足した範囲も履歴に持ち、元に戻すとすべての範囲を selection/setRanges で戻す', () => {
+    const c = createHistoryController<Row>();
+    const extra = { type: 'cell' as const, range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } } };
+    const last = { type: 'cell' as const, range: { start: { row: 0, col: 1 }, end: { row: 0, col: 1 } } };
+    const t = makeArgs({ selection: last, activeCell: { row: 0, col: 1 }, extraSelections: [extra] });
+    c.update(t.args);
+    const rows2 = [{ id: 2 }];
+    c.handleRowsChange(rows2);
+    c.update({ ...t.args, rows: rows2, selection: null, extraSelections: undefined });
+    c.undo();
+    const setRanges = t.dispatch.mock.calls.map(([a]) => a).find((a) => a.type === 'selection/setRanges');
+    expect(setRanges).toEqual({ type: 'selection/setRanges', ranges: [extra, last], active: { row: 0, col: 1 } });
+  });
+
   it('amendRowsChange は直前の変更を差し替え、履歴を積まない(元に戻す 1 回で変更前へ)', () => {
     const c = createHistoryController<Row>();
     const t = makeArgs();

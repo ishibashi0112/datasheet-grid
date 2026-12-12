@@ -356,6 +356,8 @@ const SLOT_CONTEXT_KEYS = Object.keys({
   // 追加(1.15.0): ページ送り(効いていなければ null)と読み込み中。
   pagination: true,
   loading: true,
+  // 追加(1.19.0): 複数の範囲(足した順。最後が selection)。
+  selectionRanges: true,
 } satisfies Record<keyof SpreadsheetGridSlotContext<unknown>, true>) as (keyof SpreadsheetGridSlotContext<unknown>)[];
 // 追加(段 3-3 / S1-21): バーの文脈の derivedSummary も項目ごとに読んだときに引く(1 つの値のままだと、本体で並びの要約だけを
 //   読んでも、アクティブセルの番地など要約のどれかが変わるたびにバーを作り直していた)。
@@ -2482,6 +2484,8 @@ function GridShellBody<T extends object>(
     rows: rows(),
     selection: ui().selection,
     activeCell: ui().activeCell,
+    // 追加(1.19.0 / 複数の範囲): 足した範囲も履歴に入れて戻します(React 版と同じ)。
+    extraSelections: ui().extraSelections,
     // 変更(1.16.1 / CS5-05): 渡す配列を控えます(store で持つ表で、戻ってきた中身の同じ配列を渡した配列として読むため)。
     //   store のときは、今の行に無い行を写して渡します(Solid 2.0.5 の store は前に持っていた行をそのまま戻すと値が戻らない)。
     onRowsChange: notingEmittedRows(inOwnTick(props.onRowsChange)),
@@ -3638,7 +3642,7 @@ function GridShellBody<T extends object>(
       }
       if (target === root || target.hasAttribute('data-ssg-ime-input')) {
         // 1 セルのコピーの後の Escape も(コピー範囲の点線を消す。React 版と同じ)。
-        return state.editingCell !== null || isClearableSelection(state.selection) || untrack(copiedSelection) !== null;
+        return state.editingCell !== null || isClearableSelection(state.selection, state.extraSelections) || untrack(copiedSelection) !== null;
       }
       return false;
     },

@@ -17,7 +17,7 @@ import { DEFAULT_FILTERING_LOCALE_TEXT, DEFAULT_FILTER_OPERATOR_LOCALE_TEXT, DEF
 import { DEFAULT_FIND_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_FIND_REPLACE_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_GROUPING_LOCALE_TEXT } from '../logic/localeTextFeatures';
-import { DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '../logic/localeTextFeatures';
+import { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT, DEFAULT_MULTI_SELECT_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_NEW_ROW_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PAGINATION_LOCALE_TEXT } from '../logic/localeTextFeatures';
 import { DEFAULT_PINNED_ROWS_LOCALE_TEXT } from '../logic/localeTextFeatures';
@@ -69,6 +69,7 @@ const DEFAULT_TABLES = {
   findReplace: DEFAULT_FIND_REPLACE_LOCALE_TEXT,
   grouping: DEFAULT_GROUPING_LOCALE_TEXT,
   headerFilters: DEFAULT_HEADER_FILTERS_LOCALE_TEXT,
+  multiRangeSelection: DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT,
   multiSelect: DEFAULT_MULTI_SELECT_LOCALE_TEXT,
   newRow: DEFAULT_NEW_ROW_LOCALE_TEXT,
   pagination: DEFAULT_PAGINATION_LOCALE_TEXT,

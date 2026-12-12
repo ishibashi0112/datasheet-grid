@@ -39,7 +39,12 @@ const toSelection = (scope: FindScope | null): GridSelection =>
     ? null
     : { type: 'cell', range: { start: { row: scope.startRow, col: scope.startCol }, end: { row: scope.endRow, col: scope.endCol } } };
 
-const setup = (options?: { readOnlyAll?: boolean; selection?: FindScope | null; canEditCell?: (rowIndex: number) => boolean }) => {
+const setup = (options?: {
+  readOnlyAll?: boolean;
+  selection?: FindScope | null;
+  canEditCell?: (rowIndex: number) => boolean;
+  ranges?: () => NonNullable<GridSelection>[];
+}) => {
   let rows = seed;
   let selection: GridSelection = toSelection(options?.selection ?? null);
   const find = createFindController<Row>();
@@ -64,6 +69,7 @@ const setup = (options?: { readOnlyAll?: boolean; selection?: FindScope | null; 
         feed();
       },
       getSelection: () => selection,
+      getSelectionRanges: options?.ranges,
       viewRowCount: rows.length,
       viewSignature: [],
     });
@@ -150,6 +156,31 @@ describe('findReplaceController', () => {
     expect(await t.replace.replaceAll('関西')).toEqual({ replaced: 3, skipped: 0 });
     expect(t.rows()[0]?.name).toBe('大阪 たこ焼き');
     expect(t.rows()[3]?.name).toBe('関西 豚まん 関西');
+  });
+
+  it('1.19.0: 範囲が 2 つ以上なら、すべての範囲(1 セルの範囲も)を表の順で探して置換する', async () => {
+    const ranges: NonNullable<GridSelection>[] = [
+      { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } } },
+      { type: 'cell', range: { start: { row: 2, col: 0 }, end: { row: 3, col: 1 } } },
+    ];
+    const t = setup({ selection: { startRow: 2, endRow: 3, startCol: 0, endCol: 1 }, ranges: () => ranges });
+    t.replace.open(true, '大阪');
+    await flush();
+    expect(t.replace.setScopeEnabled(true)).toBe(true);
+    await flush();
+    const scope = t.replace.getSnapshot().scope;
+    expect(scope?.parts).toHaveLength(2);
+    expect(t.find.getSnapshot().matches.map((m) => [m.rowIndex, m.columnKey])).toEqual([
+      [0, 'name'],
+      [2, 'name'],
+      [2, 'origin'],
+      [3, 'name'],
+      [3, 'name'],
+    ]);
+    // 1 行目の出荷元(範囲の外)は書かない。
+    expect(await t.replace.replaceAll('関西')).toEqual({ replaced: 5, skipped: 0 });
+    expect(t.rows()[0]).toMatchObject({ name: '関西 たこ焼き', origin: 'osaka' });
+    expect(t.rows()[1]?.name).toBe('北海道 じゃがいも');
   });
 
   it('使えないとき(enabled: false)は何もしない。検索を閉じると範囲と知らせを外す', async () => {

@@ -98,6 +98,18 @@ const shiftSelection = (selection: GridSelection, offset: number): GridSelection
 const shiftCell = (cell: CellCoord | null, offset: number): CellCoord | null =>
   cell === null || offset === 0 ? cell : { row: cell.row + offset, col: cell.col };
 
+// 追加(1.19.0 / 複数の範囲): すべての範囲(足した順。最後が selection。通し番号)。選択が無ければ空。
+const toSelectionRanges = (
+  selection: GridSelection,
+  extraSelections: readonly NonNullable<GridSelection>[] | undefined,
+  offset: number,
+): NonNullable<GridSelection>[] => {
+  if (!selection) {
+    return [];
+  }
+  return [...(extraSelections ?? []), selection].map((range) => shiftSelection(range, offset) ?? range);
+};
+
 export type CellContextMenuInput<T> = {
   cell: CellCoord;
   clientX: number;
@@ -106,6 +118,8 @@ export type CellContextMenuInput<T> = {
   orderedColumns: readonly GridColumn<T>[];
   selection: GridSelection;
   activeCell: CellCoord | null;
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(最後の範囲 selection より前)。どれかの範囲の中なら isTargetSelected は true。
+  extraSelections?: readonly NonNullable<GridSelection>[] | undefined;
   // 追加(1.8.0 / 変更の追跡): 「変更を取り消す」の項目(params.revertItems)。trackChanges が効いていないときは省略(空)。
   resolveRevertItems?: ((target: GridContextMenuTarget<T>, isTargetSelected: boolean) => GridContextMenuItem[]) | undefined;
   // 追加(1.18.0 / 右クリックの標準の項目): この表とこの対象の標準の項目の名前(params.defaultItems)。標準の項目の機能が無ければ省略(空)。
@@ -125,6 +139,7 @@ export const buildCellContextMenuParams = <T,>({
   orderedColumns,
   selection,
   activeCell,
+  extraSelections,
   resolveRevertItems,
   resolveDefaultItems,
 }: CellContextMenuInput<T>): GridContextMenuParams<T> | null => {
@@ -146,12 +161,15 @@ export const buildCellContextMenuParams = <T,>({
     column,
     value: getCellValue(row, column),
   };
-  const isTargetSelected = isContextMenuCellSelected(selection, rowIndex, colIndex);
+  const isTargetSelected =
+    isContextMenuCellSelected(selection, rowIndex, colIndex) ||
+    (extraSelections?.some((range) => isContextMenuCellSelected(range, rowIndex, colIndex)) ?? false);
   return {
     target,
     clientX,
     clientY,
     selection: shiftSelection(selection, offset),
+    selectionRanges: toSelectionRanges(selection, extraSelections, offset),
     activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
@@ -165,6 +183,7 @@ export const buildBodyContextMenuParams = <T,>({
   orderedColumns,
   selection,
   activeCell,
+  extraSelections,
   resolveRevertItems,
   resolveDefaultItems,
 }: BodyContextMenuInput<T>): GridContextMenuParams<T> | null => {
@@ -207,18 +226,22 @@ export const buildBodyContextMenuParams = <T,>({
       orderedColumns,
       selection,
       activeCell,
+      extraSelections,
       resolveRevertItems,
       resolveDefaultItems,
     });
   }
   const offset = rowModel.pageStart ?? 0;
   const target: GridContextMenuTarget<T> = { type: 'rowHeader', rowIndex: rowIndex + offset, rowKey, row };
-  const isTargetSelected = isContextMenuRowSelected(selection, rowIndex);
+  const isTargetSelected =
+    isContextMenuRowSelected(selection, rowIndex) ||
+    (extraSelections?.some((range) => isContextMenuRowSelected(range, rowIndex)) ?? false);
   return {
     target,
     clientX: event.clientX,
     clientY: event.clientY,
     selection: shiftSelection(selection, offset),
+    selectionRanges: toSelectionRanges(selection, extraSelections, offset),
     activeCell: shiftCell(activeCell, offset),
     isTargetSelected,
     revertItems: resolveRevertItems?.(target, isTargetSelected) ?? [],
