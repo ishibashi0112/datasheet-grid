@@ -25,17 +25,23 @@ export type RangeBand = { r0: number; r1: number; cols: readonly RangeRun[] };
 // コピー・エクスポートのつなぎ方(行と列の区間を順に並べた表)。
 export type RangeJoinPlan = { rowRuns: readonly RangeRun[]; colRuns: readonly RangeRun[] };
 
-// 押したイベントが範囲を足す操作か(Windows / Linux は Ctrl、Mac は ⌘。Mac の Ctrl + クリックは右クリックのまま)。
-export const isAddRangeEvent = (event: { ctrlKey?: boolean | undefined; metaKey?: boolean | undefined }): boolean =>
-  (isMacPlatform() ? event.metaKey : event.ctrlKey) === true;
+// 押したイベントが範囲を足す操作か: 'add' = 足す(Windows / Linux は Ctrl、Mac は ⌘)。'menu' = Mac の Ctrl + クリック
+//   (右クリックと同じで、ポインタは選択を変えない = 右クリックのメニューが足した範囲のまま開く)。ほかは undefined。
+export const classifyRangeClick = (event: {
+  ctrlKey?: boolean | undefined;
+  metaKey?: boolean | undefined;
+}): 'add' | 'menu' | undefined =>
+  isMacPlatform() ? (event.metaKey === true ? 'add' : event.ctrlKey === true ? 'menu' : undefined) : event.ctrlKey === true ? 'add' : undefined;
 
-// 範囲を表の長方形へ直します(行・列の数で詰める。表に入らなければ null)。
+// 範囲を表の長方形へ直します(行・列の数で詰める。表に入らなければ null)。rowStart = 列の範囲の最初の行(ページ送りの表で
+//   通し番号の範囲を数える下部バーはページの最初の行。ほかは 0)。
 export const toRangeRect = (
   range: NonNullable<GridSelection>,
   rowCount: number,
   colCount: number,
+  rowStart = 0,
 ): RangeRect | null => {
-  let r0 = 0;
+  let r0 = rowStart;
   let r1 = rowCount - 1;
   let c0 = 0;
   let c1 = colCount - 1;
@@ -59,10 +65,11 @@ export const toRangeRects = (
   ranges: readonly NonNullable<GridSelection>[],
   rowCount: number,
   colCount: number,
+  rowStart = 0,
 ): RangeRect[] => {
   const rects: RangeRect[] = [];
   for (const range of ranges) {
-    const rect = toRangeRect(range, rowCount, colCount);
+    const rect = toRangeRect(range, rowCount, colCount, rowStart);
     if (rect !== null) {
       rects.push(rect);
     }
@@ -264,7 +271,8 @@ export const summarizeSelectionRanges = <T,>(
 export type SelectionRangesBarSummary = { label: string; stats: SpreadsheetGridSelectionStats };
 
 // 下部バーの範囲の文字(最初の 3 つ + 「ほか N」)と数(すべての範囲の和)。rowCount / colCount = 今の並びの行・列の数
-//   (行の範囲・列の範囲を長方形へ直す)。範囲が 1 つ以下なら null(本体の 1 つの範囲の文字のまま)。
+//   (行の範囲・列の範囲を長方形へ直す)。rowStart = 列の範囲の最初の行(ページ送りの表はページの最初の通し番号 = 列の範囲は
+//   そのページの行だけを数える。集計・コピーと同じ)。範囲が 1 つ以下なら null(本体の 1 つの範囲の文字のまま)。
 export const summarizeSelectionRangesForBar = <T,>(
   ranges: readonly NonNullable<GridSelection>[],
   visibleColumns: readonly GridColumn<T>[],
@@ -272,11 +280,12 @@ export const summarizeSelectionRangesForBar = <T,>(
   toColumnName: GridColumnNamer,
   rowNumberer: GridRowNumberer,
   texts: FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+  rowStart = 0,
 ): SelectionRangesBarSummary | null => {
   if (ranges.length < 2) {
     return null;
   }
-  const bands = splitRangesIntoBands(toRangeRects(ranges, rowCount, visibleColumns.length));
+  const bands = splitRangesIntoBands(toRangeRects(ranges, rowCount, visibleColumns.length, rowStart));
   const labels = ranges.map((range) => formatGridSelectionLabel(range, toColumnName, rowNumberer, texts));
   return {
     label: formatSelectionRangesLabel(labels, (count) => formatLocaleText(texts.selectionMore, { count })),

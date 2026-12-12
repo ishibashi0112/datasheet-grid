@@ -62,6 +62,28 @@ describe('cellSpanController.followState', () => {
     expect(followed.selection).toEqual({ type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } } });
   });
 
+  // 追加(1.19.0 / 複数の範囲。別視点の見直し QA-2): 足した範囲も結合まで広げる(selectRanges で結合の途中を指したとき)。
+  it('足した範囲(extraSelections)のセルの範囲も結合を含むように広げ、変わらなければ同じ配列', () => {
+    const { controller } = setup();
+    const extra = { type: 'cell' as const, range: { start: { row: 1, col: 0 }, end: { row: 1, col: 0 } } };
+    const plain = { type: 'cell' as const, range: { start: { row: 0, col: 3 }, end: { row: 1, col: 3 } } };
+    const columnRange = { type: 'col' as const, startCol: 0, endCol: 0 };
+    const next = state({
+      extraSelections: [extra, plain, columnRange],
+      selection: { type: 'cell', range: { start: { row: 4, col: 3 }, end: { row: 4, col: 3 } } },
+    });
+    const followed = controller.followState(state({}), next);
+    expect(followed.extraSelections).toEqual([
+      { type: 'cell', range: { start: { row: 0, col: 0 }, end: { row: 2, col: 0 } } },
+      plain,
+      columnRange,
+    ]);
+    expect(followed.extraSelections?.[1]).toBe(plain);
+    const settled = { ...followed };
+    expect(controller.followState(state({}), settled).extraSelections).toBe(settled.extraSelections);
+    expect(controller.refollow(settled).extraSelections).toBe(settled.extraSelections);
+  });
+
   it('隠れたセルのアクティブセルは左上へ寄せ、入ったセルを覚える', () => {
     const { controller } = setup();
     const followed = controller.followState(state({ activeCell: { row: 0, col: 1 } }), state({ activeCell: { row: 1, col: 0 } }));

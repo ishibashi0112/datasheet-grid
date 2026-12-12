@@ -249,6 +249,28 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
 
   const cellRect = (cell: CellCoord): CellSpanRect => ({ top: cell.row, bottom: cell.row, left: cell.col, right: cell.col });
 
+  // 追加(1.19.0 / 複数の範囲): 足した範囲(セルの範囲)も結合まで広げます(selectRanges で結合の途中を指した・書き込みで結合が
+  //   変わった。マウスで足した範囲は最後の範囲だったときに広げてある)。変わらなければ given そのもの。
+  const expandExtraSelections = (index: CellSpanIndex, state: GridUiState): GridUiState => {
+    const extras = state.extraSelections;
+    if (extras === undefined) {
+      return state;
+    }
+    let changed = false;
+    const next = extras.map((selection) => {
+      if (selection.type !== 'cell') {
+        return selection;
+      }
+      const range = expandCellRangeBySpans(index, selection.range);
+      if (sameCell(range.start, selection.range.start) && sameCell(range.end, selection.range.end)) {
+        return selection;
+      }
+      changed = true;
+      return { type: 'cell' as const, range };
+    });
+    return changed ? { ...state, extraSelections: next } : state;
+  };
+
   const refollow = (state: GridUiState): GridUiState => {
     const index = committed;
     const before = followBase;
@@ -290,7 +312,7 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
         result = { ...result, selection: { type: 'cell', range } };
       }
     }
-    return result;
+    return expandExtraSelections(index, result);
   };
 
   const followState = (previous: GridUiState, next: GridUiState): GridUiState => {
@@ -336,6 +358,9 @@ export const createCellSpanController = <T,>(): CellSpanController<T> => {
         // 押した・結合の左上へ動いた・結合の外へ出た(入ったセルを忘れる = 横へ出るときは結合の一番上の行から)。
         entry = null;
       }
+    }
+    if (next.extraSelections !== previous.extraSelections) {
+      result = expandExtraSelections(index, result);
     }
     if (next.editingCell !== previous.editingCell && next.editingCell !== null) {
       const anchor = toAnchor(next.editingCell, previous.editingCell);

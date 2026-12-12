@@ -2079,12 +2079,15 @@ function GridShellBody<T extends object>(
   });
   const extraSelectionRectsForPane = (pane: ColumnPane): OverlayRect[] => extraSelectionRects()?.[pane] ?? [];
   // 追加(1.19.0 / 複数の範囲): セル・行番号・列見出しの選択の印を、すべての範囲の和の帯で引く(足していなければ null。React 版と同じ)。
+  //   最後の範囲は selection だけを読む memo を挟みます(ui() を丸ごと読むと、アクティブセルの移動・編集の開始などのたびに
+  //   引き直し、見えている行の印をすべて計算し直していた。別視点の見直し QB-7)。
+  const lastSelection = createMemo(() => ui().selection);
   const selectionLookup = createMemo(() => {
     const extras = extraSelections();
     if (extras === undefined || multiRangeParts === undefined) {
       return null;
     }
-    const selection = ui().selection;
+    const selection = lastSelection();
     return multiRangeParts.createSelectionRangesLookup(
       selection === null ? extras : [...extras, selection],
       viewRowCount(),
@@ -2133,8 +2136,10 @@ function GridShellBody<T extends object>(
       : null;
   });
   // 追加(1.19.0 / 複数の範囲): 複数の範囲をつないでコピーしたときは、範囲ごとに点線を描きます(React 版と同じ)。
+  //   コピーの控えだけを読む memo を挟みます(view() を丸ごと読むと、ホバーやスクロールのたびに計算し直していた。QB-7)。
+  const copiedRangeRanges = createMemo(() => view().copiedRange?.ranges);
   const copiedRangesRects = createMemo(() => {
-    const ranges = copiedSelection() !== null ? view().copiedRange?.ranges : undefined;
+    const ranges = copiedSelection() !== null ? copiedRangeRanges() : undefined;
     return ranges !== undefined && multiRangeParts !== undefined
       ? multiRangeParts.resolveSelectionsPaneRects(ranges, overlayFrame())
       : null;
@@ -2517,7 +2522,7 @@ function GridShellBody<T extends object>(
     dispatch,
     enableRangeSelection: enableRangeSelection(),
     // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(multiRangeSelection の表だけ)。
-    addsSelectionRange: multiRangeActive() ? multiRangeParts?.isAddRangeEvent : undefined,
+    addsSelectionRange: multiRangeActive() ? multiRangeParts?.classifyRangeClick : undefined,
     enableSorting: enableSorting(),
     orderedColumns: orderedColumns(),
     resolveFirstDataCell: () => resolveFirstDataCell(rowModel(), visibleColumns()),
@@ -4523,6 +4528,8 @@ function GridShellBody<T extends object>(
           rowNumberer(),
           // 機能の文言(selectionMore)は機能があるときだけ localeTexts に入る(summarize も機能から来る)。
           localeTexts() as FeatureLocaleText<typeof DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT>,
+          // 列の範囲はそのページの行だけを数えます(集計・コピーと同じ)。
+          pageStart(),
         )
       : null;
   });

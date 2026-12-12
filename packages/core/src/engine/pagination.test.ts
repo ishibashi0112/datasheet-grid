@@ -7,9 +7,10 @@ import { fullCoreFeatures } from './fullFeatures';
 import { createGridApi, type GridApiArgs } from './gridApi';
 import { createExportCommands } from './exportCommands';
 import { createPaginationController, type PaginationController } from './paginationController';
+import { multiRangeSelectionCore } from './multiRangeSelection';
 import { gridActions } from '../model/gridActions';
 import { createInitialGridUiState, gridUiReducer } from '../model/gridReducer';
-import type { GridColumn, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
+import type { GridColumn, GridLabelRow, GridPageInfo, GridUiState, RowModel } from '../model/gridTypes.unbound';
 import { resolvePaginationOptions, type PageWindow } from '../logic/pagination';
 import { createUniformRowMetrics } from '../logic/verticalGeometry';
 import { createDetailIndexCache } from '../logic/detailRow';
@@ -21,11 +22,18 @@ const columns: GridColumn<Row>[] = [
   { key: 'name', title: '名前', width: 120 },
 ];
 const makeRows = (count: number): Row[] => Array.from({ length: count }, (_, index) => ({ id: index + 1, name: `r${index + 1}` }));
-const makeModel = (rows: Row[]): RowModel<Row> => ({
+// labels = ラベル行にする行(通し番号。1.19.0 の selectRanges のテストで使う)。
+const makeModel = (rows: Row[], labels?: ReadonlySet<number>): RowModel<Row> => ({
   getRowCount: () => rows.length,
-  getRow: (index) => rows[index] as Row,
+  getRow: (index) => (labels?.has(index) ? undefined : rows[index]) as Row,
   getSourceIndex: (index) => (rows[index] === undefined ? (undefined as unknown as number) : index),
   getRowKey: (index) => rows[index]?.id,
+  ...(labels
+    ? {
+        getLabelRow: (index: number) =>
+          labels.has(index) ? ({ row: rows[index], label: `見出し ${index}` } as unknown as GridLabelRow<Row>) : undefined,
+      }
+    : {}),
 });
 const paneLayout: GridPaneLayout<Row> = {
   left: { pane: 'left', entries: [], totalWidth: 0 },
@@ -64,6 +72,8 @@ const setup = (
   count: number,
   pagination: Parameters<typeof resolvePaginationOptions>[0] = { pageSize: 10 },
   initialPage?: number,
+  // 追加(1.19.0 / 複数の範囲): ラベル行(通し番号)と、範囲を足せる表か。
+  extra: { labels?: ReadonlySet<number>; multiRange?: boolean } = {},
 ) => {
   let ui: GridUiState = createInitialGridUiState();
   if (initialPage !== undefined) {
@@ -74,9 +84,12 @@ const setup = (
   });
   const getUiState = () => ui;
   let rows = makeRows(count);
-  let full = makeModel(rows);
+  let full = makeModel(rows, extra.labels);
   const controller: PaginationController<Row> = createPaginationController<Row>();
-  const api = createGridApi<Row>({ export: { createExportCommands } });
+  const api = createGridApi<Row>({
+    export: { createExportCommands },
+    ...(extra.multiRange ? { multiRangeSelection: multiRangeSelectionCore } : {}),
+  });
   const scrollContainerRef = { current: makeScrollElement() };
   const onPageChange = vi.fn<(info: GridPageInfo) => void>();
   const options = resolvePaginationOptions(pagination);
@@ -140,6 +153,7 @@ const setup = (
       startEditCell: vi.fn(() => true),
       canStartEditCell: vi.fn(() => true),
       focusGrid: vi.fn(),
+      multiRangeSelection: extra.multiRange === true,
     };
     api.update(args);
     controller.notify();
@@ -311,6 +325,18 @@ describe('命令的 API の行は通し番号', () => {
       type: 'cell',
       range: { start: { row: 12, col: 0 }, end: { row: 19, col: 1 } },
     });
+  });
+
+  // 追加(1.19.0 / 複数の範囲。別視点の見直し QA-4): ページを替えた selectRanges は、新しいページの行モデルでアクティブセルを寄せる。
+  it('selectRanges でほかのページへ替えたら、ラベル行の寄せ先は新しいページで決め、ラベル行だけの範囲はデータ行の範囲にする', () => {
+    // 2 ページ目(10〜19)の 12 行目がラベル行。1 ページ目の 2 行目もラベル行(前のページの行モデルで決めると 2 行目を見ていた)。
+    const grid = setup(25, { pageSize: 10 }, undefined, { labels: new Set([2, 12]), multiRange: true });
+    const cell = (row: number, col: number) => ({ type: 'cell' as const, range: { start: { row, col }, end: { row, col } } });
+    grid.handle.selectRanges([cell(10, 0), cell(12, 1)]);
+    expect(grid.getUi().page).toBe(1);
+    expect(grid.getUi().activeCell).toEqual({ row: 3, col: 1 });
+    expect(grid.getUi().selection).toEqual(cell(3, 1));
+    expect(grid.getUi().extraSelections).toEqual([cell(0, 0)]);
   });
 
   it('getViewRowIndex / getRowKey / getRowNumber は全ページの行で', () => {

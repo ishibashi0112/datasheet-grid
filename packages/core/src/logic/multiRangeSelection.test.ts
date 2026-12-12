@@ -1,6 +1,7 @@
 // 1.19.0 / 複数の範囲(multiRangeSelection): 帯・つなぎ方・下部バーの数のテストです。
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyRangeClick,
   createSelectionRangesLookup,
   findRangeBand,
   formatSelectionRangesLabel,
@@ -140,6 +141,42 @@ describe('summarizeSelectionRangesForBar', () => {
       texts,
     );
     expect(many?.label).toBe('A1, A3, A5 ほか 2');
+  });
+  // 別視点の見直し QA-1: ページ送りの表では、列の範囲はそのページの行だけを数える(集計・コピーと同じ。前のページの行を数えない)。
+  it('rowStart(ページの先頭の通し番号)より前の行を列の範囲に数えない', () => {
+    const numberer = createDataRowNumberer(undefined);
+    const summary = summarizeSelectionRangesForBar(
+      [
+        { type: 'col', startCol: 0, endCol: 0 },
+        { type: 'col', startCol: 2, endCol: 2 },
+      ],
+      columns,
+      150,
+      toExcelColumnName,
+      numberer,
+      texts,
+      100,
+    );
+    expect(summary?.stats).toMatchObject({ selectedCellCount: 100, selectedRowCount: 50, selectedColumnCount: 2 });
+  });
+});
+
+describe('classifyRangeClick(範囲を足すクリックか)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+  it('Windows / Linux は Ctrl で足し、⌘(meta)では足さない', () => {
+    vi.stubGlobal('navigator', { platform: 'Win32' });
+    expect(classifyRangeClick({ ctrlKey: true })).toBe('add');
+    expect(classifyRangeClick({ metaKey: true })).toBeUndefined();
+    expect(classifyRangeClick({})).toBeUndefined();
+  });
+  it("Mac は ⌘ で足し、Ctrl + クリックは右クリック('menu')", () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    expect(classifyRangeClick({ metaKey: true })).toBe('add');
+    expect(classifyRangeClick({ ctrlKey: true })).toBe('menu');
+    expect(classifyRangeClick({ ctrlKey: true, metaKey: true })).toBe('add');
+    expect(classifyRangeClick({})).toBeUndefined();
   });
 });
 

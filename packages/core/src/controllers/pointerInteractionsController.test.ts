@@ -431,4 +431,45 @@ describe('pointerInteractionsController', () => {
     expect(controller.getCellCoordFromClientPoint(10, 45)?.row).toBe(4);
     controller.dispose();
   });
+
+  // 追加(1.19.0 / 複数の範囲): addsSelectionRange('add' = 足す / 'menu' = Mac の Ctrl + クリック)の受け取り。
+  it('複数の範囲: Ctrl / ⌘ はセル・行番号・列見出しで範囲を足し、Mac の Ctrl + クリックは選択を変えない', () => {
+    const controller = createPointerInteractionsController<Row>();
+    const endEditLeftOpen = vi.fn();
+    const args = makeArgs({
+      addsSelectionRange: (event) => (event.metaKey ? 'add' : event.ctrlKey ? 'menu' : undefined),
+      enableSorting: false,
+      endEditLeftOpen,
+    });
+    controller.update(args);
+    controller.handleCellPointerDown({ row: 2, col: 1 }, pointerEvent({ metaKey: true }));
+    controller.handleRowHeaderPointerDown(4, pointerEvent({ pointerId: 2, metaKey: true }));
+    controller.handleColumnHeaderPointerDown(0, pointerEvent({ pointerId: 3, metaKey: true }));
+    expect(args.actions.filter((action) => 'extra' in action).map((action) => [action.type, 'extra' in action && action.extra])).toEqual([
+      ['selection/start', 'add'],
+      ['rowSelection/start', 'add'],
+      ['columnSelection/start', 'add'],
+    ]);
+    args.actions.length = 0;
+    endEditLeftOpen.mockClear();
+    // Mac の Ctrl + クリック = 右クリックと同じ(選択もフォーカスも変えない。メニューは contextmenu が開く)。
+    controller.handleCellPointerDown({ row: 1, col: 0 }, pointerEvent({ pointerId: 4, ctrlKey: true }));
+    controller.handleColumnHeaderPointerDown(1, pointerEvent({ pointerId: 5, ctrlKey: true }));
+    expect(args.actions).toEqual([]);
+    expect(endEditLeftOpen).not.toHaveBeenCalled();
+    // 並べ替えの無い表の ⌘ + Shift + 列見出しは Shift の道(範囲は足さない)。
+    controller.handleColumnHeaderPointerDown(1, pointerEvent({ pointerId: 6, metaKey: true, shiftKey: true }));
+    expect(args.actions).toEqual([{ type: 'columnSelection/start', col: 1 }]);
+    controller.dispose();
+  });
+
+  it('複数の範囲: addsSelectionRange が無い表では Ctrl / ⌘ を見ない(今までどおり)', () => {
+    const controller = createPointerInteractionsController<Row>();
+    const args = makeArgs();
+    controller.update(args);
+    controller.handleCellPointerDown({ row: 2, col: 1 }, pointerEvent({ ctrlKey: true, metaKey: true }));
+    expect(args.actions.map((action) => action.type)).toEqual(['cell/activate', 'selection/start']);
+    expect(args.actions.some((action) => 'extra' in action)).toBe(false);
+    controller.dispose();
+  });
 });

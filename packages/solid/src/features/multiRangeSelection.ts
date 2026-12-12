@@ -10,7 +10,7 @@ import {
   createSelectionRangesLookup,
   findRangeBand,
   formatSelectionRangesLabel,
-  isAddRangeEvent,
+  classifyRangeClick,
   isInRuns,
   planRangeJoin,
   splitRangesIntoBands,
@@ -28,7 +28,7 @@ import type { GridFeature, GridFeatureParts } from './types';
 //   残し、Solid 版の 1 つの dist では機能を入れない表にも部品が入っていた = 機能なしで +2KB ほど)。
 export const multiRangeSelectionFeature = {
   createMultiRangeSelectionController,
-  isAddRangeEvent,
+  classifyRangeClick,
   toRangeRects,
   splitRangesIntoBands,
   findRangeBand,

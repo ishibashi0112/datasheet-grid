@@ -113,6 +113,12 @@ const CellNotesMenuGrid = createSpreadsheetGrid({
   features: { contextMenu: contextMenuFeature, standardContextMenu: standardContextMenuFeature, cellNotes: cellNotesFeature },
 });
 const MultiRangeOnlyGrid = createSpreadsheetGrid({ features: { multiRangeSelection: multiRangeSelectionFeature } });
+const MultiRangeGroupingGrid = createSpreadsheetGrid({
+  features: { multiRangeSelection: multiRangeSelectionFeature, grouping: groupingFeature },
+});
+const MultiRangePaginationGrid = createSpreadsheetGrid({
+  features: { multiRangeSelection: multiRangeSelectionFeature, pagination: paginationFeature },
+});
 const ConditionalFormatOnlyGrid = createSpreadsheetGrid({ features: { conditionalFormat: conditionalFormatFeature } });
 const SelectionAggregatesOnlyGrid = createSpreadsheetGrid({ features: { selectionAggregates: selectionAggregatesFeature } });
 const MotionExtrasOnlyGrid = createSpreadsheetGrid({ features: { motionExtras: motionExtrasFeature } });
@@ -1059,6 +1065,64 @@ describe('差し込み式: multiRangeSelection', () => {
       { type: 'cell', range: { start: { row: 2, col: 2 }, end: { row: 2, col: 2 } } },
     ]);
     expect(view.container.querySelector('.ssg-selection-overlay--extra')).toBeNull();
+  });
+
+  const sizeChip = (container: HTMLElement) => bottomChips(container).find((text) => text?.includes('セル /'));
+
+  // 段 3 で直したもの: グループ行のある表で、件数(グループ行を数えない)で範囲の端を詰めて下の範囲を数え落としていた。
+  it('行グルーピングの表でも、下の方の範囲を数え落とさない(範囲は表示の行の番号)', () => {
+    type GRow = { id: number; name: string; region: string };
+    const groupRows: GRow[] = [
+      { id: 1, name: 'alpha', region: '東' },
+      { id: 2, name: 'beta', region: '西' },
+      { id: 3, name: 'gamma', region: '東' },
+      { id: 4, name: 'delta', region: '西' },
+    ];
+    const groupColumns: GridColumn<GRow>[] = [
+      { key: 'region', title: '地域', width: 100, rowGroup: true },
+      { key: 'name', title: '名前', width: 120 },
+    ];
+    const ref = createRef<SpreadsheetGridHandle<GRow>>();
+    const { container } = render(
+      <MultiRangeGroupingGrid ref={ref} rows={groupRows} columns={groupColumns} rowKeyGetter={(r) => r.id} multiRangeSelection />,
+    );
+    const col = ref.current?.getColIndex('name') ?? -1;
+    // 表示の行: 東(グループ)・alpha・gamma・西(グループ)・beta・delta。最後の行は 5(件数の 4 より下)。
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'cell', range: { start: { row: 1, col }, end: { row: 1, col } } },
+        { type: 'cell', range: { start: { row: 5, col }, end: { row: 5, col } } },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(sizeChip(container)).toBe('2 セル / 2 行');
+  });
+
+  // 別視点の見直し QA-1: ページ送りの表の列の範囲は、そのページの行だけを数える(前のページの行を数えない)。
+  it('ページ送りの表で 2 ページ目の列を 2 つ選ぶと、下部バーはそのページの行だけを数える', () => {
+    const manyRows: RangeRow[] = Array.from({ length: 5 }, (_, index) => ({ id: index + 1, a: index, b: index, c: index }));
+    const ref = createRef<SpreadsheetGridHandle<RangeRow>>();
+    const { container } = render(
+      <MultiRangePaginationGrid
+        ref={ref}
+        rows={manyRows}
+        columns={rangeColumns}
+        rowKeyGetter={(r) => r.id}
+        pagination={{ pageSize: 2 }}
+        multiRangeSelection
+      />,
+    );
+    act(() => {
+      ref.current?.setPage(1);
+    });
+    act(() => {
+      ref.current?.selectRanges([
+        { type: 'col', startCol: 0, endCol: 0 },
+        { type: 'col', startCol: 2, endCol: 2 },
+      ]);
+    });
+    expect(ref.current?.getSelectionRanges()).toHaveLength(2);
+    expect(sizeChip(container)).toBe('4 セル / 2 行');
   });
 });
 

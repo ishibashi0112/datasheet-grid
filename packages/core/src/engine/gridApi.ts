@@ -1447,6 +1447,7 @@ export const createGridApi = <T,>(
       // ページ送り: 最後の範囲の始まりの行のページへ替え、ページの中の番号へ直します(入らない範囲は外す)。
       let firstRow = 0;
       let pageRows = s.viewRowCount;
+      let pageModel = s.rowModel;
       let switched = false;
       const p = paged(s);
       if (p) {
@@ -1460,6 +1461,9 @@ export const createGridApi = <T,>(
         switched = located.switched;
         const window = p.controller.currentWindow();
         firstRow = window === null ? 0 : window.firstRow;
+        // ページを替えたら s.rowModel は前のページのままなので、アクティブセルを寄せる先は新しいページの行モデルで決めます
+        //   (selectRange と同じ)。
+        pageModel = window === null ? s.rowModel : wrapRowModelForPage(p.fullRowModel, window);
         pageRows = window === null ? 1 : window.count + (p.hasNewRow && window.page === window.pageCount - 1 ? 1 : 0);
       }
       const pageLast = firstRow + Math.max(pageRows, 1) - 1;
@@ -1492,16 +1496,22 @@ export const createGridApi = <T,>(
       if (dropped) {
         warnSelectRangesDropped(warnedSelectRanges, 'page');
       }
-      // アクティブセルは最後の範囲の始まり(ラベル行なら範囲の向きのデータ行へ寄せる = selectRange と同じ)。
-      const lastLocal = local[local.length - 1];
+      // アクティブセルは最後の範囲の始まり(ラベル行なら範囲の向きのデータ行へ寄せる = selectRange と同じ)。ラベル行だけの
+      //   セルの範囲(寄せた先が範囲の外)は、寄せたデータ行の同じ列の範囲にします(selectRange の N3-1 と同じ)。
+      let lastLocal = local[local.length - 1];
       let active: CellCoord | undefined;
       if (lastLocal.type === 'cell') {
         const { start, end } = lastLocal.range;
-        active = { row: toDataRow(s, start.row, end.row < start.row ? -1 : 1, s.rowModel, s.viewRowCount), col: start.col };
+        const row = toDataRow(s, start.row, end.row < start.row ? -1 : 1, pageModel, pageRows);
+        active = { row, col: start.col };
+        if (row < Math.min(start.row, end.row) || row > Math.max(start.row, end.row)) {
+          lastLocal = { type: 'cell', range: { start: active, end: { row, col: end.col } } };
+          local[local.length - 1] = lastLocal;
+        }
       } else if (lastLocal.type === 'row') {
         const ui = currentUi(s);
         active = {
-          row: toDataRow(s, lastLocal.startRow, lastLocal.endRow < lastLocal.startRow ? -1 : 1, s.rowModel, s.viewRowCount),
+          row: toDataRow(s, lastLocal.startRow, lastLocal.endRow < lastLocal.startRow ? -1 : 1, pageModel, pageRows),
           col: ui.activeCell?.col ?? 0,
         };
       }

@@ -212,23 +212,26 @@ export const createCellCommands = <T extends object>(): CellCommands<T> => {
     const viewRowCount = rowModel.getRowCount();
     // 追加(1.19.0 / 複数の範囲): 範囲を足していれば、すべての範囲を消します(重なったセルは 1 回。1 回の書き込み)。
     const extras = live.extraSelections;
-    const ranges: GridSelection[] = extras === undefined ? [selection] : [...extras, selection];
+    let ranges: GridSelection[] = extras === undefined ? [selection] : [...extras, selection];
     // 追加(1.10.0 / 入力行): 入力行(アクティブセルだけが入る)では下書きのセルを消します(空の文字を貼ったのと同じ値)。
     if (activeCell !== null && isNewRowAt(rowModel, activeCell.row) && selection?.type !== 'col') {
       const column = orderedColumns[activeCell.col];
       const draft = rowModel.newRow?.hasDraft() ? rowModel.newRow.peekRow() : undefined;
-      if (column === undefined || draft === undefined || !canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+      if (column !== undefined && draft !== undefined && canWrite(current, activeCell.row, activeCell.col, draft, column)) {
+        const clearedValue = resolveCellParser(column)('', draft);
+        const value = getCellValue(draft, column);
+        if (
+          !(Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) &&
+          decideCellWrite(column, draft, clearedValue).action !== 'reject'
+        ) {
+          rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
+        }
+      }
+      // 変更(1.19.0 / 複数の範囲): 足した範囲(入力行の手前で切ってある)があれば、続けてそれも消します(下書きとは別の書き込み)。
+      if (extras === undefined) {
         return;
       }
-      const clearedValue = resolveCellParser(column)('', draft);
-      const value = getCellValue(draft, column);
-      if (Object.is(value, clearedValue) || (isEmptyCellValue(value) && isEmptyCellValue(clearedValue))) {
-        return;
-      }
-      if (decideCellWrite(column, draft, clearedValue).action !== 'reject') {
-        rowModel.newRow?.writeRow(setCellValue(draft, column, clearedValue));
-      }
-      return;
+      ranges = [...extras];
     }
     // serverSide は見えている行を走査してセルの編集の集まりを作り、書き戻しへ流します(全件の rows が無いため)。
     //   読み込んでいない行(スケルトン)は飛ばします。

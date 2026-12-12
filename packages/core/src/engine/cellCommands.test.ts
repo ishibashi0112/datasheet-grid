@@ -136,6 +136,33 @@ describe('cellCommands', () => {
     expect(empty.handleRowsChange).not.toHaveBeenCalled();
   });
 
+  // 追加(1.19.0 / 複数の範囲。別視点の見直し QA-6): 入力行のアクティブセルで Delete を押すと、下書きのセルに加えて足した範囲も消す。
+  it('clearSelectedCells: 入力行にアクティブセルがあるときも足した範囲を消す(下書きのセルとは別の書き込み)', () => {
+    const draft = { id: 9, name: 'z', done: false, qty: 0 };
+    const writeRow = vi.fn();
+    const withNewRow: RowModel<Row> = {
+      ...rowModel,
+      getRowCount: () => order.length + 1,
+      newRow: {
+        index: order.length,
+        peekRow: () => draft,
+        ensureRow: () => draft,
+        hasDraft: () => true,
+        writeRow,
+        commit: () => false,
+        takeRow: () => undefined,
+        noteAppended: () => {},
+      },
+    };
+    const t = setup({ rowModel: withNewRow });
+    const cell = (row: number) => ({ type: 'cell' as const, range: { start: { row, col: 0 }, end: { row, col: 0 } } });
+    t.store.dispatch(gridActions.setSelectionRanges([cell(0), cell(order.length)], { row: order.length, col: 0 }));
+    t.commands.clearSelectedCells();
+    expect(writeRow).toHaveBeenCalledWith({ ...draft, name: '' });
+    expect(t.handleRowsChange).toHaveBeenCalledTimes(1);
+    expect((t.handleRowsChange.mock.calls[0]?.[0] ?? []).map((row) => row.name)).toEqual(['a', 'b', '']);
+  });
+
   it('canWriteCell: 読み取り専用 / canEditCell / 範囲の外は書けない(右クリックの切り取り・内容を消すの押せる形)', () => {
     const t = setup();
     expect(t.commands.canWriteCell({ row: 0, col: 0 })).toBe(true);

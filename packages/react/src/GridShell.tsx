@@ -3518,7 +3518,7 @@ export function useGridShell<T extends object>({
     // 追加(1.4.1 / AP-11): 押してフォーカスをルートへ移した後、開いたままの custom エディタの編集を終える。
     endEditLeftOpen: editController.endEditLeftOpen,
     // 追加(1.19.0 / 複数の範囲): Ctrl / ⌘ で範囲を足す(範囲を足せる表だけ)。
-    addsSelectionRange: multiRangeActive ? multiRangeParts?.isAddRangeEvent : undefined,
+    addsSelectionRange: multiRangeActive ? multiRangeParts?.classifyRangeClick : undefined,
     // 追加(10-G): 自動スクロールは共有スクロールコンテナを動かします。
     scrollContainerRef,
     // 追加(10-E): 固定ペインの ref を渡し、clientX のペイン判定に使います。
@@ -5759,6 +5759,7 @@ export function useGridShell<T extends object>({
     summarizeRanges: multiRangeActive ? multiRangeParts?.summarizeSelectionRangesForBar : undefined,
     // 範囲は通し番号なので、端はページの先頭 + ページの中の表示行の数で詰めます(件数の leafRowCount はグループ行を数えない)。
     rangeRowCount: pageStart + viewRowCount,
+    rangeRowStart: pageStart,
   });
   // 追加(作り直しの確認 lite-1): 同じく、見出しの「フィルター適用中」の印(漏斗とアクセント色)も出しません
   //   (applyState で渡したフィルターは状態に残るが、行には効いていない)。

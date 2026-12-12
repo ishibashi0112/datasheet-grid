@@ -13,7 +13,7 @@ import type { DEFAULT_MULTI_RANGE_SELECTION_LOCALE_TEXT } from '../logic/localeT
 import {
   createSelectionRangesLookup,
   findRangeBand,
-  isAddRangeEvent,
+  classifyRangeClick,
   isInRuns,
   planRangeJoin,
   splitRangesIntoBands,
@@ -128,7 +128,7 @@ export const showMultiRangeUnavailableNotice = <T,>(params: {
 //   moduleResolution: nodenext で読めなかったため(types:check)。
 export type MultiRangeSelectionCore = {
   createMultiRangeSelectionController: typeof createMultiRangeSelectionController;
-  isAddRangeEvent: typeof isAddRangeEvent;
+  classifyRangeClick: typeof classifyRangeClick;
   toRangeRects: typeof toRangeRects;
   splitRangesIntoBands: typeof splitRangesIntoBands;
   findRangeBand: typeof findRangeBand;
@@ -146,7 +146,7 @@ export type MultiRangeSelectionCore = {
 
 export const multiRangeSelectionCore: MultiRangeSelectionCore = {
   createMultiRangeSelectionController,
-  isAddRangeEvent,
+  classifyRangeClick,
   toRangeRects,
   splitRangesIntoBands,
   findRangeBand,

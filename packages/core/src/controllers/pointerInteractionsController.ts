@@ -117,7 +117,7 @@ export type PointerInteractionsArgs<T> = {
   endEditLeftOpen?: (() => void) | undefined;
   // 追加(1.19.0 / 複数の範囲): 押したイベントが範囲を足す操作か(Windows / Linux は Ctrl、Mac は ⌘)。multiRangeSelection の表だけ
   //   渡します(無い = 範囲は 1 つ = 今までどおり)。渡したときは Shift で広げても足した範囲を残します。
-  addsSelectionRange?: ((event: GridPointerEventLike) => boolean) | undefined;
+  addsSelectionRange?: ((event: GridPointerEventLike) => 'add' | 'menu' | undefined) | undefined;
 };
 
 export type PointerInteractionsController<T> = {
@@ -571,7 +571,9 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
   //   戻り値 false = 以降の処理を行わない。
   const beginPointerDown = (event: GridPointerEventLike, target: PendingTouchTap['target']): boolean => {
     event.preventDefault();
-    if (args === null || event.button !== 0) {
+    // 追加(1.19.0 / 複数の範囲): Mac の Ctrl + クリック('menu')は右クリックと同じく選択を変えません(範囲を足せる表だけ。
+    //   足した範囲を外してからメニューが開くと、メニューの操作が押したセルだけに効いていた)。
+    if (args === null || event.button !== 0 || args.addsSelectionRange?.(event) === 'menu') {
       return false;
     }
     // 追加(1.4.1 / AP-11 のレビュー): custom エディタで編集中のセルそのもの(エディタの中身が覆わない余白)を押したときは
@@ -606,7 +608,7 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
   // 追加(1.19.0 / 複数の範囲): 範囲を足すか('add')・Shift で最後の範囲を広げるときに足した範囲を残すか('keep')。範囲を足せない表
   //   (addsSelectionRange が無い)では undefined = 今までどおり。
   const addsRange = (event: GridPointerEventLike): 'add' | undefined =>
-    args?.addsSelectionRange?.(event) === true ? 'add' : undefined;
+    args?.addsSelectionRange?.(event) === 'add' ? 'add' : undefined;
   const keepsRanges = (): 'keep' | undefined => (args?.addsSelectionRange ? 'keep' : undefined);
 
   const handleCellPointerDown = (cell: CellCoord, event: GridPointerEventLike) => {
@@ -674,7 +676,9 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
         return;
       }
     }
-    args.dispatch(gridActions.startRowSelection(rowIndex, args.resolveFirstDataCell?.().col, addsRange(event)));
+    args.dispatch(
+      gridActions.startRowSelection(rowIndex, args.resolveFirstDataCell?.().col, event.shiftKey ? undefined : addsRange(event)),
+    );
   };
 
   const handleRowHeaderPointerEnter = (rowIndex: number, event: GridPointerEventLike) => {
@@ -713,7 +717,10 @@ export const createPointerInteractionsController = <T,>(): PointerInteractionsCo
       }
       return;
     }
-    args.dispatch(gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row, addsRange(event)));
+    // 変更(1.19.0 / 複数の範囲): Ctrl / ⌘ + Shift も Shift の道(並べ替えの無い表では今までどおり押した列だけ)で、範囲は足しません。
+    args.dispatch(
+      gridActions.startColumnSelection(colIndex, args.resolveFirstDataCell?.().row, event.shiftKey ? undefined : addsRange(event)),
+    );
   };
 
   const handleColumnGroupHeaderPointerDown = (firstCol: number, lastCol: number, event: GridPointerEventLike) => {

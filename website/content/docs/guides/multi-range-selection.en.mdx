@@ -9,7 +9,7 @@ With `multiRangeSelection`, each time you hold `Ctrl` (`⌘` on Mac) and press (
 
 <MultiRangeSelectionDemo />
 
-- Hold `Ctrl` (`⌘` on Mac) and press the "Apr" and "Jun" column headers to select the two columns. The bottom bar shows "Range B:B, D:D" and the sum of both columns.
+- Press the "Apr" column header, then hold `Ctrl` (`⌘` on Mac) and press the "Jun" column header to select the two columns. The bottom bar shows "Range B:B, D:D" and the sum of both columns.
 - Copy with `Ctrl/Cmd+C` and the two columns are copied as one table (because their rows line up).
 - Select ranges whose rows don't line up (such as "Tokyo in Apr" and "Osaka in May–Jun") and copy, and a notice "Can't copy these ranges together" appears below the active cell; nothing is copied.
 - Select ranges and press `Delete` to clear every range. One `Ctrl/Cmd+Z` brings back the values and the ranges.
@@ -34,8 +34,10 @@ It works only in tables that can select ranges (`enableRangeSelection`; on by de
 | Hold `Ctrl` (`⌘`) and press a row number, a column header or a column-group header | Adds that row or column range |
 | Hold `Ctrl` (`⌘`) and press inside a selected range | Adds another range (it doesn't deselect. Same as Excel) |
 | `Shift`+click / `Shift+Arrow` | Extends only the last range added |
-| A plain click, arrow keys, `Tab`, `Enter`, `Ctrl/Cmd+A` | Goes back to the last range only (a plain click selects just the pressed cell) |
-| Sorting, filtering, moving or hiding columns, changing pages | Goes back to the last range only (no ranges left pointing at shifted positions) |
+| A plain click, arrow keys, `Tab` | Drops the added ranges and selects the one cell you moved to |
+| `Ctrl/Cmd+A` | Drops the added ranges and selects the whole table |
+| Sorting, filtering, moving or hiding columns | Keeps only the last range (no ranges left pointing at shifted positions) |
+| Changing pages | Drops the added ranges (the active cell only) |
 | `Esc` | Clears every range |
 
 The last range added has the usual frame; earlier ranges have a thin frame. Fills are stacked per range, so overlaps look darker. The active cell and the fill handle are on the last range.
@@ -48,16 +50,16 @@ The last range added has the usual frame; earlier ranges have a thin frame. Fill
 | Pasting a single cell / `Ctrl+Enter` ([Excel keys](/en/docs/guides/keyboard#excel-keys-excelshortcuts)) | Fills every range with that value |
 | The bottom bar counts / [selection aggregates](/en/docs/guides/selection-clipboard#selection-aggregates) | The union of every range (overlapping cells counted once) |
 | "Selection only" in [find and replace](/en/docs/guides/find) | Every range |
-| The [standard context-menu items](/en/docs/guides/context-menu) (opened inside a range) | Every range (inserting and deleting rows use the rows the ranges cover) |
+| The [standard context-menu items](/en/docs/guides/context-menu) (opened inside a range) | Every range (deleting rows uses the rows the ranges cover; inserting rows is disabled) |
 | `read_selection` / `get_view` of the [AI agent tools](/en/docs/guides/ai-agent) | Every range (`ranges`) |
 | The fill handle / `Ctrl+D` / `Ctrl+R` | The last range |
 | The handle's `getSelection()` / `selection` in the state | The last range |
 
 ### Copy and paste
 
-- **Copy** joins the ranges into one table in the table's order only when all ranges share the same rows (or all share the same columns). Overlapping rows and columns appear once. A row range counts as cells over every column, and a column range as cells over every row.
-- When neither rows nor columns line up, and for **cut** (`Ctrl/Cmd+X`) and **pasting** more than one cell, a notice appears below the active cell and nothing happens (Excel can't do these either).
-- Copying one cell and pasting fills every range with that value. Cells that can't be written (`readOnly` columns, `canEditCell` returning `false`) are skipped.
+- **Copy** joins the ranges into one table in the table's order only when all ranges share the same rows (or all share the same columns). A row range counts as cells over every column, and a column range as cells over every row. Overlapping ranges (including the same range added twice) aren't joined.
+- When neither rows nor columns line up or ranges overlap, and for **cut** (`Ctrl/Cmd+X`) and **pasting** more than one cell, a notice appears below the active cell and nothing happens (Excel can't do these either).
+- Copying one cell and pasting fills every range with that value. Cells that can't be written (`editable: false` columns, `canEditCell` returning `false`) are skipped. Tables with `pasteFillsSelection={false}` and pasting a cut cell only show the notice.
 
 ## Reading and selecting from code
 
